@@ -1,5 +1,12 @@
 # 两台电脑的当前交接记录
 
+## 2026 年 11 月 30 日第三阶段实验方案转化交接
+
+已完成第二阶段文献调研向第三阶段研究问题深化与实验体系的转化，并在 `docs/research/literature_202611/` 下新增 `12`–`15` 四份核心文档，同步更新 [文献导航](research/literature_202611/README.md)、[实验总表](EXPERIMENT_MASTER.md) 与 [实验矩阵](EXPERIMENT_MATRIX.md)：
+- **已完成**：① 按四档证据等级梳理 `Q1–Q10` 研究问题及 `B1–B25` 竞争方案总表（[12_research_problems_and_master_table.md](research/literature_202611/12_research_problems_and_master_table.md)）；② 建立图像/点云/跨模态三分支五层方案库与独立机制去重表（[13_branch_and_fusion_solutions.md](research/literature_202611/13_branch_and_fusion_solutions.md)）；③ 完成 `M1–M8` 跨领域迁移 12 问分析与 nuScenes 时空专题 7 项约束核查（[14_cross_domain_transfer_and_temporal_T.md](research/literature_202611/14_cross_domain_transfer_and_temporal_T.md)）；④ 形成统一既有任务与新增 `B1–B25` 的六阶段实验体系、全链路实现状态映射表（问题—方案—实验—配置—记录）、双卡 DAG 计划及未核实台账（[15_unified_experiment_system_and_plan.md](research/literature_202611/15_unified_experiment_system_and_plan.md)）。
+- **未改动/未启动**：严格遵守约束，未修改任何训练或模型代码、未覆盖历史配置、未启动服务器运行、未收到新成绩回执。
+- **下一步**：① 核查服务器旧队列实际状态与 `valid_pool/both` 修复；② 优先执行零训练/CPU 诊断实验 `EXP-D0`、`EXP-D2`、`EXP-D3`、`EXP-D4`；③ 按 GPU 0/1 单卡控制器推进 `EXP-L1`（10 轮基准）与第二/三阶段独立机制验证。
+
 ## 2026 年 11 月 29 日统一实验规划交接
 
 用户希望基础融合/分割优化与开题三项一起跑完。本次已核对原配置、旧回执与现有原型，去重清单见[实验矩阵页首](EXPERIMENT_MATRIX.md#2026-11-29-统一实验盘点与合跑规划)。保留原有实验编号和单种子20261101。下一步：核查服务器实际批次状态、权重与终态结果；补统一执行入口，将当前6训21评合跑、3训9评对应筛查、旧十轮余项、旧补评及现有14模型混合筛查按依赖串联，先完成配置/代码测试和队列预览，不能同时启动多个控制器争用两卡。尚未完整实现的方法保留开发清单，不当作可执行任务。未修改训练代码、未启动服务器、未收到新成绩。
