@@ -1,0 +1,164 @@
+{
+  "schema": "proposal_v1",
+  "id": "proposal_mixed_14",
+  "seeds": [
+    20261101
+  ],
+  "protocol": {
+    "id": "paired_mixed_14_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "proposal_inputs": true,
+    "methods": [
+      "control",
+      "p_lidar",
+      "p_center",
+      "p_offset",
+      "p_geom",
+      "p_imgdepth",
+      "p_reject",
+      "p_oneway",
+      "p_shared",
+      "p_blind",
+      "p_asym",
+      "p_neighbor",
+      "p_prior",
+      "p_distill"
+    ],
+    "proposal_training": "mixed"
+  },
+  "groups": {
+    "alignment": {
+      "methods": [
+        "control",
+        "p_center",
+        "p_offset",
+        "p_geom",
+        "p_imgdepth",
+        "p_reject"
+      ],
+      "conditions": [
+        "yaw_m1",
+        "yaw_p1",
+        "yaw_m3",
+        "yaw_p3",
+        "tx_020"
+      ]
+    },
+    "quality": {
+      "methods": [
+        "control",
+        "p_reject",
+        "p_oneway",
+        "p_shared",
+        "p_blind",
+        "p_asym"
+      ],
+      "conditions": [
+        "dark",
+        "blur",
+        "sparse",
+        "dark_sparse"
+      ]
+    },
+    "missing": {
+      "methods": [
+        "control",
+        "p_asym",
+        "p_neighbor",
+        "p_prior",
+        "p_distill"
+      ],
+      "conditions": [
+        "triple_a",
+        "triple_b",
+        "only_front",
+        "only_front_right",
+        "only_back_right",
+        "only_back",
+        "only_back_left",
+        "only_front_left",
+        "none"
+      ]
+    }
+  },
+  "external_methods": [
+    "control",
+    "p_asym",
+    "p_neighbor",
+    "p_prior",
+    "p_distill"
+  ],
+  "contrasts": [
+    {
+      "id": "late_vs_ditr_clean",
+      "method": "p_center",
+      "reference": "control",
+      "conditions": [
+        "clean"
+      ]
+    },
+    {
+      "id": "local_offset_align",
+      "method": "p_offset",
+      "reference": "p_center",
+      "conditions": [
+        "clean",
+        "yaw_m3",
+        "yaw_p3",
+        "tx_020"
+      ]
+    },
+    {
+      "id": "geom_reject_align",
+      "method": "p_reject",
+      "reference": "p_offset",
+      "conditions": [
+        "clean",
+        "yaw_m3",
+        "yaw_p3",
+        "tx_020"
+      ]
+    },
+    {
+      "id": "asym_quality",
+      "method": "p_asym",
+      "reference": "p_oneway",
+      "conditions": [
+        "clean",
+        "dark",
+        "blur",
+        "sparse",
+        "dark_sparse"
+      ]
+    },
+    {
+      "id": "neighbor_vs_asym",
+      "method": "p_neighbor",
+      "reference": "p_asym",
+      "conditions": [
+        "clean",
+        "triple_a",
+        "triple_b",
+        "none"
+      ]
+    },
+    {
+      "id": "distill_vs_prior",
+      "method": "p_distill",
+      "reference": "p_prior",
+      "conditions": [
+        "clean",
+        "triple_a",
+        "none"
+      ]
+    }
+  ]
+}

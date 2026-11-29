@@ -1,0 +1,22 @@
+{
+  "schema": "phase4_suite_v1",
+  "seed": 20261101,
+  "gpus": [0, 1],
+  "max_jobs_per_gpu": 1,
+  "stages": [
+    {"id": "EXP-D0", "tier": "eval_only", "b_id": "B9,B6", "deps": []},
+    {"id": "EXP-D2", "tier": "eval_only", "b_id": "B11.1", "deps": []},
+    {"id": "EXP-D3", "tier": "eval_only", "b_id": "B18,B20", "deps": []},
+    {"id": "EXP-D4", "tier": "cpu_diag", "b_id": "B21", "deps": []},
+    {"id": "EXP-L1", "tier": "train_10ep", "b_id": "B23.1,B18.2", "config": "configs/training/fusion_with_legacy_10ep.json", "deps": []},
+    {"id": "EXP-L2", "tier": "train_2ep", "b_id": "B12-B14,B15.3,B18", "config": "configs/training/proposal_mixed_14.json", "deps": []},
+    {"id": "EXP-P1-ImgUp", "tier": "train_2ep", "b_id": "B1", "deps": ["EXP-D0"]},
+    {"id": "EXP-P1-Freq", "tier": "train_2ep", "b_id": "B3", "deps": ["EXP-D3"]},
+    {"id": "EXP-P1-AlignUnc", "tier": "train_2ep", "b_id": "B14.1", "deps": ["EXP-L2"]},
+    {"id": "EXP-P2-Path", "tier": "train_10ep", "b_id": "B9", "deps": ["EXP-D0", "EXP-L1"]},
+    {"id": "EXP-P2-QualEv", "tier": "train_10ep", "b_id": "B15,B17", "deps": ["EXP-D3"]},
+    {"id": "EXP-P2-MissSafe", "tier": "train_10ep", "b_id": "B18-B20", "deps": ["EXP-D3", "EXP-L1"]},
+    {"id": "EXP-P3-TTT", "tier": "train_10ep", "b_id": "B6,B21,B22", "deps": ["EXP-D4"]},
+    {"id": "EXP-P3-LiteArch", "tier": "full_retrain", "b_id": "B8,B5,B7", "deps": ["EXP-D0"]}
+  ]
+}

@@ -1,5 +1,14 @@
 # 两台电脑的当前交接记录
 
+## 2026 年 11 月 30 日第四阶段批次 1–9 代码实现交接
+
+已完成 `B1–B25` 科研实验核心模块、共享诊断工具、14 模型混合配置、统一服务器 smoke 验证入口及全部本地单元测试（**未启动服务器训练，未覆盖历史配置**）：
+- **批次 1（历史补齐与共享诊断）**：新增 14 模型混合配置 [proposal_mixed_14.json](../configs/training/proposal_mixed_14.json)、共享诊断与分层评测模块 [diagnostics_suite.py](../pointcloud_lab/diagnostics_suite.py)（`vis/inv`、距离/密度/边界/深度跳变分层、正负融合 `CR/CR_rec`、4 级注入逐层开关、DINO 范数与 Patch 混叠、2D 反事实探针、ECE/NLL）及登记表 [experiment_registry.py](../pointcloud_lab/experiment_registry.py)。
+- **批次 2–3（`B1–B8` 图像与点云分支）**：实现 [image_branch.py](../pointcloud_lab/image_branch.py)（`AnyUp/UPLiFT/JAFAR`、SINDER/DVT/高范数抑制、FreqFusion/小波、Adapter/LoRA/FiT3D/Rein、DINOv3 兼容规格）与 [point_branch.py](../pointcloud_lab/point_branch.py)（kNN/几何/`LaCT` 盲区传播、`FRNet 1×3` 激光环旁路、`PointROPE`/`LitePTBlock` 及权重不兼容红线检查）。
+- **批次 4–6（`B9–B20` 融合、对应、质量与缺失）**：实现 [fusion_correspondence.py](../pointcloud_lab/fusion_correspondence.py)（`PathFusion`、`MSCR`、`anchors` 预设、`Depth-Splat`、`SEA-RAFT` 双 Laplace 拒止）与 [quality_missing.py](../pointcloud_lab/quality_missing.py)（`UP-Fuse` 漂移场、动态 `Deep Evidential`、`MMPareto` 梯度平衡、真双向交互、`SimMLM L_MoFe`、`AdaMM` 非共享头+`SLKD`、`MMA-LTS` 无损校准）。
+- **批次 7–9（`B21–B25` 时空、拓展与统一调度）**：实现 [temporal_memory.py](../pointcloud_lab/temporal_memory.py)（严格因果防泄漏、场景重置、自车位姿对齐、质量写门控、动静分离）、[extensions_b23_b25.py](../pointcloud_lab/extensions_b23_b25.py)（多视角 Top-K、小目标损失、无效点隔离与 Seq-IB）、[unified_runner.py](../pointcloud_lab/unified_runner.py)、[phase4_b1_b25_suite.json](../configs/training/phase4_b1_b25_suite.json) 与 [run_phase4_suite.sh](../scripts/run_phase4_suite.sh)。
+- **下一步（Linux 服务器）**：运行 `bash scripts/run_phase4_suite.sh` 执行 CUDA + AMP 冒烟测试，随后按 GPU 0/1 单卡控制器依次推进零训练诊断与正式训练。
+
 ## 2026 年 11 月 30 日第三阶段实验方案转化交接
 
 已完成第二阶段文献调研向第三阶段研究问题深化与实验体系的转化，并在 `docs/research/literature_202611/` 下新增 `12`–`15` 四份核心文档，同步更新 [文献导航](research/literature_202611/README.md)、[实验总表](EXPERIMENT_MASTER.md) 与 [实验矩阵](EXPERIMENT_MATRIX.md)：
