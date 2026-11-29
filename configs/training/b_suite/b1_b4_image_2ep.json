@@ -1,0 +1,29 @@
+{
+  "id": "b_suite_image_2ep",
+  "screen_protocol": {
+    "id": "b_suite_image_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "seed": 20261101,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "methods": [
+      "control",
+      "b1_bilinear", "b1_anyup_linear", "b1_uplift_fast", "b1_jafar_rope", "b1_rgb_refine", "b1_hard_hires",
+      "b2_high_norm_suppress", "b2_dvt_pe_proxy", "b2_spatial_smooth_proxy",
+      "b3_alpf", "b3_ahpf", "b3_freq_fusion", "b3_haar_wavelet", "b3_quality_gated_ahpf",
+      "b4_adapter", "b4_lora", "b4_fit3d_concat", "b4_rein_token"
+    ]
+  },
+  "medium_epochs": 10,
+  "medium_methods": [],
+  "robust_methods": [],
+  "robust_camera_counts": [],
+  "projection_methods": [],
+  "projection_shift_x": 4.0
+}

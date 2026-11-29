@@ -1,5 +1,13 @@
 # 两台电脑的当前交接记录
 
+## 2026 年 11 月 30 日第四阶段续作：真实模型接入与完整调度交接
+
+已针对独立代码审查发现的 8 项问题完成实质性代码修复与真实 DITR 管线接入（**未启动服务器训练，未覆盖历史配置**）：
+1. **真实 DITR 管线接入**：新增 [phase4_hooks.py](../pointcloud_lab/phase4_hooks.py) 并接入 [training_protocol.py](../pointcloud_lab/training_protocol.py) 与 [training_models.py](../pointcloud_lab/training_models.py)，将 41 个 `b*` 实验方法直接挂载至真实 `model`（`lab_phase4`）与 `image_module`（`get_image_feat`/`assign_image_feat`/`backbone.dec`/`model.forward`），确保 `train.py` 与 `evaluate.py`（`load_full_state(..., strict=True)`）可完整保存与严格重载。
+2. **内存安全与诚实命名**：将 `point_branch.py` 与 `temporal_memory.py` 中的全量 `torch.cdist` 替换为分块最近邻 `chunked_nearest_neighbor`，`LitePTBlock` 改为 `window_size=64` 序列化局部注意力避免 $O(N^2)$ 显存爆炸；将 `sinder_svd_smooth` / `dvt_pe_denoise` 诚实重命名为简化代理 `spatial_smooth_proxy` / `dvt_pe_proxy`，并在 [experiment_registry.py](../pointcloud_lab/experiment_registry.py) 中严格区分简化机制、独立模块、已接入配置与阻塞项（`DINOv3`、`LitePT/Sonata/Concerto/Utonia` 需外部权重/独立重训）。
+3. **可执行配置、诊断 CLI 与双卡预览**：新增 `configs/training/b_suite/*.json`（[b1_b4_image_2ep.json](../configs/training/b_suite/b1_b4_image_2ep.json)、[b6_b14_point_fusion_2ep.json](../configs/training/b_suite/b6_b14_point_fusion_2ep.json)、[b15_b25_quality_missing_2ep.json](../configs/training/b_suite/b15_b25_quality_missing_2ep.json)）均通过 `campaign.py` 校验；新增 [run_diagnostics.py](../pointcloud_lab/run_diagnostics.py) 接入真实 `*_pred.npy` 与 nuScenes `infos.pkl`；移除 [run_phase4_suite.sh](../scripts/run_phase4_suite.sh) 中的 `|| true`。
+4. **端到端验证（含 ckpt 保存/重载与参数更新）**：升级 [unified_runner.py](../pointcloud_lab/unified_runner.py)，`--mode mock_ditr_e2e` 对全部 41 个 `b*` 方法逐一验证 `install_treatment -> 前向 -> 反向 -> 参数实际更新 -> torch.save -> load_full_state(..., strict=True) -> 推理`；同时提供 `--mode real_ditr_smoke` 供 Linux 服务器加载真实 nuScenes 与 1.7GB DITR 权重验证。
+
 ## 2026 年 11 月 30 日第四阶段批次 1–9 代码实现交接
 
 已完成 `B1–B25` 科研实验核心模块、共享诊断工具、14 模型混合配置、统一服务器 smoke 验证入口及全部本地单元测试（**未启动服务器训练，未覆盖历史配置**）：

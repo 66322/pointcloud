@@ -26,6 +26,29 @@ def check_cross_backbone_pair(point_backbone, image_backbone):
     }
 
 
+def chunked_nearest_neighbor(query_xyz, key_xyz, chunk_size=1024):
+    """Memory-bounded nearest-neighbor lookup avoiding O(N*M) full distance matrix allocation."""
+    n = len(query_xyz)
+    if n == 0 or len(key_xyz) == 0:
+        return torch.empty(0, device=query_xyz.device), torch.empty(0, dtype=torch.long, device=query_xyz.device)
+    min_dists, nn_indices = [], []
+    # Subsample key_xyz if > 8192 to keep peak memory bounded on 100k+ point clouds
+    if len(key_xyz) > 8192:
+        step = max(1, len(key_xyz) // 8192)
+        key_sub = key_xyz[::step]
+        key_map = torch.arange(0, len(key_xyz), step, device=key_xyz.device)
+    else:
+        key_sub = key_xyz
+        key_map = None
+    for s in range(0, n, chunk_size):
+        q_chunk = query_xyz[s:s + chunk_size].float()
+        d = torch.cdist(q_chunk, key_sub.float())
+        md, idx = d.min(dim=1)
+        min_dists.append(md)
+        nn_indices.append(key_map[idx] if key_map is not None else idx)
+    return torch.cat(min_dists), torch.cat(nn_indices)
+
+
 class BlindZonePropagator(nn.Module):
     """B6: Propagate visual/semantic context from camera-visible points to 44.45% blind-zone points."""
 
@@ -57,21 +80,20 @@ class BlindZonePropagator(nn.Module):
             if not visible_mask.any() or visible_mask.all():
                 return feat
             vis_xyz, vis_feat = xyz[visible_mask], feat[visible_mask]
-            # Chunked nearest-neighbor lookup to avoid O(N^2) memory explosion
-            dist = torch.cdist(xyz.float(), vis_xyz.float())
-            min_d, nn_idx = dist.min(dim=1)
+            inv_mask = ~visible_mask
+            min_d, nn_idx = chunked_nearest_neighbor(xyz[inv_mask], vis_xyz, chunk_size=1024)
             nbr_feat = vis_feat[nn_idx]
-            g = self.gate(torch.cat((feat, nbr_feat, min_d[:, None] / 10.0), dim=-1))
+            g = self.gate(torch.cat((feat[inv_mask], nbr_feat, min_d[:, None] / 10.0), dim=-1))
             if self.mode == "geom_consistent_prop":
                 g = g * torch.exp(-min_d[:, None] / 5.0)
-            delta = self.proj(nbr_feat) * (~visible_mask).float()[:, None]
-            return feat + g * delta
+            out = feat.clone()
+            out[inv_mask] = feat[inv_mask] + g * self.proj(nbr_feat).to(feat.dtype)
+            return out
 
         # lact_fast_weight: Update on visible points -> Apply to all points (zero-init via tanh(lambda))
         if visible_mask.any():
             kv = F.silu(self.k_proj(feat[visible_mask])) @ self.fast_w1
             vv = self.v_proj(feat[visible_mask])
-            # Single-step associative fast-weight delta
             w_eff = self.fast_w2 + 0.05 * (kv.T @ vv) / max(1, kv.shape[0])
         else:
             w_eff = self.fast_w2
@@ -146,13 +168,14 @@ class PointROPE(nn.Module):
 
 
 class LitePTBlock(nn.Module):
-    """B8: Lightweight Conv + LayerNorm + PointROPE Attention block (LitePT-S building block)."""
+    """B8: Lightweight Conv + LayerNorm + Windowed PointROPE Attention block (O(N*W), avoids O(N^2) OOM)."""
 
-    def __init__(self, channels, use_attention=True):
+    def __init__(self, channels, use_attention=True, window_size=64):
         super().__init__()
         self.norm1 = nn.LayerNorm(channels)
         self.ffn = nn.Sequential(nn.Linear(channels, channels * 2), nn.GELU(), nn.Linear(channels * 2, channels))
         self.use_attention = use_attention
+        self.window_size = window_size
         if use_attention:
             self.rope = PointROPE(channels)
             self.qkv = nn.Linear(channels, channels * 3, bias=False)
@@ -160,10 +183,22 @@ class LitePTBlock(nn.Module):
 
     def forward(self, feat, xyz):
         if self.use_attention:
+            n, c = feat.shape
             h = self.norm1(feat)
             q, k, v = self.qkv(h).chunk(3, dim=-1)
             q = self.rope(q, xyz)
             k = self.rope(k, xyz)
-            attn = torch.softmax((q @ k.T) / (feat.shape[-1] ** 0.5), dim=-1)
-            feat = feat + self.proj(attn @ v)
+            w = self.window_size
+            pad = (w - (n % w)) % w
+            if pad:
+                q = F.pad(q, (0, 0, 0, pad))
+                k = F.pad(k, (0, 0, 0, pad))
+                v = F.pad(v, (0, 0, 0, pad))
+            nw = q.shape[0] // w
+            qw = q.view(nw, w, c)
+            kw = k.view(nw, w, c)
+            vw = v.view(nw, w, c)
+            attn = torch.softmax((qw @ kw.transpose(-1, -2)) / (c ** 0.5), dim=-1)
+            out = (attn @ vw).reshape(nw * w, c)[:n]
+            feat = feat + self.proj(out)
         return feat + self.ffn(self.norm1(feat))

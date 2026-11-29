@@ -145,6 +145,9 @@ def install_treatment(model, image_module, method, protocol):
             raise ValueError(f"Expected four DITR decoder injection stages, found {count}")
     policy = AssignmentPolicy(backbone, image_module.assign_image_feat, method, protocol)
     image_module.assign_image_feat = policy
+    if method.startswith("b"):
+        from .phase4_hooks import install_phase4_treatment
+        return install_phase4_treatment(model, image_module, method, protocol, policy)
     return policy
 
 

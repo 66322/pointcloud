@@ -4,6 +4,9 @@ from torch import nn
 import torch.nn.functional as F
 
 
+from .point_branch import chunked_nearest_neighbor
+
+
 def ego_motion_align(xyz_prev, T_prev_to_curr):
     """Rigid-body transform previous-frame 3D points (N, 3) into current frame using 4x4 SE(3) matrix."""
     ones = torch.ones(len(xyz_prev), 1, device=xyz_prev.device, dtype=xyz_prev.dtype)
@@ -64,8 +67,7 @@ class CausalTemporalMemory(nn.Module):
             out = feat
             if self.mem_xyz is not None and self.mem_feat is not None and T_prev_to_curr is not None:
                 aligned = ego_motion_align(self.mem_xyz, T_prev_to_curr)
-                dist = torch.cdist(xyz.float(), aligned.float())
-                min_d, nn_idx = dist.min(dim=1)
+                min_d, nn_idx = chunked_nearest_neighbor(xyz, aligned, chunk_size=1024)
                 valid_nn = (min_d < 1.5).float()[:, None]
                 out = feat + read_gate * valid_nn * (1.0 - self.decay) * (self.mem_feat[nn_idx] - feat)
             if q_ok:
@@ -77,11 +79,13 @@ class CausalTemporalMemory(nn.Module):
             out = feat
             if self.mem_xyz is not None and self.mem_feat is not None and T_prev_to_curr is not None:
                 aligned = ego_motion_align(self.mem_xyz, T_prev_to_curr)
-                dist = torch.cdist(xyz.float(), aligned.float())
-                sim = (self.q_proj(feat) @ self.k_proj(self.mem_feat).T) / (self.q_proj.out_features ** 0.5)
-                sim = sim - dist * 0.5
-                attn = torch.softmax(sim, dim=-1)
-                ctx = attn @ self.v_proj(self.mem_feat)
+                # Windowed cross-attention on chunked nearest neighbor to avoid O(N^2) matrix
+                min_d, nn_idx = chunked_nearest_neighbor(xyz, aligned, chunk_size=1024)
+                k_nn = self.k_proj(self.mem_feat[nn_idx])
+                v_nn = self.v_proj(self.mem_feat[nn_idx])
+                q = self.q_proj(feat)
+                w_gate = torch.sigmoid((q * k_nn).sum(dim=-1, keepdim=True) / (q.shape[-1] ** 0.5) - min_d[:, None] * 0.5)
+                ctx = w_gate * v_nn
                 out = feat + read_gate * self.out_proj(ctx)
             if q_ok:
                 self.mem_xyz = xyz.detach()

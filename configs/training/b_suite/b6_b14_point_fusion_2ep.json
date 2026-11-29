@@ -1,0 +1,29 @@
+{
+  "id": "b_suite_point_fusion_2ep",
+  "screen_protocol": {
+    "id": "b_suite_point_fusion_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "seed": 20261101,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "methods": [
+      "control",
+      "b6_knn_prop", "b6_geom_prop", "b6_lact_fast_weight",
+      "b7_local_geom", "b7_frnet_1x3_ring",
+      "b9_path_consistency", "b10_mscr_synergy",
+      "b13_depth_splat", "b13_min_pool_3x3", "b14_searaft_reject"
+    ]
+  },
+  "medium_epochs": 10,
+  "medium_methods": [],
+  "robust_methods": [],
+  "robust_camera_counts": [],
+  "projection_methods": [],
+  "projection_shift_x": 4.0
+}

@@ -86,9 +86,14 @@ class ImageFeatureUpsampler(nn.Module):
 
 
 class VisualFeatureDenoiser(nn.Module):
-    """B2: Visual feature denoising & artifact suppression (SINDER SVD smooth, DVT PE removal, high-norm clip, multilayer agg)."""
+    """B2: Visual feature denoising & artifact suppression.
 
-    MODES = ("none", "high_norm_suppress", "dvt_pe_denoise", "sinder_svd_smooth", "multilayer_agg")
+    Note: 'spatial_smooth_proxy' is a simplified 3x3 depthwise smoothing proxy, NOT SINDER's
+    singular-value optimization (which requires tuning DINOv2 early-layer singular vectors).
+    'dvt_pe_proxy' is a simplified 1x1 PE-residual proxy, NOT full DVT periodic decomposition.
+    """
+
+    MODES = ("none", "high_norm_suppress", "dvt_pe_proxy", "spatial_smooth_proxy", "multilayer_agg")
 
     def __init__(self, channels, mode="none", num_layers=4, norm_cap=3.0):
         super().__init__()
@@ -96,11 +101,11 @@ class VisualFeatureDenoiser(nn.Module):
             raise ValueError(f"Unsupported denoiser mode: {mode}")
         self.mode = mode
         self.norm_cap = norm_cap
-        if mode == "dvt_pe_denoise":
+        if mode == "dvt_pe_proxy":
             self.pe_estimator = nn.Conv2d(channels, channels, 1)
             nn.init.zeros_(self.pe_estimator.weight)
             nn.init.zeros_(self.pe_estimator.bias)
-        elif mode == "sinder_svd_smooth":
+        elif mode == "spatial_smooth_proxy":
             self.smooth_conv = nn.Conv2d(channels, channels, 3, padding=1, groups=channels, bias=False)
             nn.init.constant_(self.smooth_conv.weight, 1.0 / 9.0)
             self.mix = nn.Parameter(torch.tensor(0.0))
@@ -122,10 +127,9 @@ class VisualFeatureDenoiser(nn.Module):
             cap = med * self.norm_cap
             scale = torch.clamp(cap / norms, max=1.0)
             return feat * scale
-        if self.mode == "dvt_pe_denoise":
-            # Subtract estimated periodic position-encoding artifact
+        if self.mode == "dvt_pe_proxy":
             return feat - self.pe_estimator(feat)
-        if self.mode == "sinder_svd_smooth":
+        if self.mode == "spatial_smooth_proxy":
             alpha = torch.sigmoid(self.mix)
             return (1 - alpha) * feat + alpha * self.smooth_conv(feat)
         return feat
