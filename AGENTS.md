@@ -1,55 +1,93 @@
-# Pointcloud research workflow
+# AGENTS.md — 点云科研项目 AI 协作与实验管理规范
 
-- Start a new experimental question with one shared training seed (default
-  20261101) for the candidate and its matched control. Carry the same seed
-  through early ablations. Add independent seeds only for a selected result
-  whose repeatability matters. Never schedule a blanket three-seed sweep by default.
-- The primary experiment asks whether fusion improves 3D point mIoU on clean
-  nuScenes-lidarseg versus same-budget injected DITR. Record robustness under
-  each named condition separately. Read the baseline paper, pinned upstream
-  code and existing results before treating a proposal-slide mechanism as new.
-- Preserve runnable historical experiments and their receipts. Use one queue
-  across GPU 0/1 for compatible old/new jobs and reuse matched finished nodes.
-  Start from the current plan in docs/research/20261126_proposal_experiments.md.
+适用整个仓库及所有参与项目的 AI、开发者。修订：2026-11-29。
+本文件是长期规则，不是实时任务清单。用户最新明确要求优先；长期要求改变时同步更新本文件，不仅留在聊天中。
 
-- User preference (2026-11-01): move directly to experiments. Accept the existing
-  82.48% full-val baseline. One frame is enough to check a new executable path;
-  do not require 20/100-frame gates or repeat full baseline evaluation.
-- Record a commit ID and effective config; no routine SHA/hash scans of files,
-  weights, indexes or point arrays. Checksums are for large downloads or an
-  actual suspected corruption, not a default experiment step.
-- Keep basic shape/label checks, strict checkpoint loading, explicit GPU0/1,
-  and separate outputs. These prevent incorrect results without lengthy prep.
-- User preference: launch all long server experiments with nohup, detached stdin
-  and redirected stdout/stderr, recording PID/log path. Do not recommend a plain
-  foreground launch for a long run. Do not restart an already running experiment
-  simply to change its launch mode.
+## 1. 研究目标与边界
 
-- GitHub main is the shared source of truth. Pull with --ff-only before work;
-  never force-push. Keep experiment code and small evidence in this repository.
-- The user executes server commands manually. Do not claim a server run occurred
-  from local tests, reference notes, or a command being prepared.
-- Read docs/EXPERIMENT_MASTER.md and docs/RUNBOOK.md before experiment work.
-- Server output belongs under /home/jovyan/zzx/. Only GPU 0 and 1 are available
-  for this project. Every GPU command must explicitly select those devices.
-- Preserve existing DITR checkout, raw data, original/compatible checkpoints,
-  baseline predictions and logs. Apply experiments through this repository's
-  runtime adapter rather than editing the validated upstream files.
-- New model/feature/projection/TTA settings require a fresh output directory.
-- Keep machine paths in ignored configs/paths.local.json. Never commit datasets,
-  checkpoints, per-point predictions, credentials, or large runtime logs.
-- Publish reviewed lightweight outputs under records/experiments/<run_id>/.
-  Describe failed results honestly. Separate reported, locally tested,
-  server-verified, and scientifically supported claims.
+- 课题：融合视觉与激光点云信息的协同语义分割方法研究。以 DITR（冻结 DINOv2 + PTv3）为基线，以 nuScenes-lidarseg 16 类三维逐点分割为主任务。正常输入 mIoU 为主要精度目标；各退化、偏移、缺失条件分别评价。
+- 研究一：跨模态可靠对应（局部候选、几何—语义可信度、拒配）；研究二：局部质量感知、互补价值预测、非对称双向融合；研究三：视觉缺失逐点路由、邻域视觉补偿、点云语义补偿。点云始终可用。
+- 开题方法是待检验假设，不是已经验证的成果。根据证据修改方案。先读基线论文、固定上游实现与已有结果；DITR 已读取当前六路图像，不把已有视角误称为新增观测。
 
-- User preference (2026-11-02): two computers alternate development. Read
-  docs/HANDOFF.md and docs/EXPERIMENT_MASTER.md before work. Keep the latest
-  user-reported server receipts, findings, failures and restart history under
-  records/experiments/<run_id>/ and records/analyses/, and update the handoff,
-  master and matrix together. Sync reviewed lightweight records to GitHub main.
-- Label receipt time/source and missing fields explicitly. A record commit is
-  not the experiment's execution commit. Do not invent server status/provenance
-  or treat an old running/PID/Counter snapshot as live state.
-- Existing campaign resume adopts live children; dead unfinished jobs after a
-  machine reboot are otherwise marked failed. See the documented 2026-11-02
-  recovery before recommending resume. Preserve interrupted outputs/logs.
+## 2. 每次接手任务前（必须执行）
+
+1. 读 AGENTS.md、README.md、docs/HANDOFF.md、docs/EXPERIMENT_MASTER.md；涉及路线读 EXPERIMENT_MATRIX.md，涉及运行读 RUNBOOK.md、HANDOFF 指定的当前计划与运行手册。按任务读取相关配置、源码及 records 原始证据。
+2. 本地先 git status，再 git pull --ff-only，保护另一台电脑未同步修改。直接通过 GitHub 操作时先读取 main 当前版本，禁止使用旧副本覆盖。
+3. 明确当前任务、已完成工作、未完成项、研究归属、已有可复用对照、本次要验证的问题与交付物，再开始修改代码或规划实验。
+4. 用户说“继续”“下一步”时，按 HANDOFF 的最新任务接续，不重新规划整套研究，不重复已完成工作，不擅自扩大任务。新旧计划冲突时按最新明确决定，保留历史。
+5. 无最新服务器回执时标注“尚未收到回执”；旧 PID、running、Counter 不是实时状态。仅当信息确实影响任务时索取必要信息。
+
+## 3. 固定实验原则（不得擅自改变）
+
+- **初期只用一个共同训练随机种子，默认 20261101。** 候选与直接对照使用同一 seed，早期消融沿用。禁止默认三种子、三种子全矩阵及无依据重复训练；筛出值得复核的候选后，说明必要性并经用户认可才扩展独立种子。
+- 先明确实验目的、可证伪假设、对照、唯一主要变化因素、训练与评价协议、结果判断依据；不要为凑数量而实验。
+- 接受已有 82.48% 完整验证基线。新执行路径一帧检查即可开始，不例行要求 20/100 帧关卡，不重复完整基线或例行扫描数据、权重、索引、点数组 SHA。大下载或疑似损坏时才按需核验。
+- 优先复用严格匹配的已完成产物和对照，复用不算独立重复。匹配训练预算、初始化、数据、TTA、相机子集及扰动条件。不同预算、不同条件不能直接归因于方法。
+- 不设置人为训练时间硬上限，不擅自修改已确认的预算和实验计划。两轮短训不代表收敛；小幅单次差异不能证明稳定优势。
+- 保留正、负、无明显收益及失败结果；非有限 loss、OOM、阻断属于执行问题，不等于算法无效。6019 帧不等于 6019 次独立训练重复。
+- 记录实际执行 commit 和有效配置，区别于记录提交；保留基本 shape/label 检查、严格权重加载、DINO 冻结审计及独立输出目录。
+
+## 4. 服务器及代码规则
+
+- 用户手动执行服务器命令，AI 不得从本地测试、参考记录或已准备命令虚构服务器运行。
+- 只使用 GPU 0、1；所有查询、监控、排障、运行显式限定这两张卡及本项目进程，不影响其他 GPU。新建文件只在 /home/jovyan/zzx/。
+- 兼容任务共用一个活动队列、每卡一个任务；复用匹配的完成节点。长任务使用 nohup、分离 stdin、重定向 stdout/stderr 并记录 PID/日志路径。不为改变启动方式重启旧任务。
+- 保留上游 DITR checkout、原始数据、原始/兼容权重、基线预测及日志；通过本仓库适配器实现，不直接破坏已验证上游文件。
+- 新模型、特征、投影、TTA 使用新输出目录。旧任务按已保存的代码/配置快照继续，拉取更新不改变运行中任务。
+- 恢复区分控制器退出与整机重启，campaign resume 可接管活跃子任务；重启后的死亡任务可能标记失败，按 records/analyses/campaign_restart_20261102.md 处理，保留中断产物。
+- 新增功能先检查是否已有实现，优先复用，不复制整个工程或创建无用空模块。修改后按影响范围测试，明确通过、跳过、未验证项。
+
+## 5. 文件管理：固定职责，禁止重复总表
+
+| 位置 | 职责 | 更新时机 |
+|---|---|---|
+| AGENTS.md | 长期规则与固定用户要求 | 规则改变 |
+| README.md | 项目简介、入口、关键观察的链接摘要 | 概览或入口改变 |
+| docs/HANDOFF.md | 当前任务、已完成、未完成、阻塞、具体下一步、证据与最新观察时间 | 每次实质性进展 |
+| docs/EXPERIMENT_MASTER.md | 实验目的、对照、指标、阶段观察与未回答问题的总表 | 计划或结果改变 |
+| docs/EXPERIMENT_MATRIX.md | 各路线的实现、执行、失败与待验证状态 | 路线状态变化 |
+| docs/research/ | 研究问题、方法假设、具体计划 | 方案实质修改 |
+| configs/、pointcloud_lab/、scripts/、tests/ | 配置、代码、执行入口、测试 | 对应变更 |
+| records/experiments/<run_id>/ | 单批次轻量原始回执、结构化指标、协议、结果总结 | 收到新回执或终态导出 |
+| records/analyses/ | 跨实验结论、阶段分析、故障与恢复 | 新分析或结论更正 |
+| docs/RECORD_TEMPLATE.md | 单实验记录格式 | 格式规则改变 |
+
+- 先查已有文件，按上述职责增量维护，不每次聊天创建新总表、交接文件或重复的结果文档。
+- 保留历史 run_id；研究分类可通过索引映射，不为了命名破坏旧路径和记录。
+- 原始回执或正式导出为数值依据；总表/交接引用证据。冲突先核对来源，不选高分覆盖。
+- 缺正式原件时使用 reported_results.json、summary.reported.json 等真实来源命名，不伪造 status/provenance/queue。未知写 null 或未知，标注回执时间/时区及来源。
+- 已有回执目录不覆盖；新正式导出放新的 server_export_日期时间 子目录，只导出终态批次或单项。
+
+## 6. 收到实验结果后必须自动执行（不等用户提醒）
+
+1. 核实 run_id、方法、评价条件、状态和回执来源。部分完成就更新部分记录，不填猜测值。
+2. 按 docs/RECORD_TEMPLATE.md 归档到原有或对应 records/experiments/<run_id>/，保留原始轻量证据、配置、指标、失败信息。
+3. **必须写实验总结，不能只抄指标或日志。** 在批次 README 中回答：
+   - 为什么做：研究归属、具体问题、假设。
+   - 怎么做：对照、唯一主要变化因素、预算、评价条件。
+   - 结果是什么：配对 mIoU、差值（百分点）、逐类/分组、耗时显存（有证据才写）。
+   - 得到什么结论：通俗解释结果，区分观察、可能原因与未证实假设；失败不等于无效。
+   - 结论有什么限制：单种子、短训、固定子集、缺失字段、映射或实现差异等。
+   - 下一步是什么：继续、修改、暂缓或放弃的依据，以及具体下一步和直接对照；不得只写“继续优化”。
+4. 更新 EXPERIMENT_MASTER、相关 MATRIX 状态与 HANDOFF；跨实验结论归入 records/analyses/ 并链接原始证据。
+5. 校核状态、结果、链接、时间一致性，保留旧记录及更正依据。
+6. 审核后的轻量回执、分析和对应变更提交 GitHub main，并核对提交。写入失败则列出未同步文件、原因及接续动作，禁止声称已写回。
+
+## 7. 每次实质性任务结束前的强制检查
+
+- [ ] 已读取当前交接、计划和相关证据；没有重复完成项。
+- [ ] 已完成本次明确任务，未验证部分如实标注。
+- [ ] 实验符合单种子、GPU 0/1、匹配对照及原预算，无擅自扩大。
+- [ ] 若修改代码，已记录变更、测试和未验证事项。
+- [ ] 若收到新实验回执，已归档、写总结与下一步，更新总表、路线和交接。
+- [ ] 若有实质性修改，已同步 GitHub main、核对提交；失败明确记录。纯只读问答不制造无意义提交。
+- [ ] HANDOFF 足够让另一个 AI 或另一台电脑继续：当前任务、已完成、待办/阻塞、下一步及证据。
+
+最终答复简要汇报：本次做了什么、结果与结论、实际变更文件和 commit（若有）、剩余问题、下一步。未执行不得标完成。
+
+## 8. GitHub 同步纪律
+
+- main 是两台电脑与服务器共享的代码及轻量证据来源，不是实时服务器镜像。先 pull --ff-only，冲突保留双方修改，不 force push、不 reset --hard 覆盖。
+- 检查 git diff 和 git diff --check，按实际路径提交；commit message 写清具体实验/变更。API 更新同样核对版本、提交及文件内容。
+- 机器路径置于忽略提交的 configs/paths.local.json。数据、权重、逐点预测、凭据、完整大日志不入 Git；大产物留服务器 runs/。
+- 不重复训练或重复导出已归档结果。新证据或新决定才触发实质同步。区分用户回执、本地测试、服务器核验与科学结论。同步细节见 docs/GITHUB_SYNC.md。
