@@ -1,14 +1,15 @@
 % Verified BibTeX Bibliography for Heterogeneous Sensor Configuration & Incomplete Visual Coverage Survey
-% Strict rule: Every entry below corresponds to verified metadata from primary sources (arXiv / CVF / IEEE / Springer / Elsevier / official dataset websites). No fabricated DOIs, pages, or venues.
+% Strict rule: Every entry below corresponds to verified metadata from primary sources (arXiv / CVF / CrossRef / IEEE / Springer / Elsevier / AAAI / RSS). No fabricated DOIs, pages, or venues.
 
-@inproceedings{abouzeid2026ditr,
-  author    = {Abou Zeid, Karim and Yilmaz, Kadir and de Geus, Daan and Hermans, Alexander and Adrian, David and Linder, Timm and Leibe, Bastian},
+@inproceedings{knaebel2026ditr,
+  author    = {Knaebel, Karim and Yilmaz, Kadir and de Geus, Daan and Hermans, Alexander and Adrian, David and Linder, Timm and Leibe, Bastian},
   title     = {{DITR}: {DINO} in the Room: Leveraging 2D Foundation Models for 3D Segmentation},
-  booktitle = {International Conference on 3D Vision (3DV)},
+  booktitle = {2026 International Conference on 3D Vision (3DV)},
   year      = {2026},
   doi       = {10.1109/3DV69130.2026.00178},
   eprint    = {2503.18944},
-  archivePrefix = {arXiv}
+  archivePrefix = {arXiv},
+  note      = {First author previously indexed as Karim Abou Zeid in early preprints}
 }
 
 @inproceedings{wu2024ptv3,
@@ -16,6 +17,7 @@
   title     = {Point Transformer V3: Simpler, Faster, Stronger},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
   year      = {2024},
+  doi       = {10.1109/CVPR52733.2024.00463},
   eprint    = {2312.10035},
   archivePrefix = {arXiv}
 }
@@ -24,7 +26,9 @@
   author    = {Li, Jiale and Dai, Hang and Han, Hao and Ding, Yong},
   title     = {{MSeg3D}: Multi-modal 3D Semantic Segmentation for Autonomous Driving},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {21694--21704},
   year      = {2023},
+  doi       = {10.1109/CVPR52729.2023.02078},
   eprint    = {2303.08600},
   archivePrefix = {arXiv}
 }
@@ -33,15 +37,20 @@
   author    = {Zhuang, Zhuangwei and Li, Rong and Jia, Kui and Wang, Qicheng and Li, Yuanqing and Tan, Mingkui},
   title     = {Perception-Aware Multi-Sensor Fusion for 3D LiDAR Semantic Segmentation},
   booktitle = {Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
-  pages     = {16280--16290},
-  year      = {2021}
+  pages     = {16260--16270},
+  year      = {2021},
+  doi       = {10.1109/ICCV48922.2021.01597}
 }
 
-@article{tan2021epmf,
+@article{tan2024epmf,
   author    = {Tan, Mingkui and Zhuang, Zhuangwei and Chen, Sitao and Li, Rong and Jia, Kui and Wang, Qicheng and Li, Yuanqing},
-  title     = {{EPMF}: Efficient Perception-aware Multi-sensor Fusion for 3D Semantic Segmentation},
-  journal   = {arXiv preprint arXiv:2106.15277},
-  year      = {2021},
+  title     = {{EPMF}: Efficient Perception-Aware Multi-Sensor Fusion for 3D Semantic Segmentation},
+  journal   = {IEEE Transactions on Pattern Analysis and Machine Intelligence (TPAMI)},
+  volume    = {46},
+  number    = {12},
+  pages     = {8258--8273},
+  year      = {2024},
+  doi       = {10.1109/TPAMI.2024.3402232},
   eprint    = {2106.15277},
   archivePrefix = {arXiv}
 }
@@ -49,17 +58,22 @@
 @inproceedings{yan20222dpass,
   author    = {Yan, Xu and Gao, Jiantao and Zheng, Chaoda and Zheng, Chao and Zhang, Ruimao and Cui, Shuguang and Li, Zhen},
   title     = {{2DPASS}: 2D Priors Assisted Semantic Segmentation on LiDAR Point Clouds},
-  booktitle = {Proceedings of the European Conference on Computer Vision (ECCV)},
+  booktitle = {Computer Vision -- ECCV 2022 (Lecture Notes in Computer Science)},
   year      = {2022},
+  doi       = {10.1007/978-3-031-19815-1_39},
   eprint    = {2207.04397},
   archivePrefix = {arXiv}
 }
 
-@article{cen2023cmdfusion,
+@article{cen2024cmdfusion,
   author    = {Cen, Jun and Zhang, Shiwei and Pei, Yixuan and Li, Kun and Zheng, Hang and Luo, Maochun and Zhang, Yingya and Chen, Qifeng},
-  title     = {{CMDFusion}: Bidirectional Fusion Network with Cross-modality Knowledge Distillation for {LIDAR} Semantic Segmentation},
+  title     = {{CMDFusion}: Bidirectional Fusion Network With Cross-Modality Knowledge Distillation for LiDAR Semantic Segmentation},
   journal   = {IEEE Robotics and Automation Letters (RA-L)},
-  year      = {2023},
+  volume    = {9},
+  number    = {1},
+  pages     = {771--778},
+  year      = {2024},
+  doi       = {10.1109/LRA.2023.3335771},
   eprint    = {2307.04091},
   archivePrefix = {arXiv}
 }
@@ -69,6 +83,7 @@
   title     = {{UniSeg}: A Unified Multi-Modal LiDAR Segmentation Network and the {OpenPCSeg} Codebase},
   booktitle = {Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
   year      = {2023},
+  doi       = {10.1109/ICCV51070.2023.01980},
   eprint    = {2309.05573},
   archivePrefix = {arXiv}
 }
@@ -77,7 +92,9 @@
   author    = {Zhang, Zhiwei and Zhang, Zhizhong and Yu, Qian and Yi, Ran and Xie, Yuan and Ma, Lizhuang},
   title     = {LiDAR-Camera Panoptic Segmentation via Geometry-Consistent and Semantic-Aware Alignment},
   booktitle = {Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
+  pages     = {3639--3648},
   year      = {2023},
+  doi       = {10.1109/ICCV51070.2023.00339},
   eprint    = {2308.01686},
   archivePrefix = {arXiv}
 }
@@ -85,8 +102,9 @@
 @inproceedings{mohan2026upfuse,
   author    = {Mohan, Rohit and Drews, Florian and Miron, Yakov and Cattaneo, Daniele and Valada, Abhinav},
   title     = {{UP-Fuse}: Uncertainty-guided LiDAR-Camera Fusion for 3D Panoptic Segmentation},
-  booktitle = {Robotics: Science and Systems (RSS)},
+  booktitle = {Robotics: Science and Systems XXII (RSS)},
   year      = {2026},
+  doi       = {10.15607/RSS.2026.XXII.048},
   eprint    = {2602.19349},
   archivePrefix = {arXiv}
 }
@@ -94,17 +112,20 @@
 @inproceedings{liu2023bevfusion,
   author    = {Liu, Zhijian and Tang, Haotian and Amini, Alexander and Yang, Xinyu and Mao, Huizi and Rus, Daniela and Han, Song},
   title     = {{BEVFusion}: Multi-Task Multi-Sensor Fusion with Unified Bird's-Eye View Representation},
-  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  booktitle = {2023 IEEE International Conference on Robotics and Automation (ICRA)},
   year      = {2023},
+  doi       = {10.1109/ICRA48891.2023.10160968},
   eprint    = {2205.13542},
   archivePrefix = {arXiv}
 }
 
 @inproceedings{ge2023metabev,
   author    = {Ge, Chongjian and Chen, Junsong and Xie, Enze and Wang, Zhongdao and Hong, Lanqing and Lu, Huchuan and Li, Zhenguo and Luo, Ping},
-  title     = {{MetaBEV}: Solving Sensor Failures for BEV Detection and Map Segmentation},
+  title     = {{MetaBEV}: Solving Sensor Failures for 3D Detection and Map Segmentation},
   booktitle = {Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
+  pages     = {8687--8697},
   year      = {2023},
+  doi       = {10.1109/ICCV51070.2023.00801},
   eprint    = {2304.09801},
   archivePrefix = {arXiv}
 }
@@ -139,6 +160,7 @@
   volume    = {34},
   pages     = {2173--2186},
   year      = {2025},
+  doi       = {10.1109/TIP.2025.3550011},
   eprint    = {2312.04484},
   archivePrefix = {arXiv}
 }
@@ -148,6 +170,7 @@
   title     = {{TASeg}: Temporal Aggregation Network for LiDAR Semantic Segmentation},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
   year      = {2024},
+  doi       = {10.1109/CVPR52733.2024.01450},
   eprint    = {2407.09751},
   archivePrefix = {arXiv}
 }
@@ -156,7 +179,9 @@
   author    = {Xu, Xiang and Kong, Lingdong and Wang, Song and Zhou, Chuanwei and Liu, Qingshan},
   title     = {Beyond One Shot, Beyond One Perspective: Cross-View and Long-Horizon Distillation for Better LiDAR Representations},
   booktitle = {Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
+  pages     = {25506--25518},
   year      = {2025},
+  doi       = {10.1109/ICCV51701.2025.02366},
   eprint    = {2507.05260},
   archivePrefix = {arXiv}
 }
@@ -165,7 +190,11 @@
   author    = {Kong, Lingdong and Xu, Xiang and Ren, Jiawei and Zhang, Wenwei and Pan, Liang and Chen, Kai and Ooi, Wei Tsang and Liu, Ziwei},
   title     = {Multi-Modal Data-Efficient 3D Scene Understanding for Autonomous Driving},
   journal   = {IEEE Transactions on Pattern Analysis and Machine Intelligence (TPAMI)},
+  volume    = {47},
+  number    = {5},
+  pages     = {3748--3765},
   year      = {2025},
+  doi       = {10.1109/TPAMI.2025.3535625},
   eprint    = {2405.05258},
   archivePrefix = {arXiv}
 }
@@ -173,8 +202,9 @@
 @inproceedings{osep2024sal,
   author    = {O{\v{s}}ep, Aljo{\v{s}}a and Meinhardt, Tim and Ferroni, Francesco and Peri, Neehar and Ramanan, Deva and Leal-Taix{\'e}, Laura},
   title     = {Better Call {SAL}: Towards Learning to Segment Anything in Lidar},
-  booktitle = {Proceedings of the European Conference on Computer Vision (ECCV)},
+  booktitle = {Computer Vision -- ECCV 2024 (Lecture Notes in Computer Science)},
   year      = {2024},
+  doi       = {10.1007/978-3-031-72933-1_5},
   eprint    = {2403.13129},
   archivePrefix = {arXiv}
 }
@@ -183,7 +213,9 @@
   author    = {Hu, Wenbo and Zhao, Hengshuang and Jiang, Li and Jia, Jiaya and Wong, Tien-Tsin},
   title     = {Bidirectional Projection Network for Cross Dimension Scene Understanding},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {14368--14377},
   year      = {2021},
+  doi       = {10.1109/CVPR46437.2021.01414},
   eprint    = {2103.14326},
   archivePrefix = {arXiv}
 }
@@ -193,6 +225,7 @@
   title     = {{OpenScene}: 3D Scene Understanding with Open Vocabularies},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
   year      = {2023},
+  doi       = {10.1109/CVPR52729.2023.00085},
   eprint    = {2211.15654},
   archivePrefix = {arXiv}
 }
@@ -201,7 +234,9 @@
   author    = {Jaritz, Maximilian and Vu, Tuan-Hung and de Charette, Raoul and Wirbel, {\'E}milie and P{\'e}rez, Patrick},
   title     = {{xMUDA}: Cross-Modal Unsupervised Domain Adaptation for 3D Semantic Segmentation},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {12602--12611},
   year      = {2020},
+  doi       = {10.1109/CVPR42600.2020.01262},
   eprint    = {1911.12676},
   archivePrefix = {arXiv}
 }
@@ -210,25 +245,30 @@
   author    = {Shin, Inkyu and Tsai, Yi-Hsuan and Zhuang, Bingbing and Schulter, Samuel and Liu, Buyu and Garg, Sparsh and Kweon, In So and Yoon, Kuk-Jin},
   title     = {{MM-TTA}: Multi-Modal Test-Time Adaptation for 3D Semantic Segmentation},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {16907--16916},
   year      = {2022},
+  doi       = {10.1109/CVPR52688.2022.01642},
   eprint    = {2204.12667},
   archivePrefix = {arXiv}
 }
 
 @inproceedings{wu2024ppt,
   author    = {Wu, Xiaoyang and Tian, Zhuotao and Wen, Xin and Peng, Bohao and Liu, Xihui and Yu, Kaicheng and Zhao, Hengshuang},
-  title     = {Towards Large-scale 3D Representation Learning with Multi-dataset Point Prompt Training},
+  title     = {Towards Large-Scale 3D Representation Learning with Multi-Dataset Point Prompt Training},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {19551--19562},
   year      = {2024},
+  doi       = {10.1109/CVPR52733.2024.01849},
   eprint    = {2308.09718},
   archivePrefix = {arXiv}
 }
 
 @inproceedings{puy2024scalr,
   author    = {Puy, Gilles and Gidaris, Spyros and Boulch, Alexandre and Sim{\'e}oni, Oriane and Sautier, Corentin and P{\'e}rez, Patrick and Bursuc, Andrei and Marlet, Renaud},
-  title     = {Revisiting the Distillation of Image Representations into Point Clouds for Autonomous Driving},
+  title     = {Three Pillars Improving Vision Foundation Model Distillation for Lidar},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
   year      = {2024},
+  doi       = {10.1109/CVPR52733.2024.02033},
   eprint    = {2310.17504},
   archivePrefix = {arXiv}
 }
@@ -236,8 +276,10 @@
 @inproceedings{xu2024superflow,
   author    = {Xu, Xiang and Kong, Lingdong and Shuai, Hui and Zhang, Wenwei and Pan, Liang and Chen, Kai and Liu, Ziwei and Liu, Qingshan},
   title     = {4D Contrastive Superflows are Dense 3D Representation Learners},
-  booktitle = {Proceedings of the European Conference on Computer Vision (ECCV)},
+  booktitle = {Computer Vision -- ECCV 2024 (Lecture Notes in Computer Science)},
+  pages     = {58--80},
   year      = {2024},
+  doi       = {10.1007/978-3-031-73232-4_4},
   eprint    = {2407.06190},
   archivePrefix = {arXiv}
 }
@@ -245,17 +287,20 @@
 @inproceedings{zheng2024magic,
   author    = {Zheng, Xu and Lyu, Yuanhuiyi and Zhou, Jiazhou and Wang, Lin},
   title     = {Centering the Value of Every Modality: Towards Efficient and Resilient Modality-agnostic Semantic Segmentation},
-  booktitle = {Proceedings of the European Conference on Computer Vision (ECCV)},
+  booktitle = {Computer Vision -- ECCV 2024 (Lecture Notes in Computer Science)},
   year      = {2024},
+  doi       = {10.1007/978-3-031-72890-7_12},
   eprint    = {2407.11344},
   archivePrefix = {arXiv}
 }
 
 @inproceedings{zheng2024any2seg,
   author    = {Zheng, Xu and Lyu, Yuanhuiyi and Wang, Lin},
-  title     = {Learning Modality-agnostic Representation for Semantic Segmentation from Any Modalities},
-  booktitle = {Proceedings of the European Conference on Computer Vision (ECCV)},
+  title     = {Learning Modality-Agnostic Representation for Semantic Segmentation from Any Modalities},
+  booktitle = {Computer Vision -- ECCV 2024 (Lecture Notes in Computer Science)},
+  pages     = {146--165},
   year      = {2024},
+  doi       = {10.1007/978-3-031-72754-2_9},
   eprint    = {2407.11351},
   archivePrefix = {arXiv}
 }
@@ -274,6 +319,7 @@
   title     = {{BEVSegFormer}: Bird's Eye View Semantic Segmentation From Arbitrary Camera Rigs},
   booktitle = {Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)},
   year      = {2023},
+  doi       = {10.1109/WACV56688.2023.00588},
   eprint    = {2203.04050},
   archivePrefix = {arXiv}
 }
@@ -291,16 +337,20 @@
   author    = {Zhang, Yujia and Wu, Xiaoyang and Lao, Yixing and Wang, Chengyao and Tian, Zhuotao},
   title     = {Concerto: Joint 2D-3D Self-Supervised Learning Emerges Spatial Representations},
   booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  pages     = {77509--77533},
   year      = {2025},
+  doi       = {10.52202/085713-2338},
   eprint    = {2510.23607},
   archivePrefix = {arXiv}
 }
 
-@article{wu2025sonata,
+@inproceedings{wu2025sonata,
   author    = {Wu, Xiaoyang and DeTone, Daniel and Frost, Duncan and Shen, Tianwei and Xie, Chris and Yang, Nan and Engel, Jakob and Newcombe, Richard and Zhao, Hengshuang and Straub, Julian},
   title     = {Sonata: Self-Supervised Learning of Reliable Point Representations},
-  journal   = {arXiv preprint arXiv:2503.16429},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {22193--22204},
   year      = {2025},
+  doi       = {10.1109/CVPR52734.2025.02067},
   eprint    = {2503.16429},
   archivePrefix = {arXiv}
 }
@@ -314,8 +364,26 @@
   archivePrefix = {arXiv}
 }
 
+@inproceedings{zhang2026utonia,
+  author    = {Zhang, Yujia and Wu, Xiaoyang and Yang, Yunhan and Fan, Xianzhe and Li, Han and Zhang, Yuechen and Huang, Zehao and Wang, Naiyan and Zhao, Hengshuang},
+  title     = {Utonia: Toward One Encoder for All Point Clouds},
+  booktitle = {International Conference on Machine Learning (ICML)},
+  year      = {2026},
+  eprint    = {2603.03283},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{sonarghare2025fisheyegaussianlift,
+  author    = {Sonarghare, Shubham and Deshpande, Prasad and Hogan, Ciaran and Kaliappan-Mahalingam, Deepika-Rani and Sistu, Ganesh},
+  title     = {{FisheyeGaussianLift}: BEV Feature Lifting for Surround-View Fisheye Camera Perception},
+  booktitle = {Proceedings of the Irish Machine Vision and Image Processing Conference (IMVIP)},
+  year      = {2025},
+  eprint    = {2511.17210},
+  archivePrefix = {arXiv}
+}
+
 @article{li2026bcafnet,
-  author    = {Li, Huchen and Huang, Wu-da and Liu, Haibing and Lei, Xiangda and Guan, Haiyan and Deng, Fei},
+  author    = {Li, Huchen and Huang, Wubiao and Liu, Haibing and Lei, Xiangda and Guan, Haiyan and Deng, Fei},
   title     = {{BCAFNet}: A Bi-Directional Cross-Modal Attention Network With 2-D--3-D Consistency for Multimodal Point Cloud Semantic Segmentation},
   journal   = {IEEE Transactions on Geoscience and Remote Sensing (TGRS)},
   volume    = {64},
@@ -330,7 +398,8 @@
   journal   = {Information Fusion},
   volume    = {108},
   pages     = {102370},
-  year      = {2024}
+  year      = {2024},
+  doi       = {10.1016/j.inffus.2024.102370}
 }
 
 @article{guan2025coseg,
@@ -351,7 +420,8 @@
   volume    = {40},
   number    = {15},
   pages     = {12538--12546},
-  year      = {2026}
+  year      = {2026},
+  doi       = {10.1609/aaai.v40i15.38248}
 }
 
 @inproceedings{han2026ipfp,
@@ -371,18 +441,9 @@
   archivePrefix = {arXiv}
 }
 
-@article{zhang2026utonia,
-  author    = {Zhang, Yujia and Wu, Xiaoyang and Yang, Yunhan and Fan, Xianzhe and Li, Han and Zhang, Yuechen and Huang, Zehao and Wang, Naiyan and Zhao, Hengshuang},
-  title     = {Utonia: Toward One Encoder for All Point Clouds},
-  journal   = {arXiv preprint arXiv:2603.03283},
-  year      = {2026},
-  eprint    = {2603.03283},
-  archivePrefix = {arXiv}
-}
-
 @article{tan2025robustseg,
   author    = {Tan, Jiaqi and Zheng, Xu and Liu, Yang},
-  title     = {Robust Multimodal Segmentation with Representation Regularization and Hybrid Prototype Distillation},
+  title     = {{RMMSS}: Towards Advanced Robust Multi-Modal Semantic Segmentation with Hybrid Prototype Distillation and Feature Selection (v1: Robust Multimodal Segmentation with Representation Regularization and Hybrid Prototype Distillation / RobustSeg)},
   journal   = {arXiv preprint arXiv:2505.12861},
   year      = {2025},
   eprint    = {2505.12861},
@@ -404,15 +465,6 @@
   journal   = {arXiv preprint arXiv:2510.24688},
   year      = {2025},
   eprint    = {2510.24688},
-  archivePrefix = {arXiv}
-}
-
-@article{sonarghare2025fisheyegaussianlift,
-  author    = {Sonarghare, Shubham and Deshpande, Prasad and Hogan, Ciaran and Kaliappan-Mahalingam, Deepika-Rani and Sistu, Ganesh},
-  title     = {{FisheyeGaussianLift}: BEV Feature Lifting for Surround-View Fisheye Camera Perception},
-  journal   = {arXiv preprint arXiv:2511.17210},
-  year      = {2025},
-  eprint    = {2511.17210},
   archivePrefix = {arXiv}
 }
 
