@@ -24,6 +24,7 @@
 | **[13_branch_and_fusion_solutions.md](./13_branch_and_fusion_solutions.md)** | **第三阶段：三分支方案库与去重原则** | 建立图像、点云、跨模态交互五层递进技术方案库（含通俗解释），确立独立机制隔离与功能去重表 |
 | **[14_cross_domain_transfer_and_temporal_T.md](./14_cross_domain_transfer_and_temporal_T.md)** | **第三阶段：跨领域迁移与时空专题 T** | `M1–M8` 跨领域迁移 12 问深度剖析 + nuScenes 时序 7 项硬核约束核查与 `PoinTTT` 预印本边界界定 |
 | **[15_unified_experiment_system_and_plan.md](./15_unified_experiment_system_and_plan.md)** | **第三阶段：统一六阶段实验体系** | 统一原有实验与 `B1–B25` 新实验至六阶段体系，明确执行层级、DAG 依赖、GPU 0/1 计划与未核实台账 |
+| **[sensor_heterogeneity_202611/](../sensor_heterogeneity_202611/README.md)** | **延伸专项（2026-11）：异构传感器与有限视场** | 多数据集传感器配置差异、固定不完整视觉覆盖（vs 随机缺失）、DITR 硬编码审计与 `EXP-HET-*` 实验规划 |
 
 ---
 

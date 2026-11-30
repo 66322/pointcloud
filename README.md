@@ -6,7 +6,7 @@
 |---|---|
 | AI / 开发者协作规范（接手前必读） | [AGENTS.md](AGENTS.md) · [实验记录模板](docs/RECORD_TEMPLATE.md) |
 | 接手项目，查最新回执 | [交接记录](docs/HANDOFF.md) · [实验总表](docs/EXPERIMENT_MASTER.md) |
-| 看本轮问题、对照和证据 | [基于 DITR 的实验计划](docs/research/20261126_proposal_experiments.md) · [论文与代码的数据流](docs/BASELINE_AND_DATAFLOW.md) |
+| 看本轮问题、对照和证据 | [基于 DITR 的实验计划](docs/research/20261126_proposal_experiments.md) · [论文与代码的数据流](docs/BASELINE_AND_DATAFLOW.md) · [异构传感器与不完整视觉覆盖专项调研](docs/research/sensor_heterogeneity_202611/README.md) |
 | 运行或预览 | [双卡运行手册](docs/PROPOSAL_RUNBOOK.md) · [正常六路默认配置](configs/training/proposal_20261126.json) |
 | 找旧实验、失败和逐类结果 | [路线索引](docs/EXPERIMENT_MATRIX.md) · [11 月 8 日五组十轮](docs/RESOURCE_EXPERIMENT_RUNBOOK.md) · [实验回执目录](records/experiments/README.md) |
 | 换电脑、同步回执 | [GitHub 同步约定](docs/GITHUB_SYNC.md) |
