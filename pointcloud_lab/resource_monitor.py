@@ -118,7 +118,7 @@ def gpu_info():
         return {"error": str(error)}
 
 
-def inventory():
+def inventory(*, include_gpu=True, data_paths=()):
     memory, cpu = memory_info(), cpu_info()
     cores = int(cpu["budget"])
     loader_workers = 4 if cores >= 12 else 2 if cores >= 6 else 1
@@ -127,7 +127,14 @@ def inventory():
     gib = 1024**3
     reserve = max(16*gib, available*.25) if available is not None else None
     cache = max(0, min(available*.5, available-reserve)) if available is not None else None
-    return {"at": timestamp(), "cpu_budget": cpu["budget"], "cpu": cpu, "memory": memory, "gpus": gpu_info(),
+    storage = {}
+    for source in data_paths:
+        path = Path(source).resolve(strict=True)
+        usage = shutil.disk_usage(path if path.is_dir() else path.parent)
+        storage[str(path)] = {"device_id": path.stat().st_dev, "total_bytes": usage.total,
+                              "used_bytes": usage.used, "free_bytes": usage.free}
+    return {"at": timestamp(), "cpu_budget": cpu["budget"], "cpu": cpu, "memory": memory,
+            "gpus": gpu_info() if include_gpu else None, "storage": storage,
             "shm": dict(zip(("total", "used", "free"), shutil.disk_usage("/dev/shm")))
                 if Path("/dev/shm").exists() else None,
             "recommendation": {
@@ -167,19 +174,22 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--pid", type=int)
     parser.add_argument("--interval", type=float, default=10)
+    parser.add_argument("--cpu-only", action="store_true", help="Skip GPU sampling")
+    parser.add_argument("--data-path", action="append", default=[], help="Optional registered data/cache filesystem")
     args = parser.parse_args()
     if args.interval <= 0:
         parser.error("Positive sampling interval required")
     output = Path(args.out)
     output.parent.mkdir(parents=True, exist_ok=True)
     if args.pid is None:
-        write_json(output, inventory())
+        write_json(output, inventory(include_gpu=not args.cpu_only, data_paths=args.data_path))
         print(output)
         return
     identity = process_identity(args.pid)
     with output.open("x", encoding="utf-8", buffering=1) as stream:
         while identity is not None and process_identity(args.pid) == identity:
-            stream.write(json.dumps(inventory(), ensure_ascii=False) + "\n")
+            stream.write(json.dumps(inventory(include_gpu=not args.cpu_only, data_paths=args.data_path),
+                                    ensure_ascii=False) + "\n")
             time.sleep(args.interval)
 
 

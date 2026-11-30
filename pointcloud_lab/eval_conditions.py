@@ -19,6 +19,9 @@ QUALITY = ("dark", "blur", "sparse", "dark_sparse")
 MISSING = {"triple_a": RING[::2], "triple_b": RING[1::2], "none": (),
            **{"only_" + c[4:].lower(): (c,) for c in RING}}
 CONDITIONS = ("clean", *ALIGN, *QUALITY, *MISSING, *SE3_CONDITIONS)
+HET_CONDITIONS = ("clean", "only_front", "only_back", "random_one", "triple_a", "triple_b", "none")
+HET_COVERAGE_LEVELS = ("none", "front_center_50", "only_front", "front_three", "clean")
+HET_EXTRA_CONDITIONS = ("front_center_50", "front_three")
 
 
 def proposal_condition_description(condition):

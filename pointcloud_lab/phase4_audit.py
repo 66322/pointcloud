@@ -19,6 +19,10 @@ def audit(run, root, spec):
     frozen = {j["id"]: j for j in jobs}
     if len(frozen) != len(jobs):
         raise ValueError("Duplicate frozen job IDs")
+    unresolved_edges = {j["id"]: sorted(set(j.get("dependencies", ())) - frozen.keys()) for j in jobs}
+    early_terminal = {j["id"]: [parent for parent in j.get("dependencies", ()) if parent in frozen and
+                                frozen[parent]["status"] not in {"completed", "reused"}]
+                      for j in jobs if j["status"] in {"completed", "reused"}}
     _, static, static_pending = expand(spec, root, run)
     current = {j["id"]: j for j in static}
     selection = optional(run / "selection.json")
@@ -58,6 +62,8 @@ def audit(run, root, spec):
         "queue_updated_at": observed.get("updated_at"), "run_status": optional(run / "status.json"),
         "static_counts": count(static), "frozen_counts": count(jobs),
         "frozen_status_counts": dict(Counter(j["status"] for j in jobs)),
+        "missing_dependency_ids": {k: v for k, v in unresolved_edges.items() if v},
+        "completed_with_unfinished_dependencies": {k: v for k, v in early_terminal.items() if v},
         "current_only": {key: {field: current[key].get(field) for field in common_fields}
                          for key in sorted(current.keys() - frozen.keys())},
         "frozen_only": {key: {field: frozen[key].get(field) for field in common_fields}

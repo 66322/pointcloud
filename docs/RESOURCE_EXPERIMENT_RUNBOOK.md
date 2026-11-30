@@ -3,6 +3,26 @@
 编制于 2026-11-08，Asia/Shanghai。代码从 GitHub main 的 5a9e16e 接续。
 历史服务器证据截至 11 月 2 日回执，本文件的新增配置待用户在服务器执行。
 
+## Phase 5 常规资源检查
+
+接续材料提供的历史单卡短训中，Workers 4 的训练约 0.60 秒/步、阻塞取数 120–200 ms。Workers 16、Prefetch 2 时约 0.4865 秒/步、取数约 0.29 ms、GPU 利用率中位数约 84%、峰值显存约 20,229 MiB。此次无该窗口的服务器原始日志与双卡稳态回执，配置选择保留其历史条件。
+
+新 Phase 5 队列启动时读取 CPU affinity 与各层 cgroup 配额后取较小值。派发记录共同 CPU 预算、每卡有效 worker 和评测 I/O 线程，并为主进程与 CPU 诊断保留位置。Workers 16 和 Prefetch 2 可作为有证据的候选资源配置，按两卡合计负载核定。已有冻结运行沿用已登记的生效参数。训练预算、Batch 6 和模型流程按各实验协议执行。CPU 覆盖统计使用单独 CPU 队列，可在实际资源有余量时并行。
+
+训练保留有界前取、persistent workers、pinned memory、非阻塞传输和每 worker 单线程。增强前解码缓存按实际读取统计命中和请求数。评测采用同帧有限 DINO 缓存及有序 I/O，输出真实等待、帧吞吐和命中次数。D0 每帧共享原始投影和固定参考分组，历史影像分支只读取实际保留的视角。跨任务前景特征、随机增强后的视觉特征和多模型权重驻留需另外验证收益与预算。
+
+训练总步、取数、样本/点吞吐和最高显存低频记录。既有 `profile_steps` 窗口分别累计 H2D、forward、backward、optimizer 和可观测的图像骨干、点云编码/解码、融合投影时间。模块计时可能相互包含，完整教师成本包含在总 forward。AMP 类型、FlashAttention、稀疏 CUDA、TF32 和 BF16 的改动各自需要同数据、同配置、同硬件配对。
+
+从 Phase 5 独立检出执行本机配额与空间核查。采样时只传已知项目子进程 PID；需要 GPU 实测时移除 `--cpu-only`，工具固定查询 GPU 0/1。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_phase5
+CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.resource_monitor --cpu-only \
+  --data-path /home/jovyan/zzx/pointcloud_data --out runs/_launch/phase5_resource_inventory.json
+~~~
+
+先核对 CPU/内存限制、`/dev/shm`、数据与缓存所在文件系统和 I/O 压力。结合已完成短训证据与双卡实际窗口决定是否改变 worker 或缓存。只为区分当前瓶颈运行必要的新配对。已结束的单项可以立即导出阶段、依赖和采样性能证据。[阶段性导出命令](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
+
 ## Phase 4 暂停后恢复训练吞吐
 
 适用于已暂停的 `phase4_full_20261130_r01`。先测一组 16 Workers、Prefetch 2，使用真实 Control、冻结队列的路径和训练协议、Batch 6、seed 20261101。默认预热 40 步，再计量 120 步。参考已有第 1,560 步记录与 11 月 1 日历史回执。[当前与历史证据对比](../records/analyses/phase4_loader_throughput_20261130.md)

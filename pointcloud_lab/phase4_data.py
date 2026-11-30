@@ -6,7 +6,7 @@ import numpy as np
 from .common import resolve_raw
 from .sensor_profile import NUSCENES
 from .phase4_methods import (
-    BACKBONE_METHODS, DEPTH_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RAW_DEPTH_METHODS,
+    BACKBONE_METHODS, DEPTH_METHODS, NAMED_ROUTE_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RAW_DEPTH_METHODS,
     RING_METHODS, SMALL_UPSAMPLING_METHODS, TEMPORAL_METHODS,
 )
 
@@ -23,7 +23,8 @@ def configure_point_backbone(backbone, method):
         backbone["shuffle_orders"] = False
 
 
-def configure_phase4_data(split, methods):
+def configure_phase4_data(split, methods, *, named_views=False, teacher_training=False):
+    point_only = methods & POINT_ONLY_METHODS and not teacher_training
     if methods & RAW_DEPTH_METHODS:
         from pointcept.datasets.transform import TRANSFORMS
 
@@ -37,7 +38,7 @@ def configure_phase4_data(split, methods):
         if not image_steps or any(not s["type"].startswith("Image") for s in steps[:image_steps[-1] + 1]):
             raise ValueError("Original-depth raster requires image transforms before point transforms")
         steps.insert(image_steps[-1] + 1, {"type": name})
-    if methods & POINT_ONLY_METHODS:
+    if point_only:
         split["with_images"] = False
         split["transform"] = [step for step in split["transform"] if not step["type"].startswith("Image")]
         if split.get("test_mode"):
@@ -49,9 +50,11 @@ def configure_phase4_data(split, methods):
         transforms += [test["voxelize"], *test["post_transform"]]
     for step in transforms:
         if step["type"] in {"GridSample", "Collect"}:
-            if methods & POINT_ONLY_METHODS:
+            if point_only:
                 step["keys"] = tuple(key for key in step["keys"] if not key.startswith("image"))
             keys = ("lab_depth",) if methods & DEPTH_METHODS else ()
+            if named_views and methods & NAMED_ROUTE_METHODS:
+                keys += ("lab_camera_keep",)
             if methods & RING_METHODS:
                 keys += ("lab_ring", "lab_scan_index")
             if methods & TEMPORAL_METHODS:
@@ -181,7 +184,7 @@ class ImmutableImages(np.ndarray):
         return self
 
 
-def previous_images(xyz, current, previous, data_root, output_hw=PAST_IMAGE_HW, *, max_age_seconds=1.5):
+def previous_images(xyz, current, previous, data_root, output_hw=PAST_IMAGE_HW, *, max_age_seconds=1.5, keep=None):
     from PIL import Image
     from .geometry import project
     from .view_coverage import previous_coordinates
@@ -198,6 +201,8 @@ def previous_images(xyz, current, previous, data_root, output_hw=PAST_IMAGE_HW, 
         mean = np.asarray([.485, .456, .406], dtype=np.float32)
         std = np.asarray([.229, .224, .225], dtype=np.float32)
         for index, name in enumerate(names):
+            if keep is not None and not keep[index]:
+                continue
             camera = previous["cams"].get(name)
             if camera is None:
                 continue
@@ -258,5 +263,7 @@ class PastFrameReader:
                 history[valid, 4] = np.linalg.norm(old[row[valid], :3], axis=1) / 50.
         raw["lab_history"] = history
         if self.read_images:
-            raw.update(previous_images(xyz, current, previous, self.dataset.data_root))
+            keep = raw.get("lab_camera_keep")
+            raw.update(previous_images(xyz, current, previous, self.dataset.data_root,
+                                       keep=keep[0] if keep is not None and len(keep) else None))
         return raw

@@ -2,6 +2,7 @@
 
 from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, PHASE4_METHODS, SMALL_UPSAMPLER_CONTROL,
                              SMALL_UPSAMPLING_METHODS)
+from .eval_conditions import HET_COVERAGE_LEVELS
 
 CALIBRATION_METHODS = ("p_calib_aux", "p_calib_se3", "p_calib_oracle")
 PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_geom", "p_imgdepth", "p_reject", "p_oneway",
@@ -31,9 +32,11 @@ def validate_protocol(protocol):
     if not 0 < protocol["camera_dropout"] < 1:
         raise ValueError("camera_dropout must be between zero and one")
     methods = protocol["methods"]
-    if "het_training" in protocol and (protocol["het_training"] not in {"only_front", "random_one"}
-                                       or methods != ["control"] or protocol.get("proposal_inputs")):
-        raise ValueError("Named Phase 5 training requires the original fusion control architecture")
+    if "het_training" in protocol and (protocol["het_training"] not in {*HET_COVERAGE_LEVELS, "random_one"}
+                                       or protocol.get("proposal_inputs")):
+        raise ValueError("Named Phase 5 training requires registered native image conditions")
+    if "het_lidar_distill" in methods and protocol.get("het_training") in {None, "none"}:
+        raise ValueError("The Phase 5 LiDAR student requires a named teacher condition with images")
     if "proposal_inputs" in protocol and protocol["proposal_inputs"] is not True:
         raise ValueError("proposal_inputs must be true when supplied")
     if "proposal_training" in protocol and (

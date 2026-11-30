@@ -1,7 +1,11 @@
 """Publish a small reviewed evidence bundle; no git command is executed."""
 import argparse
+from collections import deque
+from itertools import islice
+import re
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from .common import read_json, write_json
 from .training_protocol import METHODS
@@ -9,7 +13,7 @@ from .training_protocol import METHODS
 ALLOWED = (
     "status.json", "preflight.json", "summary.json", "confusions.json", "per_class.csv", "stf_tokens.json",
     "report.md", "provenance.json", "model_audit.json", "runtime.json", "tokens.json",
-    "comparison.csv",
+    "comparison.csv", "coverage_curve.csv",
     "smoke_equivalence.json",
     "protocol.json", "experiment.json", "first_step.json", "config.py", "trajectory.jsonl",
     "plan.json", "screen_protocol.json", "medium_protocol.json", "queue.json", "reuse.json",
@@ -37,6 +41,10 @@ def export(source, target):
         return export_proposal(source, target)
     files = {source / name for name in ALLOWED if (source / name).is_file()}
     files.update(source.glob("*_protocol.json"))
+    trajectory = source / "trajectory.jsonl"
+    sampled = trajectory in files and trajectory.stat().st_size > 2_000_000
+    if sampled:
+        files.remove(trajectory)
     files = sorted(files)
     if any(x.stat().st_size > 5_000_000 for x in files) or sum(x.stat().st_size for x in files) > 10_000_000:
         raise ValueError("Evidence bundle too large; review before publication")
@@ -45,6 +53,15 @@ def export(source, target):
     for path in files:
         shutil.copy2(path, target / path.name)
         manifest[path.name] = {"bytes": path.stat().st_size}
+    if sampled:
+        sample = target / "trajectory_sample.jsonl"
+        with trajectory.open(encoding="utf-8") as stream:
+            first = list(islice(stream, 24))
+            last = deque(stream, maxlen=120)
+        sample.write_text("".join((*first, *last)), encoding="utf-8")
+        manifest[sample.name] = {"bytes": sample.stat().st_size,
+                                 "source_bytes": trajectory.stat().st_size,
+                                 "selection": "first 24 and final 120 original records"}
     if queue.is_file():
         runtime = source / "resources"
         revisions = sorted((runtime / "revisions").glob("*.json"))
@@ -90,12 +107,62 @@ def export(source, target):
                 export(child, target / "jobs" / child.name)
 
 
+def export_job(source, key, target):
+    """Freeze one terminal node without writing to its queue or weight directory."""
+    source, target = Path(source).resolve(strict=True), Path(target).resolve()
+    if not re.fullmatch(r"[\w-]+", key) or target.is_relative_to(source) or target.exists():
+        raise ValueError("Expected a registered job ID and a fresh record outside the run")
+    queued = read_json(source / "queue.json")
+    jobs = {row["id"]: row for row in queued["jobs"]}
+    job = jobs.get(key)
+    if job is None or job["status"] not in {"completed", "reused", "failed", "blocked"}:
+        raise ValueError("Select a terminal job from this queue")
+    inputs = source / "jobs"
+    directory = Path(job.get("output") or inputs / key).resolve()
+    local = directory.parent == inputs.resolve()
+    state_path = directory / "status.json"
+    if job["status"] != "reused" and not local:
+        raise ValueError("Job output leaves the registered run")
+    if job["status"] == "completed" and (not state_path.is_file() or
+                                        read_json(state_path).get("status") != "completed"):
+        raise ValueError("Completed queue entry has no corresponding completed status")
+    receipt = {k: job.get(k) for k in ("id", "kind", "phase", "method", "het_model", "condition", "status",
+                                       "started_at", "ended_at", "exit_code", "error", "groups")}
+    receipt["run_id"] = source.name
+    receipt["queue_updated_at"] = queued.get("updated_at")
+    receipt["dependencies"] = {parent: jobs.get(parent, {}).get("status") for parent in job["dependencies"]}
+    receipt["consumers"] = {row["id"]: row["status"] for row in jobs.values() if key in row["dependencies"]}
+    receipt["reused_output"] = (directory.relative_to(source.parent).as_posix()
+                                if job["status"] == "reused" and directory.is_relative_to(source.parent) else None)
+    snapshot = source / "code/snapshot.json"
+    if snapshot.is_file():
+        receipt["source_snapshot"] = read_json(snapshot)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".record-", dir=target.parent) as temporary:
+        staged = Path(temporary) / "job"
+        if local and state_path.is_file() and job["status"] != "reused":
+            export(directory, staged)
+        else:
+            staged.mkdir()
+            (staged / "README.md").write_text(
+                "# Experiment evidence\n\nSee job_receipt.json for the terminal status and evidence link.\n",
+                encoding="utf-8")
+        write_json(staged / "job_receipt.json", receipt)
+        if target.exists():
+            raise FileExistsError(target)
+        staged.rename(target)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True)
     parser.add_argument("--record", required=True)
+    parser.add_argument("--job", help="Export a single terminal job while its campaign continues")
     args = parser.parse_args()
-    export(args.run, args.record)
+    if args.job:
+        export_job(args.run, args.job, args.record)
+    else:
+        export(args.run, args.record)
     print(f"Review {args.record}, then git add that exact directory")
 
 

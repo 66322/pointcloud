@@ -214,16 +214,19 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
     from .training_models import install_treatment, load_full_state
 
     dev = torch.device(device)
+    named = method == "het_lidar_distill"
     protocol = validate_protocol({
         "id": f"smoke_{method}", "epochs": 2, "batch_size": 2, "workers": 0, "prefetch_factor": 1,
         "seed": 20261101, "max_lr": .001, "block_lr_ratio": .1, "gate_hidden": 16,
         "camera_dropout": .2, "methods": ["control", method],
+        **({"het_training": "only_front"} if named else {}),
     })
     gen = torch.Generator(device=dev).manual_seed(20261101)
     torch.manual_seed(20261101)
     build, api = mock_ditr()
     model = build()
-    install_treatment(model, api, method, protocol, resources=resources, reloading=method in BACKBONE_METHODS)
+    install_treatment(model, api, method, protocol, resources=resources, reloading=method in BACKBONE_METHODS,
+                      teacher_training=named)
     model.to(dev).train()
     matched_small = method in SMALL_UPSAMPLING_METHODS
     n, v = 24, 2 if matched_small else 6
@@ -231,6 +234,7 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
     data = {
         "coord": torch.randn(n, 3, device=dev, generator=gen),
         "feat": torch.randn(n, 4, device=dev, generator=gen),
+        "grid_coord": torch.arange(n, device=dev)[:, None].expand(-1, 3).int(),
         "offset": torch.tensor([n], device=dev),
         "unmix3d_offset": torch.tensor([n // 2, n], device=dev),
         "image": torch.randn(2, v, 3, image_size, image_size, device=dev, generator=gen),
@@ -248,6 +252,19 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
                     lab_past_coord=data["image_coord"].clone(),
                     lab_past_age=torch.full(data["image"].shape[:2], .5, device=dev))
     data["image_mask"][::3] = False
+    distillation_points, student_before = None, None
+    if named:
+        data["image_mask"][:, 1:] = False
+        observed = model(data)
+        if "lab_distillation_loss" not in observed or observed["lab_distillation_points"] <= 0:
+            raise RuntimeError("Distillation received no supervised visible points")
+        distillation_points = int(observed["lab_distillation_points"])
+        student_before = model.seg_head.weight.detach().clone()
+        supervised = model(dict(data, image_mask=torch.zeros_like(data["image_mask"])))
+        observed_grad, = torch.autograd.grad(observed["loss"], model.seg_head.weight)
+        supervised_grad, = torch.autograd.grad(supervised["loss"], model.seg_head.weight)
+        if torch.allclose(observed_grad, supervised_grad):
+            raise RuntimeError("Teacher loss did not change a student gradient")
     if method in RAW_DEPTH_METHODS:
         from .phase4_data import BuildRawDepthBuffer
 
@@ -265,6 +282,10 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
         "b19_fixed_slkd", "b19_ema_slkd", "b19_selective_ema_slkd"} else None
     teacher_before = teacher_head.weight.detach().clone() if teacher_head is not None else None
     result = verify_update(model, data, opt, device=dev.type, steps=1 if matched_small else 3)
+    if named:
+        if torch.equal(student_before, model.seg_head.weight):
+            raise RuntimeError("The LiDAR student head did not update")
+        result.update(distillation_points=distillation_points, student_head_updated=True)
     if teacher_head is not None:
         updated = not torch.equal(teacher_before, teacher_head.weight)
         if teacher_head.training or teacher_head.weight.grad is not None or updated != ("ema" in method):
@@ -296,10 +317,13 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
     return dict(result, method=method, visual_effect=visual_effect, strict_reload=True)
 
 
-def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
+def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=None):
     if gpu not in {"0", "1"}:
         raise ValueError("Only physical GPU 0 or 1 is permitted")
     paths, protocol = read_json(paths_file), read_protocol(protocol_file)
+    if named_condition:
+        protocol = validate_protocol(dict(protocol, het_training=named_condition,
+                                          methods=["control"] if method == "control" else ["control", method]))
     if method not in protocol["methods"]:
         raise ValueError("Requested method is absent from the selected protocol")
     os.environ["CUDA_VISIBLE_DEVICES"] = gpu
@@ -340,7 +364,11 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
             "epoch": protocol["epochs"], "eval_epoch": protocol["epochs"], "resume": False,
         })
         cfg.data.train.data_root = paths["data_root"]
-        configure_phase4_data(cfg.data.train, {method})
+        named = protocol.get("het_training")
+        distilling = method == "het_lidar_distill"
+        from .phase4_methods import NAMED_ROUTE_METHODS
+
+        configure_phase4_data(cfg.data.train, {method}, named_views=bool(named), teacher_training=distilling)
         configure_point_backbone(cfg.model.backbone, method)
         proposal = protocol.get("proposal_inputs")
         camera_calibration = protocol.get("proposal_training") == "se3_calibration"
@@ -356,8 +384,13 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
                                               calibration=camera_calibration)
         elif method in DEPTH_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, method)
-        elif method in TEMPORAL_METHODS:
-            dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"),
+        if named:
+            from .het_coverage import NamedCameraReader
+
+            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, named,
+                                                 route_cameras=method in NAMED_ROUTE_METHODS)
+        if method in TEMPORAL_METHODS:
+            dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
                                                read_images=method in PAST_IMAGE_METHODS)
         if method in TEMPORAL_METHODS:
             row = next((i for i, info in enumerate(dataset.data_list)
@@ -379,7 +412,8 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
                 model = torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)
             if initial and method not in FRESH_POINT_METHODS:
                 load_full_state(model, paths["weight"])
-            install_treatment(model, api, method, protocol, resources=paths, reloading=not initial)
+            install_treatment(model, api, method, protocol, resources=paths, reloading=not initial,
+                              teacher_training=distilling and initial)
             return model.cuda()
 
         model = build(True)
@@ -393,7 +427,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
                                steps=3 if method in PAST_IMAGE_METHODS else 1)
         state = Path(tmp) / "real.pth"
         torch.save({"state_dict": model.state_dict()}, state)
-        if proposal or method in POINT_ONLY_METHODS:
+        if named or proposal or method in POINT_ONLY_METHODS:
             evidence = batch
         else:
             evidence = EvaluationAssignment(None).prepare(batch)
@@ -486,6 +520,9 @@ def main():
     parser.add_argument("--method", default="all")
     parser.add_argument("--paths")
     parser.add_argument("--protocol")
+    from .eval_conditions import HET_COVERAGE_LEVELS
+
+    parser.add_argument("--named-condition", choices=(*HET_COVERAGE_LEVELS, "random_one"))
     parser.add_argument("--gpu", choices=("0", "1"), default="0")
     args = parser.parse_args()
     if args.mode == "mock_ditr_e2e":
@@ -508,7 +545,7 @@ def main():
             elif args.mode == "real_litept_backbone":
                 result = verify_litept_backbone(args.paths, args.gpu)
             else:
-                result = run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu)
+                result = run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu, args.named_condition)
             print(json.dumps(result, indent=2))
 
 

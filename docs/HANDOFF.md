@@ -1,5 +1,12 @@
 # 两台电脑的当前交接记录
 
+## 2026 年 12 月 1 日 Phase 5 机制训练和资源续做
+
+- P1-B 固定前视按 12 组直接对照接入，同 P1-A 七个测试条件。P1-C 增加中央半宽与前向三路，计算实际覆盖曲线。固定教师蒸馏学生只用点云推理，CPU 模拟已检查教师损失改变梯度、学生参数更新和严格恢复。[实验协议](research/sensor_heterogeneity_202611/PHASE5.md)
+- SemanticKITTI 真数据 `08/000000` 已完成本地 CPU 首帧读取，匹配 123,389 原点及标签、1226×370 RGB、`P2 @ Tr` 和时间表。全点覆盖 16.18%，有效点覆盖 15.04%。完整序列以及正式训练和评测尚无 CUDA 回执。[真实首帧回执](../records/experiments/het_p2_sk_native_frame08_20261201/README.md)
+- 增加两卡共享 CPU 派发预算、HET 摘要压缩、分段计时、缓存命中和单项归档。D0/D1 的队列完成摘要契约已补齐，已有 D1 统计维持复用。新 Phase 5 只从独立检出启动。[资源手册](RESOURCE_EXPERIMENT_RUNBOOK.md#phase-5-常规资源检查) · [队列与单项归档](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
+- Phase 4 695 项队列、208 训、49 前置诊断均为历史回执。此次无可用服务器会话和实时冻结队列文件。下一步先用只读审计回传状态与依赖，核对复用及 GPU 队列终态，再做新路径的真实单帧和必要的双卡性能观察。
+
 ## 2026 年 12 月 1 日 Phase 5 异构传感器接续
 
 - 专项分支 `survey/heterogeneous-sensor-fov` 的 `7c153aa` 已进入 main。七个问题、固定点集和共同测试矩阵见 [Phase 5 协议](research/sensor_heterogeneity_202611/PHASE5.md)。

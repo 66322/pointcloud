@@ -9,8 +9,10 @@ import sys
 
 from . import campaign, diagnostic_campaign, proposal_queue
 from .common import fresh_dir, git_state, load_infos, read_json, timestamp, write_json
-from .eval_conditions import condition_description, local_occlusion_description, proposal_condition_description
-from .phase4_methods import DIRECT_CONTROLS, EXTERNAL_METHODS, POINT_PROBE_METHODS, point_probe_runtime_error
+from .eval_conditions import (HET_CONDITIONS, HET_COVERAGE_LEVELS, condition_description,
+                              local_occlusion_description, proposal_condition_description)
+from .phase4_methods import (DIRECT_CONTROLS, EXTERNAL_METHODS, NAMED_ROUTE_METHODS, POINT_ONLY_METHODS,
+                             POINT_PROBE_METHODS, TEMPORAL_METHODS, point_probe_runtime_error)
 
 
 def expand(suite, root, output, groups=(), resources=None, method=None, *, allow_blocked=False):
@@ -20,6 +22,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
     if len(stages) != len(suite["stages"]) or set(groups) - stages.keys():
         raise ValueError("Duplicate or unknown suite stage")
     jobs, protocols, pending, terminal, signature, selected = [], {}, {}, {}, {}, set()
+    named_nodes = {}
     if groups:
         todo = list(groups)
         while todo:
@@ -48,16 +51,19 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
             visit.remove(stage_id)
             progressed = True
             if stage.get("task") == "het_training":
-                if method or any(dep in pending for dep in deps):
-                    pending[stage_id] = "统一训练矩阵需要全部直接对照"
+                if any(dep in pending for dep in deps):
+                    pending[stage_id] = "前置依赖不可用"
                     continue
                 spec = read_json(root / stage["config"])
                 if "epochs" in stage:
-                    spec = dict(spec, id=f"het_p1a_{stage['epochs']}ep", epochs=stage["epochs"])
-                batch, cohort = het_training_jobs(stage_id, spec, output)
+                    spec = dict(spec, epochs=stage["epochs"])
+                variants, missing = het_variants(stage, method, resources)
+                if missing:
+                    pending[stage_id] = missing
+                batch, cohort, ids = het_training_jobs(stage_id, spec, output, variants, named_nodes)
                 jobs.extend(batch)
                 protocols.update(cohort)
-                terminal[stage_id] = [j["id"] for j in batch]
+                terminal[stage_id] = ids
                 continue
             if stage.get("task") in {"diagnostics", "view_coverage"}:
                 selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN"}
@@ -201,37 +207,94 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
             terminal[stage_id] = list(dict.fromkeys(stage_ids))
         if not progressed:
             raise ValueError("Suite dependencies contain a cycle")
-    if method and not any(job["method"] == method for job in jobs) and not (
+    if method and not any(method in (job["method"], job.get("het_model")) for job in jobs) and not (
             allow_blocked and any(isinstance(reason, dict) and method in reason for reason in pending.values())):
         raise ValueError(f"Method is unavailable in the selected runnable stages: {method}; {pending}")
     return protocols, jobs, pending
 
 
-def het_training_jobs(stage, spec, output):
-    from .het_coverage import CONDITIONS
+def het_variants(stage, method, paths):
+    matrix = stage.get("matrix")
+    if matrix == "mechanisms":
+        pairs = stage["pairs"]
+        chosen = list(dict.fromkeys((*(pairs.values()), *pairs)))
+        if method:
+            if method not in chosen:
+                return [], {}
+            chosen = list(dict.fromkeys((pairs.get(method, method), method)))
+        missing = {}
+        if paths is not None and any(name in TEMPORAL_METHODS for name in chosen):
+            source = Path(paths.get("nuscenes_samples") or
+                          Path(paths.get("data_root", ".")) / "raw/v1.0-trainval/sample.json")
+            if not source.is_file():
+                missing = {name: "需要真实 nuScenes sample.json" for name in chosen if name in TEMPORAL_METHODS}
+        return [(name, name, "only_front", HET_CONDITIONS, pairs.get(name, name))
+                for name in chosen if name not in missing], missing
+    if matrix == "coverage":
+        online = ("control", "valid_both", "b6_knn_prop")
+        if method and method not in {*online, "het_lidar_distill", "b9_lidar_only"}:
+            return [], {}
+        arms = [("point_only", "b9_lidar_only", None, ("point_only",), "point_only")]
+        for condition in HET_COVERAGE_LEVELS:
+            if method in (None, *online):
+                arms.extend((f"{name}_{condition}", name, condition, (condition,), f"control_{condition}")
+                            for name in online if name in {"control", method} or method is None)
+            if condition != "none" and method in (None, "het_lidar_distill"):
+                arms.append((f"distill_{condition}", "het_lidar_distill", condition, ("point_only",), "point_only"))
+        return arms, {}
+    if method:
+        return [], {}
+    return [(arm, "b9_lidar_only" if arm == "point_only" else "control", condition, tests, "full")
+            for arm, condition, tests in (("full", None, HET_CONDITIONS),
+                                           ("only_front", "only_front", HET_CONDITIONS),
+                                           ("random_one", "random_one", HET_CONDITIONS),
+                                           ("point_only", None, ("point_only",)))], {}
+
+
+def het_training_jobs(stage, spec, output, variants, index):
     from .training_protocol import validate_protocol
 
     if spec["seed"] != 20261101 or spec["methods"] != ["control", "b9_lidar_only"]:
         raise ValueError("Phase 5 needs the shared seed and independent point-only control")
-    jobs, protocols = [], {}
-    for arm in ("full", "only_front", "random_one", "point_only"):
-        method = "b9_lidar_only" if arm == "point_only" else "control"
+    jobs, protocols, ids = [], {}, []
+    for arm, method, condition, conditions, control in variants:
         phase = f"{stage}_{arm}"
         protocol = dict(spec, methods=[method] if method == "control" else spec["methods"])
-        if arm in {"only_front", "random_one"}:
-            protocol["het_training"] = arm
-        protocols[phase] = validate_protocol(protocol)
-        fields = {"phase": phase, "groups": [stage], "status": "pending", "proposal": False}
-        train = f"{stage}__{arm}_train"
-        jobs.append(dict(fields, id=train, kind="train", method=method, dependencies=[],
-                         output=str(output / "jobs" / train), checkpoint_layout="split",
-                         protected_weight=True, retain_optimizer=True))
-        for name in (("point_only",) if arm == "point_only" else CONDITIONS):
+        if method not in protocol["methods"]:
+            protocol["methods"] = ["control", method]
+        if condition and (condition != "clean" or method in NAMED_ROUTE_METHODS or method == "het_lidar_distill"):
+            protocol["het_training"] = condition
+        protocol = validate_protocol(protocol)
+        key = (method, json.dumps({k: v for k, v in protocol.items() if k not in {"id", "methods"}}, sort_keys=True))
+        fields = {"phase": phase, "status": "pending", "proposal": False}
+        registered = index.get((key, None))
+        if registered is None:
+            train = f"{stage}__{arm}_train"
+            registered = dict(fields, id=train, kind="train", method=method, groups=[stage], dependencies=[],
+                              output=str(output / "jobs" / train), checkpoint_layout="split",
+                              protected_weight=True, retain_optimizer=True)
+            index[key, None] = registered
+            jobs.append(registered)
+            protocols[phase] = protocol
+        elif stage not in registered["groups"]:
+            registered["groups"].append(stage)
+        train = registered["id"]
+        ids.append(train)
+        for name in conditions:
             job = f"{stage}__{arm}_{name}"
-            jobs.append(dict(fields, id=job, kind="eval", method=arm, control_method="full",
-                             condition=name, het_condition=name, train_job=train, dependencies=[train],
-                             output=str(output / "jobs" / job), metrics_only=True))
-    return jobs, protocols
+            registered = index.get((key, name))
+            if registered is None:
+                registered = dict(fields, id=job, kind="eval", method=arm, control_method=control, het_model=method,
+                                  groups=[stage],
+                                  condition=name, het_condition=name, train_job=train, dependencies=[train],
+                                  output=str(output / "jobs" / job), metrics_only=True, het_comparisons={})
+                index[key, name] = registered
+                jobs.append(registered)
+            elif stage not in registered["groups"]:
+                registered["groups"].append(stage)
+            registered["het_comparisons"][stage] = {"method": arm, "control": control, "training_condition": condition}
+            ids.append(registered["id"])
+    return jobs, protocols, ids
 
 
 def command(job, output, by_id, frames):
@@ -257,26 +320,45 @@ def command(job, output, by_id, frames):
 
 def report(output, jobs):
     rows = []
-    observed = {(group, job["condition"], job["method"]): job.get("summary", {}).get("miou_pct")
-                for job in jobs if job["kind"] == "eval" for group in job["groups"]}
-    for job in jobs:
-        if job["kind"] != "eval":
-            continue
+    evaluations = [(group, job, job.get("het_comparisons", {}).get(group, {}))
+                   for job in jobs if job["kind"] == "eval" for group in job["groups"]]
+    observed = {(group, job["condition"], contrast.get("method", job["method"])): job.get("summary", {}).get("miou_pct")
+                for group, job, contrast in evaluations}
+    coverage_curves = []
+    for group, job, contrast in evaluations:
         score = job.get("summary", {}).get("miou_pct")
-        for group in job["groups"]:
-            control = DIRECT_CONTROLS.get(job["method"], job["control_method"])
-            base = observed.get((group, job["condition"], control))
-            delta = None if base is None or score is None else round(score - base, 4)
-            rows.append({"group": group, "method": job["method"], "condition": job["condition"],
-                         "status": job["status"], "miou_pct": score, "delta_vs_control_pp": delta,
-                         "matched_control": control, "source": job["output"]})
+        method = contrast.get("method", job["method"])
+        control = contrast.get("control", DIRECT_CONTROLS.get(method, job["control_method"]))
+        base = observed.get((group, job["condition"], control))
+        delta = None if base is None or score is None else round(score - base, 4)
+        row = {"group": group, "method": method, "condition": job["condition"], "status": job["status"],
+               "miou_pct": score, "delta_vs_control_pp": delta, "matched_control": control, "source": job["output"]}
+        rows.append(row)
+        if not group.startswith("EXP-HET-P1-C"):
+            continue
+        summary = job.get("summary", {})
+        point_only = job["condition"] == "point_only"
+        pure = observed.get((group, "point_only", "point_only"))
+        # The pure-control curve uses the same predictions in each coverage stratum.
+        for condition in (HET_COVERAGE_LEVELS if method == "point_only" else (contrast["training_condition"],)):
+            evidence = summary.get("reference_conditions", {}).get(condition, {}) if point_only else summary
+            all_group = evidence.get("groups", {}).get("all", {})
+            all_coverage = all_group.get("all_points", {}).get("coverage_pct")
+            coverage_curves.append({**row, "coverage_condition": condition,
+                                    "coverage_all_pct": all_coverage,
+                                    "coverage_valid_pct": all_group.get("valid_points", {}).get("coverage_pct"),
+                                    "deployment_image_coverage_pct": 0. if point_only else all_coverage,
+                                    "delta_vs_independent_lidar_pp": round(score - pure, 4)
+                                    if pure is not None and score is not None else None})
     diagnostics = {job["id"]: {"status": job["status"], "output": job["output"],
                                "summary": job.get("summary", {})}
                    for job in jobs if "diagnostic" in job}
     campaign.atomic_json(output / "summary.json", {"schema": "phase4_suite_v1", "results": rows,
                                                    "diagnostics": diagnostics,
+                                                   **({"coverage_curves": coverage_curves} if coverage_curves else {}),
                                                    "status_counts": dict(Counter(j["status"] for j in jobs))})
     proposal_queue.csv_file(output / "comparison.csv", rows)
+    proposal_queue.csv_file(output / "coverage_curve.csv", coverage_curves)
     if all(job["status"] in campaign.TERMINAL for job in jobs):
         lines = ["# 配对实验观察", "",
                  "各差值使用同阶段、同条件、同种子的登记对照。短训或单次结果仅支持该协议下的观察。", "",
@@ -340,7 +422,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
               "local_attention", "camera_dropout_half", "uniform_camera_dropout"}
     prior_jobs = [job for job in old["jobs"] if job["status"] in campaign.DONE]
     prior_removed = cleanup_receipts(prior)
-    reused = []
+    reused = reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens)
     for train in jobs:
         if (train["kind"] != "train" or train["status"] != "pending"
                 or train.get("resume_checkpoint") or train.get("started_at")):
@@ -377,7 +459,8 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             comparable = {}
             for eval_job in desired:
                 for old_eval in prior_jobs:
-                    fields = ("kind", "method", "condition", "camera_count", "shift_x")
+                    fields = (("kind", "het_condition") if "het_condition" in eval_job
+                              else ("kind", "method", "condition", "camera_count", "shift_x"))
                     if old_eval.get("train_job") != candidate["id"] or any(
                             old_eval.get(key) != eval_job.get(key) for key in fields):
                         continue
@@ -406,7 +489,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                             and prov.get("paths", {}).get("weight") == str(source / "model/model_last.pth")
                             and (eval_job.get("metrics_only") or prov.get("dense_prediction_cache", True))
                             and {"miou_pct", "macc_pct", "oa_pct"}.issubset(metrics)):
-                        comparable[eval_job["id"]] = (str(evaluated), metrics)
+                        comparable[eval_job["id"]] = (str(evaluated), campaign.queue_summary(eval_job, metrics))
                         break
             if not weight and len(comparable) != len(desired):
                 if cleaned:
@@ -434,6 +517,37 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
         elif train["status"] == "pending" and cleaned_different_revision and allow_cleaned_missing:
             train.update(status="blocked", historical_receipt=str(cleaned_different_revision),
                          error="Matching historical protocol completed and weights were cleaned. Source revision differs; check before a deliberate rerun.")
+    return reused
+
+
+def reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens):
+    from .het_coverage import condition_description as het_description
+
+    reused = []
+    candidates = {job.get("het_condition"): job for job in prior_jobs if job.get("diagnostic") == "het_eval"}
+    for job in jobs:
+        if job["status"] != "pending" or job.get("diagnostic") != "het_eval":
+            continue
+        candidate = candidates.get(job.get("het_condition"))
+        if not candidate:
+            continue
+        source = Path(candidate["output"]).resolve()
+        if not source.is_relative_to(prior.parent.resolve()):
+            continue
+        status = campaign.optional_json(source / "status.json") or {}
+        prov = campaign.optional_json(source / "provenance.json") or {}
+        metrics = campaign.optional_json(source / "summary.json") or {}
+        if (status.get("status") != "completed" or prov.get("tokens") != tokens
+                or prov.get("evaluation_condition") != het_description(job["het_condition"])
+                or prov.get("paths", {}).get("weight") != paths["weight"]
+                or prov.get("upstream_git", {}).get("sha") != paths.get("expected_upstream_commit")
+                or prov.get("single_augmentation") is not False or prov.get("training_experiment") is not None
+                or prov.get("injection_stages") != "all"
+                or metrics.get("frames") != len(tokens)
+                or not {"miou_pct", "macc_pct", "oa_pct"} <= metrics.keys()):
+            continue
+        job.update(status="reused", output=str(source), summary=campaign.queue_summary(job, metrics))
+        reused.append(job["id"])
     return reused
 
 
@@ -540,13 +654,19 @@ def run(args, suite):
                     if resumed:
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                         campaign.atomic_json(output / "resources/pause.json", resumed)
-                if any(job["kind"] == "train" and job["status"] == "pending" for job in jobs):
+                if any(job["status"] == "pending" and
+                       (job["kind"] == "train" or job.get("diagnostic") == "het_eval") for job in jobs):
                     reused = reuse_registered(output, selection["after"], jobs, paths, tokens, SERVER_RUNS)
                     campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                     campaign.atomic_json(output / "reuse.json", reused)
                 campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
+                shared_cpu = None
+                if suite.get("shared_cpu_budget"):
+                    from .resource_monitor import cpu_count
+
+                    shared_cpu = cpu_count()
                 state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report,
-                                               managed_resources=True)
+                                               managed_resources=True, shared_cpu=shared_cpu)
                 campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})
                 if state in {"completed", "completed_with_failures"}:
                     try:

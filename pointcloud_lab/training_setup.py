@@ -1,6 +1,55 @@
 """Apply fine-tuning overrides using the upstream configuration container types."""
 
 
+class ForwardPhaseProfile:
+    """CUDA events for the short existing training profile window."""
+
+    def __init__(self, model):
+        from collections import defaultdict
+        import torch
+
+        self.active = False
+        self._torch = torch
+        self._starts = defaultdict(list)
+        self._events = defaultdict(list)
+        self._totals = defaultdict(float)
+        backbone = model.backbone
+        modules = {"image_encoder": backbone.img_enc, "point_embedding": backbone.embedding,
+                   "point_encoder": backbone.enc, "point_decoder": backbone.dec}
+        for ordinal, stage in enumerate(backbone.dec.modules()):
+            if hasattr(stage, "proj_image_feat"):
+                modules[f"fusion_projection_{ordinal}"] = stage.proj_image_feat
+        method = getattr(model, "lab_phase4", None)
+        if isinstance(method, torch.nn.ModuleDict):
+            modules.update((f"method_{name}", layer) for name, layer in method.items()
+                           if name not in {"teacher", "teacher_head"})
+        elif method is not None:
+            modules["method"] = method
+        for name, layer in modules.items():
+            if isinstance(layer, torch.nn.Module):
+                layer.register_forward_pre_hook(lambda _mod, _args, name=name: self._begin(name))
+                layer.register_forward_hook(lambda _mod, _args, _out, name=name: self._end(name))
+
+    def _event(self):
+        event = self._torch.cuda.Event(enable_timing=True)
+        event.record()
+        return event
+
+    def _begin(self, name):
+        if self.active:
+            self._starts[name].append(self._event())
+
+    def _end(self, name):
+        if self.active:
+            self._events[name].append((self._starts[name].pop(), self._event()))
+
+    def summary(self, profiled_steps):
+        for name, pairs in self._events.items():
+            self._totals[name] += sum(start.elapsed_time(end) for start, end in pairs)
+        self._events.clear()
+        return {name: total / profiled_steps for name, total in self._totals.items()} if profiled_steps else {}
+
+
 def configure_optimizer(cfg, protocol):
     # Config.__setattr__ wraps a dict, but does not recursively wrap dicts inside
     # an assigned list. The upstream optimizer accesses each group's .lr/.keyword.

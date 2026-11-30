@@ -95,13 +95,16 @@ def stage(run, changes):
         return {"revision": revision["id"], "settings": settings, "eligible_jobs": len(eligible)}
 
 
-def effective_command(job, run, command, profile=None):
+def effective_command(job, run, command, profile=None, *, shared_cpu=None):
     """Freeze exact input files before dispatching. A resumed job keeps those paths."""
     saved = job.get("resources")
     if saved:
         for key, flag in (("protocol_file", "--protocol"), ("paths_file", "--paths")):
             if saved.get(key):
                 command[command.index(flag) + 1] = saved[key]
+        io_workers = saved.get("settings", {}).get("io_workers")
+        if io_workers is not None and "--io-workers" not in command:
+            command.extend(("--io-workers", str(io_workers)))
         return command
     train = "pointcloud_lab.train" in command
     evaluate = "pointcloud_lab.evaluate" in command and job.get("condition") != "stf_val"
@@ -109,7 +112,9 @@ def effective_command(job, run, command, profile=None):
     protocol = read_json(protocol_file) if train else {}
     paths = read_json(paths_file) if train or evaluate else {}
     cache_key = "decoded_train_cache" if train else "decoded_val_cache"
-    cache_allowed = (train or evaluate) and job.get("method") not in POINT_ONLY_METHODS
+    model = job.get("het_model", job.get("method"))
+    cache_allowed = (train or evaluate) and (model not in POINT_ONLY_METHODS or
+                                            (train and model == "het_lidar_distill"))
     effective = {}
     if train:
         effective.update(workers=protocol["workers"], prefetch_factor=protocol["prefetch_factor"])
@@ -119,6 +124,16 @@ def effective_command(job, run, command, profile=None):
     if profile and job["id"] in profile["eligible_job_ids"] and never_started(job):
         effective.update({k: v for k, v in profile["settings"].items() if k in effective})
     revision = profile["id"] if effective != baseline else None
+    if shared_cpu is not None and (train or evaluate):
+        # Reserve one controller/CPU slot plus the two main GPU processes.
+        # Worker count can be zero on a tightly constrained host.
+        per_gpu = max(0, (int(shared_cpu) - 3) // 2)
+        if train and effective["workers"] > per_gpu:
+            effective["workers"] = per_gpu
+            revision = (revision + "-shared-cpu") if revision else "shared-cpu"
+        if evaluate:
+            effective["io_workers"] = min(2, max(0, per_gpu - 1))
+            command.extend(("--io-workers", str(effective["io_workers"])))
     if revision:
         if not re.fullmatch(r"[\w-]+", job["id"]):
             raise ValueError("Unsafe job identifier")
@@ -136,6 +151,8 @@ def effective_command(job, run, command, profile=None):
             command[command.index("--paths") + 1] = paths_file
     job["resources"] = {"revision": revision, "recorded_at": timestamp(), "settings": effective,
                         "protocol_file": protocol_file, "paths_file": paths_file}
+    if shared_cpu is not None:
+        job["resources"]["observed_shared_cpu_budget"] = shared_cpu
     if train:
         job["resources"]["settings"].update(
             batch_size=protocol["batch_size"], seed=protocol["seed"], pin_memory=True,

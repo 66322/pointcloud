@@ -9,7 +9,8 @@ import sys
 import time
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
-from .phase4_methods import DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
+from .phase4_methods import (DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
+                             RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 from .training_protocol import METHODS, validate_protocol
 
 
@@ -62,7 +63,7 @@ def main():
         from .model_init import checkpoint_only_dino_init
         from .training_models import after_treatment_update, backward_treatment, install_treatment, load_full_state
         from .training_data import PairedDataset, EpochSampler, PairedCollator, initialize_worker
-        from .training_setup import build_training_scheduler, configure_optimizer
+        from .training_setup import ForwardPhaseProfile, build_training_scheduler, configure_optimizer
         from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data, configure_point_backbone
 
         cfg = default_config_parser(paths["config"], {
@@ -73,7 +74,10 @@ def main():
         })
         for split in ("train", "val", "test"):
             cfg.data[split].data_root = paths["data_root"]
-        configure_phase4_data(cfg.data.train, {args.method})
+        named = protocol.get("het_training")
+        distilling = args.method == "het_lidar_distill"
+        configure_phase4_data(cfg.data.train, {args.method}, named_views=bool(named),
+                              teacher_training=distilling)
         configure_point_backbone(cfg.model.backbone, args.method)
         camera_calibration = protocol.get("proposal_training") == "se3_calibration"
         if protocol.get("proposal_inputs"):
@@ -90,7 +94,8 @@ def main():
         # This is the actual training load, not a separate scan or preflight.
         dataset = build_dataset(cfg.data.train)
         from .raw_cache import attach_raw_cache
-        cached = attach_raw_cache(dataset, None if args.method in POINT_ONLY_METHODS else paths.get("decoded_train_cache"))
+        read_rgb = args.method not in POINT_ONLY_METHODS or distilling
+        cached = attach_raw_cache(dataset, paths.get("decoded_train_cache") if read_rgb else None)
         if protocol.get("proposal_inputs"):
             from .proposal_data import ProposalReader
             dataset.get_data = ProposalReader(dataset, "train", cached,
@@ -98,9 +103,6 @@ def main():
                                               calibration=camera_calibration)
         elif args.method in DEPTH_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, args.method, cached)
-        elif args.method in TEMPORAL_METHODS:
-            dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), cached,
-                                               read_images=args.method in PAST_IMAGE_METHODS)
         logger.info("Dataset ready: frames=%d workers=%d prefetch=%d decoded_cache=%s",
                     len(dataset), protocol["workers"], protocol["prefetch_factor"],
                     paths.get("decoded_train_cache"))
@@ -108,11 +110,15 @@ def main():
             raise ValueError("Training split is empty")
         context = mp.get_context("spawn")
         epoch_value = context.Value("q", 0)
-        if protocol.get("het_training"):
+        if named:
             from .het_coverage import NamedCameraReader
 
-            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, protocol["het_training"], epoch_value)
-        paired = PairedDataset(dataset, epoch_value, protocol["seed"])
+            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, named, epoch_value,
+                                                 route_cameras=args.method in NAMED_ROUTE_METHODS)
+        if args.method in TEMPORAL_METHODS:
+            dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
+                                               read_images=args.method in PAST_IMAGE_METHODS)
+        paired = PairedDataset(dataset, epoch_value, protocol["seed"], cached)
         loader_kwargs = dict(
             dataset=paired, batch_size=protocol["batch_size"],
             sampler=EpochSampler(paired, epoch_value, protocol["seed"]),
@@ -138,11 +144,11 @@ def main():
             model = build_model(cfg.model)
         if cfg.sync_bn:
             model = torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)
-        if not args.resume and args.method not in FRESH_POINT_METHODS:
+        if distilling or (not args.resume and args.method not in FRESH_POINT_METHODS):
             logger.info("Loading initial checkpoint strictly")
             load_full_state(model, paths["weight"])
         policy = install_treatment(model, image_module, args.method, protocol,
-                                   resources=paths, reloading=args.resume)
+                                   resources=paths, reloading=args.resume, teacher_training=distilling)
         weights_path = output / "model/model_last.pth"
         resume_path = output / "model/model_resume.pth" if args.split_checkpoint else weights_path
         resume_checkpoint = load_full_state(model, resume_path) if args.resume else None
@@ -229,8 +235,11 @@ def main():
         checked = (output / "first_step.json").is_file() if args.resume else False
         started = time.perf_counter()
         resumed_attempts, wait_seconds = attempts, 0.0
+        loaded_frames = processed_points = cache_hits = cache_requests = 0
+        phase_profile = ForwardPhaseProfile(model) if protocol.get("profile_steps", 0) else None
         last_log_time, last_log_step, last_log_wait = started, attempts, 0.0
-        profile_events, profile_h2d_ms, profile_model_ms, profiled_steps = [], 0.0, 0.0, 0
+        profile_events, profiled_steps = [], 0
+        profile_ms = {key: 0.0 for key in ("h2d", "forward", "backward", "optimizer")}
         torch.cuda.reset_peak_memory_stats()
         logger.info("TRAIN %s: %d frames/epoch; %d epochs; batch=%d; total=%d steps; GPU=%s",
                     args.method, len(dataset), protocol["epochs"], protocol["batch_size"], total_attempts, args.gpu)
@@ -246,9 +255,14 @@ def main():
                     wait_seconds += time.perf_counter() - waiting
                     if epoch == start_epoch and batch_index < next_batch:
                         continue
+                    frame_hits, frame_requests = batch.pop("_lab_decoded_cache", (0, 0))
+                    cache_hits += frame_hits
+                    cache_requests += frame_requests
+                    loaded_frames += protocol["batch_size"]
+                    processed_points += len(batch["coord"])
                     profiling = 20 <= attempts - resumed_attempts < 20 + protocol.get("profile_steps", 0)
                     if profiling:
-                        events = [torch.cuda.Event(enable_timing=True) for _ in range(3)]
+                        events = [torch.cuda.Event(enable_timing=True) for _ in range(5)]
                         events[0].record()
                     for key, value in batch.items():
                         if isinstance(value, torch.Tensor):
@@ -258,14 +272,22 @@ def main():
                     optimizer.zero_grad()
                     if args.method == "b19_progressive_independent":
                         model.lab_training_fraction = attempts / total_attempts
+                    if phase_profile:
+                        phase_profile.active = profiling
                     with torch.autocast("cuda", enabled=cfg.enable_amp):
                         result = model(batch)
                         loss = result["loss"]
+                    if phase_profile:
+                        phase_profile.active = False
+                    if profiling:
+                        events[2].record()
                     if not checked and not torch.isfinite(loss.detach()):
                         raise RuntimeError("Non-finite first training loss")
                     backward_treatment(model, result, scaler)
                     if scaler:
                         scaler.unscale_(optimizer)
+                    if profiling:
+                        events[3].record()
                     if not checked:
                         dino = model.backbone.img_enc
                         frozen_dino = args.method not in DINO_TRAINABLE_METHODS
@@ -306,7 +328,7 @@ def main():
                         updates += 1
                     attempts += 1
                     if profiling:
-                        events[2].record()
+                        events[4].record()
                         profile_events.append(events)
                     if not checked and successful:
                         if not finite:
@@ -330,9 +352,9 @@ def main():
                         sync_start = time.perf_counter() if benchmark_stop is not None else None
                         torch.cuda.synchronize()
                         sync_seconds = time.perf_counter() - sync_start if sync_start is not None else None
-                        for begin, transferred, finished in profile_events:
-                            profile_h2d_ms += begin.elapsed_time(transferred)
-                            profile_model_ms += transferred.elapsed_time(finished)
+                        for events in profile_events:
+                            for key, start, end in zip(profile_ms, events, events[1:]):
+                                profile_ms[key] += start.elapsed_time(end)
                             profiled_steps += 1
                         profile_events.clear()
                         elapsed = time.perf_counter() - started
@@ -346,8 +368,18 @@ def main():
                                "window_seconds_per_step": (now - last_log_time) / window_steps,
                                "window_data_wait_seconds_per_step": (wait_seconds - last_log_wait) / window_steps,
                                "profiled_steps": profiled_steps,
-                               "profile_h2d_ms_per_step": profile_h2d_ms / profiled_steps if profiled_steps else None,
-                               "profile_model_stream_ms_per_step": profile_model_ms / profiled_steps if profiled_steps else None}
+                               "profile_h2d_ms_per_step": profile_ms["h2d"] / profiled_steps if profiled_steps else None,
+                               "profile_model_stream_ms_per_step": sum(profile_ms[k] for k in ("forward", "backward", "optimizer")) / profiled_steps if profiled_steps else None,
+                               "profile_cuda_ms_per_step": {key: value / profiled_steps for key, value in profile_ms.items()}
+                               if profiled_steps else None,
+                               "profile_forward_modules_ms_per_step": phase_profile.summary(profiled_steps) if phase_profile else {},
+                               "samples_per_second": loaded_frames / elapsed,
+                               "sampled_points_per_second": processed_points / elapsed,
+                               "decoded_cache_hits": cache_hits if cache_requests else None,
+                               "decoded_cache_requests": cache_requests if cache_requests else None}
+                        if "lab_distillation_loss" in result:
+                            row["distillation_loss"] = float(result["lab_distillation_loss"])
+                            row["distillation_points"] = int(result["lab_distillation_points"])
                         if benchmark_stop is not None:
                             row.update(at=timestamp(), sampled_cuda_sync_seconds=sync_seconds,
                                        peak_allocated_bytes=torch.cuda.max_memory_allocated())
@@ -396,6 +428,10 @@ def main():
             "epochs": protocol["epochs"], "attempts": attempts, "optimizer_updates": updates,
             "amp_skipped_steps": attempts - updates,
             "wall_seconds_this_invocation": time.perf_counter() - started,
+            "samples_processed_this_invocation": loaded_frames,
+            "sampled_points_this_invocation": processed_points,
+            "decoded_cache_hits_this_invocation": cache_hits if cache_requests else None,
+            "decoded_cache_requests_this_invocation": cache_requests if cache_requests else None,
             "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
             "checkpoint": str(weights_path), "first_step_passed": checked,
             "checkpoint_layout": "split" if args.split_checkpoint else "combined",

@@ -97,7 +97,7 @@ def run_point_backbone(backbone, point_type, data):
 
 
 def install_treatment(model, image_module, method, protocol, *, extract=None, assign=None,
-                      resources=None, reloading=False):
+                      resources=None, reloading=False, teacher_training=False):
     if method not in METHODS:
         raise ValueError("Unsupported training treatment")
     if method in BLOCKED_METHODS:
@@ -187,7 +187,7 @@ def install_treatment(model, image_module, method, protocol, *, extract=None, as
         with torch.random.fork_rng(devices=[]):
             torch.set_rng_state(torch.Generator().manual_seed(protocol["seed"] + 41).get_state())
             install_phase4_treatment(model, image_module, method, protocol, policy, resources=resources,
-                                     reloading=reloading)
+                                     reloading=reloading, teacher_training=teacher_training)
     if method not in PROPOSAL_METHODS[1:] and image_module.Point is not None:
         def forward(self, data):
             maps, _, patch = image_module.get_image_feat(self.img_enc, data)
@@ -196,7 +196,7 @@ def install_treatment(model, image_module, method, protocol, *, extract=None, as
                 inputs, maps, patch, self.missing_feature_embedding)
             return run_point_backbone(self, image_module.Point, inputs)
 
-        if method not in FRESH_POINT_METHODS and method != "b9_lidar_only":
+        if method not in FRESH_POINT_METHODS and method not in {"b9_lidar_only", "het_lidar_distill"}:
             backbone.forward = MethodType(forward, backbone)
     return policy
 

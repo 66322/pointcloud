@@ -19,15 +19,20 @@ def previous_coordinates(xyz, current, previous):
     return xyz @ transform[:3, :3].T + transform[:3, 3]
 
 
-def projected_views(xyz, cameras, names, data_root):
-    if not names:
-        return np.empty((len(xyz), 0), bool), np.empty((len(xyz), 0), float)
-    masks, distances = [], []
+def image_projections(xyz, cameras, names, data_root):
     for name in names:
         cam = cameras[name]
         with Image.open(resolve_raw(data_root, cam["data_path"])) as image:
             w, h = image.size
         uv, valid = project(xyz, cam, (h, w))
+        yield uv, valid, (h, w)
+
+
+def projected_views(xyz, cameras, names, data_root):
+    if not names:
+        return np.empty((len(xyz), 0), bool), np.empty((len(xyz), 0), float)
+    masks, distances = [], []
+    for uv, valid, (h, w) in image_projections(xyz, cameras, names, data_root):
         radius = (((uv + .5) / [w, h] - .5) ** 2).sum(1)
         masks.append(valid)
         distances.append(np.where(valid, radius, np.inf))
@@ -37,10 +42,10 @@ def projected_views(xyz, cameras, names, data_root):
 def coverage_counts(visible, center_distances, keep, history):
     full = visible.any(axis=1)
     surviving = visible[:, keep].any(axis=1)
-    primary = center_distances.argmin(axis=1)
+    recovered = (surviving & ~keep[center_distances.argmin(axis=1)]).sum() if visible.shape[1] else 0
     counts = dict(points=len(full), current_full=int(full.sum()), current_surviving=int(surviving.sum()),
                   current_overlap=int((visible.sum(axis=1) >= 2).sum()),
-                  recovered_from_other_current=int((surviving & ~keep[primary]).sum()))
+                  recovered_from_other_current=int(recovered))
     if history is not None:
         uncovered = ~surviving
         recovered = uncovered & history

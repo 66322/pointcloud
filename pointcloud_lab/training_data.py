@@ -43,8 +43,9 @@ def seed_image_transforms(transform, seed):
 
 
 class PairedDataset:
-    def __init__(self, dataset, epoch, seed):
+    def __init__(self, dataset, epoch, seed, raw_cache=None):
         self.dataset, self.epoch, self.seed = dataset, epoch, seed
+        self.raw_cache = raw_cache
 
     def __len__(self):
         return len(self.dataset)
@@ -52,10 +53,13 @@ class PairedDataset:
     def __getitem__(self, index):
         epoch = self.epoch.value
         seed = sample_seed(self.seed, epoch, index)
+        hits_before = self.raw_cache.hits if self.raw_cache is not None else None
         with isolated_seed(seed):
             seed_image_transforms(self.dataset.transform, seed)
             data = dict(self.dataset[index])
         data["_lab_sample"] = (epoch, index)
+        if hits_before is not None:
+            data["_lab_decoded_cache_hit"] = self.raw_cache.hits > hits_before
         return data
 
 
@@ -124,11 +128,14 @@ class PairedCollator:
 
     def __call__(self, batch):
         identities = [item.pop("_lab_sample") for item in batch]
+        hits = [value for item in batch if (value := item.pop("_lab_decoded_cache_hit", None)) is not None]
         epoch = identities[0][0]
         if any(item[0] != epoch for item in identities):
             raise ValueError("Mixed epochs in training batch")
         with isolated_seed(sample_seed(self.seed, epoch, *(item[1] for item in identities), 313)):
             result = self.original(batch, mix_prob=self.mix_probability)
+        if hits:
+            result["_lab_decoded_cache"] = (sum(hits), len(hits))
         return PipeBatch(result)
 
 

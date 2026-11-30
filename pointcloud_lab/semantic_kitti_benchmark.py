@@ -30,10 +30,26 @@ def frame_geometry(scan, xyz, color_root):
     return {front: cam}, visible[:, None], native_hw
 
 
+def timestamps(scan, color_root):
+    source = scan.lidar.parents[1] / "times.txt"
+    if color_root is not None and not source.is_file():
+        source = scan.image(color_root).parents[1] / "times.txt"
+    return sk.sequence_times(source)
+
+
+def validation_frames(root, color_root, limit):
+    frames = sk.scans(root, "val")
+    if limit is None:
+        times = timestamps(frames[0], color_root)
+        if [int(scan.lidar.stem) for scan in frames] != list(range(len(times))):
+            raise ValueError("Validation scans must cover every sequence-08 timestamp; use --limit for a smoke input")
+    return frames[:limit]
+
+
 def inspect(root, color_root, limit):
-    frames = sk.scans(root, "val")[:limit]
+    frames = validation_frames(root, color_root, limit)
     acc, sizes, ages = Coverage(sk.CLASSES), set(), []
-    times = sk.sequence_times(frames[0].lidar.parents[1] / "times.txt")
+    times = timestamps(frames[0], color_root)
     for scan in frames:
         xyz = SEMANTICKITTI.read_points(scan.lidar)[:, :3]
         target = sk.labels(scan, len(xyz))
@@ -115,7 +131,8 @@ def run(args, root, color_root, source, output):
                 "scheduled_batches": len(trainer.train_loader) * args.epochs, "checkpoint": "model/model_last.pth"}
     from pointcept.engines.test import SemSegTester
 
-    return stream(SemSegTester(cfg=cfg), sk.scans(root, "val")[:args.limit], color_root, args.mode)
+    frames = validation_frames(root, color_root, args.limit)
+    return stream(SemSegTester(cfg=cfg), frames, color_root, args.mode)
 
 
 def main():

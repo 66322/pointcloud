@@ -7,8 +7,10 @@ from pathlib import Path
 from types import MethodType
 
 from .common import fresh_dir, git_state, read_json, select_infos, timestamp, write_json
-from .eval_conditions import condition_description, local_occlusion_description, proposal_condition_description
-from .phase4_methods import DEPTH_METHODS, PHASE4_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
+from .eval_conditions import (HET_CONDITIONS, HET_EXTRA_CONDITIONS, condition_description,
+                              local_occlusion_description, proposal_condition_description)
+from .phase4_methods import (DEPTH_METHODS, NAMED_ROUTE_METHODS, PHASE4_METHODS, RING_METHODS,
+                             TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 
 
 def main():
@@ -45,8 +47,7 @@ def main():
     parser.add_argument("--calibration-samples-per-frame", type=int,
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
-    parser.add_argument("--het-condition", choices=("clean", "only_front", "only_back", "random_one",
-                                                     "triple_a", "triple_b", "none", "point_only"))
+    parser.add_argument("--het-condition", choices=(*HET_CONDITIONS, *HET_EXTRA_CONDITIONS, "point_only"))
     parser.add_argument("--allow-upstream-drift", action="store_true",
                         help="Compatibility option; upstream commit is now recorded, not gated")
     args = parser.parse_args()
@@ -98,6 +99,7 @@ def main():
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
     camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
     phase4 = bool(trained and trained["method"] in PHASE4_METHODS)
+    named_route = bool(args.het_condition and trained and trained["method"] in NAMED_ROUTE_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
     if args.het_condition and ((args.het_condition == "point_only") != point_only or proposal):
         raise ValueError("Phase 5 needs a native fusion checkpoint or a registered point-only checkpoint")
@@ -185,7 +187,7 @@ def main():
             if external:
                 cfg.data.test.type = "ProposalSemanticSTF"
         if phase4:
-            configure_phase4_data(cfg.data.test, {trained["method"]})
+            configure_phase4_data(cfg.data.test, {trained["method"]}, named_views=named_route)
             configure_point_backbone(cfg.model.backbone, trained["method"])
         if args.single_augmentation:
             cfg.data.test.test_cfg.aug_transform = [[]]
@@ -231,7 +233,7 @@ def main():
                         install_treatment(model, original, trained["method"], trained["protocol"],
                                           extract=image_cache, assign=assign, resources=paths, reloading=True)
                         load_full_state(model, paths["weight"])
-                        if (phase4 and not point_only) or condition_adapter is not None:
+                        if (phase4 and not point_only and not args.het_condition) or condition_adapter is not None:
                             from .eval_conditions import EvaluationAssignment
                             condition_adapter = EvaluationAssignment(None, args.camera_count, args.pixel_shift_x)
                             forward = model.forward
@@ -311,13 +313,14 @@ def main():
                         dataset.get_data = ProposalReader(dataset, condition, cached, calibration=camera_calibration)
                     elif phase4 and trained["method"] in DEPTH_METHODS | RING_METHODS:
                         dataset.get_data = PointMetadataReader(dataset, trained["method"], cached)
-                    elif phase4 and trained["method"] in TEMPORAL_METHODS:
-                        dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), cached,
-                                                           full_infos, read_images=trained["method"] in PAST_IMAGE_METHODS)
                     if args.het_condition and not point_only:
                         from .het_coverage import NamedCameraReader
 
-                        dataset.get_data = NamedCameraReader(dataset, dataset.get_data, args.het_condition)
+                        dataset.get_data = NamedCameraReader(dataset, dataset.get_data, args.het_condition,
+                                                             route_cameras=named_route)
+                    if phase4 and trained["method"] in TEMPORAL_METHODS:
+                        dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
+                                                           full_infos, read_images=trained["method"] in PAST_IMAGE_METHODS)
                     if class_intervention:
                         # Preserve any installed depth/history reader and the
                         # projection/point alignment of the current raw frame.
@@ -403,7 +406,9 @@ def main():
             if camera_calibration and fusion is not None:
                 result["fusion_diagnostics"] = fusion.diagnostics()
             write_json(output / "runtime.json", {"wall_seconds": time.perf_counter() - started,
-                                                  "peak_allocated_bytes": torch.cuda.max_memory_allocated()})
+                                                  "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
+                                                  "loader": tester.test_loader.stats(),
+                                                  "image_cache": image_cache.stats() if image_cache else None})
             write_json(output / "summary.json", result)
             write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
             return

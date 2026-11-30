@@ -366,8 +366,26 @@ def write_reports(output, jobs):
     (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def queue_summary(job, result):
+    """Keep complete Phase 5 per-point strata in each job's own receipt."""
+    def coverage(entry):
+        group = entry.get("groups", {}).get("all", {})
+        return {"groups": {"all": {key: group[key] for key in ("all_points", "valid_points") if key in group}}}
+
+    if job.get("diagnostic") == "het_coverage":
+        return {key: result[key] for key in ("dataset", "frames", "counts") if key in result}
+    if job.get("het_condition"):
+        summary = {key: result[key] for key in ("miou_pct", "macc_pct", "oa_pct", "frames") if key in result}
+        summary.update(coverage(result))
+        if "reference_conditions" in result:
+            summary["reference_conditions"] = {key: coverage(entry)
+                                                for key, entry in result["reference_conditions"].items()}
+        return summary
+    return result
+
+
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
-                  managed_resources=False):
+                  managed_resources=False, shared_cpu=None):
     command_builder = command_builder or job_command
     reporter = reporter or write_reports
     by_id, active = {job["id"]: job for job in jobs}, {}
@@ -430,7 +448,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                         sparse = result.get("groups", {}).get("sparse_support", {})
                         result = {**{k: result[k] for k in ("miou_pct", "macc_pct", "oa_pct")},
                                   "sparse_support_miou_pct": sparse.get("miou_pct")}
-                    job.update(status="completed", summary=result)
+                    job.update(status="completed", summary=queue_summary(job, result))
                     print(f"DONE {job['id']}: {job['output']}", flush=True)
                 else:
                     log = Path(job.get("log", ""))
@@ -449,6 +467,8 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     save()
             for gpu in ("cpu", "0", "1"):
                 if gpu in active:
+                    continue
+                if shared_cpu is not None and len(active) >= max(1, int(shared_cpu)):
                     continue
                 ready = next((job for job in jobs if job["status"] == "pending"
                               and (job["kind"] == "cpu_diag") == (gpu == "cpu")
@@ -472,7 +492,8 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     from .queue_resources import effective_command
 
                     command = effective_command(ready, output, command,
-                                                optional_json(output / "resources/current.json"))
+                                                optional_json(output / "resources/current.json"),
+                                                shared_cpu=shared_cpu)
                 ready["log"] = str(output / "logs" / f"{ready['id']}.log")
                 append = managed_resources or ready.get("resume_checkpoint") or ready.get("resume_temporal")
                 stream = Path(ready["log"]).open("a" if append else "w", encoding="utf-8")

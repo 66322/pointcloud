@@ -19,7 +19,7 @@ from .sampling import point_validity
 from .training_models import frozen_train, run_point_backbone
 from .validity import install_isolated_injection
 
-PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar"}
+PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", "het_lidar_distill"}
 SYNERGY = {"b10_mscr_synergy", "b16_projected_grad"}
 FACTORIZED = {"b10_shared_private", "b10_factorized_control"}
 SAM_PAIR = {"b16_sam_joint", "b16_msam"}
@@ -36,7 +36,7 @@ INDEPENDENT_DECODERS = TEACHERS | {"b19_unshared_slkd", "b19_unshared", "b19_fea
 LOCAL_MISSING = {"b18_local_projected_mask", "b18_local_rgb_occlusion", "b18_local_rgb_stripes"}
 MISSING = {"b18_isolated_control", "b18_switch_dropout", "b18_mofe", "b18_metabev_mofe",
            "b18_paired_ce", "b18_switch_paired_ce",
-           "b19_shared_head_slkd"} | PAST_IMAGE_METHODS | INDEPENDENT_DECODERS | LOCAL_MISSING
+           "b19_shared_head_slkd", "het_b19_shared_decoder"} | PAST_IMAGE_METHODS | INDEPENDENT_DECODERS | LOCAL_MISSING
 DARKENED = {"b15_upfuse_drift", "b15_dynamic_evidential", "b15_static_evidential_dark", "b15_corrupt_control"}
 METHODS = PATH | SYNERGY | FACTORIZED | PARETO_PAIR | EVIDENCE | BIDIRECTIONAL | MISSING | DARKENED
 
@@ -189,7 +189,7 @@ def update_teacher(teacher, student, rate):
         target.copy_(buffers[name])
 
 
-def install_multimodal(model, api, method, policy):
+def install_multimodal(model, api, method, policy, *, teacher_training=False):
     backbone = model.backbone
     pt_c, classes = model.seg_head.in_features, model.seg_head.out_features
     img_c = backbone.img_enc.output_channels
@@ -215,14 +215,41 @@ def install_multimodal(model, api, method, policy):
     if method in PATH - {"b9_path_consistency"}:
         from .training_models import freeze_dino
 
+        teacher, teacher_head = None, None
+        if method == "het_lidar_distill" and teacher_training:
+            teacher = deepcopy(backbone, {id(backbone.img_enc): backbone.img_enc}).requires_grad_(False).eval()
+            teacher_head = deepcopy(model.seg_head).requires_grad_(False).eval()
         backbone.img_enc = nn.Identity()
         freeze_dino(backbone)
         for layer in stages:
             layer.proj_image_feat = nn.Identity()
             layer.forward = MethodType(point_only_unpool, layer)
         def lidar_only(self, data):
-            point = run_point_backbone(backbone, api.Point, data)
-            return model_result(self, self.seg_head(point.feat), data)
+            if method != "het_lidar_distill":
+                point = run_point_backbone(backbone, api.Point, data)
+                return model_result(self, self.seg_head(point.feat), data)
+            payload = {key: data[key] for key in ("coord", "grid_coord", "feat", "offset")}
+            logits = self.seg_head(run_point_backbone(backbone, api.Point, payload).feat)
+            extra = None
+            if self.training and "segment" in data:
+                if teacher is None:
+                    raise RuntimeError("The training entry must initialize the fixed teacher")
+                eligible = (data["segment"].reshape(-1) >= 0) & data["image_mask"].any(1)
+                if eligible.any():
+                    with torch.no_grad(), preserve_rng(data["coord"]):
+                        if next(teacher_head.parameters()).device != logits.device:
+                            teacher.to(logits.device)
+                            teacher_head.to(logits.device)
+                        maps, _, patch = api.get_image_feat(teacher.img_enc, data)
+                        eligible = eligible & point_validity(data, maps, patch).any(1)
+                        reference = teacher_head(paired_decode(teacher, api, data, maps, patch).feat)
+                    if eligible.any():
+                        extra = .3 * UnsharedMissingDecoder.slkd_loss(logits[eligible], reference[eligible])
+            result = model_result(self, logits, data, extra)
+            if extra is not None:
+                result["lab_distillation_loss"] = extra.detach()
+                result["lab_distillation_points"] = eligible.sum()
+            return result
         model.forward = MethodType(lidar_only, model)
         return
 
@@ -289,7 +316,7 @@ def install_multimodal(model, api, method, policy):
         install_isolated_injection(model, api, decoder=missing_dec)
         modules["missing_decoder"] = missing_dec
         modules["missing_head"] = deepcopy(model.seg_head)
-    elif method == "b19_shared_head_slkd":
+    elif method in {"b19_shared_head_slkd", "het_b19_shared_decoder"}:
         modules["missing_head"] = deepcopy(model.seg_head)
 
     def lidar(data):
@@ -387,7 +414,7 @@ def install_multimodal(model, api, method, policy):
             return model_result(self, logits, data, None if drift_loss is None else .2 * drift_loss)
         if method in MISSING:
             used = used_images if method in LOCAL_MISSING else data
-            if self.training and method not in LOCAL_MISSING | {"b18_isolated_control"}:
+            if self.training and "lab_camera_keep" not in data and method not in LOCAL_MISSING | {"b18_isolated_control"}:
                 used = partial_camera_data(data, policy.generator, switched=method in {
                     "b18_switch_dropout", "b18_switch_paired_ce", "b18_metabev_mofe"} | PAST_IMAGE_METHODS,
                     available_views=maps.shape[1])

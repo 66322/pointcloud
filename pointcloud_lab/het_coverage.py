@@ -10,14 +10,13 @@ from PIL import Image
 
 from . import semanticstf
 from .common import fresh_dir, git_state, load_infos, read_json, resolve_raw, select_infos, timestamp, write_json
-from .eval_conditions import MISSING, RING
+from .eval_conditions import HET_CONDITIONS as CONDITIONS, HET_EXTRA_CONDITIONS, MISSING, RING
 from .geometry import group_masks, project
 from .metrics import CLASS_NAMES, LEARNING_MAP, LABEL_MAPPING_VERSION, confusion, scores
 from .sensor_profile import NUSCENES, SEMANTICSTF
-from .view_coverage import projected_views
+from .view_coverage import image_projections
 
 SEED = 20261101
-CONDITIONS = ("clean", "only_front", "only_back", "random_one", "triple_a", "triple_b", "none")
 STF_CLASSES = ("car", "bicycle", "motorcycle", "truck", "other-vehicle", "person", "bicyclist",
                "motorcyclist", "road", "parking", "sidewalk", "other-ground", "building", "fence",
                "vegetation", "trunk", "terrain", "pole", "traffic-sign")
@@ -28,15 +27,23 @@ def selected_views(names, condition, token, epoch=None):
         return tuple(names)
     if condition == "random_one":
         return (random.Random(f"{SEED}:{epoch}:{token}").choice(sorted(names)),) if names else ()
-    selected = MISSING[condition]
+    if condition == "front_center_50":
+        selected = ("CAM_FRONT",)
+    elif condition == "front_three":
+        selected = ("CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT")
+    else:
+        selected = MISSING[condition]
     if set(selected) - set(names):
         raise ValueError(f"{token}: camera set cannot implement {condition}")
     return selected
 
 
-def frame_masks(xyz, cameras, front, visible, names, chosen):
-    selected = visible[:, [names.index(name) for name in chosen]]
-    coverage = selected.any(1)
+def center_columns(width):
+    """Retain the central half of the original front image on the original canvas."""
+    return width // 4, width - width // 4
+
+
+def fixed_strata(xyz, cameras, front, visible, names):
     reference_all = visible.any(1)
     reference_front = visible[:, names.index(front)]
     groups = group_masks(xyz, visible)
@@ -44,16 +51,24 @@ def frame_masks(xyz, cameras, front, visible, names, chosen):
     heading = np.arctan2(axis[1], axis[0])
     delta = np.arctan2(xyz[:, 1], xyz[:, 0]) - heading
     azimuth = np.floor(((delta + np.pi / 4) % (2 * np.pi)) / (np.pi / 2)).astype(int) % 4
-    strata = {"all": groups["all"], "condition_visible": coverage, "condition_invisible": ~coverage,
+    strata = {"all": groups["all"],
               "reference_full_visible": reference_all, "reference_full_invisible": ~reference_all,
-              "reference_front_visible": reference_front, "reference_front_invisible": ~reference_front,
-              "condition_overlap": selected.sum(1) >= 2}
+              "reference_front_visible": reference_front, "reference_front_invisible": ~reference_front}
     strata.update((key, mask) for key, mask in groups.items() if key.startswith("range_"))
     for index, name in enumerate(("front", "left", "back", "right")):
         sector = azimuth == index
         strata[f"azimuth_{name}"] = sector
         strata[f"reference_front_invisible_{name}"] = sector & ~reference_front
-    return coverage, strata
+    return strata
+
+
+def frame_masks(xyz, cameras, front, visible, names, chosen, *, references=None, front_crop=None):
+    selected = visible[:, [names.index(name) for name in chosen]] if front_crop is None else front_crop[:, None]
+    coverage = selected.any(1)
+    if references is None:
+        references = fixed_strata(xyz, cameras, front, visible, names)
+    return coverage, {**references, "condition_visible": coverage, "condition_invisible": ~coverage,
+                      "condition_overlap": selected.sum(1) >= 2}
 
 
 class Coverage:
@@ -62,10 +77,12 @@ class Coverage:
         self.counts = defaultdict(lambda: np.zeros((2, len(classes) + 1), dtype=np.int64))
         self.matrices = defaultdict(lambda: np.zeros((len(classes), len(classes)), dtype=np.int64))
 
-    def add(self, xyz, cameras, front, visible, names, chosen, target, pred=None, *, weather=None, common=None):
+    def add(self, xyz, cameras, front, visible, names, chosen, target, pred=None, *, weather=None, common=None,
+            references=None, front_crop=None):
         if target.shape != (len(xyz),) or np.any((target < -1) | (target >= len(self.classes))):
             raise ValueError("Labels must match the raw scan point order and class dictionary")
-        covered, groups = frame_masks(xyz, cameras, front, visible, names, chosen)
+        covered, groups = frame_masks(xyz, cameras, front, visible, names, chosen, references=references,
+                                      front_crop=front_crop)
         if weather is not None:
             groups[f"weather_{weather}"] = groups["all"]
             groups["common9"] = common
@@ -111,20 +128,27 @@ def nuscenes_frame(paths, row):
     if set(cameras) != set(RING):
         raise ValueError(f"{token}: incomplete nuScenes source camera metadata")
     names = tuple(cameras)
-    visible, _ = projected_views(xyz, cameras, names, root)
-    return xyz, cameras, names, visible, LEARNING_MAP[raw]
+    visible = np.empty((len(xyz), len(names)), dtype=bool)
+    for index, (uv, valid, (_, width)) in enumerate(image_projections(xyz, cameras, names, root)):
+        visible[:, index] = valid
+        if names[index] == NUSCENES.front:
+            left, right = center_columns(width)
+            front_crop = valid & (uv[:, 0] >= left) & (uv[:, 0] < right)
+    return xyz, cameras, names, visible, LEARNING_MAP[raw], front_crop
 
 
 def nuscenes_statistics(paths, tokens=None, predictions=None):
     rows = select_infos(load_infos(paths["info"]), tokens=tokens)
     if tokens is None and len(rows) != 6019:
         raise ValueError("Full nuScenes validation requires 6,019 frames. Use explicit tokens for a subset.")
-    conditions = (*CONDITIONS, *[key for key in MISSING if key.startswith("only_") and key not in CONDITIONS])
+    conditions = (*CONDITIONS, *HET_EXTRA_CONDITIONS,
+                  *[key for key in MISSING if key.startswith("only_") and key not in CONDITIONS])
     tally = {condition: Coverage(CLASS_NAMES) for condition in conditions}
     counts = defaultdict(Counter)
     for row in rows:
         token = str(row["lidar_token"])
-        xyz, cameras, names, visible, target = nuscenes_frame(paths, row)
+        xyz, cameras, names, visible, target, front_crop = nuscenes_frame(paths, row)
+        references = fixed_strata(xyz, cameras, NUSCENES.front, visible, names)
         pred = None
         if predictions is not None:
             pred = np.load(Path(predictions) / f"{token}_pred.npy", allow_pickle=False)
@@ -134,7 +158,8 @@ def nuscenes_statistics(paths, tokens=None, predictions=None):
             chosen = selected_views(names, condition, token)
             counts[condition].update(chosen)
             acc.add(xyz, cameras, NUSCENES.front, visible, names, chosen, target,
-                    pred if condition == "clean" else None)
+                    pred if condition == "clean" else None, references=references,
+                    front_crop=front_crop if condition == "front_center_50" else None)
     out = {key: {"selected_camera_frames": dict(counts[key]), "groups": acc.result()}
            for key, acc in tally.items()}
     return {"frames": len(rows), "label_mapping": LABEL_MAPPING_VERSION, "conditions": out,
@@ -166,7 +191,7 @@ def semanticstf_statistics(root):
 def stream_nuscenes(tester, paths, tokens, condition):
     from .calibration import original_point_scores
 
-    conditions = CONDITIONS if condition == "point_only" else (condition,)
+    conditions = (*CONDITIONS, *HET_EXTRA_CONDITIONS) if condition == "point_only" else (condition,)
     tallies = {name: Coverage(CLASS_NAMES) for name in conditions}
     selected = defaultdict(Counter)
     rows = select_infos(load_infos(paths["info"]), tokens=tokens)
@@ -174,14 +199,16 @@ def stream_nuscenes(tester, paths, tokens, condition):
         if row is None or score is None or str(row["lidar_token"]) != score[1]:
             raise ValueError("TTA output does not match the registered frame order")
         _, token, probabilities, labels = score
-        xyz, cameras, names, visible, target = nuscenes_frame(paths, row)
+        xyz, cameras, names, visible, target, front_crop = nuscenes_frame(paths, row)
         if not np.array_equal(labels, target):
             raise ValueError(f"{token}: TTA labels differ from the original label order or mapping")
         pred = probabilities.argmax(-1).cpu().numpy()
+        references = fixed_strata(xyz, cameras, NUSCENES.front, visible, names)
         for name, acc in tallies.items():
             chosen = selected_views(names, name, token)
             selected[name].update(chosen)
-            acc.add(xyz, cameras, NUSCENES.front, visible, names, chosen, target, pred)
+            acc.add(xyz, cameras, NUSCENES.front, visible, names, chosen, target, pred, references=references,
+                    front_crop=front_crop if name == "front_center_50" else None)
     results = {name: {"groups": acc.result(), "selected_camera_frames": dict(selected[name])}
                for name, acc in tallies.items()}
     groups = results["clean" if condition == "point_only" else condition]["groups"]
@@ -195,15 +222,21 @@ def stream_nuscenes(tester, paths, tokens, condition):
 
 
 def condition_description(condition):
-    return {"het_condition": condition, "selection_seed": SEED,
-            "point_order": "original", "image_mask_at": "raw_frame_before_TTA"}
+    result = {"het_condition": condition, "selection_seed": SEED,
+              "point_order": "original", "image_mask_at": "raw_frame_before_TTA"}
+    if condition == "front_center_50":
+        result["raw_rgb"] = "front central columns, outer columns filled with ImageNet RGB mean"
+    if condition == "point_only":
+        result["reference_conditions"] = [*CONDITIONS, *HET_EXTRA_CONDITIONS]
+    return result
 
 
 class NamedCameraReader:
     """Remove only the requested image evidence while preserving camera slots and point order."""
-    def __init__(self, dataset, reader, condition, epoch=None):
+    def __init__(self, dataset, reader, condition, epoch=None, *, route_cameras=False):
         self.dataset, self.reader, self.condition = dataset, reader, condition
         self.epoch = epoch
+        self.route_cameras = route_cameras
 
     def __call__(self, index):
         frame = self.reader(index)
@@ -213,7 +246,20 @@ class NamedCameraReader:
         if frame["image_mask"].shape[1] != len(names) or set(names) != set(RING):
             raise ValueError("Raw image-mask columns must match the named nuScenes cameras")
         keep = np.array([name in chosen for name in names], dtype=bool)
-        return dict(frame, image_mask=frame["image_mask"] & keep)
+        result = dict(frame, image_mask=frame["image_mask"] & keep)
+        if self.route_cameras:
+            result["lab_camera_keep"] = np.broadcast_to(keep, result["image_mask"].shape).copy()
+        if self.condition == "front_center_50":
+            index = names.index(NUSCENES.front)
+            images = frame["image"].copy()
+            left, right = center_columns(images.shape[2])
+            x = frame["image_coord"][:, index, 0]
+            result["image_mask"][:, index] &= (x >= left) & (x < right)
+            mean = np.asarray([124, 116, 104], dtype=images.dtype)
+            images[index, :, :left] = mean
+            images[index, :, right:] = mean
+            result["image"] = images
+        return result
 
 
 def main():
@@ -241,6 +287,11 @@ def main():
     result.update(dataset=args.dataset,
                   coverage_definition="original-image positive-depth frustum, without occlusion filtering",
                   seed=SEED, execution=git_state(Path(__file__).resolve().parents[1]))
+    groups = result["conditions"]["clean"]["groups"] if args.dataset == "nuscenes" else result["groups"]
+    result["counts"] = {"frames": result["frames"], "points": groups["all"]["all_points"]["points"],
+                        "valid_points": groups["all"]["valid_points"]["points"]}
+    if args.dataset == "semanticstf":
+        result["semanticstf_root"] = str(Path(root).resolve())
     out = fresh_dir(args.out)
     write_json(out / "summary.json", result)
     write_json(out / "status.json", {"status": "completed", "ended_at": timestamp()})

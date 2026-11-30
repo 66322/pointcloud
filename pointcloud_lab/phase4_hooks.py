@@ -41,7 +41,8 @@ def _wrap_get_image_feat(image_module, transform_fn, scale=1):
     image_module.get_image_feat = wrapped_get
 
 
-def install_phase4_treatment(model, image_module, method, protocol, policy, resources=None, reloading=False):
+def install_phase4_treatment(model, image_module, method, protocol, policy, resources=None, reloading=False,
+                             teacher_training=False):
     """Attach Phase 4 module(s) onto real DITR `model` and hook `image_module` / `model.forward`."""
     backbone = model.backbone
     img_c = backbone.img_enc.output_channels
@@ -222,7 +223,7 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
     if method in BLOCKED_METHODS:
         raise ValueError(f"{method}: {BLOCKED_METHODS[method]}")
     if method in MULTIMODAL:
-        install_multimodal(model, image_module, method, policy)
+        install_multimodal(model, image_module, method, policy, teacher_training=teacher_training)
         return policy
 
     if method in {"b9_encoder_residual", "b9_decoder_residual_matched"}:

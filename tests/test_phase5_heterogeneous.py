@@ -8,17 +8,20 @@ import numpy as np
 from PIL import Image
 import torch
 
+from pointcloud_lab.campaign import queue_summary
 from pointcloud_lab import semantic_kitti as sk
 from pointcloud_lab.common import read_json, write_json
 from pointcloud_lab.eval_conditions import RING
+from pointcloud_lab.export_record import export_job
 from pointcloud_lab.het_coverage import Coverage, NamedCameraReader, selected_views
 from pointcloud_lab.phase4_audit import audit
-from pointcloud_lab.phase4_campaign import command, expand
+from pointcloud_lab.phase4_campaign import command, expand, report
 from pointcloud_lab.phase4_multimodal import partial_camera_data
 from pointcloud_lab.point_branch import PointVoxelRangeInteraction
 from pointcloud_lab.proposal_data import camera_geometry, prepare_frame, route_groups
 from pointcloud_lab.proposal_model import ProposalFusion, encode_views
 from pointcloud_lab.semantic_kitti_benchmark import inspect
+from pointcloud_lab.queue_resources import effective_command
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,6 +32,75 @@ def camera():
 
 
 class Phase5Tests(unittest.TestCase):
+    def test_crop_changes_only_unobserved_pixels_and_tracks_the_named_route(self):
+        names = tuple(reversed(RING))
+        raw = {"name": "lidar-token", "image_mask": np.ones((3, 6), dtype=bool),
+               "image_coord": np.zeros((3, 6, 2)), "image": np.full((6, 2, 8, 3), 80, dtype=np.uint8)}
+        front = names.index("CAM_FRONT")
+        raw["image_coord"][:, front, 0] = [1, 2, 6]
+        dataset = SimpleNamespace(data_list=[{"cams": dict.fromkeys(names)}])
+        conditioned = NamedCameraReader(dataset, lambda _: raw, "front_center_50", route_cameras=True)(0)
+        np.testing.assert_array_equal(conditioned["image_mask"].sum(1), [0, 1, 0])
+        np.testing.assert_array_equal(conditioned["lab_camera_keep"].sum(0), [0, 0, 0, 0, 0, 3])
+        self.assertTrue((conditioned["image"][front, :, 2:6] == 80).all())
+        np.testing.assert_array_equal(conditioned["image"][front, 0, 0], [124, 116, 104])
+        self.assertTrue((raw["image"] == 80).all())
+
+    def test_mechanism_contrasts_and_curve_share_matching_jobs(self):
+        suite = read_json(ROOT / "configs/training/phase5_heterogeneous_suite.json")
+        comparison = ["EXP-HET-P1-A", "EXP-HET-P1-B", "EXP-HET-P1-C"]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            protocols, jobs, _ = expand(suite, ROOT, path, comparison)
+            self.assertEqual(Counter(j["kind"] for j in jobs), {"train": 35, "eval": 149})
+            controls = [j for j in jobs if j["kind"] == "train" and j["method"] == "control" and
+                        protocols[j["phase"]].get("het_training") == "only_front"]
+            self.assertEqual([j["groups"] for j in controls], [comparison])
+            point_only = [j for j in jobs if j["kind"] == "eval" and j["het_model"] == "b9_lidar_only"]
+            self.assertEqual(len(point_only), 1)
+            self.assertEqual(point_only[0]["groups"], [comparison[0], comparison[2]])
+            report(path, jobs)
+            curves = read_json(path / "summary.json")["coverage_curves"]
+            self.assertEqual(len([row for row in curves if row["method"] == "point_only"]), 5)
+            self.assertTrue(all(row["coverage_condition"] is not None for row in curves))
+
+    def test_finished_job_export_does_not_modify_active_batch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            run = root / "run"
+            output = run / "jobs" / "done"
+            output.mkdir(parents=True)
+            write_json(run / "status.json", {"status": "running"})
+            write_json(output / "status.json", {"status": "completed"})
+            write_json(output / "summary.json", {"counts": {"points": 2}})
+            write_json(run / "queue.json", {"jobs": [
+                {"id": "done", "output": str(output), "status": "completed", "dependencies": []},
+                {"id": "next", "status": "running", "dependencies": ["done"]},
+            ]})
+            before = (run / "queue.json").read_bytes()
+            export_job(run, "done", root / "archive")
+            self.assertEqual(read_json(root / "archive/job_receipt.json")["consumers"], {"next": "running"})
+            self.assertEqual((run / "queue.json").read_bytes(), before)
+            with self.assertRaises(ValueError):
+                export_job(run, "next", root / "unfinished")
+
+    def test_resource_cap_changes_workers_without_changing_scientific_budget(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            spec = read_json(ROOT / "configs/training/phase5_view_training.json")
+            spec.update(workers=16, prefetch_factor=2)
+            write_json(root / "protocol.json", spec)
+            write_json(root / "paths.json", {})
+            job = {"id": "train", "method": "control"}
+            command_line = ["pointcloud_lab.train", "--protocol", str(root / "protocol.json"),
+                            "--paths", str(root / "paths.json")]
+            argv = effective_command(job, root, command_line, shared_cpu=12.5)
+            found = read_json(argv[argv.index("--protocol") + 1])
+            self.assertEqual(found, dict(spec, workers=4))
+            self.assertEqual(job["resources"]["observed_shared_cpu_budget"], 12.5)
+            self.assertEqual(queue_summary({"het_condition": "clean"},
+                                           {"miou_pct": 70, "groups": {"all": {"segmentation": {"raw": []}}}}),
+                             {"miou_pct": 70, "groups": {"all": {}}})
     def test_named_selection_respects_storage_order_and_epoch(self):
         names = tuple(reversed(RING))
         raw = {"name": "lidar-token", "image_mask": np.ones((3, 6), dtype=bool)}
@@ -136,7 +208,9 @@ class Phase5Tests(unittest.TestCase):
         suite = read_json(ROOT / "configs/training/phase5_heterogeneous_suite.json")
         out = Path("preview")
         _, diag, _ = expand(suite, ROOT, out)
-        self.assertEqual(Counter(job["kind"] for job in diag), {"cpu_diag": 2, "diag_eval": 6})
+        self.assertEqual(Counter(job["kind"] for job in diag), {"cpu_diag": 1, "diag_eval": 6})
+        _, stf, _ = expand(suite, ROOT, out, ["EXP-HET-D1"])
+        self.assertEqual([j["dataset"] for j in stf], ["semanticstf"])
         _, remaining, _ = expand(suite, ROOT, out, ["EXP-HET-D2"], method="only_back")
         self.assertEqual([j["het_condition"] for j in remaining], ["only_back"])
         protocols, jobs, _ = expand(suite, ROOT, out, ["EXP-HET-P1-A"])

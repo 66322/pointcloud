@@ -117,6 +117,45 @@ CUDA_VISIBLE_DEVICES=0 nohup python -u -m pointcloud_lab.semantic_kitti_benchmar
 echo "$!" > "runs/_launch/$run/pid"
 ~~~
 
+## Phase 5 机制对照与逐项回执
+
+以下命令在 Phase 5 独立检出及已登记的 Conda 环境中执行。优先运行需要的独立机制及直接对照。队列支持 `--method b6_knn_prop`、`--method b19_unshared` 等单机制选择。P1-C 采用实际覆盖点比例输出 `coverage_curve.csv`。两轮、十轮各有独立组，默认队列仅包括 D0、D2，D1 回执按原协议复用。可按研究优先级分批选择，选择共同批次时自动合并匹配节点。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_phase5
+suite=configs/training/phase5_heterogeneous_suite.json
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-P1-B --group EXP-HET-P1-C --preview
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-P1-C-10EP --preview
+~~~
+
+确认 Phase 4 和此前项目 GPU 队列终态、核对对应权重后，先做需要的新 CUDA 单帧检查。编译、数据、梯度和严格重载成功后，选择正式组排入 GPU 0/1 控制器。已有同协议结果优先复用。[资源记录](RESOURCE_EXPERIMENT_RUNBOOK.md#phase-5-常规资源检查)
+
+~~~bash
+run=phase5_distill_smoke_20261201_r01
+mkdir -p runs/_launch
+mkdir "runs/_launch/$run"
+CUDA_VISIBLE_DEVICES=0 nohup python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
+  --paths configs/paths.local.json --protocol configs/training/phase5_view_training.json \
+  --method het_lidar_distill --named-condition only_front --gpu 0 \
+  > "runs/_launch/$run/console.log" 2>&1 < /dev/null &
+echo "$!" > "runs/_launch/$run/pid"
+~~~
+
+~~~bash
+run=phase5_p1bc_20261201_r01
+bash scripts/start_campaign.sh "$run" --plan "$suite" \
+  --group EXP-HET-P1-B --group EXP-HET-P1-C --after "$prior"
+~~~
+
+按队列选择已经终态的节点，归档产物及其前置、后续消费者。保存到新目录后补充目的、配对差值、观察限制与下一步。正在运行的父批次继续派发。
+
+~~~bash
+job=EXP-HET-P1-B__b6_knn_prop_only_front
+CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.export_record --run "runs/$run" --job "$job" \
+  --record "records/experiments/$run/$job"
+~~~
+
 ## 第四阶段统一队列与验证
 
 已暂停队列优先按[短训测速与原队列恢复](RESOURCE_EXPERIMENT_RUNBOOK.md#phase-4-暂停后恢复训练吞吐)选择加载资源并继续原运行目录。

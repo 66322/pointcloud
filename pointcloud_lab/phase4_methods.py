@@ -64,6 +64,7 @@ PHASE4_METHODS = (
     "b15_aleatoric_discount", "b15_epistemic_discount", "b15_intensity_control", "b15_point_quality",
     "b18_isolated_control", "b18_switch_dropout", "b18_mofe", "b18_metabev_mofe", "b19_unshared_slkd", "b19_unshared", "b19_shared_head_slkd",
     "b18_paired_ce", "b18_switch_paired_ce",
+    "het_b19_shared_decoder", "het_lidar_distill",
     "b18_local_projected_mask", "b18_local_rgb_occlusion", "b18_local_rgb_stripes",
     "b19_fixed_slkd", "b19_ema_slkd", "b19_selective_ema_slkd", "b19_feature_kd",
     "b19_progressive_independent", "b19_gap_align",
@@ -96,7 +97,8 @@ TEMPORAL_METHODS = HISTORY_METHODS | PAST_IMAGE_METHODS
 
 DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter", "b2_spectral_qkv"})
 BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_"))
-POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", *POINT_PROBE_METHODS})
+POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", "het_lidar_distill", *POINT_PROBE_METHODS})
+NAMED_ROUTE_METHODS = PAST_IMAGE_METHODS | {"b18_isolated_control", "b19_unshared", "het_b19_shared_decoder"}
 FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar", *POINT_PROBE_METHODS}) | BACKBONE_METHODS
 SMALL_UPSAMPLER_CONTROL = "b1_dinov2s_grid_2x"
 SMALL_UPSAMPLER_SOURCES = {f"b1_{name}_s14_official": name for name in ("uplift", "jafar", "loftup")}
