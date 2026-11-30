@@ -12,6 +12,128 @@
 
 ## 第四阶段统一队列与验证
 
+### Linux 服务器从核查到归档
+
+按顺序分段执行。仓库内的 paths.local.json 保存服务器绝对路径。先确认旧控制器的登记 PID 和进程工作目录。旧快照可能早于项目锁。
+
+~~~bash
+set -euo pipefail
+cd /home/jovyan/zzx/pointcloud
+git status --short
+git switch main
+git pull --ff-only origin main
+git log -1 --oneline
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate pointcept-torch2.5.0-cu12.4
+nvidia-smi -i 0,1 --query-gpu=index,uuid,memory.total,memory.used,utilization.gpu --format=csv
+test -r configs/paths.local.json
+python - <<'PY'
+import json
+from pathlib import Path
+from pointcloud_lab.campaign import process_alive
+
+paths = json.loads(Path("configs/paths.local.json").read_text())
+for key in ("ditr_root", "data_root", "info", "config", "weight", "hf_cache", "baseline_predictions"):
+    path = Path(paths[key])
+    assert path.is_absolute() and path.exists(), (key, path)
+    print(key, path)
+samples = Path(paths.get("nuscenes_samples") or Path(paths["data_root"]) / "raw/v1.0-trainval/sample.json")
+assert samples.is_file(), samples
+for run in sorted(Path("runs").iterdir()):
+    if run.is_symlink() or not (run / "status.json").is_file():
+        continue
+    read = lambda name: json.loads((run / name).read_text()) if (run / name).is_file() else {}
+    state, ctl, q = read("status.json"), read("controller.json"), read("queue.json")
+    live = bool(ctl.get("pid") and process_alive(ctl["pid"], run.resolve()))
+    print(run.name, state.get("status"), "verified_pid", ctl.get("pid") if live else None,
+          "completed_jobs", sum(j["status"] in ("completed", "reused") for j in q.get("jobs", [])),
+          "retained_train_weights", sum((Path(j["output"]) / "model/model_last.pth").is_file()
+                                       for j in q.get("jobs", []) if j["kind"] == "train"))
+PY
+
+suite=configs/training/phase4_b1_b25_suite.json
+python -m pointcloud_lab.campaign --plan "$suite" --preview
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-L-RECOVERY --group EXP-L1 --preview
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-D0 --group EXP-D2 --group EXP-D3 --group EXP-D4 --preview
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-POINT --method b13_raw_depth_3x3 --preview
+~~~
+
+确认旧控制器已结束且物理 GPU 0 空闲后，使用项目锁启动真实 DITR 冒烟。以下产物记录实际退出码、日志和 PID。
+
+~~~bash
+smoke=phase4_smoke_rawdepth_r01
+mkdir -p runs/_launch
+mkdir "runs/_launch/$smoke"
+nohup flock -n .gpu01.controller.lock bash -c '
+  launch=$1
+  rc=0
+  python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
+    --paths configs/paths.local.json --protocol configs/training/b_suite/b6_b14_point_fusion_2ep.json \
+    --method b13_raw_depth_3x3 --gpu 0 || rc=$?
+  printf "%s\n" "$rc" > "$launch/exit_code"
+  exit "$rc"
+' _ "runs/_launch/$smoke" > "runs/_launch/$smoke/console.log" 2>&1 < /dev/null &
+echo "$!" > "runs/_launch/$smoke/pid"
+tail -n 30 "runs/_launch/$smoke/console.log"
+~~~
+
+退出码为 0 且日志含 real_ditr_smoke_ok 后启动正式批次。回执包含实际 AMP、更新步、点数、CUDA 峰值和严格重载。验证历史影像时选 b21_previous_image_persistent，改用 b15_b25_quality_missing_2ep.json 和一个新的 smoke ID。
+
+旧实验补跑和新实验可以合并为同一个双卡队列。prior 设为核查确认的实际既有批次 ID。此前无可匹配队列时设为空。具备官方资源后可加 EXP-B-VFM 和 EXP-B-BACKBONE。
+
+~~~bash
+run=phase4_continuation_r01
+prior=multi_route_20261101_r01
+after=()
+if [[ -n "$prior" ]]; then
+  test -r "runs/$prior/status.json"
+  after=(--after "runs/$prior")
+fi
+bash scripts/start_campaign.sh "$run" --plan "$suite" "${after[@]}" \
+  --group EXP-L-RECOVERY --group EXP-L1 --group EXP-L2 --group EXP-L-ALIGN \
+  --group EXP-D0 --group EXP-D2 --group EXP-D3 --group EXP-D4 \
+  --group EXP-B-IMG --group EXP-B-POINT --group EXP-B-QUALITY
+~~~
+
+EXP-L-RECOVERY 覆盖有效性修复短训、历史四像素及缺相机补评、其余十轮结构对照。控制器先核对可复用训练、样本和评测协议。已登记清理的完成权重保留回执，需要原权重的新增评测记为阻塞。
+
+~~~bash
+cat "runs/$run/status.json"
+tail -n 50 "runs/_launch/$run/console.log"
+# 仅在旧控制器已退出且需要恢复时执行
+bash scripts/resume_campaign.sh "$run"
+tail -n 30 "runs/_launch/$run/resume_console.log"
+~~~
+
+仍存活的原队列子进程由控制器接管。丢失进程且有完整断点的训练自动续一次。正式计算终态后核对证据和归档。
+
+~~~bash
+cat "runs/$run/artifact_finalize.json"
+cat "runs/$run/retention_plan.json"
+python -m pointcloud_lab.artifact_cleanup --run "runs/$run"
+python -m pointcloud_lab.artifact_cleanup --run "runs/$run" \
+  --record "runs/$run/evidence" --policy "runs/$run/retention_plan.json"
+record="records/experiments/$run/final"
+python -m pointcloud_lab.export_record --run "runs/$run" --record "$record"
+git pull --ff-only origin main
+git add -- "$record"
+git diff --cached --stat
+git commit -m "Record Phase 4 results for $run"
+git push origin main
+~~~
+
+提交前核对回执中的权重来源、条件、数据划分、预算、指标、失败、清理与复用信息。更新交接和矩阵时把实际变更的文档一起提交。自动清理仅处理已登记、消费者完成且无共享引用的诊断临时预测与校准分片。默认保留权重、缓存和未知文件。
+
+| 验证层级 | 执行方式 |
+|---|---|
+| 正确性 | 真实一帧、实际 AMP、有限梯度和严格重载。历史图像路径跑三次更新。 |
+| 两轮摸底 | 图像、几何、融合和缺失机制。比较同条件直接对照并保留曲线。 |
+| 十轮验证 | 登记的 Adapter、LoRA、几何传播、置信和历史路线。重新从官方权重初始化，独立于两轮轨迹。 |
+| 骨干完整训练 | B8 从头训练点分支 50 轮，冻结配对视觉权重。 |
+| 鲁棒性与泛化 | 固定相机子集、像素错位及开题扰动。外部 SemanticSTF 使用独立条件与类别映射。 |
+
+### 从单组开始
+
 先确认旧的已授权 runs/ 中的 queue.json、status.json 和实际权重。旧快照的控制器可能早于项目锁。如果有未结束批次，使用 --after 指向该批次。查看显卡时显式使用 nvidia-smi -i 0,1，只在项目根目录操作。新队列使用同一控制器分配两张卡，每卡一个任务。
 
 ~~~bash

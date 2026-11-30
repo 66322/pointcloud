@@ -12,6 +12,101 @@ POINT_BACKBONE_SPECS = {
 }
 
 
+def exact_neighbors(query, keys, k):
+    """Exact Euclidean lookup on the complete frame, without an N×M matrix."""
+    from scipy.spatial import cKDTree
+
+    k = min(k, len(keys))
+    if not len(query) or k == 0:
+        return (query.new_empty((len(query), k), dtype=torch.float32),
+                torch.empty((len(query), k), dtype=torch.long, device=query.device))
+    tree = cKDTree(keys.detach().float().cpu().numpy())
+    distance, index = tree.query(query.detach().float().cpu().numpy(), k=list(range(1, k + 1)), eps=0)
+    return (torch.as_tensor(distance, dtype=torch.float32, device=query.device),
+            torch.as_tensor(index, dtype=torch.long, device=query.device))
+
+
+def surface_descriptors(xyz, k=16):
+    xyz = xyz.detach().float()
+    distance, index = exact_neighbors(xyz, xyz, k)
+    if index.shape[1] < 3:
+        return xyz.new_zeros(len(xyz), 6)
+    neighbors = xyz[index]
+    centered = neighbors - neighbors.mean(1, keepdim=True)
+    with torch.autocast(device_type=xyz.device.type, enabled=False):
+        eigenvalues, vectors = torch.linalg.eigh(centered.transpose(1, 2) @ centered / index.shape[1])
+    eigenvalues = eigenvalues.clamp_min(0)
+    normal = vectors[:, :, 0]
+    # Orient ambiguous signs toward the scan origin and suppress line-like support.
+    normal = torch.where((normal * xyz).sum(1, keepdim=True) > 0, -normal, normal)
+    normal = normal * (eigenvalues[:, 1:2] > 1e-7)
+    curvature = eigenvalues[:, :1] / eigenvalues.sum(1, keepdim=True).clamp_min(1e-7)
+    planarity = (eigenvalues[:, 1:2] - eigenvalues[:, :1]) / eigenvalues[:, 2:].clamp_min(1e-7)
+    return torch.cat((normal, curvature, planarity, distance[:, -1:].log1p()), 1)
+
+
+class ExactGeometryPropagation(nn.Module):
+    def __init__(self, channels, scales):
+        super().__init__()
+        self.scales = scales
+        self.project = nn.Linear((len(scales) + 1) * channels + len(scales), channels)
+        nn.init.zeros_(self.project.weight)
+        nn.init.zeros_(self.project.bias)
+
+    def forward(self, feat, xyz, visible):
+        if not visible.any() or visible.all():
+            return feat
+        missing = ~visible
+        distance, index = exact_neighbors(xyz[missing], xyz[visible], max(self.scales))
+        source, target = feat[visible], feat[missing]
+        updates = []
+        for start in range(0, len(target), 1024):
+            idx = index[start:start + 1024]
+            dist = distance[start:start + 1024]
+            parts = [target[start:start + 1024]]
+            for requested in self.scales:
+                k = min(requested, idx.shape[1])
+                radius = dist[:, k - 1:k]
+                weights = (1 + dist[:, :k]).reciprocal()
+                weights = (weights / weights.sum(1, keepdim=True)).to(source.dtype)
+                parts += [(source[idx[:, :k]] * weights[..., None]).sum(1), radius.log1p().to(source.dtype)]
+            updates.append(self.project(torch.cat(parts, 1)) * torch.exp(-dist[:, :1] / 5.0))
+        result = feat.clone()
+        result[missing] = target + torch.cat(updates).to(feat.dtype)
+        return result
+
+
+class PointVoxelRangeInteraction(nn.Module):
+    """Interactions between sparse voxel and native ring/azimuth cells at a point."""
+
+    def __init__(self, channels, bins=512):
+        super().__init__()
+        self.bins = bins
+        hidden = min(channels, 64)
+        self.compress = nn.Linear(channels, hidden)
+        self.update = nn.Linear(hidden * 5, channels)
+        nn.init.zeros_(self.update.weight)
+        nn.init.zeros_(self.update.bias)
+
+    def forward(self, feat, xyz, ring, _scan_index=None):
+        x = self.compress(feat).float()
+        _, voxels, counts = torch.unique(xyz.float().floor().long(), dim=0,
+                                        return_inverse=True, return_counts=True)
+        pooled = x.new_zeros(len(counts), x.shape[1]).index_add_(0, voxels, x) / counts[:, None]
+        yaw = torch.atan2(xyz[:, 1].float(), xyz[:, 0].float())
+        azimuth = ((yaw + torch.pi) * (self.bins / (2 * torch.pi))).long() % self.bins
+        ring = ring.long()
+        if ring.shape != azimuth.shape or (ring.numel() and ((ring < 0) | (ring >= 32)).any()):
+            raise ValueError("Point/voxel/range interaction requires the native 32 LiDAR rings")
+        index = ring * self.bins + azimuth
+        size = 32 * self.bins
+        density = x.new_zeros(size).index_add_(0, index, torch.ones_like(yaw))
+        atlas = x.new_zeros(size, x.shape[1]).index_add_(0, index, x) / density.clamp_min(1)[:, None]
+        neighbors = [atlas[ring * self.bins + ((azimuth + shift) % self.bins)] for shift in (-1, 0, 1)]
+        update = self.update(torch.cat((x, pooled[voxels], *neighbors), 1).to(feat.dtype))
+        return feat + update.to(feat.dtype)
+
+
 def check_cross_backbone_pair(point_backbone, image_backbone):
     """Enforce explicit separation between compatible hot-swap pairs and full-retrain pairs."""
     if point_backbone not in POINT_BACKBONE_SPECS:
@@ -52,14 +147,14 @@ def chunked_nearest_neighbor(query_xyz, key_xyz, chunk_size=1024):
 class BlindZonePropagator(nn.Module):
     """B6: Propagate visual/semantic context from camera-visible points to 44.45% blind-zone points."""
 
-    MODES = ("none", "local_knn_prop", "geom_consistent_prop", "lact_fast_weight")
+    MODES = ("none", "local_knn_prop", "geom_consistent_prop", "lact_fast_weight", "exact_knn_prop")
 
     def __init__(self, channels, mode="none", hidden=64):
         super().__init__()
         if mode not in self.MODES:
             raise ValueError(f"Unsupported propagator mode: {mode}")
         self.mode = mode
-        if mode in {"local_knn_prop", "geom_consistent_prop"}:
+        if mode in {"local_knn_prop", "geom_consistent_prop", "exact_knn_prop"}:
             self.gate = nn.Sequential(nn.Linear(channels * 2 + 1, hidden), nn.GELU(), nn.Linear(hidden, 1), nn.Sigmoid())
             self.proj = nn.Linear(channels, channels)
             nn.init.zeros_(self.proj.weight)
@@ -76,12 +171,15 @@ class BlindZonePropagator(nn.Module):
     def forward(self, feat, xyz, visible_mask):
         if self.mode == "none":
             return feat
-        if self.mode in {"local_knn_prop", "geom_consistent_prop"}:
+        if self.mode in {"local_knn_prop", "geom_consistent_prop", "exact_knn_prop"}:
             if not visible_mask.any() or visible_mask.all():
                 return feat
             vis_xyz, vis_feat = xyz[visible_mask], feat[visible_mask]
             inv_mask = ~visible_mask
-            min_d, nn_idx = chunked_nearest_neighbor(xyz[inv_mask], vis_xyz, chunk_size=1024)
+            if self.mode == "exact_knn_prop":
+                min_d, nn_idx = (v[:, 0] for v in exact_neighbors(xyz[inv_mask], vis_xyz, 1))
+            else:
+                min_d, nn_idx = chunked_nearest_neighbor(xyz[inv_mask], vis_xyz, chunk_size=1024)
             nbr_feat = vis_feat[nn_idx]
             g = self.gate(torch.cat((feat[inv_mask], nbr_feat, min_d[:, None] / 10.0), dim=-1))
             if self.mode == "geom_consistent_prop":
@@ -105,15 +203,16 @@ class BlindZonePropagator(nn.Module):
 class SparseGeometryEnhancer(nn.Module):
     """B7: Local geometry, density, normal/planarity proxy, and FRNet 1x3 horizontal ring interpolation."""
 
-    MODES = ("none", "local_geom_stats", "frnet_1x3_ring")
+    MODES = ("none", "local_geom_stats", "frnet_1x3_ring", "normals_curvature", "fourier_xyz")
 
     def __init__(self, channels, mode="none"):
         super().__init__()
         if mode not in self.MODES:
             raise ValueError(f"Unsupported geometry enhancer mode: {mode}")
         self.mode = mode
-        if mode == "local_geom_stats":
-            self.geom_mlp = nn.Sequential(nn.Linear(4, 32), nn.GELU(), nn.Linear(32, channels))
+        widths = {"local_geom_stats": 4, "normals_curvature": 6, "fourier_xyz": 24}
+        if mode in widths:
+            self.geom_mlp = nn.Sequential(nn.Linear(widths[mode], 32), nn.GELU(), nn.Linear(32, channels))
             nn.init.zeros_(self.geom_mlp[-1].weight)
             nn.init.zeros_(self.geom_mlp[-1].bias)
         elif mode == "frnet_1x3_ring":
@@ -124,6 +223,12 @@ class SparseGeometryEnhancer(nn.Module):
     def forward(self, feat, xyz, ring=None, scan_index=None):
         if self.mode == "none":
             return feat
+        if self.mode == "normals_curvature":
+            return feat + self.geom_mlp(surface_descriptors(xyz)).to(feat.dtype)
+        if self.mode == "fourier_xyz":
+            phase = xyz.float()[..., None] * xyz.new_tensor([.125, .25, .5, 1.])
+            encoding = torch.cat((phase.sin(), phase.cos()), -1).flatten(1)
+            return feat + self.geom_mlp(encoding).to(feat.dtype)
         if self.mode == "local_geom_stats":
             cells = torch.floor(xyz.float()).long()
             _, inv, counts = torch.unique(cells, dim=0, return_inverse=True, return_counts=True)

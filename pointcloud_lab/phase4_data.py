@@ -5,13 +5,27 @@ import numpy as np
 
 from .common import resolve_raw
 from .phase4_methods import (
-    BACKBONE_METHODS, DEPTH_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RING_METHODS, TEMPORAL_METHODS,
+    BACKBONE_METHODS, DEPTH_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RAW_DEPTH_METHODS,
+    RING_METHODS, TEMPORAL_METHODS,
 )
 
 PAST_IMAGE_HW = (378, 672)
 
 
 def configure_phase4_data(split, methods):
+    if methods & RAW_DEPTH_METHODS:
+        from pointcept.datasets.transform import TRANSFORMS
+
+        name = "LabRawDepthBuffer"
+        if name not in TRANSFORMS.module_dict:
+            TRANSFORMS.register_module(name=name, module=BuildRawDepthBuffer)
+        # The registered train and test transforms apply all image geometry
+        # before filtering points. Rasterize immediately after that geometry.
+        steps = split["transform"]
+        image_steps = [i for i, s in enumerate(steps) if s["type"].startswith("Image")]
+        if not image_steps or any(not s["type"].startswith("Image") for s in steps[:image_steps[-1] + 1]):
+            raise ValueError("Original-depth raster requires image transforms before point transforms")
+        steps.insert(image_steps[-1] + 1, {"type": name})
     if methods & POINT_ONLY_METHODS:
         split["with_images"] = False
         split["transform"] = [step for step in split["transform"] if not step["type"].startswith("Image")]
@@ -35,12 +49,33 @@ def configure_phase4_data(split, methods):
                 keys += ("lab_past_coord", "lab_past_mask")
                 if step["type"] == "Collect":
                     keys += ("lab_past_image", "lab_past_age")
+            if methods & RAW_DEPTH_METHODS and step["type"] == "Collect":
+                keys += ("lab_raw_depth_buffer",)
             if keys:
                 step["keys"] = tuple(dict.fromkeys((*step["keys"], *keys)))
         if "b1_input_518" in methods and step["type"] == "ImageResize":
             step["size"] = [518, 924]
         if methods & ({"b5_dinov2_matched_size", "b5_dinov3_vitl16"} | BACKBONE_METHODS) and step["type"] == "ImageResize":
             step["size"] = [448, 672]  # Divisible by both 14 and 16.
+
+
+class BuildRawDepthBuffer:
+    def __call__(self, data):
+        from scipy.ndimage import minimum_filter
+
+        cameras, height, width, _ = data["image"].shape
+        buffer = np.full((cameras, height, width), np.inf, dtype=np.float32)
+        for view in range(cameras):
+            uv = data["image_coord"][:, view]
+            depth = data["lab_depth"][:, view]
+            mask = data["image_mask"][:, view] & np.isfinite(uv).all(1) & np.isfinite(depth) & (depth > 0)
+            pixels = np.floor(uv[mask] + .5).astype(np.int64)
+            x = pixels[:, 0].clip(0, width - 1)
+            y = pixels[:, 1].clip(0, height - 1)
+            np.minimum.at(buffer[view], (y, x), depth[mask])
+            buffer[view] = minimum_filter(buffer[view], size=3, mode="constant", cval=np.inf)
+        data["lab_raw_depth_buffer"] = buffer[None].view(ImmutableImages)
+        return data
 
 
 class PointMetadataReader:

@@ -9,7 +9,7 @@ import tempfile
 from types import SimpleNamespace
 
 from .common import git_state, read_json
-from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, PHASE4_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
+from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, PHASE4_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
 
 
@@ -59,21 +59,27 @@ def mock_ditr():
             parent.feat = self.proj_skip(parent.feat) + self.proj(point.feat)[inverse] + self.proj_image_feat(parent.image_feat)
             return parent
 
+    class ToyViTBlock(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.attn = nn.Module()
+            self.attn.qkv = nn.Linear(16, 48)
+
+        def forward(self, tokens):
+            return tokens + self.attn.qkv(tokens).reshape(*tokens.shape[:2], 3, 16).mean(2)
+
     class ToyViT(nn.Module):
         def __init__(self):
             super().__init__()
             self.patch = nn.Conv2d(3, 16, 4, stride=4)
-            self.blocks = nn.ModuleList(nn.Module() for _ in range(2))
-            for block in self.blocks:
-                block.attn = nn.Module()
-                block.attn.qkv = nn.Linear(16, 48)
+            self.blocks = nn.ModuleList(ToyViTBlock() for _ in range(2))
 
         def forward_intermediates(self, image, **_):
             maps = self.patch(image)
             values = maps.flatten(2).transpose(1, 2)
             layers = []
             for block in self.blocks:
-                values = values + block.attn.qkv(values).reshape(*values.shape[:2], 3, 16).mean(2)
+                values = block(values)
                 layers.append(values.transpose(1, 2).reshape_as(maps))
             return values, layers
 
@@ -230,6 +236,16 @@ def verify_mock_ditr_method(method, device="cpu"):
                     lab_past_coord=data["image_coord"].clone(),
                     lab_past_age=torch.full(data["image"].shape[:2], .5, device=dev))
     data["image_mask"][::3] = False
+    if method in RAW_DEPTH_METHODS:
+        from .phase4_data import BuildRawDepthBuffer
+
+        rasters = []
+        for b in range(len(data["image"])):
+            frame = slice(b * n // 2, (b + 1) * n // 2)
+            raw = {name: data[name][frame].cpu().numpy() for name in ("image_coord", "image_mask", "lab_depth")}
+            raw["image"] = data["image"][b].permute(0, 2, 3, 1).cpu().numpy()
+            rasters.append(torch.from_numpy(BuildRawDepthBuffer()(raw)["lab_raw_depth_buffer"]))
+        data["lab_raw_depth_buffer"] = torch.cat(rasters).to(dev)
     data["segment"][0] = -1
     optical = data["image_mask"].clone()
     opt = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=.01, weight_decay=0.)

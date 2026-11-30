@@ -7,13 +7,17 @@ import numpy as np
 import torch
 from PIL import Image
 
-from pointcloud_lab.artifact_cleanup import apply_cleanup, plan_cleanup
+from pointcloud_lab.artifact_cleanup import apply_cleanup, finalize_queue, plan_cleanup
 from pointcloud_lab.calibration import check_partition, run
 from pointcloud_lab.common import read_json, write_json
 from pointcloud_lab.experiment_registry import EXPERIMENT_REGISTRY, PHASE4_ORIGINAL_REVIEW
 from pointcloud_lab.phase4_campaign import expand
 from pointcloud_lab.extensions_b23_b25 import semantic_boundary
-from pointcloud_lab.phase4_data import SemanticInterventionReader, previous_images, previous_in_scene
+from pointcloud_lab.phase4_data import BuildRawDepthBuffer, SemanticInterventionReader, previous_images, previous_in_scene
+from pointcloud_lab.diagnostic_campaign import split_scenes
+from pointcloud_lab.diagnostics_suite import visual_patch_diagnostics
+from pointcloud_lab.point_branch import exact_neighbors, surface_descriptors
+from pointcloud_lab.run_diagnostics import raw_occlusion_strata
 from pointcloud_lab.phase4_sampling import CorrespondenceAssignment
 from pointcloud_lab.phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS
 
@@ -31,12 +35,92 @@ class Phase4ExecutionTests(unittest.TestCase):
         common_controls = [j for j in jobs if j["kind"] == "train" and j["method"] == "control"
                            and {"EXP-B-POINT/screen", "EXP-B-IMG/screen", "EXP-B-QUALITY/screen"} <= set(j["groups"])]
         self.assertEqual(len(common_controls), 1)
-        self.assertEqual(sum(j["kind"] == "cpu_diag" for j in jobs), 2)
+        diagnostic = [j for j in jobs if "diagnostic" in j]
+        self.assertEqual(sum(j["kind"] == "cpu_diag" for j in diagnostic), 20)
+        self.assertEqual(sum(j["kind"] == "diag_eval" for j in diagnostic), 22)
+        self.assertEqual(sum(j["kind"] == "gpu_diag" for j in diagnostic), 1)
+        seen = set()
+        for job in diagnostic:
+            self.assertTrue(set(job["dependencies"]) <= seen)
+            seen.add(job["id"])
         _, eligible, pending = expand(suite, ROOT, ROOT / "example_run", resources={})
         self.assertTrue({"EXP-B-BACKBONE", "EXP-B-VFM"}.issubset(pending))
         self.assertFalse({j["method"] for j in eligible} & EXTERNAL_METHODS.keys())
         _, match, _ = expand(suite, ROOT, ROOT / "example_run", ["EXP-B-POINT"], method="b14_null")
         self.assertEqual({j["method"] for j in match}, {"control", "b14_null", "b14_softmax"})
+
+    def test_scene_calibration_is_deterministic_and_disjoint(self):
+        infos = [{"token": f"{s}-{f}", "lidar_token": f"lidar-{s}-{f}", "timestamp": f}
+                 for s in range(6) for f in range(4)]
+        samples = [{"token": row["token"], "scene_token": row["token"].split("-")[0]} for row in infos]
+        config = {"fit_scenes": 3, "evaluation_scenes": 2, "frames_per_scene": 2}
+        first = split_scenes(infos, samples, config, 20261101)
+        self.assertEqual(first, split_scenes(list(reversed(infos)), samples, config, 20261101))
+        scene = first["frame_scenes"]
+        self.assertFalse({scene[x] for x in first["fit"]} & {scene[x] for x in first["evaluation"]})
+        self.assertEqual([len(first[key]) for key in ("fit", "evaluation")], [6, 4])
+
+    def test_exact_lookup_and_planar_descriptors(self):
+        keys = torch.zeros(9000, 3)
+        keys[:, 0] = torch.arange(len(keys))
+        distance, candidate = exact_neighbors(keys[[8193]], keys, 1)
+        self.assertEqual(distance.item(), 0)
+        self.assertEqual(candidate.item(), 8193)
+        grid = torch.cartesian_prod(torch.arange(4.), torch.arange(4.), torch.tensor([2.]))
+        descriptors = surface_descriptors(grid)
+        torch.testing.assert_close(descriptors[:, 2], -torch.ones(16))
+        torch.testing.assert_close(descriptors[:, 3], torch.zeros(16))
+
+    def test_full_raw_buffer_covers_occluders_discarded_by_voxelization(self):
+        geom = {"image_coord": np.array([[[1., 1.]], [[2., 1.]]]),
+                "image_mask": np.ones((2, 1), dtype=bool), "lab_depth": np.array([[2.], [5.]])}
+        self.assertEqual(raw_occlusion_strata(geom, (4, 4))["raw_occlusion_all_visible"].tolist(), [False, True])
+        raw = BuildRawDepthBuffer()(dict(geom, image=np.zeros((1, 4, 4, 3))))
+        self.assertEqual(raw["lab_raw_depth_buffer"][0, 0, 1, 2], 2.)
+
+    def test_patch_diagnostics_tracks_unique_visible_labels_per_camera(self):
+        feat = torch.ones(1, 2, 4, 4)
+        feat[:, :, 0, 0] = 100
+        uv = torch.tensor([[[.5, .5]], [[.6, .6]], [[1.5, 1.5]], [[.5, .5]]])
+        labels = torch.tensor([3, 6, 3, 7])
+        valid = torch.tensor([[True], [True], [True], [False]])
+        stats, masks = visual_patch_diagnostics(feat, uv, valid, labels, patch_size=1, degraded=-feat)
+        self.assertEqual((stats["active_patches"], stats["aliased_multi_class_patches"]), (2, 1))
+        self.assertEqual(masks["patch_high_norm"].tolist(), [True, True, False, False])
+        self.assertEqual(masks["patch_mixed_labels"].tolist(), [True, True, False, False])
+
+    def test_queue_artifact_finalization_retains_shared_and_unclassified_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = Path(tmp).resolve()
+            run = runs / "queue"
+            model = run / "jobs/source/model"
+            result = run / "jobs/source/result"
+            consumer = run / "jobs/consumer"
+            model.mkdir(parents=True)
+            result.mkdir()
+            consumer.mkdir()
+            jobs = [{"id": key, "output": str(run / "jobs" / key), "status": "completed", "dependencies": deps}
+                    for key, deps in (("source", []), ("consumer", ["source"]))]
+            jobs[0].update(diagnostic="pretrained_eval", disposable=True)
+            for root in (run, result.parent, consumer):
+                write_json(root / "summary.json", {"counts": {"frames": 2}})
+                write_json(root / "status.json", {"status": "completed"})
+            write_json(run / "queue.json", {"jobs": jobs})
+            throwaway, shared = result / "a_pred.npy", result / "b_pred.npy"
+            weight, unknown = model / "model_last.pth", result / "new_type.npy"
+            for file in (throwaway, shared, weight, unknown):
+                file.write_bytes(b"data")
+            foreign = runs / "another_run"
+            foreign.mkdir()
+            write_json(foreign / "paths.json", {"input": str(shared)})
+            first = finalize_queue(run, jobs, runs)
+            self.assertEqual(first["removed"], 1)
+            self.assertFalse(throwaway.exists())
+            self.assertTrue(all(f.is_file() for f in (shared, weight, unknown)))
+            evidence = run / "evidence"
+            self.assertTrue((evidence / "jobs/consumer/summary.json").exists())
+            self.assertIn("artifact_cleanup.jsonl", read_json(evidence / "artifact_manifest.json"))
+            self.assertEqual(finalize_queue(run, jobs, runs)["removed"], 0)
 
     def test_temporal_pairs_require_an_earlier_keyframe_in_the_same_scene(self):
         prior = {"token": "a", "timestamp": .5}

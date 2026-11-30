@@ -6,18 +6,23 @@ from torch.utils.checkpoint import checkpoint
 
 from .extensions_b23_b25 import MultiViewAggregator
 from .fusion_correspondence import SEARAFTOutlierRejector, get_anchors, splat_depth_buffer
+from .phase4_methods import RAW_DEPTH_METHODS
 from .sampling import point_validity
 
 SEARCH = {
     "b12_center": "center", "b12_anchors_vert": "vertical_5",
     "b12_anchors_horiz": "horizontal_5", "b12_anchors_iso": "isotropic_5",
     "b12_anchors_ring9": "ring_9", "b12_dynamic": "ring_9",
+    "b12_coarse_to_fine": "ring_9",
 }
 OCCLUSION = {
     "b13_single_pixel": "single_pixel", "b13_min_pool_3x3": "min_pool_3x3",
     "b13_depth_splat": "depth_splat",
+    "b13_raw_depth_3x3": "min_pool_3x3",
 }
-REJECTION = {"b14_softmax", "b14_null", "b14_sigmoid", "b14_searaft_reject"}
+REJECTION = {"b14_softmax", "b14_null", "b14_sigmoid", "b14_searaft_reject",
+             "b14_geometry_only", "b14_semantic_only"}
+SINGLE_CUE = {"b14_geometry_only", "b14_semantic_only"}
 LEARNED_VIEWS = {"b23_attn", "b23_topk_attn"}
 VIEWS = LEARNED_VIEWS | {"b23_valid_mean", "b23_quality_weighted", "b23_depth_weighted"}
 
@@ -28,19 +33,21 @@ class CorrespondenceAssignment(nn.Module):
         self.method = method
         self.chunk_size = chunk_size
         self.register_buffer("anchors", get_anchors(SEARCH.get(method, "isotropic_5" if method in REJECTION else "center")))
-        if len(self.anchors) > 1:
+        if len(self.anchors) > 1 and method not in SINGLE_CUE:
             self.query = nn.Linear(point_inputs, 32)
             self.key = nn.Linear(channels, 32)
         if method == "b12_dynamic":
             self.offset = nn.Linear(point_inputs, 2 * len(self.anchors))
             nn.init.zeros_(self.offset.weight)
             nn.init.zeros_(self.offset.bias)
-        if method in REJECTION:
+        if method == "b14_geometry_only":
+            self.log_scale = nn.Parameter(torch.tensor(0.0))
+        elif method in REJECTION:
             self.image_classes = nn.Linear(channels, classes)
             self.point_classes = nn.Linear(point_inputs, classes)
             if method == "b14_searaft_reject":
                 self.reject = SEARAFTOutlierRejector(point_inputs)
-            elif method != "b14_softmax":
+            elif method not in {"b14_softmax", "b14_semantic_only"}:
                 self.reject = nn.Linear(3, 1)
         if method in LEARNED_VIEWS:
             self.views = MultiViewAggregator(
@@ -55,6 +62,27 @@ class CorrespondenceAssignment(nn.Module):
         shift = self.anchors
         if self.method == "b12_dynamic":
             shift = shift + 2 * self.offset(raw).float().tanh().reshape(len(uv), 1, -1, 2)
+
+        def grid_values(x, y):
+            grid = torch.stack(((x + .5) / (width * patch) * 2 - 1,
+                                (y + .5) / (height * patch) * 2 - 1), -1)
+            return F.grid_sample(maps.permute(0, 3, 1, 2).float(), grid.transpose(0, 1),
+                                 padding_mode="border", align_corners=False).permute(2, 0, 3, 1).to(maps.dtype)
+
+        if self.method == "b12_coarse_to_fine":
+            coarse_shift = self.anchors * 4
+            coarse = uv[..., None, :].float() + coarse_shift
+            x_coarse, y_coarse = coarse.unbind(-1)
+            eligible = (visible[..., None] & (x_coarse >= 0) & (x_coarse < width * patch)
+                        & (y_coarse >= 0) & (y_coarse < height * patch))
+            x_coarse = x_coarse.masked_fill(~eligible, 0)
+            y_coarse = y_coarse.masked_fill(~eligible, 0)
+            keys = F.normalize(self.key(grid_values(x_coarse, y_coarse)).float(), dim=-1)
+            query = F.normalize(self.query(raw).float(), dim=-1)
+            logits = (keys * query[:, None, None]).sum(-1) / .2
+            posterior = logits.masked_fill(~eligible, -1e4).softmax(-1).masked_fill(~eligible, 0)
+            center = (posterior[..., None] * coarse_shift).sum(-2, keepdim=True)
+            shift = center + self.anchors
         pixels = uv[..., None, :].float() + shift
         finite = torch.isfinite(pixels).all(-1)
         valid = (finite & visible[..., None] & (pixels[..., 0] >= 0)
@@ -76,11 +104,7 @@ class CorrespondenceAssignment(nn.Module):
 
         # Flatten camera and point for bilinear sampling, which also trains offsets.
         if self.method in SEARCH:
-            grid = torch.stack(((x + .5) / (width * patch) * 2 - 1,
-                                (y + .5) / (height * patch) * 2 - 1), -1)
-            values = F.grid_sample(maps.permute(0, 3, 1, 2).float(), grid.transpose(0, 1),
-                                   padding_mode="border", align_corners=False).permute(2, 0, 3, 1)
-            values = values.to(maps.dtype)
+            values = grid_values(x, y)
         else:
             x_idx = (x / patch).long().clamp(0, width - 1)
             y_idx = (y / patch).long().clamp(0, height - 1)
@@ -88,13 +112,30 @@ class CorrespondenceAssignment(nn.Module):
 
         observed = valid.any(-1)
         scores = x.new_zeros(x.shape)
-        if len(self.anchors) > 1:
+        if len(self.anchors) > 1 and self.method not in SINGLE_CUE:
             key = F.normalize(self.key(values).float(), dim=-1)
             query = F.normalize(self.query(raw).float(), dim=-1)
             scores = (key * query[:, None, None]).sum(-1) / .2
         aux = scores.sum() * 0
         support = observed
-        if self.method in REJECTION:
+        if self.method == "b14_geometry_only":
+            scale = self.log_scale.exp().clamp_max(100)
+            depth_error = torch.where(known, residual.abs() / .8, .5)
+            scores = -depth_error * scale
+            weights = scores.masked_fill(~valid, -1e4).softmax(-1).masked_fill(~valid, 0)
+            weights = weights * scores.exp()
+        elif self.method == "b14_semantic_only":
+            image_logits = self.image_classes(values).float()
+            point_logits = self.point_classes(raw).float()
+            scores = F.cosine_similarity(image_logits.softmax(-1),
+                                         point_logits.softmax(-1)[:, None, None], dim=-1) / .2
+            weights = scores.masked_fill(~valid, -1e4).softmax(-1).masked_fill(~valid, 0)
+            labeled = (targets[:, None] >= 0) & valid[..., 0]
+            if self.training and labeled.any():
+                aux = .1 * (F.cross_entropy(point_logits[labeled.any(1)], targets[labeled.any(1)])
+                            + F.cross_entropy(image_logits[:, :, 0][labeled],
+                                              targets[:, None].expand_as(labeled)[labeled]))
+        elif self.method in REJECTION:
             # Point-sampled semantic supervision uses only available LiDAR labels.
             image_logits = self.image_classes(values).float()
             point_logits = self.point_classes(raw).float()
@@ -159,7 +200,7 @@ class CorrespondenceAssignment(nn.Module):
             raise ValueError("Point and image batches have different offsets")
         valid = point_validity(data, maps, patch)
         depth_mode = OCCLUSION.get(self.method, "single_pixel" if self.method in
-                                   REJECTION | {"b23_depth_weighted"} else None)
+                                   (REJECTION - {"b14_semantic_only"}) | {"b23_depth_weighted"} else None)
         if depth_mode and ("lab_depth" not in data or data["lab_depth"].shape != valid.shape):
             raise ValueError(f"{self.method} requires aligned camera-axis depth for every point and view")
         targets = data.get("segment", torch.full((len(valid),), -1, device=maps.device, dtype=torch.long))
@@ -174,9 +215,14 @@ class CorrespondenceAssignment(nn.Module):
             if depth_mode:
                 frame_valid = frame_valid & xyz_depth.isfinite() & (xyz_depth > 0)
                 h, w = (size * patch for size in frame.shape[-2:])
-                depth = torch.stack([
-                    splat_depth_buffer(uv[:, cam], xyz_depth[:, cam], frame_valid[:, cam], h, w, mode=depth_mode)
-                    for cam in range(len(frame))])
+                if self.method in RAW_DEPTH_METHODS:
+                    depth = data["lab_raw_depth_buffer"][batch].float()
+                    if depth.shape != (len(frame), h, w):
+                        raise ValueError("Original-depth raster does not match the resized camera geometry")
+                else:
+                    depth = torch.stack([
+                        splat_depth_buffer(uv[:, cam], xyz_depth[:, cam], frame_valid[:, cam], h, w, mode=depth_mode)
+                        for cam in range(len(frame))])
             quality = maps.new_empty(0)
             if self.method == "b23_quality_weighted":
                 rgb = data["image"][batch].float()

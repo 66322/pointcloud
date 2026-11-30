@@ -25,6 +25,10 @@ def main():
     parser.add_argument("--image-cache", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--reference-predictions",
                         help="Optional existing result directory; same one-frame point prediction comparison")
+    parser.add_argument("--single-augmentation", action="store_true",
+                        help="Use identity geometric augmentation with the normal test voxelization")
+    parser.add_argument("--feature-audit", type=Path,
+                        help="Profile original-point DINO patches and darkening; compare this matched no-vision cache")
     parser.add_argument("--trained-run", help="Completed lab training directory; install its saved treatment")
     parser.add_argument("--camera-count", type=int, choices=(0, 1, 3, 6), default=6)
     parser.add_argument("--pixel-shift-x", type=float, default=0.0)
@@ -39,6 +43,11 @@ def main():
     parser.add_argument("--allow-upstream-drift", action="store_true",
                         help="Compatibility option; upstream commit is now recorded, not gated")
     args = parser.parse_args()
+    if args.feature_audit:
+        args.feature_audit = args.feature_audit.resolve(strict=True)
+        if (args.trained_run or args.camera_count != 6 or args.pixel_shift_x or args.injection_stages != "all"
+                or args.counterfactual or args.reference_predictions or args.calibration_samples_per_frame is not None):
+            parser.error("Feature audit requires the official complete-modality encoder and paired no-vision predictions")
     if args.io_workers < 0 or args.prefetch_frames < 0:
         parser.error("I/O workers and prefetch frames must be nonnegative")
     if args.calibration_samples_per_frame is not None and (
@@ -128,6 +137,8 @@ def main():
                 cfg.data.test.type = "ProposalSemanticSTF"
         if phase4:
             configure_phase4_data(cfg.data.test, {trained["method"]})
+        if args.single_augmentation:
+            cfg.data.test.test_cfg.aug_transform = [[]]
         cfg.resume = False
         cfg = default_setup(cfg)
         # Save EFFECTIVE config after all overrides, including data root.
@@ -276,6 +287,8 @@ def main():
             "kind": "trained_checkpoint_full_validation" if trained else "evaluation_intervention_not_retrained_method",
             "training_experiment": trained,
             "injection_stages": args.injection_stages,
+            "single_augmentation": args.single_augmentation,
+            "feature_audit_no_vision": str(args.feature_audit) if args.feature_audit else None,
             "counterfactual": args.counterfactual,
             "counterfactual_train_ids": args.counterfactual_class,
             "evaluation_condition": ({"proposal_condition": condition, "external": external} if proposal
@@ -293,6 +306,16 @@ def main():
             raise RuntimeError("DINO freeze audit failed")
         torch.cuda.reset_peak_memory_stats()
         import time
+        if args.feature_audit:
+            from .run_diagnostics import run_feature_audit
+
+            started = time.perf_counter()
+            result = run_feature_audit(cfg.data.test, tester.model, paths, tokens, args.feature_audit)
+            write_json(output / "runtime.json", {"wall_seconds": time.perf_counter() - started,
+                                                  "peak_allocated_bytes": torch.cuda.max_memory_allocated()})
+            write_json(output / "summary.json", result)
+            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+            return
         if args.calibration_samples_per_frame is not None:
             from .calibration import export_tta
 

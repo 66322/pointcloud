@@ -9,9 +9,11 @@ PHASE4_METHODS = (
     "b3_alpf", "b3_ahpf", "b3_freq_fusion", "b3_haar_wavelet", "b3_quality_gated_ahpf",
     # B4: VFM adapters
     "b4_adapter", "b4_lora", "b4_fit3d_concat", "b4_rein_token", "b4_backbone_lora", "b4_full_finetune", "b2_multilayer", "b1_input_518",
+    "b4_backbone_adapter",
     "b5_dinov2_matched_size", "b5_dinov3_vitl16",
     # B6-B7: Point branch
     "b6_knn_prop", "b6_geom_prop", "b6_lact_fast_weight", "b7_local_geom", "b7_frnet_1x3_ring",
+    "b6_exact_knn", "b6_multiscale_knn", "b7_normals_curvature", "b7_fourier_xyz", "b7_point_voxel_range",
     "b8_cross_ptv3_dinov2", "b8_cross_ptv3_dinov3", "b8_cross_litept_dinov2", "b8_cross_litept_dinov3",
     # B9-B10: Fusion & synergy
     "b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", "b10_mscr_synergy",
@@ -19,8 +21,10 @@ PHASE4_METHODS = (
     *(f"b9_drop_dec{stage}" for stage in range(4)),
     # B12-B14: Correspondence & occlusion in the native DITR route
     "b12_anchors_horiz", "b12_anchors_iso", "b12_anchors_ring9", "b12_anchors_vert", "b12_center", "b12_dynamic",
-    "b13_unchecked", "b13_depth_splat", "b13_min_pool_3x3", "b13_single_pixel",
+    "b12_coarse_to_fine",
+    "b13_unchecked", "b13_depth_splat", "b13_min_pool_3x3", "b13_single_pixel", "b13_raw_depth_3x3",
     "b14_softmax", "b14_searaft_reject", "b14_null", "b14_sigmoid",
+    "b14_geometry_only", "b14_semantic_only",
     # B15-B19: Quality & missing robustness
     "b15_upfuse_drift", "b15_static_evidential", "b15_dynamic_evidential", "b15_complement", "b16_projected_grad", "b17_bidirectional", "b17_conflict_reconstruct",
     "b15_static_evidential_dark", "b15_corrupt_control",
@@ -44,14 +48,15 @@ BLOCKED_METHODS = {
 }
 
 DEPTH_METHODS = frozenset(m for m in PHASE4_METHODS
-                          if ((m.startswith(("b13_", "b14_")) and m != "b13_unchecked")
+                          if ((m.startswith(("b13_", "b14_")) and m not in {"b13_unchecked", "b14_semantic_only"})
                               or m == "b23_depth_weighted"))
-RING_METHODS = frozenset({"b7_frnet_1x3_ring"})
+RING_METHODS = frozenset({"b7_frnet_1x3_ring", "b7_point_voxel_range"})
+RAW_DEPTH_METHODS = frozenset({"b13_raw_depth_3x3"})
 HISTORY_METHODS = frozenset({"b21_pair_lidar", "b21_pair_lidar_decay", "b22_pair_static_gate"})
 PAST_IMAGE_METHODS = frozenset(m for m in PHASE4_METHODS if "previous_image" in m)
 TEMPORAL_METHODS = HISTORY_METHODS | PAST_IMAGE_METHODS
 
-DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune"})
+DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter"})
 BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_"))
 POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar"})
 FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar"}) | BACKBONE_METHODS
@@ -64,8 +69,15 @@ EXTERNAL_METHODS = {
 
 DIRECT_CONTROLS = {
     "b5_dinov3_vitl16": "b5_dinov2_matched_size",
+    "b4_backbone_adapter": "b4_adapter",
+    "b6_exact_knn": "b6_knn_prop",
+    "b6_multiscale_knn": "b6_exact_knn",
+    "b7_normals_curvature": "b7_local_geom",
+    "b7_fourier_xyz": "b7_local_geom",
+    "b7_point_voxel_range": "b7_frnet_1x3_ring",
     **{name: "b12_center" for name in PHASE4_METHODS if name.startswith("b12_") and name != "b12_center"},
     **{name: "b13_unchecked" for name in PHASE4_METHODS if name.startswith("b13_") and name != "b13_unchecked"},
+    "b13_raw_depth_3x3": "b13_min_pool_3x3",
     **{name: "b14_softmax" for name in PHASE4_METHODS if name.startswith("b14_") and name != "b14_softmax"},
     "b15_upfuse_drift": "b15_corrupt_control",
     "b15_dynamic_evidential": "b15_static_evidential_dark",

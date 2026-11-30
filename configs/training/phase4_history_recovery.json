@@ -1,0 +1,24 @@
+{
+  "id": "phase4_history_recovery",
+  "screen_protocol": {
+    "id": "phase4_history_screen_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "seed": 20261101,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "methods": ["control", "gate", "center_select", "local_attention", "bilinear", "valid_pool", "valid_both",
+                "camera_dropout", "whole_camera_dropout"]
+  },
+  "medium_epochs": 10,
+  "medium_methods": ["control", "gate", "center_select", "local_attention", "valid_both"],
+  "robust_methods": ["control", "camera_dropout", "whole_camera_dropout"],
+  "robust_camera_counts": [3, 1, 0],
+  "projection_methods": ["control", "bilinear", "local_attention"],
+  "projection_shift_x": 4.0
+}

@@ -13,7 +13,8 @@ ALLOWED = (
     "smoke_equivalence.json",
     "protocol.json", "experiment.json", "first_step.json", "config.py", "trajectory.jsonl",
     "plan.json", "screen_protocol.json", "medium_protocol.json", "queue.json", "reuse.json",
-    "selection.json", "artifact_state.json",
+    "selection.json", "artifact_state.json", "retention_plan.json", "artifact_cleanup.jsonl",
+    "fit.json", "evaluation.json", "frame_scenes.json", "coverage.json",
 )
 
 

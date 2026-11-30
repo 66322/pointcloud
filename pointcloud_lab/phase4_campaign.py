@@ -7,8 +7,9 @@ from pathlib import Path
 import shutil
 import sys
 
-from . import campaign, proposal_queue
+from . import campaign, diagnostic_campaign, proposal_queue
 from .common import fresh_dir, git_state, load_infos, read_json, timestamp, write_json
+from .eval_conditions import condition_description
 from .phase4_methods import DIRECT_CONTROLS, EXTERNAL_METHODS
 
 
@@ -46,16 +47,15 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                 continue
             visit.remove(stage_id)
             progressed = True
-            if stage.get("task") == "view_coverage" and not method:
-                prior = [key for dep in deps for key in terminal.get(dep, ())]
-                parts = []
-                for outage in ("current-only", "persistent"):
-                    key = f"{stage_id}__triple_a_{outage}"
-                    parts.append(key)
-                    jobs.append({"id": key, "phase": stage_id, "kind": "cpu_diag", "method": "view_coverage",
-                                 "condition": "triple_a", "outage": outage, "groups": [stage_id + "/cpu"],
-                                 "dependencies": prior, "status": "pending", "output": str(output / "jobs" / key)})
-                terminal[stage_id] = parts
+            if stage.get("task") in {"diagnostics", "view_coverage"}:
+                if method or any(dep in pending for dep in deps):
+                    pending[stage_id] = "独立诊断或前置依赖不可用"
+                    continue
+                prior = [key for dep in deps for key in terminal[dep]]
+                config = read_json(root / stage["config"]) if "config" in stage else {}
+                batch = diagnostic_campaign.diagnostic_jobs(stage_id, config, output, prior)
+                jobs.extend(batch)
+                terminal[stage_id] = [j["id"] for j in batch]
                 continue
             if not stage.get("config") or any(dep in pending for dep in deps):
                 pending[stage_id] = "设计项或存在未接入的依赖"
@@ -69,13 +69,21 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
             matched = {master["methods"][0], method} if method else set(master["methods"])
             if method and method.startswith("b8_cross_"):
                 matched.add(method.replace("dinov3", "dinov2"))
-            requires = {resource for name in matched for resource in EXTERNAL_METHODS.get(name, ())}
-            if requires and resources is not None and any(not resources.get(name) for name in requires):
-                pending[stage_id] = "缺少本地资源 " + ", ".join(sorted(requires))
-                continue
             if method and method not in master["methods"]:
                 terminal[stage_id] = []
                 continue
+            absent = {}
+            if resources is not None:
+                for name in sorted(matched):
+                    missing = [key for key in EXTERNAL_METHODS.get(name, ()) if not resources.get(key)
+                               or (not key.endswith("_commit") and not (
+                                   Path(resources[key]).is_absolute() and Path(resources[key]).exists()))]
+                    if missing:
+                        absent[name] = "缺少本地资源 " + ", ".join(missing)
+                if absent:
+                    pending[stage_id] = absent
+                    if method in absent or master["methods"][0] in absent:
+                        continue
             if proposal:
                 cells, batch = proposal_queue.schedule(config, output, [suite["seed"]])
             else:
@@ -88,6 +96,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                 if method.startswith(("b18_", "b19_")):
                     matched.add("b18_isolated_control")
                 batch = [j for j in batch if j["method"] in matched]
+            if absent:
+                batch = [j for j in batch if j["method"] not in absent]
             stage_ids, known = [], {}
             for item in batch:
                 phase = item["phase"] if proposal or item["phase"] == "medium" else "screen"
@@ -129,6 +139,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
 
 
 def command(job, output, by_id, frames):
+    if "diagnostic" in job:
+        return diagnostic_campaign.command(job, output, by_id)
     if job["kind"] == "cpu_diag":
         return [sys.executable, "-u", "-m", "pointcloud_lab.view_coverage", "--paths", str(output / "paths.json"),
                 "--tokens", str(output / "tokens.json"), "--condition", job["condition"], "--outage", job["outage"],
@@ -153,7 +165,11 @@ def report(output, jobs):
             rows.append({"group": group, "method": job["method"], "condition": job["condition"],
                          "status": job["status"], "miou_pct": score, "delta_vs_control_pp": delta,
                          "matched_control": control, "source": job["output"]})
+    diagnostics = {job["id"]: {"status": job["status"], "output": job["output"],
+                               "summary": job.get("summary", {})}
+                   for job in jobs if "diagnostic" in job}
     campaign.atomic_json(output / "summary.json", {"schema": "phase4_suite_v1", "results": rows,
+                                                   "diagnostics": diagnostics,
                                                    "status_counts": dict(Counter(j["status"] for j in jobs))})
     proposal_queue.csv_file(output / "comparison.csv", rows)
     if all(job["status"] in campaign.TERMINAL for job in jobs):
@@ -175,17 +191,16 @@ def report(output, jobs):
 def reuse_prior(output, prior, jobs, paths, tokens):
     old = campaign.optional_json(prior / "queue.json")
     old_paths = campaign.optional_json(prior / "paths.json")
-    cache_keys = {"decoded_train_cache", "decoded_val_cache"}
-    if not old or not old_paths or ({k: v for k, v in paths.items() if k not in cache_keys}
-            != {k: v for k, v in old_paths.items() if k not in cache_keys}):
+    provenance_fields = {"ditr_root", "data_root", "info", "config", "weight", "expected_upstream_commit"}
+    if not old or not old_paths or any(old_paths.get(key) != paths.get(key) for key in provenance_fields):
         return []
     if campaign.optional_json(prior / "tokens.json") != tokens:
         return []
     snapshots = [campaign.optional_json(p / "code/snapshot.json") or {} for p in (output, prior)]
     new, previous = [snapshot.get("source_git", {}) for snapshot in snapshots]
     same_commit = new.get("sha") and new == previous and not new.get("dirty")
-    legacy = {"control", "mean", "bilinear", "camera_dropout", "whole_camera_dropout",
-              "camera_dropout_half", "uniform_camera_dropout"}
+    legacy = {"control", "mean", "bilinear", "camera_dropout", "whole_camera_dropout", "gate", "center_select",
+              "local_attention", "camera_dropout_half", "uniform_camera_dropout"}
     prior_jobs = [job for job in old["jobs"] if job["status"] in campaign.DONE]
     reused = []
     for train in jobs:
@@ -194,8 +209,16 @@ def reuse_prior(output, prior, jobs, paths, tokens):
         method = train["method"]
         if not same_commit and (train["proposal"] or method not in legacy):
             continue
+        resources = set(EXTERNAL_METHODS.get(method, ()))
+        if train["proposal"]:
+            resources.add("semanticstf_root")
+        if method.startswith(("b21_", "b22_")):
+            resources.add("nuscenes_samples")
+        if any(paths.get(key) != old_paths.get(key) for key in resources):
+            continue
         protocol = read_json(output / (train["phase"] + "_protocol.json"))
         desired = [job for job in jobs if job.get("train_job") == train["id"]]
+        cleaned_candidate = None
         for candidate in prior_jobs:
             if (candidate["kind"], candidate["method"]) != ("train", method):
                 continue
@@ -215,13 +238,23 @@ def reuse_prior(output, prior, jobs, paths, tokens):
                     evaluated = Path(old_eval["output"])
                     metrics = campaign.optional_json(evaluated / "summary.json")
                     prov = campaign.optional_json(evaluated / "provenance.json")
-                    if metrics and prov and prov.get("tokens") == tokens and {
-                            "miou_pct", "macc_pct", "oa_pct"}.issubset(metrics):
+                    cond = ({"proposal_condition": eval_job["condition"], "external": eval_job["condition"] == "stf_val"}
+                            if train["proposal"] else condition_description(eval_job["camera_count"], eval_job["shift_x"]))
+                    if (metrics and prov and prov.get("tokens") == tokens
+                            and prov.get("evaluation_condition") == cond
+                            and prov.get("paths", {}).get("weight") == str(source / "model/model_last.pth")
+                            and {"miou_pct", "macc_pct", "oa_pct"}.issubset(metrics)):
                         comparable[eval_job["id"]] = (str(evaluated), metrics)
                         break
             weight = (source / "model/model_last.pth").is_file()
             if not weight and len(comparable) != len(desired):
-                continue  # Missing evidence would still require inference.
+                relative = source.relative_to(prior) / "model/model_last.pth" if source.is_relative_to(prior) else None
+                own = campaign.optional_json(source / "artifact_state.json") or {}
+                parent = campaign.optional_json(prior / "artifact_state.json") or {}
+                if ("model/model_last.pth" in own.get("removed", ()) or
+                        (relative and relative.as_posix() in parent.get("removed", ()))):
+                    cleaned_candidate = (source, receipt, comparable)
+                continue
             train.update(status="reused", output=str(source), summary=receipt, weights_available=weight)
             reused.append(train["id"])
             for eval_job in desired:
@@ -230,6 +263,17 @@ def reuse_prior(output, prior, jobs, paths, tokens):
                     eval_job.update(status="reused", output=path, summary=metrics)
                     reused.append(eval_job["id"])
             break
+        if train["status"] == "pending" and cleaned_candidate:
+            source, receipt, comparable = cleaned_candidate
+            train.update(status="reused", output=str(source), summary=receipt, weights_available=False)
+            reused.append(train["id"])
+            for eval_job in desired:
+                if eval_job["id"] in comparable:
+                    path, metrics = comparable[eval_job["id"]]
+                    eval_job.update(status="reused", output=path, summary=metrics)
+                    reused.append(eval_job["id"])
+                else:
+                    eval_job.update(status="blocked", error="Completed training weights were cleaned; new inference needs a retained compatible checkpoint")
     return reused
 
 
@@ -238,8 +282,13 @@ def run(args, suite):
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
         raise ValueError("Suite uses its registered seed and nuScenes. Use an explicit proposal plan for SemanticSTF.")
     if args.preview:
-        _, jobs, pending = expand(suite, campaign.ROOT, output, args.group, method=args.method)
+        if args.resume:
+            raise ValueError("Preview takes a plan, not a running queue")
+        resources = campaign.optional_json(Path(args.paths))
+        _, jobs, pending = expand(suite, campaign.ROOT, output, args.group,
+                                  resources=resources, method=args.method)
         print(json.dumps({"jobs": dict(Counter(j["kind"] for j in jobs)), "pending": pending,
+                          "resource_config_checked": resources is not None,
                           "configured_groups": sorted({g.split("/")[0] for j in jobs for g in j["groups"]})},
                          ensure_ascii=False, indent=2))
         return
@@ -286,7 +335,17 @@ def run(args, suite):
             with gpu_session:
                 campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
                 state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report)
-            campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})
+                campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})
+                if state in {"completed", "completed_with_failures"}:
+                    from .artifact_cleanup import SERVER_RUNS, finalize_queue
+
+                    try:
+                        result = finalize_queue(output, jobs, SERVER_RUNS)
+                        final = {"status": "completed", **result}
+                    except (OSError, ValueError, KeyError) as error:
+                        final = {"status": "failed", "error": str(error)}
+                        print(f"Retention/evidence finalization needs attention: {error}", flush=True)
+                    campaign.atomic_json(output / "artifact_finalize.json", final)
         except BaseException as error:
             campaign.atomic_json(output / "status.json", {
                 "status": "failed", "ended_at": timestamp(), "error": str(error)})

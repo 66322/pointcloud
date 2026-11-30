@@ -365,7 +365,8 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     continue
                 valid_result = (isinstance(result, dict) and (
                     {"miou_pct", "macc_pct", "oa_pct"}.issubset(result)
-                    if job["kind"] == "eval" else "counts" in result if job["kind"] == "cpu_diag"
+                    if job["kind"] in {"eval", "diag_eval"} else "counts" in result
+                    if job["kind"] in {"cpu_diag", "gpu_diag"}
                     else "optimizer_updates" in result))
                 if (code == 0 and valid_result and status
                         and status.get("status") == "completed"):

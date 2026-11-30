@@ -261,6 +261,15 @@ def install_backbone_image_treatment(model, api, method):
             update = LowRankWeight(qkv.out_features, qkv.in_features)
             register_parametrization(qkv, "weight", update.to(qkv.weight))
         return
+    if method == "b4_backbone_adapter":
+        for block in vit.blocks:
+            channels = block.attn.qkv.in_features
+            adapter = nn.Sequential(nn.Linear(channels, 16), nn.GELU(), nn.Linear(16, channels))
+            nn.init.zeros_(adapter[-1].weight)
+            nn.init.zeros_(adapter[-1].bias)
+            block.add_module("lab_adapter", adapter.to(block.attn.qkv.weight))
+            block.register_forward_hook(lambda current, _inputs, x: x + current.lab_adapter(x))
+        return
     if not hasattr(vit, "forward_intermediates"):
         raise ValueError("Multilayer DINO requires timm VisionTransformer.forward_intermediates")
     module = VisualFeatureDenoiser(encoder.output_channels, mode="multilayer_agg", num_layers=2)

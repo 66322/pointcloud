@@ -35,11 +35,12 @@
       "b1_input_518",
       "b2_multilayer",
       "b4_backbone_lora",
+      "b4_backbone_adapter",
       "b4_full_finetune"
     ]
   },
   "medium_epochs": 10,
-  "medium_methods": [],
+  "medium_methods": ["control", "b4_adapter", "b4_backbone_adapter", "b4_backbone_lora"],
   "robust_methods": [],
   "robust_camera_counts": [],
   "projection_methods": [],

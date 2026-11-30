@@ -11,7 +11,7 @@ from torch import nn
 import torch.nn.functional as F
 
 from .image_branch import FrequencyDetailEnhancer, ImageFeatureUpsampler, VisualAdapterSuite, VisualFeatureDenoiser
-from .point_branch import BlindZonePropagator, SparseGeometryEnhancer
+from .point_branch import BlindZonePropagator, ExactGeometryPropagation, PointVoxelRangeInteraction, SparseGeometryEnhancer
 from .quality_missing import UPFuseDriftHead
 from .extensions_b23_b25 import LongTailSmallObjectLoss, semantic_boundary
 from .phase4_multimodal import METHODS as MULTIMODAL, install_multimodal, model_result
@@ -54,7 +54,7 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
 
     if method in {"b5_dinov2_matched_size", "b5_dinov3_vitl16"}:
         return policy
-    if method in {"b1_input_518", "b2_multilayer", "b4_backbone_lora", "b4_full_finetune"}:
+    if method in {"b1_input_518", "b2_multilayer", "b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter"}:
         install_backbone_image_treatment(model, image_module, method)
         return policy
 
@@ -182,13 +182,20 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
             treatment="missing_token" if method == "b25_missing_token" else "point_gate")
         return policy
 
-    if method in {"b6_knn_prop", "b6_geom_prop", "b6_lact_fast_weight", "b7_local_geom", "b7_frnet_1x3_ring"}:
+    if method.startswith(("b6_", "b7_")):
         is_geometry = method.startswith("b7_")
-        is_ring = method == "b7_frnet_1x3_ring"
-        if is_geometry:
-            mod = SparseGeometryEnhancer(pt_c, mode="frnet_1x3_ring" if is_ring else "local_geom_stats")
+        is_ring = method in {"b7_frnet_1x3_ring", "b7_point_voxel_range"}
+        if method == "b7_point_voxel_range":
+            mod = PointVoxelRangeInteraction(pt_c)
+        elif is_geometry:
+            mode = {"b7_local_geom": "local_geom_stats", "b7_frnet_1x3_ring": "frnet_1x3_ring",
+                    "b7_normals_curvature": "normals_curvature", "b7_fourier_xyz": "fourier_xyz"}[method]
+            mod = SparseGeometryEnhancer(pt_c, mode=mode)
+        elif method == "b6_multiscale_knn":
+            mod = ExactGeometryPropagation(pt_c, scales=(4, 16))
         else:
             mode = {"b6_knn_prop": "local_knn_prop", "b6_geom_prop": "geom_consistent_prop",
+                    "b6_exact_knn": "exact_knn_prop",
                     "b6_lact_fast_weight": "lact_fast_weight"}[method]
             mod = BlindZonePropagator(pt_c, mode=mode, hidden=32)
         model.add_module("lab_phase4", mod)

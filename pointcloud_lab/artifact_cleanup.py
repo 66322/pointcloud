@@ -1,7 +1,10 @@
 """Inventory and remove explicitly disposable experiment files after evidence export."""
 import argparse
 import json
+import os
 from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
 
 from .campaign import DONE, TERMINAL, atomic_json, controller_lock, optional_json, process_alive, project_gpu_lock
 from .common import read_json, timestamp
@@ -13,6 +16,7 @@ DISPOSABLE = {
     "features": {".npy", ".npz", ".pth", ".pt"},
     "cache": {".npy", ".npz"},
 }
+SERVER_RUNS = Path("/home/jovyan/zzx/pointcloud/runs")
 
 
 def child(root, relative):
@@ -48,7 +52,7 @@ def inventory(root):
             "same_inode_aliases": aliases}
 
 
-def plan_cleanup(root, record, policy):
+def plan_cleanup(root, record, policy, *, controller_pid=None):
     root, record = Path(root).resolve(), Path(record).resolve()
     if not root.is_dir() or not record.is_dir():
         raise ValueError("Run and archived evidence directories must exist")
@@ -56,7 +60,7 @@ def plan_cleanup(root, record, policy):
     if state["status"] not in TERMINAL | {"completed_with_failures"}:
         raise ValueError("Only terminal runs are eligible for cleanup")
     controller = optional_json(root / "controller.json")
-    if controller and process_alive(controller["pid"], root):
+    if controller and controller["pid"] != controller_pid and process_alive(controller["pid"], root):
         raise ValueError("An active run controller still owns the output")
     queue = optional_json(root / "queue.json") or {"jobs": []}
     if any(job["status"] not in TERMINAL for job in queue["jobs"]):
@@ -72,6 +76,11 @@ def plan_cleanup(root, record, policy):
         raise ValueError("Evidence status differs from the run")
     if read_json(record / "summary.json") != read_json(root / "summary.json"):
         raise ValueError("Evidence summary differs from the run")
+    registered_root = SERVER_RUNS.resolve()
+    shared, unreadable = (registered_references(registered_root, root)
+                          if root.is_relative_to(registered_root) else (set(), []))
+    if unreadable:
+        return []
     seen, result = set(), []
     for artifact in policy["artifacts"]:
         file = child(root, artifact["file"])
@@ -91,14 +100,16 @@ def plan_cleanup(root, record, policy):
         if any(parent in file.parents for parent in keep | cited):
             continue
         info = file.stat()
+        if info.st_nlink > 1 or any(file == ref or ref in file.parents for ref in shared):
+            continue
         result.append({**artifact, "bytes": info.st_size, "mtime_ns": info.st_mtime_ns,
                        "inode": info.st_ino})
     return result
 
 
-def apply_cleanup(root, record, policy):
+def apply_cleanup(root, record, policy, *, controller_pid=None):
     root = Path(root).resolve()
-    selected = plan_cleanup(root, record, policy)
+    selected = plan_cleanup(root, record, policy, controller_pid=controller_pid)
     log = child(root, "artifact_cleanup.jsonl")
     for item in selected:
         file = child(root, item["file"])
@@ -127,6 +138,118 @@ def apply_cleanup(root, record, policy):
     return selected
 
 
+def registered_references(runs, root):
+    """Read reference paths from sibling runs without entering their artifact trees."""
+    path_refs, unreadable = set(), []
+
+    def visit(value, parent):
+        if isinstance(value, str) and Path(value).is_absolute():
+            try:
+                path = Path(value).resolve()
+                if path.is_relative_to(root):
+                    path_refs.add(path)
+            except OSError:
+                unreadable.append(str(parent))
+        elif isinstance(value, dict):
+            for entry in value.values():
+                visit(entry, parent)
+        elif isinstance(value, list):
+            for entry in value:
+                visit(entry, parent)
+
+    parents = [runs]
+    while parents:
+        parent = parents.pop()
+        for sibling in sorted(parent.iterdir()):
+            if sibling.is_symlink() or not sibling.is_dir() or sibling == root:
+                continue
+            if sibling in root.parents:
+                parents.append(sibling)
+                continue
+            files = [sibling / name for name in ("queue.json", "paths.json", "provenance.json", "retention_plan.json")]
+            if not any(path.exists() for path in files):
+                # A nested campaign group can contain other registered runs.
+                if not (sibling / "status.json").exists():
+                    parents.append(sibling)
+                continue
+            for path in files:
+                if path.is_file():
+                    try:
+                        visit(read_json(path), path)
+                    except (ValueError, OSError):
+                        unreadable.append(str(path))
+    return path_refs, sorted(set(unreadable))
+
+
+def automatic_policy(root, jobs, record, runs):
+    """Promote only consumed, documented diagnostic intermediates to class D."""
+    root, record, runs = Path(root).resolve(), Path(record), Path(runs).resolve()
+    if root == runs or not root.is_relative_to(runs):
+        raise ValueError("Automatic retention is limited to registered project outputs")
+    paths, unreadable = registered_references(runs, root)
+    keep, artifacts = [], []
+    for job in jobs:
+        here = Path(job["output"])
+        if here.parent != root / "jobs" or here.name != job["id"] or here.resolve() != here:
+            continue
+        if (here / "model").is_dir():
+            keep.append((here / "model").relative_to(root).as_posix())
+        if job.get("diagnostic") != "pretrained_eval" or job.get("disposable") is not True:
+            continue
+        consumers = [item for item in jobs if job["id"] in item["dependencies"]]
+        ready = (job["status"] == "completed" and bool(consumers)
+                 and all(item["status"] == "completed"
+                         and (record / "jobs" / item["id"] / "summary.json").is_file() for item in consumers))
+        for pattern in ("result/*_pred.npy", "calibration/*.npz"):
+            for file in sorted(here.glob(pattern)):
+                if file.is_symlink() or file.resolve() != file or not file.is_file():
+                    continue
+                linked = file.stat().st_nlink > 1 or any(file == p or p in file.parents for p in paths)
+                disposable = ready and not unreadable and not linked
+                reason = ("registered diagnostic consumer evidence exported" if disposable
+                          else "producer or consumer evidence missing" if not ready
+                          else "registered references could not all be read" if unreadable
+                          else "shared inode or registered external reference")
+                artifacts.append({"file": file.relative_to(root).as_posix(), "class": "D" if disposable else "C",
+                                  "type": "predictions", "experiment": job["id"], "reason": reason,
+                                  "consumers": [item["id"] for item in consumers]})
+    return {"schema": 1, "dependency_review": "complete", "artifacts": artifacts, "keep": sorted(keep),
+            "shared_references": sorted(str(p) for p in paths), "unreadable_registries": unreadable,
+            "default_class": "C", "note": "Unclassified files are retained, including weights and caches."}
+
+
+def finalize_queue(root, jobs, runs):
+    from .export_record import export
+
+    root = Path(root).resolve()
+    evidence = child(root, "evidence")
+    if not evidence.exists():
+        with TemporaryDirectory(prefix=".evidence-", dir=root) as temp:
+            snapshot = Path(temp) / "snapshot"
+            export(root, snapshot)
+            os.replace(snapshot, evidence)
+    policy_path = child(root, "retention_plan.json")
+    policy = automatic_policy(root, jobs, evidence, runs)
+    previous = optional_json(policy_path) or {"artifacts": []}
+    current = {item["file"]: item for item in policy["artifacts"]}
+    for item in previous["artifacts"]:
+        if not child(root, item["file"]).exists():
+            current.setdefault(item["file"], item)
+    policy["artifacts"] = list(current.values())
+    atomic_json(policy_path, policy)
+    removed = apply_cleanup(root, evidence, policy, controller_pid=os.getpid())
+    manifest = read_json(evidence / "artifact_manifest.json")
+    for name in ("retention_plan.json", "artifact_cleanup.jsonl", "artifact_state.json"):
+        source = child(root, name)
+        if source.is_file():
+            target = child(evidence, name)
+            shutil.copy2(source, target)
+            manifest[name] = {"bytes": target.stat().st_size}
+    atomic_json(evidence / "artifact_manifest.json", manifest)
+    return {"record": str(evidence), "removed": len(removed),
+            "retained_registered": len([item for item in policy["artifacts"] if item["class"] != "D"])}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, type=Path)
@@ -135,7 +258,7 @@ def main():
     parser.add_argument("--apply", action="store_true", help="Default is inventory and dry-run")
     args = parser.parse_args()
     root = args.run.resolve()
-    runs = Path("/home/jovyan/zzx/pointcloud/runs").resolve()
+    runs = SERVER_RUNS.resolve()
     if root == runs or not root.is_relative_to(runs):
         parser.error("Only registered output runs under /home/jovyan/zzx/pointcloud/runs are eligible")
     if bool(args.record) != bool(args.policy) or (args.apply and not args.policy):

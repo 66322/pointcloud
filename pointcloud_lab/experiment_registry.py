@@ -60,10 +60,20 @@ EXPERIMENT_REGISTRY = {
     },
     "EXP-D0": {
         "line": "F/F2", "b_id": "B9,B6", "nature": "真实预测分层与正负融合诊断CLI",
-        "module": "pointcloud_lab/run_diagnostics.py",
-        "config": None,
+        "module": "pointcloud_lab/diagnostic_campaign.py",
+        "config": "configs/training/phase4_diagnostics.json",
         "record": None,
-        "status": "独立模块单元测试通过",
+        "status": "独立训练配置已完成",
+    },
+    "EXP-D2": {
+        "line": "F3", "b_id": "B11", "nature": "同权重 RGB 干预和原始点配对分层",
+        "module": "pointcloud_lab/diagnostic_campaign.py", "config": "configs/training/phase4_diagnostics.json",
+        "record": None, "status": "独立训练配置已完成",
+    },
+    "EXP-D3": {
+        "line": "M", "b_id": "B18,B20", "nature": "场景独立的 TTA 温度校准",
+        "module": "pointcloud_lab/calibration.py", "config": "configs/training/phase4_diagnostics.json",
+        "record": None, "status": "独立训练配置已完成",
     },
     "EXP-D4": {
         "line": "T", "b_id": "B21", "nature": "CPU历史视锥新增覆盖统计",
@@ -145,6 +155,19 @@ B_IMPLEMENTATION = {**dict.fromkeys(range(1, 6), "image_branch"), 6: "point_bran
                     **dict.fromkeys(range(15, 20), "phase4_multimodal"), 21: "phase4_data",
                     22: "phase4_data", 23: "phase4_sampling", 24: "extensions_b23_b25", 25: "validity"}
 
+CONTINUATION_DETAIL = {
+    "b4_backbone_adapter": "冻结视觉主干，ViT 各块输出增加零初始化瓶颈残差。",
+    "b6_exact_knn": "相同门控使用完整可见点树的严格 Euclidean 1NN。",
+    "b6_multiscale_knn": "严格 4/16 双尺度逆距离传播，记录局部半径，仅更新不可见点。",
+    "b7_normals_curvature": "严格 16 邻域 PCA 法线、曲率与平面性，退化面法线抑制。",
+    "b7_fourier_xyz": "现有 xCPE 上加四个频率的三维 Fourier 坐标残差。",
+    "b7_point_voxel_range": "按原生环号和环绕方位角汇聚，并与稀疏体素特征联合更新原点。",
+    "b12_coarse_to_fine": "9 个粗候选的软后验中心决定第二次 9 候选连续采样位置。",
+    "b13_raw_depth_3x3": "在 2D 增强后、任何体素化前用完整原始点建 3×3 光轴深度缓冲。",
+    "b14_geometry_only": "仅用光轴深度一致性构造候选权重及可靠性。",
+    "b14_semantic_only": "仅用点云与图像分类概率相似度选择候选，类别头有投影点监督。",
+}
+
 
 for method in PHASE4_METHODS:
     b_id = int(method.split("_", 1)[0][1:])
@@ -167,6 +190,7 @@ for method in PHASE4_METHODS:
         "module": f"pointcloud_lab/{B_IMPLEMENTATION[b_id]}.py",
         "config": path, "record": None, "real_cuda_verified": False, "weight_state": "待训练",
         "evidence": evidence, "review_943dc4e": PHASE4_ORIGINAL_REVIEW.get(method),
+        "implementation_detail": CONTINUATION_DETAIL.get(method),
         "blocked_by": blocked or (", ".join(external) if external else None),
         "train_command": (f"python -m pointcloud_lab.campaign --plan configs/training/"
                           f"phase4_b1_b25_suite.json --method {method} --preview" if path else None),

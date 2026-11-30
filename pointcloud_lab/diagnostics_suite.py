@@ -197,42 +197,49 @@ def install_stagewise_injection(model, image_module, active_stages=(True, True, 
 
 
 def dino_norm_and_patch_aliasing_stats(features, image_coord, image_mask, label, patch_size=14, norm_sigma=3.0):
-    """Detect high-norm DINOv2 artifact patches and multi-class semantic aliasing per patch."""
-    # features: (V, C, H, W)
-    norms = torch.linalg.norm(features.float(), dim=1)  # (V, H, W)
-    mean_n = norms.mean()
-    std_n = norms.std().clamp_min(1e-6)
-    high_mask = norms > (mean_n + norm_sigma * std_n)
+    stats, _ = visual_patch_diagnostics(features, image_coord, image_mask, label, patch_size, norm_sigma)
+    return stats
 
+def visual_patch_diagnostics(features, image_coord, image_mask, label, patch_size=14, norm_sigma=3.0,
+                             degraded=None):
+    """Measure token anomalies and mixed labels on occupied image patches."""
     v, _, h, w = features.shape
+    norms = torch.linalg.vector_norm(features.float(), dim=1)
+    camera_threshold = norms.mean((1, 2), keepdim=True) + norm_sigma * norms.std((1, 2), keepdim=True,
+                                                                                unbiased=False)
+    high_mask = norms > camera_threshold
     uv = (image_coord.float() / patch_size).floor().long()
-    px = uv[..., 0].clamp(0, w - 1)
-    py = uv[..., 1].clamp(0, h - 1)
-    valid = image_mask.bool() & (label[:, None] >= 0)
-
-    point_in_high_norm = torch.zeros(len(label), dtype=torch.bool, device=features.device)
-    aliasing_counts = []
-    for cam in range(v):
-        m = valid[:, cam]
-        if not m.any():
-            continue
-        point_in_high_norm[m] |= high_mask[cam, py[m, cam], px[m, cam]]
-        patch_ids = py[m, cam] * w + px[m, cam]
-        lbls = label[m]
-        for pid in torch.unique(patch_ids):
-            n_cls = torch.unique(lbls[patch_ids == pid]).numel()
-            aliasing_counts.append(n_cls)
-
-    aliased = sum(1 for c in aliasing_counts if c > 1)
-    return {
-        "mean_patch_norm": float(mean_n),
+    x, y = uv.unbind(-1)
+    valid = image_mask.bool() & (label[:, None] >= 0) & (label[:, None] < len(CLASS_NAMES))
+    valid &= (x >= 0) & (x < w) & (y >= 0) & (y < h)
+    view = torch.arange(v, device=features.device)
+    patch = view * h * w + y.clamp(0, h - 1) * w + x.clamp(0, w - 1)
+    classes = len(CLASS_NAMES)
+    pairs = patch[valid] * classes + label[:, None].expand_as(patch)[valid]
+    distinct = torch.bincount(pairs, minlength=v * h * w * classes).reshape(-1, classes).gt(0).sum(1)
+    occupied = int(distinct.gt(0).sum())
+    aliased = int(distinct.gt(1).sum())
+    masks = {
+        "patch_high_norm": (high_mask.reshape(-1)[patch] & valid).any(1),
+        "patch_mixed_labels": ((distinct[patch] > 1) & valid).any(1),
+        "patch_visible": valid.any(1),
+    }
+    stats = {
+        "mean_patch_norm": float(norms.mean()),
         "max_patch_norm": float(norms.max()),
         "high_norm_patch_ratio": float(high_mask.float().mean()),
-        "points_in_high_norm": int(point_in_high_norm.sum()),
-        "active_patches": len(aliasing_counts),
+        "high_norm_patches": int(high_mask.sum()), "total_patches": norms.numel(),
+        "points_in_high_norm": int(masks["patch_high_norm"].sum()),
+        "active_patches": occupied,
         "aliased_multi_class_patches": aliased,
-        "aliased_patch_ratio": float(aliased / len(aliasing_counts)) if aliasing_counts else 0.0,
+        "aliased_patch_ratio": float(aliased / occupied) if occupied else 0.0,
     }
+    if degraded is not None:
+        drift = 1 - F.cosine_similarity(features.float(), degraded.float(), dim=1)
+        q75 = drift.quantile(.75)
+        masks["patch_high_dark_drift"] = ((drift.reshape(-1)[patch] > q75) & valid).any(1)
+        stats.update(mean_dark_cosine_drift=float(drift.mean()), dark_cosine_drift_q75=float(q75))
+    return stats, masks
 
 
 def apply_counterfactual_2d(images, image_coord, image_mask, target_mask, mode="mean_fill"):
