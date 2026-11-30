@@ -57,6 +57,11 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                     if missing:
                         pending[stage_id] = "缺少既有预测目录 " + ", ".join(missing)
                         continue
+                    if stage_id == "EXP-B-MOTION-EMA":
+                        tracked = Path(resources.get("nuscenes_tracking_predictions") or "")
+                        if not (tracked.is_absolute() and tracked.is_file() and resources.get("nuscenes_tracking_causal") is True):
+                            pending[stage_id] = "需要因果 LiDAR 跟踪 JSON 和经过核查的 nuscenes_tracking_causal"
+                            continue
                 prior = [key for dep in deps for key in terminal[dep]]
                 config = read_json(root / stage["config"]) if "config" in stage else {}
                 batch = diagnostic_campaign.diagnostic_jobs(stage_id, config, output, prior)

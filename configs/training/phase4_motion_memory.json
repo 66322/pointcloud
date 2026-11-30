@@ -1,0 +1,14 @@
+{
+  "scenes": 8,
+  "camera_counts": [0, 1, 3, 6],
+  "history_frames": 2,
+  "ema_weight": 0.4,
+  "match_radius_m": 0.8,
+  "fast_decay": 0.9,
+  "fast_strength": 0.75,
+  "min_write_confidence": 0.65,
+  "attn_temperature": 0.25,
+  "motion_compensation": true,
+  "tracking_min_confidence": 0.25,
+  "moving_speed_mps": 0.5
+}

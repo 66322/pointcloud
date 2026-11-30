@@ -138,6 +138,13 @@ git push origin main
 
 EXP-B-TIME-ONLINE 对 8 个完整场景按采集顺序推理，每一相机条件共用一遍 DITR TTA 概率。单帧、EMA、动态类门控 EMA、两帧注意力、分快权重在相同输入上比较。完成一次 TTA 后记录状态和指标累计。重启原控制器可以恢复状态文件完整、状态仍为 running 的中断推理。任务完成且证据导出后自动移除临时状态。
 
+EXP-B-MOTION-EMA 在相同推理中增加同跟踪 ID 的刚体运动补偿。配置 nuscenes_tracking_predictions 为已有文件绝对路径。确认 tracker 每帧只依赖当前和过去 LiDAR，保存原始逐帧分数后，设 nuscenes_tracking_causal 为 true。跟踪文件使用官方 sample_token、tracking_id、世界坐标框和每帧分数，所选场景允许某帧结果为空。相机、雷达或地图输入跟踪结果会改变缺失对照，入口要求仅 LiDAR。[nuScenes 跟踪格式](https://github.com/nutonomy/nuscenes-devkit/blob/master/python-sdk/nuscenes/eval/tracking/README.md#results-format)
+
+~~~bash
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-MOTION-EMA --preview
+# 具备跟踪产物时可在正式队列中用 EXP-B-MOTION-EMA 替换 EXP-B-TIME-ONLINE。
+~~~
+
 已有两轮与十轮轨迹后可使用同一控制器启动更长预算。下面的两条分别预览和启动从同一官方权重重新初始化的 24 轮遮挡对照。选择新 run ID。
 
 ~~~bash

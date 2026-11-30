@@ -17,6 +17,7 @@ MODES = ("frame", "ema", "static_gated_ema", "attention", "fast_weights")
 DYNAMIC_CAPABLE = (1, 2, 3, 4, 5, 6, 8, 9)
 QUALITY_COUNTERS = ("matched", "changed", "recovered_dynamic_class", "introduced_dynamic_class_error",
                     "recovered_other", "introduced_other_error")
+MOTION_SCOPES = ("tracked_moving", "vacated_tracked_region")
 
 
 def ordered_scene_tokens(infos, samples, config):
@@ -45,13 +46,19 @@ class OrderedScoreMemory:
         self.classes = classes
         self.previous, self.history = None, []
         self.fast = np.zeros((classes, classes), dtype=np.float32)
-        self.confusions = np.zeros((len(MODES), classes, classes), dtype=np.int64)
-        self.counts = np.zeros((len(MODES), len(QUALITY_COUNTERS)), dtype=np.int64)
+        self.motion = bool(config.get("motion_compensation"))
+        self.modes = MODES + (("motion_ema",) if self.motion else ())
+        self.confusions = np.zeros((len(self.modes), classes, classes), dtype=np.int64)
+        self.counts = np.zeros((len(self.modes), len(QUALITY_COUNTERS)), dtype=np.int64)
+        self.motion_stats = np.zeros((len(self.modes), len(MOTION_SCOPES), 3), dtype=np.int64)
+        self.matched_tracks = 0
         self.cursor = 0
         if (classes != 16 or not 0 < config["ema_weight"] < 1 or not 0 < config["match_radius_m"]
                 or not 1 <= config["history_frames"] <= 3 or not 0 <= config["fast_decay"] < 1
                 or not 0 < config["fast_strength"] <= 1 or not 0 < config["attn_temperature"]):
             raise ValueError("Invalid nuScenes temporal-score protocol")
+        if self.motion and not (0 <= config["tracking_min_confidence"] <= 1 and config["moving_speed_mps"] > 0):
+            raise ValueError("Invalid motion-compensation confidence or speed threshold")
 
     def _reset(self):
         self.history.clear()
@@ -97,15 +104,40 @@ class OrderedScoreMemory:
         fast = softmax(np.log(posterior.clip(1e-12)) + self.config["fast_strength"] * (query @ self.fast), axis=1)
         supported = (np.zeros(len(xyz), dtype=bool), active, active, denominator[:, 0] > 1,
                      np.full(len(xyz), bool(self.history)))
+        outputs = (posterior, ema, gated, numerator / denominator, fast)
+        if self.motion:
+            from .tracked_motion import motion_neighbors
+
+            moved, vacated = np.zeros(len(xyz), dtype=bool), np.zeros(len(xyz), dtype=bool)
+            motion_valid, motion_ema = np.zeros(len(xyz), dtype=bool), posterior.copy()
+            if self.history:
+                last = self.history[-1]
+                dt = t - self.previous["time"]
+                distance, src, moved, vacated, pairs = motion_neighbors(
+                    xyz, last["coord"], frame["tracks"], self.previous["tracks"],
+                    radius, dt, self.config["moving_speed_mps"])
+                self.matched_tracks += pairs
+                motion_valid = src >= 0
+                weight = alpha * np.exp(-distance[motion_valid, None] / radius)
+                # Dynamic objects only use the latest observation. Background
+                # retains its recursively accumulated longer-horizon estimate.
+                index = src[motion_valid]
+                prev = np.where(moved[motion_valid, None], last["base"][index], last["motion_ema"][index])
+                motion_ema[motion_valid] += weight * (prev - posterior[motion_valid])
+            supported += (motion_valid,)
+            outputs += (motion_ema,)
         dynamic = np.isin(labels, DYNAMIC_CAPABLE)
         valid = labels >= 0
-        for i, (mode, prob) in enumerate(zip(supported, (posterior, ema, gated, numerator / denominator, fast))):
+        for i, (mode, prob) in enumerate(zip(supported, outputs)):
             pred = prob.argmax(1)
             self.confusions[i] += confusion(pred, labels, self.classes)
             recovered = valid & (base != labels) & (pred == labels)
             harmed = valid & (base == labels) & (pred != labels)
             self.counts[i] += [mode.sum(), ((pred != base) & valid).sum(), (recovered & dynamic).sum(),
                                (harmed & dynamic).sum(), (recovered & ~dynamic).sum(), (harmed & ~dynamic).sum()]
+            if self.motion:
+                for j, mask in enumerate((moved, vacated)):
+                    self.motion_stats[i, j] += [(valid & mask).sum(), (recovered & mask).sum(), (harmed & mask).sum()]
         # Retrieval and scoring above use past observations only. Confidence-weighted
         # associative updates are written once with the current TTA posterior.
         write = posterior.max(1) >= self.config["min_write_confidence"]
@@ -114,19 +146,23 @@ class OrderedScoreMemory:
             update = keys.T @ keys / len(keys)
             decay = self.config["fast_decay"]
             self.fast = decay * self.fast + (1 - decay) * update
-        self.history.append({"coord": xyz, "base": posterior, "ema": ema, "gated": gated, "time": t})
+        entry = {"coord": xyz, "base": posterior, "ema": ema, "gated": gated, "time": t}
+        if self.motion:
+            entry["motion_ema"] = motion_ema
+        self.history.append(entry)
         self.history = self.history[-self.config["history_frames"]:]
         self.previous = frame
         self.cursor += 1
 
     def save(self, path, signature):
         state = {"cursor": self.cursor, "previous": self.previous, "signature": signature,
-                 "times": [row["time"] for row in self.history]}
+                 "times": [row["time"] for row in self.history], "matched_tracks": self.matched_tracks}
         fields = {f"{name}_{i}": row[name] for i, row in enumerate(self.history)
-                  for name in ("coord", "base", "ema", "gated")}
+                  for name in row if name != "time"}
         tmp = path.with_suffix(".partial")
         with tmp.open("wb") as stream:
-            np.savez(stream, state=json.dumps(state), confusions=self.confusions, counts=self.counts, fast=self.fast, **fields)
+            np.savez(stream, state=json.dumps(state), confusions=self.confusions, counts=self.counts,
+                     fast=self.fast, motion_stats=self.motion_stats, **fields)
         os.replace(tmp, path)
 
     def restore(self, path, signature):
@@ -135,18 +171,28 @@ class OrderedScoreMemory:
             if state["signature"] != signature:
                 raise ValueError("Resume requires the same checkpoint, code, ordered inputs and protocol")
             self.cursor, self.previous = state["cursor"], state["previous"]
-            self.confusions, self.counts, self.fast = (snapshot[k] for k in ("confusions", "counts", "fast"))
-            self.history = [{**{key: snapshot[f"{key}_{i}"] for key in ("coord", "base", "ema", "gated")}, "time": time}
+            self.confusions, self.counts, self.fast, self.motion_stats = (
+                snapshot[k] for k in ("confusions", "counts", "fast", "motion_stats"))
+            self.matched_tracks = state["matched_tracks"]
+            fields = ("coord", "base", "ema", "gated") + (("motion_ema",) if self.motion else ())
+            self.history = [{**{key: snapshot[f"{key}_{i}"] for key in fields}, "time": time}
                             for i, time in enumerate(state["times"])]
 
     def summary(self):
         base = scores(self.confusions[0])
         results = {}
-        for mode, cm, pairs in zip(MODES, self.confusions, self.counts):
+        for mode, cm, pairs in zip(self.modes, self.confusions, self.counts):
             metrics = scores(cm)
             results[mode] = {**metrics, "delta_vs_frame_miou_pp": metrics["miou_fixed16_pct"] - base["miou_fixed16_pct"],
                              "count": dict(zip(QUALITY_COUNTERS, map(int, pairs)))}
-        return {"counts": {"frames": self.cursor}, "results": results, "dynamic_scope": "semantic classes capable of motion"}
+        summary = {"counts": {"frames": self.cursor}, "results": results, "dynamic_scope": "semantic classes capable of motion"}
+        if self.motion:
+            summary["counts"]["matched_track_pairs"] = self.matched_tracks
+            for name, stats in zip(self.modes, self.motion_stats):
+                results[name]["tracking_strata"] = {
+                    scope: dict(zip(("labelled_points", "recovered", "introduced_error"), map(int, row)))
+                    for scope, row in zip(MOTION_SCOPES, stats)}
+        return summary
 
 
 def prepare(paths, tokens, output, config, condition, resume):
@@ -166,9 +212,18 @@ def prepare(paths, tokens, output, config, condition, resume):
         previous = info
     weight = Path(paths["weight"]).resolve()
     files = [weight, Path(paths["config"]), Path(paths["info"]), Path(sample_path)]
+    tracks = None
+    if config.get("motion_compensation"):
+        from .tracked_motion import read_tracking
+
+        if paths.get("nuscenes_tracking_causal") is not True:
+            raise ValueError("Set nuscenes_tracking_causal only after verifying per-frame, past-only tracker output")
+        track_path = Path(paths["nuscenes_tracking_predictions"])
+        files.append(track_path)
+        tracks = read_tracking(track_path, (row["token"] for row in infos), config["tracking_min_confidence"])
     identity = [(str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns) for p in files]
     source_hashes = [hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
-                     for name in ("ordered_memory.py", "calibration.py", "evaluate.py")]
+                     for name in ("ordered_memory.py", "tracked_motion.py", "calibration.py", "evaluate.py")]
     signature = hashlib.sha256(json.dumps([tokens, config, condition, identity, source_hashes,
                                            paths["data_root"], paths["ditr_root"]], sort_keys=True).encode()).hexdigest()
     memory = OrderedScoreMemory(config, classes=16)
@@ -177,13 +232,13 @@ def prepare(paths, tokens, output, config, condition, resume):
         memory.restore(state, signature)
         if not 1 <= memory.cursor <= len(infos) or infos[memory.cursor - 1]["token"] != memory.previous["sample"]:
             raise ValueError("Saved temporal cursor disagrees with ordered samples")
-    return memory, signature, state, infos, metadata
+    return memory, signature, state, infos, metadata, tracks
 
 
 def evaluate(tester, prepared, paths, tokens):
     from .calibration import original_point_scores
 
-    memory, signature, state, infos, metadata = prepared
+    memory, signature, state, infos, metadata, tracks = prepared
     for index, token, posterior, labels in original_point_scores(tester, start=memory.cursor):
         if token != tokens[index]:
             raise ValueError("Ordered tester returned an unexpected lidar frame")
@@ -193,8 +248,11 @@ def evaluate(tester, prepared, paths, tokens):
         pose = np.linalg.inv(global_to_lidar)
         raw = np.fromfile(resolve_raw(paths["data_root"], info["lidar_path"]), np.float32).reshape(-1, 5)[:, :3]
         xyz = (raw @ pose[:3, :3].T + pose[:3, 3]).astype(np.float32)
-        memory.update(xyz, posterior.cpu().numpy(), {"scene": sample["scene_token"], "sample": sample["token"],
-                                                     "prev": sample["prev"], "time": info["timestamp"]}, labels)
+        frame = {"scene": sample["scene_token"], "sample": sample["token"],
+                 "prev": sample["prev"], "time": info["timestamp"]}
+        if tracks is not None:
+            frame["tracks"] = tracks[sample["token"]]
+        memory.update(xyz, posterior.cpu().numpy(), frame, labels)
         memory.save(state, signature)
     if memory.cursor != len(tokens):
         raise ValueError("Temporal evaluator did not process all registered frames")

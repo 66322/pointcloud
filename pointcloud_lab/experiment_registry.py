@@ -87,6 +87,12 @@ EXPERIMENT_REGISTRY = {
         "module": "pointcloud_lab/ordered_memory.py", "config": "configs/training/phase4_ordered_memory.json",
         "record": None, "status": "独立模块单元测试通过", "real_cuda_verified": False,
     },
+    "EXP-B-MOTION-EMA": {
+        "line": "T", "b_id": "B22", "nature": "预测三维轨迹刚体补偿与离开区域拖影诊断",
+        "module": "pointcloud_lab/tracked_motion.py", "config": "configs/training/phase4_motion_memory.json",
+        "record": None, "status": "独立模块单元测试通过", "real_cuda_verified": False,
+        "blocked_by": "nuScenes tracking 格式的相同场景因果 LiDAR 跟踪 JSON",
+    },
     "EXP-B-INSTANCE-SIZE": {
         "line": "F3", "b_id": "B24", "nature": "真实三维标注尺寸、实例数和语义分层",
         "module": "pointcloud_lab/instance_audit.py", "config": "configs/training/phase4_b1_b25_suite.json",

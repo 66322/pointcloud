@@ -26,6 +26,7 @@ from pointcloud_lab.image_branch import local_hires_tokens
 from pointcloud_lab.instance_audit import assign_boxes
 from pointcloud_lab.quality_missing import dirichlet_uncertainty
 from pointcloud_lab.training_models import mmpareto_weights
+from pointcloud_lab.tracked_motion import read_tracking
 from pointcloud_lab.phase4_sampling import CorrespondenceAssignment
 from pointcloud_lab.phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS
 
@@ -147,6 +148,35 @@ class Phase4ExecutionTests(unittest.TestCase):
         samples = [{"token": "A", "scene_token": "a", "prev": ""},
                    {"token": "B", "scene_token": "a", "prev": "A"}]
         self.assertEqual(ordered_scene_tokens(rows, samples, {"scenes": 1}), ["a", "b"])
+
+    def test_motion_memory_matches_displaced_object_and_rejects_vacated_evidence(self):
+        config = read_json(ROOT / "configs/training/phase4_motion_memory.json")
+        old = {"sample_token": "A", "tracking_id": "car-1", "tracking_name": "car", "tracking_score": .9,
+               "translation": [0., 0., 0.], "size": [1., 1., 1.], "rotation": [1., 0., 0., 0.]}
+        new = dict(old, sample_token="B", translation=[2., 0., 0.])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tracking.json"
+            write_json(path, {"meta": {"use_lidar": True}, "results": {"A": [old], "B": [new]}})
+            tracks = read_tracking(path, (x for x in ("A", "B")), .25)
+        prob = np.eye(16, dtype=np.float32)
+        memory = OrderedScoreMemory(config, 16)
+        memory.update(np.array([[0., 0., 0.], [5., 0., 0.]]), prob[[3, 15]],
+                      {"scene": "a", "sample": "A", "prev": "", "time": .5, "tracks": tracks["A"]}, np.array([3, 15]))
+        memory.update(np.array([[2., 0., 0.], [0., 0., 0.], [5., 0., 0.]]),
+                      .52 * prob[[6, 15, 15]] + .48 * prob[[3, 3, 15]],
+                      {"scene": "a", "sample": "B", "prev": "A", "time": 1., "tracks": tracks["B"]}, np.array([3, 15, 15]))
+        scores = memory.summary()["results"]
+        self.assertEqual(scores["ema"]["tracking_strata"]["vacated_tracked_region"]["introduced_error"], 1)
+        self.assertEqual(scores["motion_ema"]["tracking_strata"]["vacated_tracked_region"]["introduced_error"], 0)
+        self.assertEqual(scores["motion_ema"]["tracking_strata"]["tracked_moving"]["recovered"], 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "motion_state.npz"
+            memory.save(state, "track-resource")
+            restored = OrderedScoreMemory(config, 16)
+            restored.restore(state, "track-resource")
+            self.assertEqual(restored.previous["tracks"], tracks["B"])
+            self.assertEqual(restored.summary(), memory.summary())
+            np.testing.assert_array_equal(restored.history[-1]["motion_ema"], memory.history[-1]["motion_ema"])
 
     def test_scene_calibration_is_deterministic_and_disjoint(self):
         infos = [{"token": f"{s}-{f}", "lidar_token": f"lidar-{s}-{f}", "timestamp": f}
