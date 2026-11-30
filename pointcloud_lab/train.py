@@ -75,9 +75,10 @@ def main():
             cfg.data[split].data_root = paths["data_root"]
         configure_phase4_data(cfg.data.train, {args.method})
         configure_point_backbone(cfg.model.backbone, args.method)
+        camera_calibration = protocol.get("proposal_training") == "se3_calibration"
         if protocol.get("proposal_inputs"):
             from .proposal_data import configure_fields
-            configure_fields(cfg.data.train)
+            configure_fields(cfg.data.train, calibration=camera_calibration)
         cfg.hooks = []  # This adapter owns checkpoints/progress; no extra per-epoch validation.
         configure_optimizer(cfg, protocol)
         cfg = default_setup(cfg)
@@ -93,7 +94,8 @@ def main():
         if protocol.get("proposal_inputs"):
             from .proposal_data import ProposalReader
             dataset.get_data = ProposalReader(dataset, "train", cached,
-                                              protocol.get("proposal_training", "mixed"))
+                                              protocol.get("proposal_training", "mixed"),
+                                              calibration=camera_calibration)
         elif args.method in DEPTH_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, args.method, cached)
         elif args.method in TEMPORAL_METHODS:
@@ -355,6 +357,9 @@ def main():
                         if "lab_sam_weights" in result:
                             row["modality_contributions"] = {
                                 key: float(value) for key, value in result["lab_sam_weights"].items()}
+                        if "lab_calibration_loss" in result:
+                            value = result["lab_calibration_loss"]
+                            row["camera_calibration_loss"] = float(value) if value.isfinite() else None
                         trajectory.write(json.dumps(row) + "\n")
                         last_log_time, last_log_step, last_log_wait = now, attempts, wait_seconds
                         logger.info("Train %s: [%d/%d] loss=%.5f wall/step=%.3fs wait/step=%.3fs ETA=%.1fmin",

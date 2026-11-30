@@ -339,6 +339,25 @@ python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/p
 
 使用常规启动命令时只选择完成真机冒烟的组。有仍在运行的前序时，通过 `--after runs/PREVIOUS_RUN_ID` 串接。位置、优化机制、点云探针和 S/14 的独立验证默认只保存指标。
 
+### B12 可学习的相机外参补偿
+
+EXP-B-SE3 使用 nuScenes 原标定和可追溯的相机坐标系扰动。六个方法从相同 DITR 权重训练两轮，数据配方为 30% 原标定和 70% 每相机独立的随机旋转和平移。三轴旋转向量分量范围为 ±3°，平移分量范围为 ±0.20 m。评测涵盖原标定、±0.5°/±3° 偏航、俯仰、横滚、横向平移和一个复合条件。
+
+补偿器以十三个候选汇聚点云和图像特征，推理用预测的外参重算像素、深度及可见性。主要对照训练相同的补偿头和辅助损失，融合使用原输入投影。另有固定中心、局部偏移和已知合成逆变换参考。流式回执记录原始点及 0–15 m、15–35 m、35 m 以上距离指标、各相机访问的角度与平移误差，以及同为可见点的前后重投影误差。真实车辆漂移评测需要额外的独立参考标定。
+
+~~~bash
+suite=configs/training/phase4_b1_b25_suite.json
+protocol=configs/training/proposal_camera_calibration_2ep.json
+bash scripts/start_campaign.sh phase4_extrinsic_r01 --plan "$suite" \
+  --group EXP-B-SE3 --method p_calib_se3 --preview
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/paths.local.json \
+  --protocol "$protocol" --method p_calib_se3 --gpu 0
+bash scripts/start_campaign.sh phase4_extrinsic_r01 --plan "$suite" \
+  --group EXP-B-SE3 --method p_calib_se3
+~~~
+
+指定学习组会自动带上原始 DITR、固定中心和等容量辅助控制。需要局部偏移与已知逆变换参考时选择完整组。已有控制器仍在运行时，追加 `--after runs/PREVIOUS_RUN_ID`。
+
 ### 官方 FreqFusion 与 Rein 资源
 
 两组从 DITR 权重初始化，额外模块在本项目监督下训练。FreqFusion 使用 CUDA CARAFE。在服务器的 Pointcept 环境核对 mmcv.ops.carafe 可用，编译时匹配现有 Torch、CUDA 和 H100 架构。Rein 使用作者发布的 simple_reins 特征适配器。[FreqFusion 官方仓库](https://github.com/Linwei-Chen/FreqFusion) · [Rein 特征代码](https://github.com/w1oves/Rein/tree/train/simple_reins)

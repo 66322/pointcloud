@@ -1,0 +1,39 @@
+{
+  "schema": "proposal_v1",
+  "id": "b12_camera_extrinsic_compensation",
+  "seeds": [20261101],
+  "protocol": {
+    "id": "b12_camera_extrinsic_compensation_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "proposal_inputs": true,
+    "proposal_training": "se3_calibration",
+    "methods": ["control", "p_center", "p_offset", "p_calib_aux", "p_calib_se3", "p_calib_oracle"]
+  },
+  "groups": {
+    "extrinsic": {
+      "methods": ["control", "p_center", "p_offset", "p_calib_aux", "p_calib_se3", "p_calib_oracle"],
+      "conditions": ["se3_yaw_m05", "se3_yaw_p05", "se3_yaw_m3", "se3_yaw_p3",
+                     "se3_pitch_p2", "se3_roll_m2", "se3_tx_p020", "se3_joint"]
+    }
+  },
+  "external_methods": [],
+  "contrasts": [
+    {"id": "local_search", "method": "p_offset", "reference": "p_center",
+     "conditions": ["clean", "se3_yaw_m3", "se3_yaw_p3", "se3_joint"]},
+    {"id": "extrinsic_head_only", "method": "p_calib_aux", "reference": "p_center",
+     "conditions": ["clean", "se3_yaw_m3", "se3_yaw_p3", "se3_joint"]},
+    {"id": "apply_extrinsic_correction", "method": "p_calib_se3", "reference": "p_calib_aux",
+     "conditions": ["clean", "se3_yaw_m05", "se3_yaw_p05", "se3_yaw_m3", "se3_yaw_p3",
+                    "se3_pitch_p2", "se3_roll_m2", "se3_tx_p020", "se3_joint"]},
+    {"id": "synthetic_known_transform_bound", "method": "p_calib_oracle", "reference": "p_calib_se3",
+     "conditions": ["clean", "se3_yaw_m3", "se3_yaw_p3", "se3_joint"]}
+  ]
+}

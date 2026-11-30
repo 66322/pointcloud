@@ -4,27 +4,75 @@ import zlib
 
 import numpy as np
 
-from .eval_conditions import ALIGN, CONDITIONS, MISSING, QUALITY, RING
+from .eval_conditions import ALIGN, CONDITIONS, MISSING, QUALITY, RING, SE3_CONDITIONS
 
 POINT_KEYS = ("lab_depth", "lab_primary")
 FRAME_KEYS = ("lab_keep", "lab_pose", "lab_depth_ok")
+CALIBRATION_POINT_KEYS = ("lab_camera_xyz",)
+CALIBRATION_FRAME_KEYS = ("lab_camera_intrinsics", "lab_calib_target")
 
 
-def configure_fields(split):
+def configure_fields(split, calibration=False):
     """Carry point metadata through *both* upstream voxel samplers, frame data through Collect."""
+    if calibration:
+        from pointcept.datasets.transform import TRANSFORMS
+
+        if "LabCameraAffine" not in TRANSFORMS.module_dict:
+            TRANSFORMS.register_module(name="LabCameraAffine", module=CalibratedImageTransform)
+        for step in split["transform"]:
+            if step["type"] in {"ImageResize", "ImageRandomHorizontalFlip"}:
+                step.update(original_type=step["type"], type="LabCameraAffine")
+            elif step["type"].startswith("Image") and step["type"] not in {
+                    "ImageColorJitter", "ImageNormalize", "LabCameraAffine"}:
+                raise ValueError(f"Untracked camera geometry transform: {step['type']}")
     transforms = list(split["transform"])
     if split.get("test_mode"):
         test = split["test_cfg"]
         transforms += [test["voxelize"], *test["post_transform"]]
     for step in transforms:
         if step["type"] in {"GridSample", "Collect"}:
-            extra = POINT_KEYS + (FRAME_KEYS if step["type"] == "Collect" else ())
+            points = POINT_KEYS + (CALIBRATION_POINT_KEYS if calibration else ())
+            frames = FRAME_KEYS + (CALIBRATION_FRAME_KEYS if calibration else ())
+            extra = points + (frames if step["type"] == "Collect" else ())
             step["keys"] = tuple(dict.fromkeys((*step["keys"], *extra)))
+
+
+class CalibratedImageTransform:
+    def __init__(self, original_type, **kwargs):
+        from pointcept.datasets.transform import TRANSFORMS
+
+        self.transform = TRANSFORMS.get(original_type)(**kwargs).transform
+
+    def __call__(self, data):
+        _, height, width, _ = data["image"].shape
+        basis = np.array([[0., 0.], [width - 1., 0.], [0., height - 1.]], dtype=np.float32)
+        images = []
+        for camera, image in enumerate(data["image"]):
+            current = data["image_mask"][:, camera]
+            coords = np.concatenate((basis, data["image_coord"][current, camera]), axis=0)
+            changed = self.transform(image=image, keypoints=coords)
+            images.append(changed["image"])
+            updated = np.asarray(changed["keypoints"], dtype=np.float32)
+            origin, right, lower = updated[:3, :2]
+            matrix = np.eye(3, dtype=np.float32)
+            matrix[:2, :] = np.column_stack(((right - origin) / (width - 1),
+                                            (lower - origin) / (height - 1), origin))
+            intrinsic = data["lab_camera_intrinsics"][0, camera]
+            data["lab_camera_intrinsics"][0, camera] = matrix @ intrinsic
+            data["image_coord"][current, camera] = updated[3:, :2]
+        data["image"] = np.stack(images)
+        _, height, width, _ = data["image"].shape
+        xy = data["image_coord"]
+        data["image_mask"] &= ((xy[..., 0] >= 0) & (xy[..., 0] < width)
+                               & (xy[..., 1] >= 0) & (xy[..., 1] < height))
+        return data
 
 
 def training_condition(distribution="mixed"):
     # PairedDataset seeds NumPy by (seed, epoch, row) in each worker.
     u = np.random.rand()
+    if distribution == "se3_calibration":
+        return ("clean" if u < .3 else "se3_train"), None
     if u < .5:
         return "clean", None
     if distribution == "alignment":
@@ -65,23 +113,34 @@ def corrupt_image(images, condition):
     return result
 
 
-def camera_geometry(xyz, cameras, hw, condition, keep_names=None):
+def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration=False):
     names = tuple(cameras)
     if not names or (len(names) > 1 and set(names) != set(RING)):
         raise ValueError(f"Expected the six named nuScenes cameras, got {names}")
     h, w = hw
     yaw = np.deg2rad(ALIGN.get(condition, 0.))
     cs, sn = np.cos(yaw), np.sin(yaw)
-    error_rot = np.array([[cs, 0, sn], [0, 1, 0], [-sn, 0, cs]])
+    yaw_rotation = np.array([[cs, 0, sn], [0, 1, 0], [-sn, 0, cs]])
+    error_trans = np.array([.20 if condition == "tx_020" else 0., 0., 0.])
     uvs, depths, masks, axes, centers = [], [], [], [], []
+    vectors, intrinsics, targets = [], [], []
+    new_condition = condition in SE3_CONDITIONS or condition == "se3_train"
+    if new_condition:
+        from scipy.spatial.transform import Rotation
     for cam in cameras.values():
         rotation = np.asarray(cam["sensor2lidar_rotation"], dtype=np.float64)
         center = np.asarray(cam["sensor2lidar_translation"], dtype=np.float64)
-        q = ((xyz - center) @ rotation) @ error_rot.T
-        if condition == "tx_020":
-            q[:, 0] += .20
+        error_rot, translation = yaw_rotation, error_trans
+        angle = np.array([0., yaw, 0.])
+        if new_condition:
+            values = (np.random.uniform(-1., 1., 6) * [3., 3., 3., .2, .2, .2]
+                      if condition == "se3_train" else np.asarray(SE3_CONDITIONS[condition]))
+            angle, translation = np.deg2rad(values[:3]), values[3:]
+            error_rot = Rotation.from_rotvec(angle).as_matrix()
+        q = ((xyz - center) @ rotation) @ error_rot.T + translation
         z = q[:, 2]
-        uvw = q @ np.asarray(cam["camera_intrinsics"]).T
+        intrinsic = np.asarray(cam["camera_intrinsics"])
+        uvw = q @ intrinsic.T
         uv = np.divide(uvw[:, :2], uvw[:, 2:], out=np.zeros_like(uvw[:, :2]),
                        where=np.abs(uvw[:, 2:]) > 1e-8)
         uv = uv.astype(np.float32)
@@ -92,6 +151,10 @@ def camera_geometry(xyz, cameras, hw, condition, keep_names=None):
         depths.append(z.astype(np.float32))
         axes.append(np.arctan2(rotation[1, 2], rotation[0, 2]))
         centers.append(center)
+        if calibration:
+            vectors.append(q.astype(np.float32))
+            intrinsics.append(intrinsic.astype(np.float32))
+            targets.append(np.concatenate((-angle, -translation @ error_rot)).astype(np.float32))
     uv = np.stack(uvs, axis=1)
     mask = np.stack(masks, axis=1)
     radius = np.square((uv + .5) / [w, h] - .5).sum(-1)
@@ -104,35 +167,41 @@ def camera_geometry(xyz, cameras, hw, condition, keep_names=None):
             adjacent = len(names) > 1 and (RING.index(src) - RING.index(dst)) % 6 in (1, 5)
             angle = axes[j] - axes[i]
             pose[i, j] = adjacent, np.sin(angle), np.cos(angle), np.linalg.norm(centers[j] - centers[i])
-    return dict(image_coord=uv, image_mask=mask, lab_depth=np.stack(depths, axis=1),
-                lab_primary=primary, lab_keep=keep[None], lab_pose=pose[None])
+    output = dict(image_coord=uv, image_mask=mask, lab_depth=np.stack(depths, axis=1),
+                  lab_primary=primary, lab_keep=keep[None], lab_pose=pose[None])
+    if calibration:
+        output.update(lab_camera_xyz=np.stack(vectors, axis=1), lab_camera_intrinsics=np.asarray(intrinsics)[None],
+                      lab_calib_target=np.asarray(targets)[None])
+    return output
 
 
-def prepare_frame(raw, cameras, condition, keep_names=None):
+def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False):
     selected = retained_indices(raw["coord"], str(raw["name"]), condition)
     frame = {k: raw[k][selected] for k in ("coord", "strength", "segment")}
     frame["name"] = raw["name"]
     frame["image"] = corrupt_image(raw["image"], condition)
     frame.update(camera_geometry(frame["coord"], cameras, frame["image"].shape[1:3],
-                                 condition, keep_names))
-    frame["lab_depth_ok"] = np.array([condition not in ALIGN], dtype=bool)
+                                 condition, keep_names, calibration=calibration))
+    frame["lab_depth_ok"] = np.array([condition not in ALIGN and condition not in SE3_CONDITIONS
+                                     and condition != "se3_train"], dtype=bool)
     return frame
 
 
 class ProposalReader:
     """Keep upstream raw reads/cache usable with spawn and ordered eval prefetch."""
-    def __init__(self, dataset, condition, cached=None, training_distribution="mixed"):
+    def __init__(self, dataset, condition, cached=None, training_distribution="mixed", *, calibration=False):
         self.dataset = dataset
         self.reader = cached if cached is not None else partial(type(dataset).get_data, dataset)
         self.condition = condition
         self.training_distribution = training_distribution
+        self.calibration = calibration
 
     def __call__(self, index):
         raw = self.reader(index)
         info = self.dataset.data_list[index % len(self.dataset.data_list)]
         condition, keep = (training_condition(self.training_distribution) if self.condition == "train"
                            else (self.condition, None))
-        return prepare_frame(raw, info["cams"], condition, keep)
+        return prepare_frame(raw, info["cams"], condition, keep, calibration=self.calibration)
 
 
 def route_groups(geometry):

@@ -9,7 +9,7 @@ import sys
 
 from . import campaign, diagnostic_campaign, proposal_queue
 from .common import fresh_dir, git_state, load_infos, read_json, timestamp, write_json
-from .eval_conditions import condition_description, local_occlusion_description
+from .eval_conditions import condition_description, local_occlusion_description, proposal_condition_description
 from .phase4_methods import DIRECT_CONTROLS, EXTERNAL_METHODS, POINT_PROBE_METHODS, point_probe_runtime_error
 
 
@@ -151,6 +151,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                                   item.get("camera_count"), item.get("shift_x")), sort_keys=True)
                 original = item["id"]
                 streamed = item.get("condition") == "stf_val" or (
+                    proposal and master.get("proposal_training") == "se3_calibration") or (
                     not proposal and (stage.get("metrics_only") or item["phase"] in {"robust", "projection"}))
                 if key in signature:
                     job = signature[key]
@@ -338,7 +339,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                         continue
                     metrics = campaign.optional_json(evaluated / "summary.json")
                     prov = campaign.optional_json(evaluated / "provenance.json")
-                    cond = ({"proposal_condition": eval_job["condition"], "external": eval_job["condition"] == "stf_val"}
+                    cond = (proposal_condition_description(eval_job["condition"])
                             if train["proposal"] else condition_description(eval_job["camera_count"], eval_job["shift_x"]))
                     if "local_pattern" in eval_job:
                         cond["local_occlusion"] = local_occlusion_description(eval_job["local_pattern"],

@@ -44,6 +44,7 @@
     {"id": "EXP-B-MM-SAM", "tier": "train_2ep", "b_id": "B16", "config": "configs/training/b_suite/b16_modality_sam_2ep.json", "deps": [], "metrics_only": true},
     {"id": "EXP-B-CONFIRM", "tier": "train_24ep", "b_id": "B4,B12,B13,B18", "config": "configs/training/phase4_confirm_24ep.json", "deps": [], "default": false},
     {"id": "EXP-L-ALIGN", "tier": "train_2ep", "b_id": "B12", "config": "configs/training/proposal_alignment_pilot.json", "deps": []},
+    {"id": "EXP-B-SE3", "tier": "train_2ep", "b_id": "B12", "config": "configs/training/proposal_camera_calibration_2ep.json", "deps": []},
     {"id": "EXP-B-BACKBONE", "tier": "full_retrain", "b_id": "B8", "config": "configs/training/b_suite/b8_cross_backbones_50ep.json", "deps": []},
     {"id": "EXP-B-POINT-FM", "tier": "train_10ep", "b_id": "B8", "config": "configs/training/b_suite/b8_point_foundation_probe_10ep.json",
      "deps": [], "metrics_only": true, "reference_requires_candidates": true}

@@ -7,7 +7,7 @@ from pathlib import Path
 from types import MethodType
 
 from .common import fresh_dir, git_state, read_json, select_infos, timestamp, write_json
-from .eval_conditions import condition_description, local_occlusion_description
+from .eval_conditions import condition_description, local_occlusion_description, proposal_condition_description
 from .phase4_methods import DEPTH_METHODS, PHASE4_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 
 
@@ -56,8 +56,7 @@ def main():
         parser.error("Use an independent complete-camera local-occlusion condition")
     if args.resume_temporal and args.ordered_memory_config is None:
         parser.error("Temporal resume requires the saved ordered memory protocol")
-    if args.metrics_only and (not args.trained_run or args.proposal_condition not in (None, "stf_val")
-                              or args.ordered_memory_config
+    if args.metrics_only and (not args.trained_run or args.ordered_memory_config
                               or args.reference_predictions or args.calibration_samples_per_frame is not None
                               or args.feature_audit):
         parser.error("Streaming metrics require an independent native trained-checkpoint evaluation")
@@ -91,12 +90,15 @@ def main():
         if experiment.get("assignment", "official") != "official":
             raise ValueError("Trained-run evaluation installs its own saved assignment treatment")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
+    camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
     phase4 = bool(trained and trained["method"] in PHASE4_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
     condition = args.proposal_condition or "clean"
     external = condition == "stf_val"
-    if args.metrics_only and proposal and not external:
+    if args.metrics_only and proposal and not external and not camera_calibration:
         raise ValueError("nuScenes proposal metrics require its registered routing strata")
+    if camera_calibration and external:
+        raise ValueError("SE(3) compensation uses registered nuScenes calibration conditions")
     if args.proposal_condition and not proposal:
         raise ValueError("Named proposal conditions require a proposal-trained checkpoint")
     if proposal:
@@ -169,7 +171,7 @@ def main():
         cfg.data.test.data_root = paths["semanticstf_root"] if external else paths["data_root"]
         if proposal:
             from .proposal_data import configure_fields
-            configure_fields(cfg.data.test)
+            configure_fields(cfg.data.test, calibration=camera_calibration)
             if external:
                 cfg.data.test.type = "ProposalSemanticSTF"
         if phase4:
@@ -296,7 +298,7 @@ def main():
                     cached = attach_raw_cache(dataset, None if point_only else paths.get("decoded_val_cache"))
                     if proposal:
                         from .proposal_data import ProposalReader
-                        dataset.get_data = ProposalReader(dataset, condition, cached)
+                        dataset.get_data = ProposalReader(dataset, condition, cached, calibration=camera_calibration)
                     elif phase4 and trained["method"] in DEPTH_METHODS | RING_METHODS:
                         dataset.get_data = PointMetadataReader(dataset, trained["method"], cached)
                     elif phase4 and trained["method"] in TEMPORAL_METHODS:
@@ -323,7 +325,7 @@ def main():
                 )
                 return TimedFrameLoader(loader, image_cache, get_root_logger().info)
 
-        evidence_condition = ({"proposal_condition": condition, "external": external} if proposal
+        evidence_condition = (proposal_condition_description(condition) if proposal
                               else condition_description(args.camera_count, args.pixel_shift_x))
         if args.local_occlusion:
             evidence_condition["local_occlusion"] = local_occlusion_description(
@@ -367,10 +369,17 @@ def main():
                 from .proposal_metrics import stream_semanticstf
 
                 result = stream_semanticstf(tester, paths["semanticstf_root"], tokens)
+            elif camera_calibration:
+                from .proposal_metrics import stream_extrinsic_scores
+
+                result = stream_extrinsic_scores(tester, paths, tokens)
             else:
                 from .calibration import stream_tta_metrics
 
                 result = stream_tta_metrics(tester, tokens)
+            fusion = getattr(tester.model, "lab_fusion", None)
+            if camera_calibration and fusion is not None:
+                result["fusion_diagnostics"] = fusion.diagnostics()
             write_json(output / "runtime.json", {"wall_seconds": time.perf_counter() - started,
                                                   "peak_allocated_bytes": torch.cuda.max_memory_allocated()})
             write_json(output / "summary.json", result)

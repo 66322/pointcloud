@@ -66,6 +66,28 @@ EXPERIMENT_REGISTRY = {
         "record": None,
         "status": "独立训练配置已完成",
     },
+    "p_calib_aux": {
+        "line": "A", "b_id": "B12", "nature": "等容量训练控制",
+        "module": "pointcloud_lab/extrinsic_calibration.py",
+        "config": "configs/training/proposal_camera_calibration_2ep.json", "record": None,
+        "status": "本地模拟集成测试通过", "real_cuda_verified": False,
+        "implementation_detail": "学习相同的逐相机外参与使用相同辅助损失，融合保持输入投影。",
+    },
+    "p_calib_se3": {
+        "line": "A", "b_id": "B12", "nature": "已知合成扰动监督的可学习物理外参补偿",
+        "module": "pointcloud_lab/extrinsic_calibration.py",
+        "config": "configs/training/proposal_camera_calibration_2ep.json", "record": None,
+        "status": "本地模拟集成测试通过", "real_cuda_verified": False,
+        "implementation_detail": "每台相机用十三个几何候选汇聚图像与点特征，回归刚体校正并重新生成投影、深度和可见性。",
+        "blocked_by": "真实 CUDA/AMP 验证及有真值的车辆实测漂移",
+    },
+    "p_calib_oracle": {
+        "line": "A", "b_id": "B12", "nature": "已知合成逆变换参考",
+        "module": "pointcloud_lab/extrinsic_calibration.py",
+        "config": "configs/training/proposal_camera_calibration_2ep.json", "record": None,
+        "status": "独立模块单元测试通过", "real_cuda_verified": False,
+        "implementation_detail": "使用施加扰动的解析逆变换，验证数据、投影和分割的可恢复范围。",
+    },
     "EXP-D2": {
         "line": "F3", "b_id": "B11", "nature": "同权重 RGB 干预和原始点配对分层",
         "module": "pointcloud_lab/diagnostic_campaign.py", "config": "configs/training/phase4_diagnostics.json",
@@ -269,6 +291,7 @@ for method in PHASE4_METHODS:
     if method in POINT_PROBE_METHODS:
         preset, pretrained = POINT_PROBE_METHODS[method]
         description = f"官方 {preset} 同一结构的冻结点编码器，几何输入，{'官方预训练' if pretrained else '固定随机初始化'}，训练同结构探针。"
+        evidence = "官方权重或对应随机结构已通过 CPU 探针更新、权重检查和严格重载，真实 CUDA 待回执"
     else:
         description = CONTINUATION_DETAIL.get(method)
     path = None if blocked else f"configs/training/b_suite/{config}.json"

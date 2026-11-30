@@ -1,5 +1,6 @@
 """Original-point scores, named routing strata and true-weather transfer evidence."""
 from collections import Counter
+from itertools import zip_longest
 from pathlib import Path
 
 import numpy as np
@@ -47,6 +48,34 @@ def stream_semanticstf(tester, root, tokens):
             "groups": {name: dict(describe(cm, classes), frames=frame_counts[name], confusion=cm.tolist())
                        for name, cm in groups.items()},
             "scope": "SemanticSTF common9 val", "source": "streamed original-point TTA metrics"}
+
+
+def stream_extrinsic_scores(tester, paths, tokens):
+    from .calibration import original_point_scores
+
+    names = ("all", "range_lt15", "range_15_35", "range_ge35")
+    sums = {name: np.zeros((16, 16), dtype=np.int64) for name in names}
+    infos = select_infos(load_infos(paths["info"]), tokens=tokens)
+    for row, score in zip_longest(infos, original_point_scores(tester)):
+        if row is None or score is None:
+            raise ValueError("SE(3) validation did not cover every registered frame")
+        _, token, probability, labels = score
+        if str(row["lidar_token"]) != token:
+            raise ValueError("SE(3) validation frames do not match the registered order")
+        xyz = np.fromfile(resolve_raw(paths["data_root"], row["lidar_path"]), np.float32).reshape(-1, 5)[:, :3]
+        prediction = probability.argmax(-1).cpu().numpy()
+        if len(labels) != len(xyz) or prediction.shape != labels.shape:
+            raise ValueError(f"SE(3) scores do not cover the original points of {token}")
+        distance = np.linalg.norm(xyz, axis=1)
+        slices = (slice(None), distance < 15., (distance >= 15.) & (distance < 35.), distance >= 35.)
+        for name, indices in zip(names, slices):
+            sums[name] += confusion(prediction[indices], labels[indices])
+    total = sums.pop("all")
+    classes = range(16)
+    return {**describe(total, classes), "confusion": total.tolist(), "frames": len(tokens),
+            "groups": {name: dict(describe(cm, classes), confusion=cm.tolist()) for name, cm in sums.items()},
+            "scope": "nuScenes lidarseg16 val, original points and distance strata",
+            "source": "streamed original-point TTA metrics"}
 
 
 def evaluate_predictions(paths, tokens, predictions, condition):

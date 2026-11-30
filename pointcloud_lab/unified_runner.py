@@ -150,6 +150,8 @@ def mock_ditr():
 
 def read_protocol(path):
     payload = read_json(path)
+    if payload.get("schema") == "proposal_v1":
+        return validate_protocol(dict(payload["protocol"], seed=payload["seeds"][0]))
     return validate_protocol(payload.get("screen_protocol", payload))
 
 
@@ -158,7 +160,7 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
     from .training_models import after_treatment_update, backward_treatment
 
     groups = [p for name, p in model.named_parameters() if p.requires_grad and (
-        "lab_phase4." in name or "lab_point_gate." in name or "lab_missing_token" in name
+        "lab_phase4." in name or "lab_fusion." in name or "lab_point_gate." in name or "lab_missing_token" in name
         or name.startswith("backbone.img_enc."))]
     parameters = {id(p) for group in optimizer.param_groups for p in group["params"]}
     if any(id(p) not in parameters for p in groups):
@@ -341,15 +343,17 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
         configure_phase4_data(cfg.data.train, {method})
         configure_point_backbone(cfg.model.backbone, method)
         proposal = protocol.get("proposal_inputs")
+        camera_calibration = protocol.get("proposal_training") == "se3_calibration"
         if proposal:
             from .proposal_data import ProposalReader, configure_fields
-            configure_fields(cfg.data.train)
+            configure_fields(cfg.data.train, calibration=camera_calibration)
         configure_optimizer(cfg, protocol)
         cfg = default_setup(cfg)
         set_seed(protocol["seed"])
         dataset = build_dataset(cfg.data.train)
         if proposal:
-            dataset.get_data = ProposalReader(dataset, "clean")
+            dataset.get_data = ProposalReader(dataset, "se3_joint" if camera_calibration else "clean",
+                                              calibration=camera_calibration)
         elif method in DEPTH_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, method)
         elif method in TEMPORAL_METHODS:

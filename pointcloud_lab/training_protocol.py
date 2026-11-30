@@ -3,8 +3,9 @@
 from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, PHASE4_METHODS, SMALL_UPSAMPLER_CONTROL,
                              SMALL_UPSAMPLING_METHODS)
 
+CALIBRATION_METHODS = ("p_calib_aux", "p_calib_se3", "p_calib_oracle")
 PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_geom", "p_imgdepth", "p_reject", "p_oneway",
-                    "p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill")
+                    "p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", *CALIBRATION_METHODS)
 
 METHODS = ("control", "gate", "mean", "camera_dropout",
            "center_select", "center_weighted", "bilinear", "local_average",
@@ -32,8 +33,10 @@ def validate_protocol(protocol):
     if "proposal_inputs" in protocol and protocol["proposal_inputs"] is not True:
         raise ValueError("proposal_inputs must be true when supplied")
     if "proposal_training" in protocol and (
-            not protocol.get("proposal_inputs") or protocol["proposal_training"] not in {"mixed", "alignment"}):
+            not protocol.get("proposal_inputs") or protocol["proposal_training"] not in {"mixed", "alignment", "se3_calibration"}):
         raise ValueError("proposal_training requires proposal inputs and a known training distribution")
+    if set(methods).intersection(CALIBRATION_METHODS) and protocol.get("proposal_training") != "se3_calibration":
+        raise ValueError("SE(3) compensation requires the paired calibration-data protocol")
     if protocol.get("proposal_inputs"):
         if set(methods) - set(PROPOSAL_METHODS):
             raise ValueError("Proposal training requires its paired methods")

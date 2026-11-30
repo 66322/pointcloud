@@ -4,10 +4,31 @@
 RING = ("CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_RIGHT", "CAM_BACK",
         "CAM_BACK_LEFT", "CAM_FRONT_LEFT")
 ALIGN = {"yaw_m1": -1., "yaw_p1": 1., "yaw_m3": -3., "yaw_p3": 3., "tx_020": 0.}
+# Axis-angle in degrees around camera x, y, z, then translation in meters.
+SE3_CONDITIONS = {
+    "se3_yaw_m05": (0., -.5, 0., 0., 0., 0.),
+    "se3_yaw_p05": (0., .5, 0., 0., 0., 0.),
+    "se3_yaw_m3": (0., -3., 0., 0., 0., 0.),
+    "se3_yaw_p3": (0., 3., 0., 0., 0., 0.),
+    "se3_pitch_p2": (2., 0., 0., 0., 0., 0.),
+    "se3_roll_m2": (0., 0., -2., 0., 0., 0.),
+    "se3_tx_p020": (0., 0., 0., .2, 0., 0.),
+    "se3_joint": (1.5, -2., .8, -.15, .1, .12),
+}
 QUALITY = ("dark", "blur", "sparse", "dark_sparse")
 MISSING = {"triple_a": RING[::2], "triple_b": RING[1::2], "none": (),
            **{"only_" + c[4:].lower(): (c,) for c in RING}}
-CONDITIONS = ("clean", *ALIGN, *QUALITY, *MISSING)
+CONDITIONS = ("clean", *ALIGN, *QUALITY, *MISSING, *SE3_CONDITIONS)
+
+
+def proposal_condition_description(condition):
+    result = {"proposal_condition": condition, "external": condition == "stf_val"}
+    if condition in SE3_CONDITIONS:
+        values = SE3_CONDITIONS[condition]
+        result["synthetic_camera_frame"] = {"rotation_vector_deg": list(values[:3]),
+                                            "translation_m": list(values[3:])}
+    return result
+
 
 def condition_description(camera_count=6, shift_x=0.0):
     subsets = {6: [0, 1, 2, 3, 4, 5], 3: [0, 2, 4], 1: [0], 0: []}

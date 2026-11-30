@@ -4,12 +4,15 @@ from types import MethodType
 import torch
 from torch import nn
 from torch.nn import functional as F
+from .training_protocol import CALIBRATION_METHODS
 
 BIDIRECTIONAL = {"p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill"}
 QUALITY_GATES = BIDIRECTIONAL | {"p_oneway"}
 IMAGE_DEPTH = QUALITY_GATES | {"p_imgdepth", "p_reject"}
 NEIGHBORS = {"p_neighbor", "p_prior", "p_distill"}
 PRIOR = {"p_prior", "p_distill"}
+CENTER = {"p_center", *CALIBRATION_METHODS}
+LEARNED_CALIBRATION = {"p_calib_aux", "p_calib_se3"}
 
 
 def local_structure(xyz, points=None):
@@ -94,11 +97,17 @@ class ProposalFusion(nn.Module):
         self.prior = nn.Sequential(nn.Linear(3 * width, width), nn.GELU(), nn.Linear(width, width))
         self.register_buffer("anchors", torch.tensor([[0, 0], [-1, 0], [1, 0], [0, -2], [0, 2.]]))
         self.totals = None
+        self.calibration_totals = None
         active = {"visual", "detail", "inject"} if method != "p_lidar" else set()
-        if method not in {"p_lidar", "p_center"}:
+        if method not in {"p_lidar", *CENTER}:
             active |= {"query", "offset"}
-        if method not in {"p_lidar", "p_center", "p_offset"}:
+        if method not in {"p_lidar", "p_offset", *CENTER}:
             active.add("geometry")
+        if method in LEARNED_CALIBRATION:
+            from .extrinsic_calibration import CameraCalibrator
+
+            self.calibrator = CameraCalibrator(width, image_channels, hidden)
+            active.add("calibrator")
         if method in IMAGE_DEPTH:
             active.add("image_depth")
         if method in QUALITY_GATES or method == "p_reject":
@@ -116,7 +125,7 @@ class ProposalFusion(nn.Module):
 
     def candidates(self, p, grid, xy, z, depths, neighbor, predicted_depth):
         h, w = grid.shape[-2:]
-        if self.method == "p_center":
+        if self.method in CENTER:
             samples = xy[:, None]
             weights = p.new_ones(len(p), 1).float()
             return samples, weights, grid_values(grid, samples)[:, 0]
@@ -212,32 +221,84 @@ class ProposalFusion(nn.Module):
             self.totals = stats if self.totals is None else self.totals + stats
         return result, fallback, depth_losses
 
+    def calibrate(self, p, maps, patch, points, intrinsics, target, keep):
+        from .extrinsic_calibration import correction_statistics, reproject_frame
+
+        height, width = maps.shape[-2] * patch, maps.shape[-1] * patch
+        loss = None
+        if self.method in LEARNED_CALIBRATION:
+            estimates, observed = [], []
+            for camera, enabled in enumerate(keep.tolist()):
+                pose, used = (self.calibrator(p, maps[camera], points[:, camera], intrinsics[camera], patch)
+                              if enabled else (points.new_zeros(6), False))
+                estimates.append(pose)
+                observed.append(used)
+            estimate = torch.stack(estimates)
+            support = torch.tensor(observed, dtype=torch.bool, device=p.device)
+            if self.training and any(observed):
+                if target is None:
+                    raise ValueError("Camera calibration training requires the applied synthetic transform")
+                scale = self.calibrator.scale
+                loss = F.smooth_l1_loss(estimate[support] / scale, target[support] / scale, beta=.2)
+        else:
+            if target is None:
+                raise ValueError("The known-transform reference requires the applied synthetic transform")
+            estimate, support = target, keep.bool()
+        applied = torch.zeros_like(estimate) if self.method == "p_calib_aux" else estimate
+        with torch.autocast(p.device.type, enabled=False):
+            if not self.training and target is not None:
+                stats = correction_statistics(points.float(), intrinsics.float(), estimate.float(), applied.float(),
+                                              target.float(), support, height, width)
+                self.calibration_totals = stats if self.calibration_totals is None else self.calibration_totals + stats
+            corrected = reproject_frame(points.float(), intrinsics.float(), applied.float(), height, width)
+        return corrected, loss
+
     def forward(self, p, data, maps, patch, full=False):
         starts = [0, *data.get("unmix3d_offset", data["offset"]).tolist()]
         if len(starts) != len(maps) + 1 or starts[-1] != len(p):
             raise ValueError("Source frame offsets do not match image features")
-        features, missing, losses = [], [], []
+        features, missing, losses, calibration_losses = [], [], [], []
         for b, (start, end) in enumerate(zip(starts, starts[1:])):
             s = slice(start, end)
             keep = data["lab_keep"][b]
-            out, mask, depth_losses = self.frame(p[s], data["coord"][s], data["image_coord"][s], data["image_mask"][s],
-                                   data["lab_depth"][s], data["lab_primary"][s], torch.ones_like(keep)
+            fields = (data["image_coord"][s], data["image_mask"][s], data["lab_depth"][s], data["lab_primary"][s])
+            if self.method in CALIBRATION_METHODS:
+                target = data.get("lab_calib_target")
+                corrected, loss = self.calibrate(p[s], maps[b], patch, data["lab_camera_xyz"][s],
+                                                 data["lab_camera_intrinsics"][b],
+                                                 target[b] if target is not None else None, keep)
+                if self.method != "p_calib_aux":
+                    fields = corrected
+                if loss is not None:
+                    calibration_losses.append(loss)
+            out, mask, depth_losses = self.frame(p[s], data["coord"][s], *fields, torch.ones_like(keep)
                                    if full else keep, data["lab_pose"][b], maps[b], data["image"][b], patch,
                                    self.training and not full and bool(data["lab_depth_ok"][b]))
             features.append(out)
             missing.append(mask)
             losses.extend(depth_losses)
-        return torch.cat(features), torch.cat(missing), torch.stack(losses).mean() if losses else None
+        auxiliary = torch.stack(losses).mean() if losses else None
+        if calibration_losses:
+            auxiliary = torch.stack(calibration_losses).mean() * 2
+        return torch.cat(features), torch.cat(missing), auxiliary
 
     def diagnostics(self):
         if self.totals is None:
             return {}
         observed, neighbor, fallback, mass, incoming, outgoing = self.totals.tolist()
-        return {"unit": "point visits across TTA fragments", "direct_visits": int(observed - neighbor),
+        result = {"unit": "point visits across TTA fragments", "direct_visits": int(observed - neighbor),
                 "neighbor_visits": int(neighbor), "fallback_visits": int(fallback),
                 "mean_visual_mass": mass / observed if observed else None,
                 "mean_image_to_point": incoming / observed if observed and self.method in QUALITY_GATES else None,
                 "mean_point_to_image": outgoing / observed if observed and self.method in BIDIRECTIONAL else None}
+        if self.calibration_totals is not None:
+            cameras, rotation, translation, projections, before, after = self.calibration_totals.tolist()
+            result["calibration"] = {"camera_visits": int(cameras), "point_camera_visits": int(projections),
+                                     "mean_rotation_error_deg": rotation / cameras if cameras else None,
+                                     "mean_translation_error_cm": translation / cameras if cameras else None,
+                                     "common_projection_before_px": before / projections if projections else None,
+                                     "common_projection_after_px": after / projections if projections else None}
+        return result
 
 
 def point_only_unpool(self, point):
@@ -310,6 +371,8 @@ def install_proposal(model, image_module, method, protocol):
             loss = self.criteria(logits, data["segment"])
             if depth_loss is not None:
                 loss = loss + .1 * depth_loss
+                if method in LEARNED_CALIBRATION:
+                    result["lab_calibration_loss"] = (depth_loss * .5).detach()
             result["loss"] = loss if aux is None else loss + .5 * aux
         return result
 

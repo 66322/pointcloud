@@ -118,6 +118,10 @@ EXTERNAL_METHODS = {
 }
 
 DIRECT_CONTROLS = {
+    "p_offset": "p_center",
+    "p_calib_aux": "p_center",
+    "p_calib_se3": "p_calib_aux",
+    "p_calib_oracle": "p_calib_se3",
     "b6_ssm_morton": "b6_ssm_memoryless",
     "b6_ssm_hilbert": "b6_ssm_morton",
     **{f"b8_{name}_pretrained": f"b8_{name}_random" for name in POINT_PROBE_PRESETS},
