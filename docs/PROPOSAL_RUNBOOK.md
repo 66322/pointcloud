@@ -190,6 +190,34 @@ python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-IMG --method b1_
 
 AnyUp 正式冒烟采用 b1_anyup_official 与 configs/training/b_suite/b1_b4_image_2ep.json，沿用上面的项目锁和日志模式。
 
+### UPLiFT、JAFAR 和 LoftUp 的匹配上采样对照
+
+四组共享冻结的 DINOv2-S/14 无寄存器权重、224×224 相机输入、原生 16×16 token、32×32 输出和相同的可训练 384→1024 投影。双线性为直接对照。UPLiFT 运行作者模块的一次原生 2×，JAFAR 用全图引导直接查询 32×32，LoftUp 用缩放至 32×32 的引导并保留作者的 ChannelNorm。公开 checkpoint 与源码均按脚本内固定值校验。[UPLiFT](https://github.com/mwalmer-umd/UPLiFT) · [JAFAR](https://github.com/PaulCouairon/JAFAR) · [LoftUp](https://github.com/andrehuang/loftup)
+
+~~~bash
+suite=configs/training/phase4_b1_b25_suite.json
+python -m pip install 'timm==1.0.24' 'huggingface-hub==0.36.0' 'omegaconf==2.3.0' \
+  'safetensors==0.6.2' 'einops==0.8.1' matplotlib
+bash scripts/prepare_s14_upsamplers.sh dinov2
+bash scripts/prepare_s14_upsamplers.sh uplift
+bash scripts/prepare_s14_upsamplers.sh jafar
+bash scripts/prepare_s14_upsamplers.sh loftup
+bash scripts/start_campaign.sh phase4_s14_upsampling_r01 --plan "$suite" --group EXP-B-UP-S14 --preview
+~~~
+
+~~~bash
+protocol=configs/training/b_suite/b1_s14_upsamplers_2ep.json
+for method in b1_dinov2s_grid_2x b1_uplift_s14_official b1_jafar_s14_official b1_loftup_s14_official; do
+  python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/paths.local.json \
+    --protocol "$protocol" --method "$method" --gpu 0
+done
+bash scripts/start_campaign.sh phase4_s14_upsampling_r01 --plan "$suite" --group EXP-B-UP-S14
+~~~
+
+如果某个公开资源不可用，逐条准备其余资源，并用预览确认缺项。遇到真机冒烟失败时先选通过的单个方法，用 `--method` 启动其直接对照。前序运行仍活跃时，实际启动追加 `--after runs/PREVIOUS_RUN_ID`。
+
+### DINOv3 官方权重
+
 从官方入口申请 DINOv3 的 ViT-L/16 LVD1689M 权重访问。把批准邮件中的对应下载 URL 输入服务器，保留原文件名。官方全套环境文档要求 PyTorch ≥2.7.1。本项目先验证当前 Pointcept 环境里的 PyTorch Hub 骨干路径。若 Torch 或编译扩展不兼容，用独立环境重建 spconv/FlashAttention 并复验 DITR 冒烟。[授权与环境说明](https://github.com/facebookresearch/dinov3#pretrained-backbones)
 
 ~~~bash
@@ -224,6 +252,48 @@ PY
 python -m pointcloud_lab.unified_runner --mode real_dinov3_backbone --paths configs/paths.local.json --gpu 0
 python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/paths.local.json \
   --protocol configs/training/b_suite/b5_visual_backbone_2ep.json --method b5_dinov3_vitl16 --gpu 0
+~~~
+
+### LitePT 算子检查与真实单帧冒烟
+
+在激活的 Pointcept 环境核对现有 Torch、FlashAttention、spconv 和 torch-scatter 是否兼容。依赖需要重编译时，使用同一 Torch/CUDA ABI 的独立环境，保留现有队列环境。作者的 PointROPE 支持已编译 CUDA 实现和官方 PyTorch 回退，冒烟回执会记录实际选用的实现。[LitePT 官方安装](https://github.com/prs-eth/LitePT/tree/436d04801c8151faebe66a1b2d368a9711e7e6aa#environment)
+
+~~~bash
+litept_repo="$PWD/external/litept"
+litept_pin=436d04801c8151faebe66a1b2d368a9711e7e6aa
+if [[ ! -d "$litept_repo/.git" ]]; then
+  mkdir -p external
+  git clone https://github.com/prs-eth/LitePT.git "$litept_repo"
+fi
+git -C "$litept_repo" switch --detach "$litept_pin"
+python - "$litept_repo" "$litept_pin" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+target = Path("configs/paths.local.json")
+cfg = json.loads(target.read_text())
+cfg.update(litept_repo=sys.argv[1], litept_commit=sys.argv[2])
+temp = target.with_suffix(".json.tmp")
+temp.write_text(json.dumps(cfg, indent=2) + "\n")
+temp.replace(target)
+PY
+python -c 'import torch, flash_attn, spconv.pytorch, torch_scatter; print(torch.__version__, torch.version.cuda)'
+python -m pointcloud_lab.unified_runner --mode real_litept_backbone --paths configs/paths.local.json --gpu 0
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/paths.local.json \
+  --protocol configs/training/b_suite/b8_cross_backbones_50ep.json --method b8_cross_litept_dinov2 --gpu 0
+~~~
+
+第一条冒烟仅用合成点检查作者骨干的 CUDA 算子、AMP、梯度和严格重载。第二条使用真实 nuScenes 一帧和正式融合头。选择 `EXP-B-BACKBONE` 并预览后用原控制器启动 50 轮。
+
+### SemanticSTF 真实天气验证
+
+在 `configs/paths.local.json` 设置 `semanticstf_root` 为已授权解包目录的绝对路径。目录需提供 `val/val.txt` 的 250 条官方记录、`val/velodyne`、`val/labels`、`val/images`，及 `calib` 下的左相机和外参 JSON。统一队列用同一批 nuScenes 训练权重，对 SemanticSTF 校正左相机流式计算共同 9 类和雪、雨、轻雾、浓雾的原始点指标。预览会区分缺少验证集的天气任务。与 `EXP-L2` 同一次启动会共享训练节点。
+
+~~~bash
+suite=configs/training/phase4_b1_b25_suite.json
+bash scripts/start_campaign.sh phase4_weather_r01 --plan "$suite" --group EXP-B-WEATHER --preview
+bash scripts/start_campaign.sh phase4_weather_r01 --plan "$suite" --group EXP-B-WEATHER
 ~~~
 
 ### 官方 FreqFusion 与 Rein 资源
@@ -328,9 +398,9 @@ record=records/experiments/RUN_ID/final
 python -m pointcloud_lab.export_record --run "$run" --record "$record"
 cat "$run/weight_retention.json" "$run/retention_plan.json"
 python -m pointcloud_lab.artifact_cleanup --run "$run" \
-  --record "$record" --review "$run/retention_review.json"
+  --review "$run/retention_review.json"
 python -m pointcloud_lab.artifact_cleanup --run "$run" \
-  --record "$record" --review "$run/retention_review.json" --apply
+  --review "$run/retention_review.json" --apply
 ~~~
 
 先按上面的 JSON 格式将人工决定写到 `retention_review.json`。启动前也可给 `start_campaign.sh` 传入 `--retention-review FILE`，让控制器冻结该决定。日志 `artifact_cleanup.jsonl` 和状态 `artifact_state.json` 记录删除路径和释放空间。与历史协议一致的已清理训练保留完成回执。其新增推理若依赖已删除权重，单独标为阻塞。已有通用产物的 `--policy` 入口继续接受审查后的明确文件清单。

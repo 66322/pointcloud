@@ -96,6 +96,8 @@ class RetentionAndLaunchTests(unittest.TestCase):
                 "tokens": tokens, "paths": {"weight": str(weight)}, "evaluation_condition": condition_description()})
             write_json(new / "suite_protocol.json", protocol)
             finalize_queue(prior, jobs, base)
+            # A controller may exit after unlinking and before saving its aggregate state.
+            (prior / "artifact_state.json").unlink()
             train, evaluation = [dict(next(j for j in jobs if j["id"] == name), status="pending")
                                  for name in ("train_probe", "eval_probe")]
             more = dict(evaluation, id="extra", condition="camera_3", camera_count=3)

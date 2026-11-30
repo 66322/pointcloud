@@ -72,7 +72,7 @@ def command(job, output, by_id, frames):
     base = validation_command(output / "paths.json", by_id[job["train_job"]]["output"], output / tokens,
                               job["gpu"], job["output"], count,
                               output / "code/configs/experiments/default_assignment.json")
-    return base + ["--proposal-condition", cond]
+    return base + ["--proposal-condition", cond] + (["--metrics-only"] if job.get("metrics_only") else [])
 
 
 def csv_file(path, rows):
@@ -168,10 +168,8 @@ def run(args):
             raise ValueError(f"Expected full nuScenes validation (6019), got {len(tokens)}")
         external = None
         if args.with_stf:
-            from .semanticstf import manifest
-            external = list(manifest(paths["semanticstf_root"]))
-            if len(external) != 250:
-                raise ValueError("Expected 250 SemanticSTF validation frames")
+            from .semanticstf import validation_tokens
+            external = validation_tokens(paths["semanticstf_root"])
         fresh_dir(output)
         (output / "jobs").mkdir()
         (output / "logs").mkdir()

@@ -15,6 +15,7 @@
     {"id": "EXP-L1", "tier": "train_10ep", "b_id": "B23.1,B18.2", "config": "configs/training/fusion_with_legacy_10ep.json", "deps": []},
     {"id": "EXP-L-RECOVERY", "tier": "historical_recovery", "b_id": "B9,B14,B18,B23", "config": "configs/training/phase4_history_recovery.json", "deps": []},
     {"id": "EXP-L2", "tier": "train_2ep", "b_id": "B12-B14,B15.3,B18", "config": "configs/training/proposal_mixed_14.json", "deps": []},
+    {"id": "EXP-B-WEATHER", "tier": "eval_only", "b_id": "B15,B18,B25", "config": "configs/training/proposal_mixed_14.json", "deps": [], "semanticstf": true},
     {"id": "EXP-P1-ImgUp", "tier": "train_2ep", "b_id": "B1", "deps": ["EXP-D0"], "blocked_reason": "先用实际高范数、混叠和距离分层回执确定需放大的区域及匹配对照。单模块实验见 EXP-B-IMG。"},
     {"id": "EXP-P1-Freq", "tier": "train_2ep", "b_id": "B3", "deps": ["EXP-D3"], "blocked_reason": "组合需确认频段收益及遮挡后校准表现。官方 FreqFusion 单机制已接入，需验证服务器 CUDA CARAFE。"},
     {"id": "EXP-P1-AlignUnc", "tier": "train_2ep", "b_id": "B14.1", "deps": ["EXP-L2"], "blocked_reason": "需混合协议和纯线索对照结果后交叉组合。真实 RoMa 对应需要同域匹配来源。"},
@@ -24,7 +25,9 @@
     {"id": "EXP-P3-TTT", "tier": "train_10ep", "b_id": "B6,B21,B22", "deps": ["EXP-D4"], "blocked_reason": "分数级时间记忆和有外部因果跟踪的补偿可评测。训练态有序反传与 LaCT 实现仍待。"},
     {"id": "EXP-P3-LiteArch", "tier": "full_retrain", "b_id": "B8,B5,B7", "deps": ["EXP-D0"], "blocked_reason": "需核验固定 LitePT/FlashAttention 依赖、授权 DINOv3 权重及独立 50 轮骨干对照。"},
     {"id": "EXP-B-IMG", "tier": "train_2ep", "b_id": "B1-B4", "config": "configs/training/b_suite/b1_b4_image_2ep.json", "deps": []},
+    {"id": "EXP-B-UP-S14", "tier": "train_2ep", "b_id": "B1", "config": "configs/training/b_suite/b1_s14_upsamplers_2ep.json", "deps": []},
     {"id": "EXP-B-VFM", "tier": "train_2ep", "b_id": "B5", "config": "configs/training/b_suite/b5_visual_backbone_2ep.json", "deps": []},
+    {"id": "EXP-B-FUSION-POS", "tier": "train_2ep", "b_id": "B9", "config": "configs/training/b_suite/b9_fusion_position_2ep.json", "deps": []},
     {"id": "EXP-B-POINT", "tier": "train_2ep", "b_id": "B6-B14", "config": "configs/training/b_suite/b6_b14_point_fusion_2ep.json", "deps": [],
       "evidence_only_weights": {
         "b9_only_dec0": "逐层注入定位的独立对照，组合从同一原始 DITR 初始化并读取归档诊断。",

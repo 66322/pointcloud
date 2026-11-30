@@ -23,6 +23,16 @@ def manifest(root):
     return result
 
 
+def validation_tokens(root):
+    root = Path(root)
+    if not root.is_absolute():
+        raise ValueError("SemanticSTF requires an absolute semanticstf_root")
+    names = manifest(root)
+    if len(names) != 250 or set(names.values()) != set(WEATHER):
+        raise ValueError("Expected 250 SemanticSTF validation frames spanning four official weather labels")
+    return list(names)
+
+
 def calibration(root):
     from scipy.spatial.transform import Rotation
     folder = Path(root) / "calib"

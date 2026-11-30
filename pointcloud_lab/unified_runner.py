@@ -201,6 +201,7 @@ def predictions(model, data, *, amp=False):
 
 def verify_mock_ditr_method(method, device="cpu", resources=None):
     import torch
+    from .phase4_methods import SMALL_UPSAMPLING_METHODS
     from .training_models import install_treatment, load_full_state
 
     dev = torch.device(device)
@@ -215,15 +216,17 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
     model = build()
     install_treatment(model, api, method, protocol, resources=resources, reloading=method in BACKBONE_METHODS)
     model.to(dev).train()
-    n, v = 24, 6
+    matched_small = method in SMALL_UPSAMPLING_METHODS
+    n, v = 24, 2 if matched_small else 6
+    image_size = 224 if matched_small else 16
     data = {
         "coord": torch.randn(n, 3, device=dev, generator=gen),
         "feat": torch.randn(n, 4, device=dev, generator=gen),
         "offset": torch.tensor([n], device=dev),
         "unmix3d_offset": torch.tensor([n // 2, n], device=dev),
-        "image": torch.randn(2, v, 3, 16, 16, device=dev, generator=gen),
+        "image": torch.randn(2, v, 3, image_size, image_size, device=dev, generator=gen),
         "image_mask": torch.rand(n, v, device=dev, generator=gen) > .2,
-        "image_coord": torch.rand(n, v, 2, device=dev, generator=gen) * 15,
+        "image_coord": torch.rand(n, v, 2, device=dev, generator=gen) * (image_size - 1),
         "lab_depth": torch.rand(n, v, device=dev, generator=gen) * 28 + 2,
         "lab_history": torch.tensor([1., .5, .1, .2, .4], device=dev).expand(n, -1),
         "lab_ring": torch.arange(n, device=dev) % 4,
@@ -252,7 +255,7 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
     teacher_head = model.lab_phase4["teacher_head"] if method in {
         "b19_fixed_slkd", "b19_ema_slkd", "b19_selective_ema_slkd"} else None
     teacher_before = teacher_head.weight.detach().clone() if teacher_head is not None else None
-    result = verify_update(model, data, opt, device=dev.type, steps=3)
+    result = verify_update(model, data, opt, device=dev.type, steps=1 if matched_small else 3)
     if teacher_head is not None:
         updated = not torch.equal(teacher_before, teacher_head.weight)
         if teacher_head.training or teacher_head.weight.grad is not None or updated != ("ema" in method):
@@ -415,9 +418,59 @@ def verify_dinov3_backbone(paths, gpu):
             "dinov3_commit": resources["dinov3_commit"], "peak_allocated_bytes": torch.cuda.max_memory_allocated()}
 
 
+def verify_litept_backbone(paths, gpu):
+    import io
+
+    os.environ["CUDA_VISIBLE_DEVICES"] = gpu
+    import torch
+    from .point_backbones import load_litept
+
+    if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
+        raise RuntimeError("LitePT smoke requires one selected CUDA GPU")
+    torch.manual_seed(20261101)
+    resources = read_json(paths)
+    torch.cuda.reset_peak_memory_stats()
+    model = load_litept(resources).cuda().train()
+    axis = torch.arange(12, device="cuda", dtype=torch.int32)
+    grid = torch.cartesian_prod(axis, axis, axis).repeat(2, 1)
+    coord = grid.float() * .1
+    features = torch.cat((coord, coord.norm(dim=1, keepdim=True)), dim=1)
+    data = {"grid_coord": grid, "coord": coord, "feat": features,
+            "offset": torch.tensor([len(grid) // 2, len(grid)], device="cuda")}
+    optimizer = torch.optim.SGD(model.parameters(), lr=.001)
+    with torch.autocast("cuda", dtype=torch.float16):
+        pred = model(data).feat
+        if pred.shape != (len(grid), 72) or not torch.isfinite(pred).all():
+            raise ValueError("Invalid official LitePT per-point output")
+        loss = pred.float().square().mean()
+    loss.backward()
+    gradients = [p.grad for p in model.parameters() if p.grad is not None]
+    if not gradients or not all(g.isfinite().all() for g in gradients) or not any(g.any() for g in gradients):
+        raise RuntimeError("Invalid LitePT AMP gradients")
+    optimizer.step()
+    with torch.inference_mode(), torch.autocast("cuda", dtype=torch.float16):
+        torch.manual_seed(20261101)
+        expected = model.eval()(data).feat
+        state = io.BytesIO()
+        torch.save(model.state_dict(), state)
+        state.seek(0)
+        reloaded = load_litept(resources).cuda().eval()
+        reloaded.load_state_dict(torch.load(state, weights_only=True), strict=True)
+        torch.manual_seed(20261101)
+        torch.testing.assert_close(reloaded(data).feat, expected, rtol=1e-4, atol=1e-4)
+    from libs.pointrope import PointROPE
+
+    return {"status": "real_litept_backbone_ok", "physical_gpu": gpu, "torch": torch.__version__,
+            "torch_cuda": torch.version.cuda, "amp_dtype": "float16", "strict_reload": True,
+            "litept_commit": resources["litept_commit"], "pointrope": PointROPE.__module__,
+            "points": len(grid), "loss": float(loss.detach()),
+            "peak_allocated_bytes": torch.cuda.max_memory_allocated()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("mock_ditr_e2e", "real_ditr_smoke", "real_dinov3_backbone"),
+    parser.add_argument("--mode", choices=("mock_ditr_e2e", "real_ditr_smoke", "real_dinov3_backbone",
+                                           "real_litept_backbone"),
                         default="mock_ditr_e2e")
     parser.add_argument("--method", default="all")
     parser.add_argument("--paths")
@@ -439,8 +492,12 @@ def main():
         with project_gpu_lock("/home/jovyan/zzx/pointcloud"):
             if not gpu_idle(args.gpu):
                 raise RuntimeError(f"Physical GPU {args.gpu} already has a compute process")
-            result = (verify_dinov3_backbone(args.paths, args.gpu) if args.mode == "real_dinov3_backbone"
-                      else run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu))
+            if args.mode == "real_dinov3_backbone":
+                result = verify_dinov3_backbone(args.paths, args.gpu)
+            elif args.mode == "real_litept_backbone":
+                result = verify_litept_backbone(args.paths, args.gpu)
+            else:
+                result = run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu)
             print(json.dumps(result, indent=2))
 
 

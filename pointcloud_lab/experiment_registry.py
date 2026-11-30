@@ -1,6 +1,6 @@
 """Granular per-experiment registry mapping B1-B25 sub-solutions to code, configs, records, and honest status."""
 
-from .phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS
+from .phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS, SMALL_UPSAMPLING_METHODS
 
 STATUS_ENUM = (
     "仅设计",
@@ -181,6 +181,12 @@ CONTINUATION_DETAIL = {
     "b1_grid_2x_linear": "相同几何尺寸和最近点赋值的 2× 双线性特征格对照。",
     "b1_local_hires_control": "756×1344 输入下采样后只重采样粗分辨率特征。",
     "b1_local_hires_dino": "真实高输入裁剪，同 DINO 主干重新编码相机内部点投影区域。",
+    "b1_dinov2s_grid_2x": "同一冻结 DINOv2-S/14、224×224 相机输入和训练投影的双线性 2× 直接对照。",
+    "b1_uplift_s14_official": "作者 DINOv2-S/14 检查点和原生单级 2× UPLiFT，冻结后接入 DITR。",
+    "b1_jafar_s14_official": "作者 DINOv2-S/14 检查点，使用全图 RGB 引导在 32×32 输出原生 JAFAR。",
+    "b1_loftup_s14_official": "作者 DINOv2-S/14 检查点及 ChannelNorm，RGB 引导先缩到 32×32。",
+    "b9_encoder_residual": "在 PTv3 首层编码前对可见点注入视觉残差，同时更新稀疏张量。",
+    "b9_decoder_residual_matched": "在末层解码后应用相同参数和点支持的视觉残差，匹配编码器位置对照。",
     "b2_spectral_qkv": "在实际 ViT QKV 权重中沿主奇异分量学习衰减，使用任务监督。",
     "b2_position_field": "通过 Patch 对齐的平移成对图像学习零均值共享位置场。",
     "b3_uniform_detail": "同一高频增强核对所有 Patch 均匀作用。",
@@ -226,25 +232,34 @@ for method in PHASE4_METHODS:
     config = ("b1_b4_image_2ep" if b_id <= 4 else "b5_visual_backbone_2ep" if b_id == 5 else
               "b8_cross_backbones_50ep" if b_id == 8 else "b6_b14_point_fusion_2ep" if b_id <= 14
               else "b15_b25_quality_missing_2ep")
+    if method in SMALL_UPSAMPLING_METHODS:
+        config = "b1_s14_upsamplers_2ep"
+    if method in {"b9_encoder_residual", "b9_decoder_residual_matched"}:
+        config = "b9_fusion_position_2ep"
     blocked = BLOCKED_METHODS.get(method)
     external = EXTERNAL_METHODS.get(method)
     if blocked:
         status, evidence = "存在明确阻塞条件", None
     elif external:
         status, evidence = "独立训练配置已完成", "外部资源接口静态核对，实际权重待验证"
-        if method == "b1_anyup_official":
+        if method in SMALL_UPSAMPLING_METHODS:
+            evidence = "公开权重 CPU 模拟通过视觉依赖、投影梯度、参数更新与严格重载，CUDA 待验证"
+        elif method == "b1_anyup_official":
             evidence = "官方权重本地 CPU 1024 通道前向及严格重载通过，真实帧和 CUDA 待验证"
         elif method == "b3_official_freqfusion":
             evidence = "官方源码 CPU 前向、反向与严格重载通过，CUDA CARAFE 待验证"
         elif method == "b4_official_rein":
             evidence = "官方特征模块接入 DITR CPU 模拟通过参数更新与严格重载"
+        elif "_litept_" in method:
+            evidence = "固定 LitePT 源码与 72 通道接口已核对，独立算子及真实 DITR 冒烟待服务器"
     else:
         status, evidence = "本地模拟集成测试通过", "tests/test_batches_7_8_9.py / unified_runner mock"
     path = None if blocked else f"configs/training/b_suite/{config}.json"
     EXPERIMENT_REGISTRY[method] = {
         "line": line, "question": question, "b_id": f"B{b_id}", "status": status,
         "nature": ("官方源码或权重适配" if external else "项目适配或机制对照"),
-        "module": f"pointcloud_lab/{B_IMPLEMENTATION[b_id]}.py",
+        "module": ("pointcloud_lab/official_upsamplers.py" if method in SMALL_UPSAMPLING_METHODS
+                   else f"pointcloud_lab/{B_IMPLEMENTATION[b_id]}.py"),
         "config": path, "record": None, "real_cuda_verified": False, "weight_state": "待训练",
         "evidence": evidence, "review_943dc4e": PHASE4_ORIGINAL_REVIEW.get(method),
         "implementation_detail": CONTINUATION_DETAIL.get(method),

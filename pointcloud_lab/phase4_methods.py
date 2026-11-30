@@ -4,6 +4,7 @@ PHASE4_METHODS = (
     # B1: Image upsampling
     "b1_bilinear", "b1_anyup_linear", "b1_uplift_fast", "b1_jafar_rope", "b1_rgb_refine", "b1_hard_hires",
     "b1_grid_2x_linear", "b1_anyup_official",
+    "b1_dinov2s_grid_2x", "b1_uplift_s14_official", "b1_jafar_s14_official", "b1_loftup_s14_official",
     "b1_local_hires_control", "b1_local_hires_dino",
     # B2: Visual denoising / proxies
     "b2_high_norm_suppress", "b2_dvt_pe_proxy", "b2_spatial_smooth_proxy",
@@ -23,6 +24,7 @@ PHASE4_METHODS = (
     "b8_cross_ptv3_dinov2", "b8_cross_ptv3_dinov3", "b8_cross_litept_dinov2", "b8_cross_litept_dinov3",
     # B9-B10: Fusion & synergy
     "b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", "b10_mscr_synergy",
+    "b9_encoder_residual", "b9_decoder_residual_matched",
     "b10_shared_private", "b10_factorized_control",
     *(f"b9_only_dec{stage}" for stage in range(4)),
     *(f"b9_drop_dec{stage}" for stage in range(4)),
@@ -74,7 +76,13 @@ DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune", "b4_
 BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_"))
 POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar"})
 FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar"}) | BACKBONE_METHODS
+SMALL_UPSAMPLER_CONTROL = "b1_dinov2s_grid_2x"
+SMALL_UPSAMPLER_SOURCES = {f"b1_{name}_s14_official": name for name in ("uplift", "jafar", "loftup")}
+SMALL_UPSAMPLING_METHODS = frozenset({SMALL_UPSAMPLER_CONTROL, *SMALL_UPSAMPLER_SOURCES})
 EXTERNAL_METHODS = {
+    SMALL_UPSAMPLER_CONTROL: ("dinov2_s14_weight",),
+    **{method: ("dinov2_s14_weight", f"{name}_repo", f"{name}_commit", f"{name}_s14_weight")
+       for method, name in SMALL_UPSAMPLER_SOURCES.items()},
     "b1_anyup_official": ("anyup_repo", "anyup_commit", "anyup_paper_weight"),
     "b3_official_freqfusion": ("freqfusion_repo", "freqfusion_commit"),
     "b4_official_rein": ("rein_repo", "rein_commit"),
@@ -85,6 +93,8 @@ EXTERNAL_METHODS = {
 }
 
 DIRECT_CONTROLS = {
+    **dict.fromkeys(SMALL_UPSAMPLER_SOURCES, SMALL_UPSAMPLER_CONTROL),
+    "b9_encoder_residual": "b9_decoder_residual_matched",
     "b1_anyup_official": "b1_grid_2x_linear",
     "b1_local_hires_dino": "b1_local_hires_control",
     "b3_geometry_depth_detail": "b3_uniform_detail",

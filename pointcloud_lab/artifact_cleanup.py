@@ -20,6 +20,13 @@ SERVER_RUNS = Path("/home/jovyan/zzx/pointcloud/runs")
 TRAIN_FILES = {"weights": "model_last.pth", "resume": "model_resume.pth"}
 
 
+def protected_weights(job):
+    from .phase4_methods import DIRECT_CONTROLS
+
+    return (job.get("protected_weight") or job.get("method") in
+            {"control", "b8_cross_ptv3_dinov2", *DIRECT_CONTROLS.values()})
+
+
 def validate_training_review(review, jobs):
     if not isinstance(review, dict) or set(review) != {"schema", "training"} or review["schema"] != 1:
         raise ValueError("A training artifact review requires schema=1 and a training map")
@@ -37,7 +44,7 @@ def validate_training_review(review, jobs):
                 or not any(kind in decision for kind in TRAIN_FILES)
                 or any(decision[k] not in {"A", "B", "C", "D"} for k in TRAIN_FILES if k in decision)):
             raise ValueError(f"Review needs an evidence-based reason and class for {identifier}")
-        if decision.get("weights") == "D" and train[identifier].get("protected_weight"):
+        if decision.get("weights") == "D" and protected_weights(train[identifier]):
             raise ValueError(f"Protected baseline or direct control: {identifier}")
     return review
 
@@ -104,6 +111,7 @@ def plan_cleanup(root, record, policy, *, controller_pid=None):
                           if root.is_relative_to(registered_root) else (set(), []))
     if unreadable:
         return []
+    training = {job["id"]: job for job in queue["jobs"] if job.get("kind") == "train"}
     seen, result = set(), []
     for artifact in policy["artifacts"]:
         file = child(root, artifact["file"])
@@ -122,18 +130,40 @@ def plan_cleanup(root, record, policy, *, controller_pid=None):
             raise ValueError(f"Cleanup works on individual registered files: {artifact['file']}")
         if any(parent in file.parents for parent in keep | cited):
             continue
-        if artifact.get("training"):
-            job = next((j for j in queue["jobs"] if j["id"] == artifact["experiment"]), None)
+        parts = file.relative_to(root).parts
+        training_path = (len(parts) == 4 and parts[0] == "jobs" and parts[2] == "model"
+                         and parts[3] in TRAIN_FILES.values())
+        if training_path:
+            job = training.get(parts[1])
             if not job or not archived_training(root, record, job, queue["jobs"]):
                 continue
-            if job.get("protected_weight") and file.name == TRAIN_FILES["weights"]:
+            if protected_weights(job) and file.name == TRAIN_FILES["weights"]:
                 continue
+        elif artifact.get("training"):
+            continue
         info = file.stat()
         if info.st_nlink > 1 or any(file == ref or ref in file.parents for ref in shared):
             continue
         result.append({**artifact, "bytes": info.st_size, "mtime_ns": info.st_mtime_ns,
                        "inode": info.st_ino})
     return result
+
+
+def cleanup_receipts(root):
+    """Read the committed state and per-file intent left by an interrupted cleanup."""
+    root = Path(root)
+    removed = set((optional_json(root / "artifact_state.json") or {}).get("removed", ()))
+    journal = root / "artifact_cleanup.jsonl"
+    if journal.is_file() and not journal.is_symlink():
+        with journal.open(encoding="utf-8") as stream:
+            for line in stream:
+                try:
+                    item = json.loads(line)
+                    if item["action"] in {"planned", "removed"} and not child(root, item["file"]).exists():
+                        removed.add(item["file"])
+                except (ValueError, KeyError, TypeError):
+                    continue
+    return removed
 
 
 def apply_cleanup(root, record, policy, *, controller_pid=None):
@@ -267,8 +297,9 @@ def training_dispositions(root, jobs, record, review, refs, unreadable):
             if kind == "resume" and not resume_only:
                 continue
             predeclared = job.get("discard_weight_reason") if kind == "weights" else None
+            is_protected = kind == "weights" and protected_weights(job)
             default_class = ("B" if job.get("retain_optimizer") else "D") if resume_only else (
-                "A" if job.get("protected_weight") else "D" if predeclared else "C")
+                "A" if is_protected else "D" if predeclared else "C")
             level = decision.get(kind, default_class)
             reason = decision.get("reason", predeclared or "evaluation weights retained for review")
             if resume_only and kind not in decision:
@@ -362,7 +393,7 @@ def finalize_queue(root, jobs, runs):
     policy["artifacts"] = list(current.values())
     atomic_json(policy_path, policy)
     removed = apply_cleanup(root, evidence, policy, controller_pid=os.getpid())
-    removed_state = set((optional_json(root / "artifact_state.json") or {}).get("removed", ()))
+    removed_state = cleanup_receipts(root)
     for entry in policy["training"].values():
         for part in entry.get("artifacts", {}).values():
             if part["file"] in removed_state:

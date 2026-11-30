@@ -20,7 +20,8 @@ from .sampling import assign_sampled, point_validity
 from .validity import install_isolated_injection
 from .image_branch import install_backbone_image_treatment
 
-from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, PTV3_CONFIG_METHODS
+from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, PTV3_CONFIG_METHODS,
+                             SMALL_UPSAMPLING_METHODS)
 
 
 def _wrap_get_image_feat(image_module, transform_fn, scale=1):
@@ -46,6 +47,12 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
     img_c = backbone.img_enc.output_channels
     pt_c = model.seg_head.in_features
     num_classes = model.seg_head.out_features
+
+    if method in SMALL_UPSAMPLING_METHODS:
+        from .official_upsamplers import install_small_upsampling
+
+        install_small_upsampling(model, image_module, method, resources or {}, reloading)
+        return policy
 
     if method in BACKBONE_METHODS:
         from .phase4_multimodal import install_backbone_comparison
@@ -210,6 +217,12 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         raise ValueError(f"{method}: {BLOCKED_METHODS[method]}")
     if method in MULTIMODAL:
         install_multimodal(model, image_module, method, policy)
+        return policy
+
+    if method in {"b9_encoder_residual", "b9_decoder_residual_matched"}:
+        from .phase4_multimodal import install_position_matched_fusion
+
+        install_position_matched_fusion(model, image_module, encoder=method == "b9_encoder_residual")
         return policy
 
     if method.startswith(("b9_only_dec", "b9_drop_dec")):

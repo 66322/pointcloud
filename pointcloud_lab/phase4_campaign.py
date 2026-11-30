@@ -80,9 +80,20 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
             matched = {master["methods"][0], method} if method else set(master["methods"])
             if method and method.startswith("b8_cross_"):
                 matched.add(method.replace("dinov3", "dinov2"))
-            if method and method not in master["methods"]:
+            weather = stage.get("semanticstf", False)
+            stage_methods = config["external_methods"] if weather else master["methods"]
+            if method and method not in stage_methods:
                 terminal[stage_id] = []
                 continue
+            if weather and resources is not None:
+                from .semanticstf import validation_tokens
+
+                try:
+                    validation_tokens(resources.get("semanticstf_root") or "")
+                except (OSError, ValueError) as error:
+                    pending[stage_id] = {name: f"SemanticSTF val 不可用: {error}" for name in stage_methods
+                                         if name in matched}
+                    continue
             if method:
                 control = method
                 while control in DIRECT_CONTROLS:
@@ -109,7 +120,10 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                     if method in absent or master["methods"][0] in absent:
                         continue
             if proposal:
-                cells, batch = proposal_queue.schedule(config, output, [suite["seed"]])
+                cells, batch = proposal_queue.schedule(config, output, [suite["seed"]], with_stf=weather)
+                if weather:
+                    batch = [item for item in batch if item["method"] in stage_methods
+                             and (item["kind"] == "train" or item.get("condition") in {"clean", "stf_val"})]
             else:
                 plan = campaign.validate_plan(config)
                 cells = {"screen": master, "medium": dict(
@@ -143,6 +157,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                                groups=[stage_id + "/" + item["phase"]], proposal=proposal,
                                control_method=master["methods"][0])
                     if not proposal and item["kind"] == "eval" and item["phase"] in {"robust", "projection"}:
+                        job["metrics_only"] = True
+                    if item.get("condition") == "stf_val":
                         job["metrics_only"] = True
                     job["output"] = str(output / "jobs" / job["id"])
                     job["dependencies"] = [known[d] for d in item["dependencies"]]
@@ -223,6 +239,8 @@ def report(output, jobs):
 
 
 def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=True):
+    from .artifact_cleanup import cleanup_receipts
+
     old = campaign.optional_json(prior / "queue.json")
     old_paths = campaign.optional_json(prior / "paths.json")
     provenance_fields = {"ditr_root", "data_root", "info", "config", "weight", "expected_upstream_commit"}
@@ -233,9 +251,11 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
     snapshots = [campaign.optional_json(p / "code/snapshot.json") or {} for p in (output, prior)]
     new, previous = [snapshot.get("source_git", {}) for snapshot in snapshots]
     same_commit = new.get("sha") and new == previous and not new.get("dirty")
+    external_tokens = campaign.optional_json(output / "stf_tokens.json")
     legacy = {"control", "mean", "bilinear", "camera_dropout", "whole_camera_dropout", "gate", "center_select",
               "local_attention", "camera_dropout_half", "uniform_camera_dropout"}
     prior_jobs = [job for job in old["jobs"] if job["status"] in campaign.DONE]
+    prior_removed = cleanup_receipts(prior)
     reused = []
     for train in jobs:
         if train["kind"] != "train" or train["status"] != "pending":
@@ -243,8 +263,6 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
         method = train["method"]
         compatible = same_commit or (not train["proposal"] and method in legacy)
         resources = set(EXTERNAL_METHODS.get(method, ()))
-        if train["proposal"]:
-            resources.add("semanticstf_root")
         if method.startswith(("b21_", "b22_")):
             resources.add("nuscenes_samples")
         if any(paths.get(key) != old_paths.get(key) for key in resources):
@@ -264,10 +282,8 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                 continue
             weight = (source / "model/model_last.pth").is_file()
             relative = source.relative_to(prior) / "model/model_last.pth" if source.is_relative_to(prior) else None
-            own = campaign.optional_json(source / "artifact_state.json") or {}
-            parent = campaign.optional_json(prior / "artifact_state.json") or {}
-            cleaned = (not weight and ("model/model_last.pth" in own.get("removed", ()) or
-                       (relative and relative.as_posix() in parent.get("removed", ()))))
+            cleaned = (not weight and ("model/model_last.pth" in cleanup_receipts(source) or
+                       (relative and relative.as_posix() in prior_removed)))
             if not compatible:
                 if cleaned:
                     cleaned_different_revision = source
@@ -287,7 +303,12 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                     if "local_pattern" in eval_job:
                         cond["local_occlusion"] = local_occlusion_description(eval_job["local_pattern"],
                                                                               eval_job["local_fraction"])
-                    if (metrics and prov and prov.get("tokens") == tokens
+                    required_tokens = tokens
+                    if eval_job["condition"] == "stf_val":
+                        required_tokens = external_tokens
+                        if not required_tokens or paths.get("semanticstf_root") != old_paths.get("semanticstf_root"):
+                            continue
+                    if (metrics and prov and prov.get("tokens") == required_tokens
                             and prov.get("evaluation_condition") == cond
                             and prov.get("paths", {}).get("weight") == str(source / "model/model_last.pth")
                             and {"miou_pct", "macc_pct", "oa_pct"}.issubset(metrics)):
@@ -347,7 +368,7 @@ def run(args, suite):
 
     output = Path(args.out or ".").resolve()
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
-        raise ValueError("Suite uses its registered seed and nuScenes. Use an explicit proposal plan for SemanticSTF.")
+        raise ValueError("Suite uses its registered seed. Select EXP-B-WEATHER to run SemanticSTF.")
     if args.preview:
         if args.resume:
             raise ValueError("Preview takes a plan, not a running queue")
@@ -378,6 +399,11 @@ def run(args, suite):
         if not jobs:
             raise ValueError(f"Selected stages have no runnable jobs: {pending}")
         tokens = [str(row["lidar_token"]) for row in load_infos(paths["info"])]
+        external = None
+        if any(job.get("condition") == "stf_val" for job in jobs):
+            from .semanticstf import validation_tokens
+
+            external = validation_tokens(paths["semanticstf_root"])
         selection = {"after": str(Path(args.after).resolve()) if args.after else None,
                      "groups": args.group, "method": args.method, "pending": pending}
         from .artifact_cleanup import validate_training_review
@@ -397,6 +423,8 @@ def run(args, suite):
             write_json(output / (name + ".json"), payload)
         for name, protocol in protocols.items():
             write_json(output / (name + "_protocol.json"), protocol)
+        if external is not None:
+            write_json(output / "stf_tokens.json", external)
         if review:
             write_json(output / "retention_review.json", review)
         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})

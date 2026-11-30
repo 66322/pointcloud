@@ -28,6 +28,27 @@ def describe(cm, classes):
                           for k, c in enumerate(ids)}}
 
 
+def stream_semanticstf(tester, root, tokens):
+    from .calibration import original_point_scores
+
+    weather = semanticstf.manifest(root)
+    names, frame_counts = [], Counter()
+    groups = {name: np.zeros((16, 16), dtype=np.int64) for name in semanticstf.WEATHER}
+    for _, token, probabilities, labels in original_point_scores(tester):
+        kind = weather[token]
+        groups[kind] += confusion(probabilities.argmax(-1).cpu().numpy(), labels)
+        frame_counts[kind] += 1
+        names.append(token)
+    if names != tokens:
+        raise ValueError("SemanticSTF TTA metrics require each registered frame in order")
+    classes = sorted(semanticstf.COMMON.values())
+    total = sum(groups.values())
+    return {**describe(total, classes), "frames": len(names), "confusion": total.tolist(),
+            "groups": {name: dict(describe(cm, classes), frames=frame_counts[name], confusion=cm.tolist())
+                       for name, cm in groups.items()},
+            "scope": "SemanticSTF common9 val", "source": "streamed original-point TTA metrics"}
+
+
 def evaluate_predictions(paths, tokens, predictions, condition):
     from PIL import Image
     external = condition == "stf_val"

@@ -56,7 +56,8 @@ def main():
         parser.error("Use an independent complete-camera local-occlusion condition")
     if args.resume_temporal and args.ordered_memory_config is None:
         parser.error("Temporal resume requires the saved ordered memory protocol")
-    if args.metrics_only and (not args.trained_run or args.proposal_condition or args.ordered_memory_config
+    if args.metrics_only and (not args.trained_run or args.proposal_condition not in (None, "stf_val")
+                              or args.ordered_memory_config
                               or args.reference_predictions or args.calibration_samples_per_frame is not None
                               or args.feature_audit):
         parser.error("Streaming metrics require an independent native trained-checkpoint evaluation")
@@ -90,12 +91,12 @@ def main():
         if experiment.get("assignment", "official") != "official":
             raise ValueError("Trained-run evaluation installs its own saved assignment treatment")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
-    if args.metrics_only and proposal:
-        raise ValueError("Proposal metrics require its registered detailed native output path")
     phase4 = bool(trained and trained["method"] in PHASE4_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
     condition = args.proposal_condition or "clean"
     external = condition == "stf_val"
+    if args.metrics_only and proposal and not external:
+        raise ValueError("nuScenes proposal metrics require its registered routing strata")
     if args.proposal_condition and not proposal:
         raise ValueError("Named proposal conditions require a proposal-trained checkpoint")
     if proposal:
@@ -361,10 +362,15 @@ def main():
         torch.cuda.reset_peak_memory_stats()
         import time
         if args.metrics_only:
-            from .calibration import stream_tta_metrics
-
             started = time.perf_counter()
-            result = stream_tta_metrics(tester, tokens)
+            if external:
+                from .proposal_metrics import stream_semanticstf
+
+                result = stream_semanticstf(tester, paths["semanticstf_root"], tokens)
+            else:
+                from .calibration import stream_tta_metrics
+
+                result = stream_tta_metrics(tester, tokens)
             write_json(output / "runtime.json", {"wall_seconds": time.perf_counter() - started,
                                                   "peak_allocated_bytes": torch.cuda.max_memory_allocated()})
             write_json(output / "summary.json", result)

@@ -146,6 +146,35 @@ def validate_fusion_layers(backbone, api):
     return stages
 
 
+def install_position_matched_fusion(model, api, *, encoder):
+    """Add the same visible-point visual residual before the encoder or after the decoder."""
+    backbone = model.backbone
+    width = min(16, model.seg_head.in_features)
+    projection = nn.Sequential(nn.LayerNorm(backbone.img_enc.output_channels),
+                               nn.Linear(backbone.img_enc.output_channels, width, bias=False))
+    nn.init.normal_(projection[1].weight, std=.001)
+    model.add_module("lab_phase4", projection)
+    original_assign = api.assign_image_feat
+
+    def assign(data, maps, patch, missing=None):
+        data["lab_position_support"] = point_validity(data, maps, patch).any(1)
+        return original_assign(data, maps, patch, missing)
+
+    def inject(point):
+        values, features = point.image_feat, point.feat
+        residual = projection(values).masked_fill(~point["lab_position_support"][:, None], 0)
+        point.feat = features + F.pad(residual.to(features.dtype), (0, features.shape[-1] - width))
+        if "sparse_conv_feat" in point:
+            point.sparse_conv_feat = point.sparse_conv_feat.replace_feature(point.feat)
+        return point
+
+    api.assign_image_feat = assign
+    if encoder:
+        backbone.enc.register_forward_pre_hook(lambda _, inputs: (inject(inputs[0]),))
+    else:
+        backbone.dec.register_forward_hook(lambda _, _inputs, point: inject(point))
+
+
 @torch.no_grad()
 def update_teacher(teacher, student, rate):
     parameters = dict(student.named_parameters())
@@ -547,29 +576,12 @@ def install_multimodal(model, api, method, policy):
 def install_backbone_comparison(model, api, method, resources):
     """Four-way comparison with one late fusion site and fresh point weights."""
     if "_litept_" in method:
-        import importlib
-        from pathlib import Path
-        import sys
-        from .common import git_state
+        from .point_backbones import load_litept
 
-        root = resources.get("litept_repo")
-        if not root or not resources.get("litept_commit"):
-            raise ValueError("LitePT requires the local official git checkout and pinned commit")
-        checkout = Path(root).resolve(strict=True)
-        source = git_state(checkout)
-        if source["sha"] != resources["litept_commit"] or source["dirty"]:
-            raise ValueError("LitePT checkout must be clean and match its configured commit")
-        sys.path.insert(0, str(checkout))
-        try:
-            official = importlib.import_module("litept.model")
-        finally:
-            sys.path.remove(str(checkout))
-        if not Path(official.__file__).resolve().is_relative_to(checkout):
-            raise ValueError("The imported LitePT module differs from the configured checkout")
         image = model.backbone.img_enc
         backbone = nn.Module()
         backbone.img_enc = image
-        backbone.point = official.LitePT()
+        backbone.point = load_litept(resources)
         model.backbone = backbone
         channels = 72
     else:

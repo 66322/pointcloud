@@ -7,7 +7,7 @@ from .common import read_json, write_json
 from .training_protocol import METHODS
 
 ALLOWED = (
-    "status.json", "preflight.json", "summary.json", "confusions.json", "per_class.csv",
+    "status.json", "preflight.json", "summary.json", "confusions.json", "per_class.csv", "stf_tokens.json",
     "report.md", "provenance.json", "model_audit.json", "runtime.json", "tokens.json",
     "comparison.csv",
     "smoke_equivalence.json",

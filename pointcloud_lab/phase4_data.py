@@ -6,7 +6,7 @@ import numpy as np
 from .common import resolve_raw
 from .phase4_methods import (
     BACKBONE_METHODS, DEPTH_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RAW_DEPTH_METHODS,
-    RING_METHODS, TEMPORAL_METHODS,
+    RING_METHODS, SMALL_UPSAMPLING_METHODS, TEMPORAL_METHODS,
 )
 
 PAST_IMAGE_HW = (378, 672)
@@ -69,6 +69,8 @@ def configure_phase4_data(split, methods):
             step["size"] = [756, 1344]
         if methods & ({"b5_dinov2_matched_size", "b5_dinov3_vitl16"} | BACKBONE_METHODS) and step["type"] == "ImageResize":
             step["size"] = [448, 672]  # Divisible by both 14 and 16.
+        if methods & SMALL_UPSAMPLING_METHODS and step["type"] == "ImageResize":
+            step["size"] = [224, 224]
 
 
 class BuildRawDepthBuffer:
