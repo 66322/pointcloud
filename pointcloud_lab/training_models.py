@@ -5,7 +5,7 @@ import torch
 from torch import nn
 
 from .interventions import assign_variant
-from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, FRESH_POINT_METHODS, PHASE4_METHODS
+from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS
 from .sampling import LocalTokenAttention, assign_sampled, local_average, point_validity
 from .training_protocol import METHODS, PROPOSAL_METHODS
 from .validity import validity_pool_forward, validity_unpool_forward
@@ -182,7 +182,7 @@ def install_treatment(model, image_module, method, protocol, *, extract=None, as
             raise ValueError(f"Expected four DITR decoder injection stages, found {count}")
     policy = AssignmentPolicy(backbone, image_module.assign_image_feat, method, protocol)
     image_module.assign_image_feat = policy
-    if method in PHASE4_METHODS:
+    if method in NATIVE_HOOK_METHODS:
         from .phase4_hooks import install_phase4_treatment
         with torch.random.fork_rng(devices=[]):
             torch.set_rng_state(torch.Generator().manual_seed(protocol["seed"] + 41).get_state())

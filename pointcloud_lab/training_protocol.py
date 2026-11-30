@@ -1,6 +1,6 @@
 """Small explicit paired fine-tuning protocol; contains no Torch import."""
 
-from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, PHASE4_METHODS, SMALL_UPSAMPLER_CONTROL,
+from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, NATIVE_HOOK_METHODS, SMALL_UPSAMPLER_CONTROL,
                              SMALL_UPSAMPLING_METHODS)
 from .eval_conditions import HET_COVERAGE_LEVELS
 
@@ -11,7 +11,7 @@ PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_geom", "p_i
 METHODS = ("control", "gate", "mean", "camera_dropout",
            "center_select", "center_weighted", "bilinear", "local_average",
            "local_attention", "valid_mask", "valid_pool", "valid_both",
-           "whole_camera_dropout", "camera_dropout_half", "uniform_camera_dropout") + PROPOSAL_METHODS[1:] + PHASE4_METHODS
+           "whole_camera_dropout", "camera_dropout_half", "uniform_camera_dropout") + PROPOSAL_METHODS[1:] + NATIVE_HOOK_METHODS
 
 
 def validate_protocol(protocol):

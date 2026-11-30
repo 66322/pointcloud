@@ -1,0 +1,2095 @@
+{
+  "frames": 1,
+  "native_image_hw": [
+    [
+      370,
+      1226
+    ]
+  ],
+  "groups": {
+    "all": {
+      "all_points": {
+        "points": 123389,
+        "covered": 19961,
+        "coverage_pct": 16.1772929515597
+      },
+      "valid_points": {
+        "points": 116465,
+        "covered": 17521,
+        "coverage_pct": 15.044004636586099
+      },
+      "classes": {
+        "car": {
+          "points": 1534,
+          "covered": 1302,
+          "coverage_pct": 84.8761408083442
+        },
+        "bicycle": {
+          "points": 20,
+          "covered": 20,
+          "coverage_pct": 100.0
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 161,
+          "covered": 36,
+          "coverage_pct": 22.36024844720497
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 20975,
+          "covered": 7445,
+          "coverage_pct": 35.49463647199047
+        },
+        "parking": {
+          "points": 84,
+          "covered": 84,
+          "coverage_pct": 100.0
+        },
+        "sidewalk": {
+          "points": 30092,
+          "covered": 4609,
+          "coverage_pct": 15.316363152997475
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 2126,
+          "covered": 1291,
+          "coverage_pct": 60.72436500470367
+        },
+        "fence": {
+          "points": 531,
+          "covered": 5,
+          "coverage_pct": 0.9416195856873822
+        },
+        "vegetation": {
+          "points": 24514,
+          "covered": 1327,
+          "coverage_pct": 5.413233254466835
+        },
+        "trunk": {
+          "points": 3978,
+          "covered": 261,
+          "coverage_pct": 6.5610859728506785
+        },
+        "terrain": {
+          "points": 30925,
+          "covered": 899,
+          "coverage_pct": 2.9070331447049313
+        },
+        "pole": {
+          "points": 413,
+          "covered": 152,
+          "coverage_pct": 36.803874092009686
+        },
+        "traffic-sign": {
+          "points": 1112,
+          "covered": 90,
+          "coverage_pct": 8.093525179856115
+        }
+      }
+    },
+    "reference_full_visible": {
+      "all_points": {
+        "points": 19961,
+        "covered": 19961,
+        "coverage_pct": 100.0
+      },
+      "valid_points": {
+        "points": 17521,
+        "covered": 17521,
+        "coverage_pct": 100.0
+      },
+      "classes": {
+        "car": {
+          "points": 1302,
+          "covered": 1302,
+          "coverage_pct": 100.0
+        },
+        "bicycle": {
+          "points": 20,
+          "covered": 20,
+          "coverage_pct": 100.0
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 36,
+          "covered": 36,
+          "coverage_pct": 100.0
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 7445,
+          "covered": 7445,
+          "coverage_pct": 100.0
+        },
+        "parking": {
+          "points": 84,
+          "covered": 84,
+          "coverage_pct": 100.0
+        },
+        "sidewalk": {
+          "points": 4609,
+          "covered": 4609,
+          "coverage_pct": 100.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 1291,
+          "covered": 1291,
+          "coverage_pct": 100.0
+        },
+        "fence": {
+          "points": 5,
+          "covered": 5,
+          "coverage_pct": 100.0
+        },
+        "vegetation": {
+          "points": 1327,
+          "covered": 1327,
+          "coverage_pct": 100.0
+        },
+        "trunk": {
+          "points": 261,
+          "covered": 261,
+          "coverage_pct": 100.0
+        },
+        "terrain": {
+          "points": 899,
+          "covered": 899,
+          "coverage_pct": 100.0
+        },
+        "pole": {
+          "points": 152,
+          "covered": 152,
+          "coverage_pct": 100.0
+        },
+        "traffic-sign": {
+          "points": 90,
+          "covered": 90,
+          "coverage_pct": 100.0
+        }
+      }
+    },
+    "reference_full_invisible": {
+      "all_points": {
+        "points": 103428,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 98944,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 232,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 125,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 13530,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 25483,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 835,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "fence": {
+          "points": 526,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "vegetation": {
+          "points": 23187,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 3717,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 30026,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 261,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 1022,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "reference_front_visible": {
+      "all_points": {
+        "points": 19961,
+        "covered": 19961,
+        "coverage_pct": 100.0
+      },
+      "valid_points": {
+        "points": 17521,
+        "covered": 17521,
+        "coverage_pct": 100.0
+      },
+      "classes": {
+        "car": {
+          "points": 1302,
+          "covered": 1302,
+          "coverage_pct": 100.0
+        },
+        "bicycle": {
+          "points": 20,
+          "covered": 20,
+          "coverage_pct": 100.0
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 36,
+          "covered": 36,
+          "coverage_pct": 100.0
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 7445,
+          "covered": 7445,
+          "coverage_pct": 100.0
+        },
+        "parking": {
+          "points": 84,
+          "covered": 84,
+          "coverage_pct": 100.0
+        },
+        "sidewalk": {
+          "points": 4609,
+          "covered": 4609,
+          "coverage_pct": 100.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 1291,
+          "covered": 1291,
+          "coverage_pct": 100.0
+        },
+        "fence": {
+          "points": 5,
+          "covered": 5,
+          "coverage_pct": 100.0
+        },
+        "vegetation": {
+          "points": 1327,
+          "covered": 1327,
+          "coverage_pct": 100.0
+        },
+        "trunk": {
+          "points": 261,
+          "covered": 261,
+          "coverage_pct": 100.0
+        },
+        "terrain": {
+          "points": 899,
+          "covered": 899,
+          "coverage_pct": 100.0
+        },
+        "pole": {
+          "points": 152,
+          "covered": 152,
+          "coverage_pct": 100.0
+        },
+        "traffic-sign": {
+          "points": 90,
+          "covered": 90,
+          "coverage_pct": 100.0
+        }
+      }
+    },
+    "reference_front_invisible": {
+      "all_points": {
+        "points": 103428,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 98944,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 232,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 125,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 13530,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 25483,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 835,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "fence": {
+          "points": 526,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "vegetation": {
+          "points": 23187,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 3717,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 30026,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 261,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 1022,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "range_0_20m": {
+      "all_points": {
+        "points": 93878,
+        "covered": 11714,
+        "coverage_pct": 12.477896844841176
+      },
+      "valid_points": {
+        "points": 92881,
+        "covered": 11168,
+        "coverage_pct": 12.02398768316448
+      },
+      "classes": {
+        "car": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 18486,
+          "covered": 5796,
+          "coverage_pct": 31.353456669912365
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 27736,
+          "covered": 3617,
+          "coverage_pct": 13.040813383328526
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "fence": {
+          "points": 162,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "vegetation": {
+          "points": 17347,
+          "covered": 970,
+          "coverage_pct": 5.591744970311869
+        },
+        "trunk": {
+          "points": 3300,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 24559,
+          "covered": 691,
+          "coverage_pct": 2.8136324768923817
+        },
+        "pole": {
+          "points": 297,
+          "covered": 94,
+          "coverage_pct": 31.64983164983165
+        },
+        "traffic-sign": {
+          "points": 994,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "range_20_40m": {
+      "all_points": {
+        "points": 20623,
+        "covered": 5766,
+        "coverage_pct": 27.959074819376426
+      },
+      "valid_points": {
+        "points": 19324,
+        "covered": 5262,
+        "coverage_pct": 27.230387083419583
+      },
+      "classes": {
+        "car": {
+          "points": 1514,
+          "covered": 1282,
+          "coverage_pct": 84.67635402906208
+        },
+        "bicycle": {
+          "points": 19,
+          "covered": 19,
+          "coverage_pct": 100.0
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 161,
+          "covered": 36,
+          "coverage_pct": 22.36024844720497
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 2416,
+          "covered": 1593,
+          "coverage_pct": 65.93543046357615
+        },
+        "parking": {
+          "points": 42,
+          "covered": 42,
+          "coverage_pct": 100.0
+        },
+        "sidewalk": {
+          "points": 2139,
+          "covered": 935,
+          "coverage_pct": 43.712014960261804
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 1217,
+          "covered": 802,
+          "coverage_pct": 65.89975349219392
+        },
+        "fence": {
+          "points": 333,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "vegetation": {
+          "points": 5299,
+          "covered": 107,
+          "coverage_pct": 2.019248914889602
+        },
+        "trunk": {
+          "points": 588,
+          "covered": 181,
+          "coverage_pct": 30.782312925170068
+        },
+        "terrain": {
+          "points": 5362,
+          "covered": 117,
+          "coverage_pct": 2.1820216337187617
+        },
+        "pole": {
+          "points": 116,
+          "covered": 58,
+          "coverage_pct": 50.0
+        },
+        "traffic-sign": {
+          "points": 118,
+          "covered": 90,
+          "coverage_pct": 76.27118644067797
+        }
+      }
+    },
+    "range_ge40m": {
+      "all_points": {
+        "points": 8888,
+        "covered": 2481,
+        "coverage_pct": 27.914041404140413
+      },
+      "valid_points": {
+        "points": 4260,
+        "covered": 1091,
+        "coverage_pct": 25.610328638497652
+      },
+      "classes": {
+        "car": {
+          "points": 20,
+          "covered": 20,
+          "coverage_pct": 100.0
+        },
+        "bicycle": {
+          "points": 1,
+          "covered": 1,
+          "coverage_pct": 100.0
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 73,
+          "covered": 56,
+          "coverage_pct": 76.71232876712328
+        },
+        "parking": {
+          "points": 42,
+          "covered": 42,
+          "coverage_pct": 100.0
+        },
+        "sidewalk": {
+          "points": 217,
+          "covered": 57,
+          "coverage_pct": 26.267281105990783
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 909,
+          "covered": 489,
+          "coverage_pct": 53.79537953795379
+        },
+        "fence": {
+          "points": 36,
+          "covered": 5,
+          "coverage_pct": 13.88888888888889
+        },
+        "vegetation": {
+          "points": 1868,
+          "covered": 250,
+          "coverage_pct": 13.383297644539615
+        },
+        "trunk": {
+          "points": 90,
+          "covered": 80,
+          "coverage_pct": 88.88888888888889
+        },
+        "terrain": {
+          "points": 1004,
+          "covered": 91,
+          "coverage_pct": 9.063745019920319
+        },
+        "pole": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "traffic-sign": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        }
+      }
+    },
+    "azimuth_front": {
+      "all_points": {
+        "points": 31447,
+        "covered": 19961,
+        "coverage_pct": 63.47505326422234
+      },
+      "valid_points": {
+        "points": 28868,
+        "covered": 17521,
+        "coverage_pct": 60.693501454898154
+      },
+      "classes": {
+        "car": {
+          "points": 1336,
+          "covered": 1302,
+          "coverage_pct": 97.45508982035928
+        },
+        "bicycle": {
+          "points": 20,
+          "covered": 20,
+          "coverage_pct": 100.0
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 36,
+          "covered": 36,
+          "coverage_pct": 100.0
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 12917,
+          "covered": 7445,
+          "coverage_pct": 57.63722226523186
+        },
+        "parking": {
+          "points": 84,
+          "covered": 84,
+          "coverage_pct": 100.0
+        },
+        "sidewalk": {
+          "points": 8901,
+          "covered": 4609,
+          "coverage_pct": 51.78069879788788
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 1390,
+          "covered": 1291,
+          "coverage_pct": 92.87769784172662
+        },
+        "fence": {
+          "points": 5,
+          "covered": 5,
+          "coverage_pct": 100.0
+        },
+        "vegetation": {
+          "points": 1868,
+          "covered": 1327,
+          "coverage_pct": 71.03854389721627
+        },
+        "trunk": {
+          "points": 305,
+          "covered": 261,
+          "coverage_pct": 85.57377049180327
+        },
+        "terrain": {
+          "points": 1678,
+          "covered": 899,
+          "coverage_pct": 53.57568533969011
+        },
+        "pole": {
+          "points": 210,
+          "covered": 152,
+          "coverage_pct": 72.38095238095238
+        },
+        "traffic-sign": {
+          "points": 118,
+          "covered": 90,
+          "coverage_pct": 76.27118644067797
+        }
+      }
+    },
+    "reference_front_invisible_front": {
+      "all_points": {
+        "points": 11486,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 11347,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 34,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 5472,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 4292,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 99,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "fence": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "vegetation": {
+          "points": 541,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 44,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 779,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 58,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 28,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "azimuth_left": {
+      "all_points": {
+        "points": 31457,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 30270,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 1490,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 6647,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "fence": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "vegetation": {
+          "points": 8025,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 1144,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 12603,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 47,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 314,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "reference_front_invisible_left": {
+      "all_points": {
+        "points": 31457,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 30270,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 1490,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 6647,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "fence": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "vegetation": {
+          "points": 8025,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 1144,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 12603,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 47,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 314,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "azimuth_back": {
+      "all_points": {
+        "points": 28831,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 27434,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 6541,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 5949,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "fence": {
+          "points": 169,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "vegetation": {
+          "points": 11024,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 101,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 3570,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 54,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 26,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "reference_front_invisible_back": {
+      "all_points": {
+        "points": 28831,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 27434,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 6541,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 5949,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "fence": {
+          "points": 169,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "vegetation": {
+          "points": 11024,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 101,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 3570,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 54,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 26,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "azimuth_right": {
+      "all_points": {
+        "points": 31654,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 29893,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 198,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 125,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 27,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 8595,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 736,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "fence": {
+          "points": 357,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "vegetation": {
+          "points": 3597,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 2428,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 13074,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 102,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 654,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "reference_front_invisible_right": {
+      "all_points": {
+        "points": 31654,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 29893,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 198,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 125,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 27,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 8595,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 736,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "fence": {
+          "points": 357,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "vegetation": {
+          "points": 3597,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 2428,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 13074,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 102,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 654,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "condition_visible": {
+      "all_points": {
+        "points": 19961,
+        "covered": 19961,
+        "coverage_pct": 100.0
+      },
+      "valid_points": {
+        "points": 17521,
+        "covered": 17521,
+        "coverage_pct": 100.0
+      },
+      "classes": {
+        "car": {
+          "points": 1302,
+          "covered": 1302,
+          "coverage_pct": 100.0
+        },
+        "bicycle": {
+          "points": 20,
+          "covered": 20,
+          "coverage_pct": 100.0
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 36,
+          "covered": 36,
+          "coverage_pct": 100.0
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 7445,
+          "covered": 7445,
+          "coverage_pct": 100.0
+        },
+        "parking": {
+          "points": 84,
+          "covered": 84,
+          "coverage_pct": 100.0
+        },
+        "sidewalk": {
+          "points": 4609,
+          "covered": 4609,
+          "coverage_pct": 100.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 1291,
+          "covered": 1291,
+          "coverage_pct": 100.0
+        },
+        "fence": {
+          "points": 5,
+          "covered": 5,
+          "coverage_pct": 100.0
+        },
+        "vegetation": {
+          "points": 1327,
+          "covered": 1327,
+          "coverage_pct": 100.0
+        },
+        "trunk": {
+          "points": 261,
+          "covered": 261,
+          "coverage_pct": 100.0
+        },
+        "terrain": {
+          "points": 899,
+          "covered": 899,
+          "coverage_pct": 100.0
+        },
+        "pole": {
+          "points": 152,
+          "covered": 152,
+          "coverage_pct": 100.0
+        },
+        "traffic-sign": {
+          "points": 90,
+          "covered": 90,
+          "coverage_pct": 100.0
+        }
+      }
+    },
+    "condition_invisible": {
+      "all_points": {
+        "points": 103428,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "valid_points": {
+        "points": 98944,
+        "covered": 0,
+        "coverage_pct": 0.0
+      },
+      "classes": {
+        "car": {
+          "points": 232,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 125,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 13530,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 25483,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 835,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "fence": {
+          "points": 526,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "vegetation": {
+          "points": 23187,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "trunk": {
+          "points": 3717,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "terrain": {
+          "points": 30026,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "pole": {
+          "points": 261,
+          "covered": 0,
+          "coverage_pct": 0.0
+        },
+        "traffic-sign": {
+          "points": 1022,
+          "covered": 0,
+          "coverage_pct": 0.0
+        }
+      }
+    },
+    "condition_overlap": {
+      "all_points": {
+        "points": 0,
+        "covered": 0,
+        "coverage_pct": null
+      },
+      "valid_points": {
+        "points": 0,
+        "covered": 0,
+        "coverage_pct": null
+      },
+      "classes": {
+        "car": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcycle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "truck": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-vehicle": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "person": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "bicyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "motorcyclist": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "road": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "parking": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "sidewalk": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "other-ground": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "building": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "fence": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "vegetation": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "trunk": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "terrain": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "pole": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        },
+        "traffic-sign": {
+          "points": 0,
+          "covered": 0,
+          "coverage_pct": null
+        }
+      }
+    }
+  },
+  "actual_previous_scan_gap_seconds_range": null,
+  "experiment": "EXP-HET-P2-SK",
+  "action": "inspect",
+  "mode": "ditr",
+  "seed": 20261101,
+  "execution": {
+    "sha": "df1f5893135558f03e34baed7f41df59008b6d49",
+    "dirty": ""
+  },
+  "upstream": null,
+  "weight": null,
+  "physical_gpu": null,
+  "wall_seconds": 0.19895820005331188
+}

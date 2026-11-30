@@ -64,7 +64,6 @@ PHASE4_METHODS = (
     "b15_aleatoric_discount", "b15_epistemic_discount", "b15_intensity_control", "b15_point_quality",
     "b18_isolated_control", "b18_switch_dropout", "b18_mofe", "b18_metabev_mofe", "b19_unshared_slkd", "b19_unshared", "b19_shared_head_slkd",
     "b18_paired_ce", "b18_switch_paired_ce",
-    "het_b19_shared_decoder", "het_lidar_distill",
     "b18_local_projected_mask", "b18_local_rgb_occlusion", "b18_local_rgb_stripes",
     "b19_fixed_slkd", "b19_ema_slkd", "b19_selective_ema_slkd", "b19_feature_kd",
     "b19_progressive_independent", "b19_gap_align",
@@ -78,6 +77,9 @@ PHASE4_METHODS = (
     "b24_ce_only", "b24_class_reweighted", "b24_boundary_ce", "b24_hard_ce",
     "b24_within_class_uniform", "b24_within_class_hard",
 )
+
+PHASE5_METHODS = ("het_b19_shared_decoder", "het_lidar_distill")
+NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS
 
 # These historical IDs remain discoverable while the required inputs are developed.
 BLOCKED_METHODS = {

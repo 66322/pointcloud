@@ -9,7 +9,7 @@ import tempfile
 from types import SimpleNamespace
 
 from .common import git_state, read_json
-from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, PHASE4_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
+from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
 
 
@@ -528,7 +528,7 @@ def main():
     if args.mode == "mock_ditr_e2e":
         import torch
         torch.set_num_threads(1)
-        methods = [m for m in PHASE4_METHODS if m not in BLOCKED_METHODS and m not in EXTERNAL_METHODS] if args.method == "all" else [args.method]
+        methods = [m for m in NATIVE_HOOK_METHODS if m not in BLOCKED_METHODS and m not in EXTERNAL_METHODS] if args.method == "all" else [args.method]
         resources = read_json(args.paths) if args.paths else None
         results = [verify_mock_ditr_method(m, resources=resources) for m in methods]
         print(json.dumps({"verified_count": len(results), "methods": results, "blocked": BLOCKED_METHODS, "external": EXTERNAL_METHODS}, indent=2))

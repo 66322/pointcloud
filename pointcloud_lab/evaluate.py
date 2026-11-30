@@ -9,7 +9,7 @@ from types import MethodType
 from .common import fresh_dir, git_state, read_json, select_infos, timestamp, write_json
 from .eval_conditions import (HET_CONDITIONS, HET_EXTRA_CONDITIONS, condition_description,
                               local_occlusion_description, proposal_condition_description)
-from .phase4_methods import (DEPTH_METHODS, NAMED_ROUTE_METHODS, PHASE4_METHODS, RING_METHODS,
+from .phase4_methods import (DEPTH_METHODS, NAMED_ROUTE_METHODS, NATIVE_HOOK_METHODS, RING_METHODS,
                              TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 
 
@@ -98,7 +98,7 @@ def main():
             raise ValueError("Trained-run evaluation installs its own saved assignment treatment")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
     camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
-    phase4 = bool(trained and trained["method"] in PHASE4_METHODS)
+    phase4 = bool(trained and trained["method"] in NATIVE_HOOK_METHODS)
     named_route = bool(args.het_condition and trained and trained["method"] in NAMED_ROUTE_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
     if args.het_condition and ((args.het_condition == "point_only") != point_only or proposal):

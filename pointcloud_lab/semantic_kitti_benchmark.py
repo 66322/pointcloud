@@ -172,7 +172,7 @@ def main():
     lab = git_state(Path(__file__).resolve().parents[1])
     gpu = args.action != "inspect"
     if gpu:
-        from .campaign import project_gpu_lock, validate_server_output, wait_for_prior
+        from .campaign import gpu_idle, project_gpu_lock, validate_server_output, wait_for_prior
 
         validate_server_output(args.out)
         source = Path(paths["ditr_root"]).resolve(strict=True)
@@ -187,6 +187,8 @@ def main():
         if gpu:
             wait_for_prior(prior, output)
         with project_gpu_lock(output) if gpu else nullcontext():
+            if gpu and not gpu_idle(args.gpu):
+                raise RuntimeError(f"Physical GPU {args.gpu} has a running compute task")
             write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
             if gpu:
                 os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu

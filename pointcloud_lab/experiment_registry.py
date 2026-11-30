@@ -312,6 +312,21 @@ for method in PHASE4_METHODS:
     }
 
 
+for method, group, detail in (
+    ("het_b19_shared_decoder", "EXP-HET-P1-B", "保留独立缺失分类头，复用正常解码器和前视监督。"),
+    ("het_lidar_distill", "EXP-HET-P1-C", "固定教师只监督有效可见点，学生权重和部署前向只含点云路径。"),
+):
+    line, question = B_RESEARCH[19]
+    EXPERIMENT_REGISTRY[method] = {
+        "line": line, "question": question, "b_id": "B19", "status": "本地模拟集成测试通过",
+        "nature": "Phase 5 直接对照", "module": "pointcloud_lab/phase4_multimodal.py",
+        "config": "configs/training/phase5_heterogeneous_suite.json", "record": None,
+        "real_cuda_verified": False, "implementation_detail": detail,
+        "train_command": ("python -m pointcloud_lab.campaign --plan configs/training/"
+                          f"phase5_heterogeneous_suite.json --group {group} --method {method} --preview"),
+    }
+
+
 def validate_registry():
     for exp_id, entry in EXPERIMENT_REGISTRY.items():
         if entry["status"] not in STATUS_ENUM:
