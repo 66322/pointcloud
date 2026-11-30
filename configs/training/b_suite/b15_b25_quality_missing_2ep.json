@@ -27,6 +27,9 @@
       "b15_complement",
       "b16_projected_grad",
       "b17_bidirectional",
+      "b17_oneway_matched",
+      "b17_conflict_suppress",
+      "b17_conflict_reject",
       "b17_conflict_reconstruct",
       "b18_isolated_control",
       "b18_switch_dropout",
@@ -39,6 +42,9 @@
       "b22_pair_static_gate",
       "b18_paired_ce",
       "b18_switch_paired_ce",
+      "b18_local_projected_mask",
+      "b18_local_rgb_occlusion",
+      "b18_local_rgb_stripes",
       "b10_mscr_synergy",
       "b21_previous_image_persistent",
       "b21_previous_image_transient",
@@ -62,7 +68,10 @@
   "medium_methods": [
     "control",
     "b18_metabev_mofe",
-    "b18_switch_paired_ce"
+    "b18_switch_paired_ce",
+    "b18_paired_ce",
+    "b18_local_projected_mask",
+    "b18_local_rgb_occlusion"
   ],
   "robust_methods": [
     "control",
@@ -91,5 +100,10 @@
     3
   ],
   "projection_methods": [],
-  "projection_shift_x": 4.0
+  "projection_shift_x": 4.0,
+  "local_occlusion": {
+    "methods": ["control", "b18_paired_ce", "b18_local_projected_mask", "b18_local_rgb_occlusion", "b18_local_rgb_stripes"],
+    "patterns": ["box", "stripe"],
+    "fractions": [0.25, 0.5]
+  }
 }

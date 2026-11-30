@@ -41,7 +41,7 @@ def optional_json(path):
 def validate_plan(plan):
     required = {"id", "screen_protocol", "medium_epochs", "medium_methods", "robust_methods",
                 "robust_camera_counts", "projection_methods", "projection_shift_x"}
-    if set(plan) != required:
+    if not required <= set(plan) or set(plan) - required - {"local_occlusion"}:
         raise ValueError(f"Queue plan keys must be {sorted(required)}")
     protocol = validate_protocol(plan["screen_protocol"])
     for key in ("medium_methods", "robust_methods", "projection_methods"):
@@ -56,6 +56,15 @@ def validate_plan(plan):
     counts = plan["robust_camera_counts"]
     if len(counts) != len(set(counts)) or set(counts) - {0, 1, 3}:
         raise ValueError("Unique missing-camera counts from 0,1,3 required")
+    local = plan.get("local_occlusion")
+    if local and (not {"methods", "patterns", "fractions"} == set(local)
+                  or not set(local["methods"]) <= set(protocol["methods"])
+                  or "control" not in local["methods"] or len(set(local["methods"])) != len(local["methods"])
+                  or not set(local["patterns"]) <= {"box", "stripe"}
+                  or len(set(local["patterns"])) != len(local["patterns"])
+                  or len(set(local["fractions"])) != len(local["fractions"])
+                  or any(f not in {.25, .5} for f in local["fractions"])):
+        raise ValueError("Local occlusion requires supported conditions and a matched control")
     return plan
 
 
@@ -80,6 +89,15 @@ def make_jobs(plan, output):
         add(f"projection_{method}_shift", "eval", "projection", method, [train],
             train_job=train, condition="pixel_shift_x", camera_count=6,
             shift_x=plan["projection_shift_x"])
+    local = plan.get("local_occlusion")
+    if local:
+        for method in local["methods"]:
+            train = f"screen_{method}_train"
+            for pattern in local["patterns"]:
+                for fraction in local["fractions"]:
+                    name = f"{pattern}_{int(fraction * 100)}pct"
+                    add(f"robust_{method}_{name}", "eval", "robust", method, [train], train_job=train,
+                        condition=name, camera_count=6, shift_x=0., local_pattern=pattern, local_fraction=fraction)
     for method in plan["medium_methods"]:
         train = f"medium_{method}_train"
         add(train, "train", "medium", method, [f"screen_{method}_clean"])
@@ -286,8 +304,10 @@ def job_command(job, output, by_id, frame_count):
         output / "paths.json", by_id[job["train_job"]]["output"], output / "tokens.json",
         job["gpu"], job["output"], frame_count,
         output / "code/configs/experiments/default_assignment.json")
-    return command + ["--camera-count", str(job["camera_count"]),
-                      "--pixel-shift-x", str(job["shift_x"])]
+    command += ["--camera-count", str(job["camera_count"]), "--pixel-shift-x", str(job["shift_x"])]
+    if "local_pattern" in job:
+        command += ["--local-occlusion", job["local_pattern"], "--local-occlusion-fraction", str(job["local_fraction"])]
+    return command
 
 
 def write_reports(output, jobs):
@@ -363,6 +383,13 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     del active[gpu]
                     save()
                     continue
+                if (isinstance(process, AdoptedProcess) and code != 0 and job.get("diagnostic") == "ordered_memory"
+                        and status and status["status"] == "running" and not job.get("resume_temporal")
+                        and (Path(job["output"]) / "temporal_state.npz").is_file()):
+                    job.update(status="pending", resume_temporal=True)
+                    del active[gpu]
+                    save()
+                    continue
                 valid_result = (isinstance(result, dict) and (
                     {"miou_pct", "macc_pct", "oa_pct"}.issubset(result)
                     if job["kind"] in {"eval", "diag_eval"} else "counts" in result
@@ -414,7 +441,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 ready["gpu"] = None if gpu == "cpu" else gpu
                 command = command_builder(ready, output, by_id, frame_count)
                 ready["log"] = str(output / "logs" / f"{ready['id']}.log")
-                stream = Path(ready["log"]).open("a" if ready.get("resume_checkpoint") else "w",
+                stream = Path(ready["log"]).open("a" if ready.get("resume_checkpoint") or ready.get("resume_temporal") else "w",
                                                   encoding="utf-8")
                 try:
                     env = {"env": dict(os.environ, CUDA_VISIBLE_DEVICES="")} if gpu == "cpu" else {}

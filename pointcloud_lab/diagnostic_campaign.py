@@ -49,6 +49,11 @@ def diagnostic_jobs(stage, config, output, prerequisites=()):
         for outage in ("current-only", "persistent"):
             add(f"triple_a_{outage}", "view_coverage", "cpu_diag", outage=outage)
         return jobs
+    if stage == "EXP-B-TIME-ONLINE":
+        split = add("order", "ordered_partition", "cpu_diag", diagnostic_config=config)
+        for count in config["camera_counts"]:
+            add(f"cam{count}", "ordered_memory", "gpu_diag", (split,), partition=split, camera_count=count)
+        return jobs
     split = add("partition", "partition", "cpu_diag", diagnostic_config=config, seed=20261101,
                 paired_baseline=stage in {"EXP-D0", "EXP-D2"})
     if stage == "EXP-D0":
@@ -95,14 +100,20 @@ def command(job, output, by_id):
         return base + ["pointcloud_lab.view_coverage", "--paths", str(run_paths),
                        "--tokens", str(output / "tokens.json"), "--condition", "triple_a",
                        "--outage", job["outage"], "--out", str(here)]
-    if task in {"pretrained_eval", "feature_audit"}:
+    if task in {"pretrained_eval", "feature_audit", "ordered_memory"}:
         partition = Path(by_id[job["partition"]]["output"])
         options = job.get("options", [])
+        subset = job.get("subset", "ordered_tokens")
         if task == "feature_audit":
             options = ["--feature-audit", str(Path(by_id[job["prediction"]]["output"]) / "result")]
+        if task == "ordered_memory":
+            options = ["--ordered-memory-config", str(partition / "memory_protocol.json"),
+                       "--camera-count", str(job["camera_count"])]
+            if job.get("resume_temporal"):
+                options.append("--resume-temporal")
         return base + ["pointcloud_lab.evaluate", "--paths", str(run_paths),
                        "--experiment", str(output / "code/configs/experiments/default_assignment.json"),
-                       "--tokens", str(partition / (job["subset"] + ".json")), "--gpu", job["gpu"],
+                       "--tokens", str(partition / (subset + ".json")), "--gpu", job["gpu"],
                        "--out", str(here), *options]
     return base + ["pointcloud_lab.diagnostic_campaign", "--queue", str(output / "queue.json"), "--job", job["id"]]
 
@@ -113,10 +124,21 @@ def run_cpu(root, job, by_id):
     task = job["diagnostic"]
     write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
     try:
-        if task == "partition":
+        if task in {"partition", "ordered_partition"}:
             source = paths.get("nuscenes_samples") or resolve_raw(paths["data_root"], "v1.0-trainval/sample.json")
-            partition = split_scenes(load_infos(paths["info"]), read_json(source),
-                                     job["diagnostic_config"], job["seed"])
+            infos, samples = load_infos(paths["info"]), read_json(source)
+            if task == "ordered_partition":
+                from .ordered_memory import ordered_scene_tokens
+
+                protocol = job["diagnostic_config"]
+                tokens = ordered_scene_tokens(infos, samples, protocol)
+                write_json(output / "ordered_tokens.json", tokens)
+                write_json(output / "memory_protocol.json", protocol)
+                result = {"counts": {"ordered_frames": len(tokens)}, "sample_metadata": str(source)}
+                write_json(output / "summary.json", result)
+                write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+                return
+            partition = split_scenes(infos, samples, job["diagnostic_config"], job["seed"])
             if job.get("paired_baseline"):
                 directory = Path(paths["baseline_predictions"])
                 missing = [token for token in partition["evaluation"] if not (directory / f"{token}_pred.npy").is_file()]

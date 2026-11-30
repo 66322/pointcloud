@@ -186,7 +186,8 @@ def install_treatment(model, image_module, method, protocol, *, extract=None, as
         from .phase4_hooks import install_phase4_treatment
         with torch.random.fork_rng(devices=[]):
             torch.set_rng_state(torch.Generator().manual_seed(protocol["seed"] + 41).get_state())
-            install_phase4_treatment(model, image_module, method, protocol, policy, resources=resources)
+            install_phase4_treatment(model, image_module, method, protocol, policy, resources=resources,
+                                     reloading=reloading)
     if method not in PROPOSAL_METHODS[1:] and image_module.Point is not None:
         def forward(self, data):
             maps, _, patch = image_module.get_image_feat(self.img_enc, data)

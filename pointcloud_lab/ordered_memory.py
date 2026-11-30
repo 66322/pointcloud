@@ -1,0 +1,201 @@
+"""Evaluate causal score memory after complete TTA and restore the exact frame cursor."""
+from collections import defaultdict
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+
+import numpy as np
+from scipy.spatial import cKDTree
+from scipy.special import softmax
+
+from .common import load_infos, read_json, resolve_raw, select_infos
+from .metrics import confusion, scores
+
+MODES = ("frame", "ema", "static_gated_ema", "attention", "fast_weights")
+DYNAMIC_CAPABLE = (1, 2, 3, 4, 5, 6, 8, 9)
+QUALITY_COUNTERS = ("matched", "changed", "recovered_dynamic_class", "introduced_dynamic_class_error",
+                    "recovered_other", "introduced_other_error")
+
+
+def ordered_scene_tokens(infos, samples, config):
+    metadata = {sample["token"]: sample for sample in samples}
+    by_scene = defaultdict(list)
+    for row in infos:
+        by_scene[metadata[row["token"]]["scene_token"]].append(row)
+    scenes = sorted(by_scene)
+    random.Random(20261101).shuffle(scenes)
+    take = config["scenes"]
+    if not 1 <= take <= len(scenes):
+        raise ValueError("Ordered memory needs the registered number of available scenes")
+    result = []
+    for scene in scenes[:take]:
+        rows = sorted(by_scene[scene], key=lambda r: r["timestamp"])
+        for before, after in zip(rows, rows[1:]):
+            if (metadata[after["token"]]["prev"] != before["token"] or before["timestamp"] >= after["timestamp"]):
+                raise ValueError("Ordered validation expects complete chronological scene keyframes")
+        result.extend(str(row["lidar_token"]) for row in rows)
+    return result
+
+
+class OrderedScoreMemory:
+    def __init__(self, config, classes):
+        self.config = config
+        self.classes = classes
+        self.previous, self.history = None, []
+        self.fast = np.zeros((classes, classes), dtype=np.float32)
+        self.confusions = np.zeros((len(MODES), classes, classes), dtype=np.int64)
+        self.counts = np.zeros((len(MODES), len(QUALITY_COUNTERS)), dtype=np.int64)
+        self.cursor = 0
+        if (classes != 16 or not 0 < config["ema_weight"] < 1 or not 0 < config["match_radius_m"]
+                or not 1 <= config["history_frames"] <= 3 or not 0 <= config["fast_decay"] < 1
+                or not 0 < config["fast_strength"] <= 1 or not 0 < config["attn_temperature"]):
+            raise ValueError("Invalid nuScenes temporal-score protocol")
+
+    def _reset(self):
+        self.history.clear()
+        self.fast.fill(0)
+
+    def update(self, xyz, posterior, frame, labels):
+        """Consume one original point array after all fragments, using no labels in the update."""
+        if xyz.shape != (len(posterior), 3) or posterior.shape != (len(labels), self.classes):
+            raise ValueError("TTA, raw point coordinates and labels must have the same original index")
+        if not len(xyz) or not np.isfinite(xyz).all() or not np.isfinite(posterior).all():
+            raise ValueError("Expected finite, nonempty original point coordinates and probabilities")
+        t = frame["time"]
+        if self.previous and frame["scene"] == self.previous["scene"]:
+            if t <= self.previous["time"] or frame["prev"] != self.previous["sample"]:
+                raise ValueError("Temporal memory requires a unique next keyframe in the current scene")
+        else:
+            self._reset()
+        radius, alpha = self.config["match_radius_m"], self.config["ema_weight"]
+        base = posterior.argmax(1)
+        active = np.zeros(len(xyz), dtype=bool)
+        ema, gated = posterior.copy(), posterior.copy()
+        numerator = posterior.copy()
+        denominator = np.ones((len(xyz), 1), dtype=np.float32)
+        for position, item in enumerate(reversed(self.history)):
+            distance, index = cKDTree(item["coord"]).query(xyz, distance_upper_bound=radius)
+            matched = np.flatnonzero(np.isfinite(distance))
+            source = index[matched]
+            if position == 0:
+                active[matched] = True
+                weight = alpha * np.exp(-distance[matched, None] / radius)
+                ema[matched] += weight * (item["ema"][source] - posterior[matched])
+                dynamic_now = posterior[matched][:, DYNAMIC_CAPABLE].sum(1) >= .5
+                dynamic_before = item["gated"][source][:, DYNAMIC_CAPABLE].sum(1) >= .5
+                weight *= (~(dynamic_now | dynamic_before))[:, None]
+                gated[matched] += weight * (item["gated"][source] - posterior[matched])
+            prior = item["base"][source]
+            similarity = np.sqrt(prior * posterior[matched]).sum(1, keepdims=True)
+            weight = np.exp((similarity - 1) / self.config["attn_temperature"]
+                            - distance[matched, None] / radius - (t - item["time"]))
+            numerator[matched] += weight * prior
+            denominator[matched] += weight
+        query = posterior - 1 / self.classes
+        fast = softmax(np.log(posterior.clip(1e-12)) + self.config["fast_strength"] * (query @ self.fast), axis=1)
+        supported = (np.zeros(len(xyz), dtype=bool), active, active, denominator[:, 0] > 1,
+                     np.full(len(xyz), bool(self.history)))
+        dynamic = np.isin(labels, DYNAMIC_CAPABLE)
+        valid = labels >= 0
+        for i, (mode, prob) in enumerate(zip(supported, (posterior, ema, gated, numerator / denominator, fast))):
+            pred = prob.argmax(1)
+            self.confusions[i] += confusion(pred, labels, self.classes)
+            recovered = valid & (base != labels) & (pred == labels)
+            harmed = valid & (base == labels) & (pred != labels)
+            self.counts[i] += [mode.sum(), ((pred != base) & valid).sum(), (recovered & dynamic).sum(),
+                               (harmed & dynamic).sum(), (recovered & ~dynamic).sum(), (harmed & ~dynamic).sum()]
+        # Retrieval and scoring above use past observations only. Confidence-weighted
+        # associative updates are written once with the current TTA posterior.
+        write = posterior.max(1) >= self.config["min_write_confidence"]
+        if write.any():
+            keys = query[write]
+            update = keys.T @ keys / len(keys)
+            decay = self.config["fast_decay"]
+            self.fast = decay * self.fast + (1 - decay) * update
+        self.history.append({"coord": xyz, "base": posterior, "ema": ema, "gated": gated, "time": t})
+        self.history = self.history[-self.config["history_frames"]:]
+        self.previous = frame
+        self.cursor += 1
+
+    def save(self, path, signature):
+        state = {"cursor": self.cursor, "previous": self.previous, "signature": signature,
+                 "times": [row["time"] for row in self.history]}
+        fields = {f"{name}_{i}": row[name] for i, row in enumerate(self.history)
+                  for name in ("coord", "base", "ema", "gated")}
+        tmp = path.with_suffix(".partial")
+        with tmp.open("wb") as stream:
+            np.savez(stream, state=json.dumps(state), confusions=self.confusions, counts=self.counts, fast=self.fast, **fields)
+        os.replace(tmp, path)
+
+    def restore(self, path, signature):
+        with np.load(path, allow_pickle=False) as snapshot:
+            state = json.loads(snapshot["state"].item())
+            if state["signature"] != signature:
+                raise ValueError("Resume requires the same checkpoint, code, ordered inputs and protocol")
+            self.cursor, self.previous = state["cursor"], state["previous"]
+            self.confusions, self.counts, self.fast = (snapshot[k] for k in ("confusions", "counts", "fast"))
+            self.history = [{**{key: snapshot[f"{key}_{i}"] for key in ("coord", "base", "ema", "gated")}, "time": time}
+                            for i, time in enumerate(state["times"])]
+
+    def summary(self):
+        base = scores(self.confusions[0])
+        results = {}
+        for mode, cm, pairs in zip(MODES, self.confusions, self.counts):
+            metrics = scores(cm)
+            results[mode] = {**metrics, "delta_vs_frame_miou_pp": metrics["miou_fixed16_pct"] - base["miou_fixed16_pct"],
+                             "count": dict(zip(QUALITY_COUNTERS, map(int, pairs)))}
+        return {"counts": {"frames": self.cursor}, "results": results, "dynamic_scope": "semantic classes capable of motion"}
+
+
+def prepare(paths, tokens, output, config, condition, resume):
+    sample_path = paths.get("nuscenes_samples") or resolve_raw(paths["data_root"], "v1.0-trainval/sample.json")
+    metadata = {row["token"]: row for row in read_json(sample_path)}
+    infos = select_infos(load_infos(paths["info"]), tokens=tokens)
+    seen, previous = set(), None
+    for info in infos:
+        sample = metadata[info["token"]]
+        scene = sample["scene_token"]
+        if previous and metadata[previous["token"]]["scene_token"] == scene:
+            if sample["prev"] != previous["token"] or info["timestamp"] <= previous["timestamp"]:
+                raise ValueError("Ordered input contains a gap or an out-of-order keyframe")
+        elif scene in seen:
+            raise ValueError("Ordered input visits the same scene in two disjoint blocks")
+        seen.add(scene)
+        previous = info
+    weight = Path(paths["weight"]).resolve()
+    files = [weight, Path(paths["config"]), Path(paths["info"]), Path(sample_path)]
+    identity = [(str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns) for p in files]
+    source_hashes = [hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
+                     for name in ("ordered_memory.py", "calibration.py", "evaluate.py")]
+    signature = hashlib.sha256(json.dumps([tokens, config, condition, identity, source_hashes,
+                                           paths["data_root"], paths["ditr_root"]], sort_keys=True).encode()).hexdigest()
+    memory = OrderedScoreMemory(config, classes=16)
+    state = output / "temporal_state.npz"
+    if resume:
+        memory.restore(state, signature)
+        if not 1 <= memory.cursor <= len(infos) or infos[memory.cursor - 1]["token"] != memory.previous["sample"]:
+            raise ValueError("Saved temporal cursor disagrees with ordered samples")
+    return memory, signature, state, infos, metadata
+
+
+def evaluate(tester, prepared, paths, tokens):
+    from .calibration import original_point_scores
+
+    memory, signature, state, infos, metadata = prepared
+    for index, token, posterior, labels in original_point_scores(tester, start=memory.cursor):
+        if token != tokens[index]:
+            raise ValueError("Ordered tester returned an unexpected lidar frame")
+        info = infos[index]
+        sample = metadata[info["token"]]
+        global_to_lidar = np.asarray(info["ref_from_car"]) @ np.asarray(info["car_from_global"])
+        pose = np.linalg.inv(global_to_lidar)
+        raw = np.fromfile(resolve_raw(paths["data_root"], info["lidar_path"]), np.float32).reshape(-1, 5)[:, :3]
+        xyz = (raw @ pose[:3, :3].T + pose[:3, 3]).astype(np.float32)
+        memory.update(xyz, posterior.cpu().numpy(), {"scene": sample["scene_token"], "sample": sample["token"],
+                                                     "prev": sample["prev"], "time": info["timestamp"]}, labels)
+        memory.save(state, signature)
+    if memory.cursor != len(tokens):
+        raise ValueError("Temporal evaluator did not process all registered frames")
+    return {**memory.summary(), "protocol": memory.config, "checkpoint_signature": signature}

@@ -307,6 +307,102 @@ class DinoV3Encoder(nn.Module):
         return maps, output["x_norm_clstoken"]
 
 
+def load_anyup(resources, initialize=True):
+    from pathlib import Path
+    from .common import git_state
+
+    try:
+        repo = Path(resources["anyup_repo"]).resolve(strict=True)
+        pin = resources["anyup_commit"]
+        weight = Path(resources["anyup_paper_weight"]).resolve(strict=initialize)
+    except (KeyError, FileNotFoundError) as error:
+        raise ValueError("AnyUp requires a local official git checkout, pinned commit and paper checkpoint") from error
+    source = git_state(repo)
+    if source["sha"] != pin or source["dirty"]:
+        raise ValueError("AnyUp checkout must be clean and match its configured commit")
+    model = torch.hub.load(str(repo), "anyup", source="local", pretrained=False, use_natten=False, device="cpu")
+    if initialize:
+        model.load_state_dict(torch.load(weight, map_location="cpu", weights_only=True), strict=True)
+    return model.requires_grad_(False).eval()
+
+
+def official_anyup_grid(model, features, rgb):
+    target = (features.shape[-2] * 2, features.shape[-1] * 2)
+    if rgb is None or features.shape[0] != rgb.shape[0]:
+        raise ValueError("Official AnyUp needs an aligned ImageNet-normalized RGB crop per DINO grid")
+    with torch.no_grad(), torch.autocast(device_type=features.device.type, enabled=False):
+        output = [model(image[None].float(), values[None].float(), output_size=target, q_chunk_size=1024)
+                  for image, values in zip(rgb, features)]
+    return torch.cat(output, 0).to(features.dtype)
+
+
+def local_hires_tokens(encoder, original, data, refine):
+    """Re-encode unresampled high-input crops with the same frozen DINO weights."""
+    image = data["image"]
+    batch, views, channels, height, width = image.shape
+    patch = encoder.patch_size
+    if height % (2 * patch) or width % (2 * patch):
+        raise ValueError("High-resolution input must align with two DINO patch grids")
+    coarse = F.interpolate(image.flatten(0, 1), size=(height // 2, width // 2),
+                           mode="bilinear", align_corners=False, antialias=True)
+    maps, cls, _ = original(encoder, dict(data, image=coarse.reshape(batch, views, channels, height // 2, width // 2)))
+    h, w = height // patch, width // patch
+    maps = F.interpolate(maps.flatten(0, 1), size=(h, w), mode="bilinear", align_corners=False)
+    if refine:
+        offsets = data.get("unmix3d_offset", data["offset"]).long()
+        if len(offsets) != batch:
+            raise ValueError("High-resolution crop selection requires original-frame point offsets")
+        steps = offsets.diff(prepend=offsets.new_zeros(1))
+        frame = torch.arange(batch, device=image.device).repeat_interleave(steps, output_size=len(data["coord"]))
+        grid = (data["image_coord"].float() / patch).floor().long()
+        x, y = grid.unbind(-1)
+        valid = data["image_mask"] & (x >= 0) & (x < w) & (y >= 0) & (y < h)
+        unique = (frame[:, None] * views + torch.arange(views, device=image.device)) * h * w + y * w + x
+        point_weight = 1 + data["coord"].float().norm(dim=1).clamp_max(60) / 60
+        votes = torch.zeros(batch * views * h * w, device=image.device).index_add_(
+            0, unique[valid], point_weight[:, None].expand_as(valid)[valid])
+        tile = min(8, h, w)
+        windows = F.avg_pool2d(votes.reshape(batch * views, 1, h, w), tile, stride=1).squeeze(1)
+        peak, index = windows.flatten(1).max(-1)
+        anchors, crops = [], []
+        flat = image.flatten(0, 1)
+        for frame_id, (value, choice) in enumerate(zip(peak.tolist(), index.tolist())):
+            if value > 0:
+                top, left = divmod(choice, windows.shape[-1])
+                anchors.append((frame_id, top, left))
+                crops.append(flat[frame_id, :, top * patch:(top + tile) * patch, left * patch:(left + tile) * patch])
+        if crops:
+            with torch.no_grad():
+                detail, _ = encoder(torch.stack(crops))
+            if detail.shape[-2:] != (tile, tile) or detail.shape[1] != maps.shape[1]:
+                raise ValueError("Local DINO output and registered high-resolution token grid disagree")
+            for pixels, (frame_id, top, left) in zip(detail, anchors):
+                maps[frame_id, :, top:top + tile, left:left + tile] = pixels
+    return maps.reshape(batch, views, maps.shape[1], h, w), cls, patch
+
+
+def depth_boundary_gate(data, maps, patch):
+    from .sampling import point_validity
+
+    batch, views, _, height, width = maps.shape
+    count = batch * views * height * width
+    depths = data["lab_depth"].float()
+    valid = point_validity(data, maps, patch) & torch.isfinite(depths) & (depths > 0)
+    offsets = data.get("unmix3d_offset", data["offset"]).long()
+    lengths = offsets.diff(prepend=offsets.new_zeros(1))
+    batch_index = torch.arange(batch, device=maps.device).repeat_interleave(lengths, output_size=len(depths))
+    x, y = (data["image_coord"].float() / patch).floor().long().unbind(-1)
+    cells = (batch_index[:, None] * views + torch.arange(views, device=maps.device)) * height * width + y * width + x
+    near = depths.new_full((count,), torch.inf)
+    far = depths.new_full((count,), -torch.inf)
+    near.scatter_reduce_(0, cells[valid], depths[valid], reduce="amin")
+    far.scatter_reduce_(0, cells[valid], depths[valid], reduce="amax")
+    near = -F.max_pool2d(-near.reshape(batch * views, 1, height, width), 3, stride=1, padding=1)
+    far = F.max_pool2d(far.reshape_as(near), 3, stride=1, padding=1)
+    spread = torch.where(near.isfinite() & far.isfinite(), (far - near) / (.8 + .04 * near), 0)
+    return (1 + .5 * spread.clamp(0, 1)).to(maps.dtype)
+
+
 def load_dinov3(resources, initialize=True):
     from pathlib import Path
     from .common import git_state

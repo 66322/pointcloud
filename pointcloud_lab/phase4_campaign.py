@@ -9,7 +9,7 @@ import sys
 
 from . import campaign, diagnostic_campaign, proposal_queue
 from .common import fresh_dir, git_state, load_infos, read_json, timestamp, write_json
-from .eval_conditions import condition_description
+from .eval_conditions import condition_description, local_occlusion_description
 from .phase4_methods import DIRECT_CONTROLS, EXTERNAL_METHODS
 
 
@@ -30,7 +30,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                 selected.add(stage_id)
                 todo.extend(stages[stage_id]["deps"])
     else:
-        selected = set(stages)
+        selected = {stage_id for stage_id, stage in stages.items() if stage.get("default", True)}
     visit = list(stages)
     while visit:
         progressed = False
@@ -58,7 +58,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                 terminal[stage_id] = [j["id"] for j in batch]
                 continue
             if not stage.get("config") or any(dep in pending for dep in deps):
-                pending[stage_id] = "设计项或存在未接入的依赖"
+                pending[stage_id] = stage.get("blocked_reason", "设计项或存在未接入的依赖")
                 continue
             config = read_json(root / stage["config"])
             proposal = config.get("schema") == "proposal_v1"
@@ -92,7 +92,12 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                     master, id=plan["id"] + "_medium", epochs=plan["medium_epochs"])}
                 batch = campaign.make_jobs(plan, output)
             if method:
-                matched.add(DIRECT_CONTROLS.get(method, master["methods"][0]))
+                control = method
+                while control in DIRECT_CONTROLS:
+                    control = DIRECT_CONTROLS[control]
+                    if control in matched:
+                        break
+                    matched.add(control)
                 if method.startswith(("b18_", "b19_")):
                     matched.add("b18_isolated_control")
                 batch = [j for j in batch if j["method"] in matched]
@@ -240,6 +245,9 @@ def reuse_prior(output, prior, jobs, paths, tokens):
                     prov = campaign.optional_json(evaluated / "provenance.json")
                     cond = ({"proposal_condition": eval_job["condition"], "external": eval_job["condition"] == "stf_val"}
                             if train["proposal"] else condition_description(eval_job["camera_count"], eval_job["shift_x"]))
+                    if "local_pattern" in eval_job:
+                        cond["local_occlusion"] = local_occlusion_description(eval_job["local_pattern"],
+                                                                              eval_job["local_fraction"])
                     if (metrics and prov and prov.get("tokens") == tokens
                             and prov.get("evaluation_condition") == cond
                             and prov.get("paths", {}).get("weight") == str(source / "model/model_last.pth")

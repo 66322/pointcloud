@@ -18,6 +18,11 @@ def condition_description(camera_count=6, shift_x=0.0):
             "interpretation": "fixed camera-index subset; image-coordinate shift, not physical SE(3)"}
 
 
+def local_occlusion_description(pattern, fraction):
+    return {"pattern": pattern, "fraction": fraction, "fill": "normalized_rgb_mean",
+            "visibility": "mask_projected_points_inside_occluder", "seed_offset": 137}
+
+
 class EvaluationAssignment:
     def __init__(self, original, camera_count=6, shift_x=0.0):
         self.original = original

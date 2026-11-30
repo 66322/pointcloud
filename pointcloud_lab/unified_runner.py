@@ -310,7 +310,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
     from pointcept.utils.optimizer import build_optimizer
     from .eval_conditions import EvaluationAssignment
     from .model_init import checkpoint_only_dino_init
-    from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data
+    from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data, configure_point_backbone
     from .training_models import install_treatment, load_full_state
     from .training_setup import configure_optimizer
 
@@ -328,6 +328,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
         })
         cfg.data.train.data_root = paths["data_root"]
         configure_phase4_data(cfg.data.train, {method})
+        configure_point_backbone(cfg.model.backbone, method)
         proposal = protocol.get("proposal_inputs")
         if proposal:
             from .proposal_data import ProposalReader, configure_fields
@@ -395,9 +396,28 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
                     peak_allocated_bytes=torch.cuda.max_memory_allocated())
 
 
+def verify_dinov3_backbone(paths, gpu):
+    os.environ["CUDA_VISIBLE_DEVICES"] = gpu
+    import torch
+    from .image_branch import load_dinov3
+
+    resources = read_json(paths)
+    model = load_dinov3(resources).requires_grad_(False).eval().cuda()
+    inputs = torch.zeros((1, 3, 448, 672), device="cuda")
+    with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+        grid, cls = model(inputs)
+    if grid.shape != (1, 1024, 28, 42) or cls.shape != (1, 1024) or not (
+            torch.isfinite(grid).all() and torch.isfinite(cls).all()):
+        raise ValueError("Unexpected DINOv3 ViT-L/16 outputs on registered image dimensions")
+    return {"status": "real_dinov3_backbone_ok", "physical_gpu": gpu, "torch": torch.__version__,
+            "torch_cuda": torch.version.cuda, "patch_shape": list(grid.shape), "dtype": str(grid.dtype),
+            "dinov3_commit": resources["dinov3_commit"], "peak_allocated_bytes": torch.cuda.max_memory_allocated()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("mock_ditr_e2e", "real_ditr_smoke"), default="mock_ditr_e2e")
+    parser.add_argument("--mode", choices=("mock_ditr_e2e", "real_ditr_smoke", "real_dinov3_backbone"),
+                        default="mock_ditr_e2e")
     parser.add_argument("--method", default="all")
     parser.add_argument("--paths")
     parser.add_argument("--protocol")
@@ -410,14 +430,16 @@ def main():
         results = [verify_mock_ditr_method(m) for m in methods]
         print(json.dumps({"verified_count": len(results), "methods": results, "blocked": BLOCKED_METHODS, "external": EXTERNAL_METHODS}, indent=2))
     else:
-        if not args.paths or not args.protocol or args.method == "all":
-            parser.error("Real smoke requires --paths, --protocol and one --method")
+        if not args.paths or (args.mode == "real_ditr_smoke" and (not args.protocol or args.method == "all")):
+            parser.error("Real smoke requires --paths. Real DITR also requires --protocol and one --method.")
         from .campaign import gpu_idle, project_gpu_lock
 
         with project_gpu_lock("/home/jovyan/zzx/pointcloud"):
             if not gpu_idle(args.gpu):
                 raise RuntimeError(f"Physical GPU {args.gpu} already has a compute process")
-            print(json.dumps(run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu), indent=2))
+            result = (verify_dinov3_backbone(args.paths, args.gpu) if args.mode == "real_dinov3_backbone"
+                      else run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu))
+            print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

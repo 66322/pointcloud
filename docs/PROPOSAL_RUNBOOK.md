@@ -64,7 +64,7 @@ python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-POINT --method b
 smoke=phase4_smoke_rawdepth_r01
 mkdir -p runs/_launch
 mkdir "runs/_launch/$smoke"
-nohup flock -n .gpu01.controller.lock bash -c '
+nohup bash -c '
   launch=$1
   rc=0
   python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
@@ -92,7 +92,7 @@ fi
 bash scripts/start_campaign.sh "$run" --plan "$suite" "${after[@]}" \
   --group EXP-L-RECOVERY --group EXP-L1 --group EXP-L2 --group EXP-L-ALIGN \
   --group EXP-D0 --group EXP-D2 --group EXP-D3 --group EXP-D4 \
-  --group EXP-B-IMG --group EXP-B-POINT --group EXP-B-QUALITY
+  --group EXP-B-IMG --group EXP-B-POINT --group EXP-B-QUALITY --group EXP-B-TIME-ONLINE
 ~~~
 
 EXP-L-RECOVERY 覆盖有效性修复短训、历史四像素及缺相机补评、其余十轮结构对照。控制器先核对可复用训练、样本和评测协议。已登记清理的完成权重保留回执，需要原权重的新增评测记为阻塞。
@@ -129,8 +129,91 @@ git push origin main
 | 正确性 | 真实一帧、实际 AMP、有限梯度和严格重载。历史图像路径跑三次更新。 |
 | 两轮摸底 | 图像、几何、融合和缺失机制。比较同条件直接对照并保留曲线。 |
 | 十轮验证 | 登记的 Adapter、LoRA、几何传播、置信和历史路线。重新从官方权重初始化，独立于两轮轨迹。 |
+| 更充分的训练 | 显式选择 EXP-B-CONFIRM 的二十四轮实验及直接对照，保留正式相机、像素错位和遮挡条件。 |
 | 骨干完整训练 | B8 从头训练点分支 50 轮，冻结配对视觉权重。 |
 | 鲁棒性与泛化 | 固定相机子集、像素错位及开题扰动。外部 SemanticSTF 使用独立条件与类别映射。 |
+
+EXP-B-TIME-ONLINE 对 8 个完整场景按采集顺序推理，每一相机条件共用一遍 DITR TTA 概率。单帧、EMA、动态类门控 EMA、两帧注意力、分快权重在相同输入上比较。完成一次 TTA 后记录状态和指标累计。重启原控制器可以恢复状态文件完整、状态仍为 running 的中断推理。任务完成且证据导出后自动移除临时状态。
+
+已有两轮与十轮轨迹后可使用同一控制器启动更长预算。下面的两条分别预览和启动从同一官方权重重新初始化的 24 轮遮挡对照。选择新 run ID。
+
+~~~bash
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-CONFIRM --method b18_local_rgb_occlusion --preview
+bash scripts/start_campaign.sh phase4_occlusion_24ep_r01 --plan "$suite" +  --group EXP-B-CONFIRM --method b18_local_rgb_occlusion --after "runs/$run"
+~~~
+
+### 官方 AnyUp 与 DINOv3 资源
+
+AnyUp 采用原论文的窗口注意力与公开权重，需 Python 3.10 或更高。固定源码和下载校验如下。[AnyUp 官方仓库](https://github.com/wimmerth/anyup)
+
+~~~bash
+mkdir -p external/pretrained
+anyup_repo="$PWD/external/anyup"
+anyup_pin=351807a9c4287368732cc247f26c7c81c9139af4
+anyup_weight="$PWD/external/pretrained/anyup_paper.pth"
+if [[ ! -d "$anyup_repo/.git" ]]; then
+  git clone https://github.com/wimmerth/anyup.git "$anyup_repo"
+fi
+git -C "$anyup_repo" switch --detach "$anyup_pin"
+if [[ ! -f "$anyup_weight" ]]; then
+  curl --fail --location --retry 2 \
+    https://github.com/wimmerth/anyup/releases/download/checkpoint/anyup_paper.pth \
+    --output "$anyup_weight"
+fi
+printf '%s  %s\n' 9d035c0f27114a6f32bdd3d8ed93b6cd39dad4b8f8bf94e69fddbfbf022901b2 "$anyup_weight" \
+  | sha256sum --check -
+python - "$anyup_repo" "$anyup_pin" "$anyup_weight" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+target = Path("configs/paths.local.json")
+cfg = json.loads(target.read_text())
+cfg.update(zip(("anyup_repo", "anyup_commit", "anyup_paper_weight"), sys.argv[1:]))
+temp = target.with_suffix(".json.tmp")
+temp.write_text(json.dumps(cfg, indent=2) + "\n")
+temp.replace(target)
+PY
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-IMG --method b1_anyup_official --preview
+~~~
+
+AnyUp 正式冒烟采用 b1_anyup_official 与 configs/training/b_suite/b1_b4_image_2ep.json，沿用上面的项目锁和日志模式。
+
+从官方入口申请 DINOv3 的 ViT-L/16 LVD1689M 权重访问。把批准邮件中的对应下载 URL 输入服务器，保留原文件名。官方全套环境文档要求 PyTorch ≥2.7.1。本项目先验证当前 Pointcept 环境里的 PyTorch Hub 骨干路径。若 Torch 或编译扩展不兼容，用独立环境重建 spconv/FlashAttention 并复验 DITR 冒烟。[授权与环境说明](https://github.com/facebookresearch/dinov3#pretrained-backbones)
+
+~~~bash
+mkdir -p external/pretrained
+dino_repo="$PWD/external/dinov3"
+dino_pin=6876159a11b4df116f30f667f8c9888617df0751
+dino_weight="$PWD/external/pretrained/dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth"
+if [[ ! -d "$dino_repo/.git" ]]; then
+  git clone https://github.com/facebookresearch/dinov3.git "$dino_repo"
+fi
+git -C "$dino_repo" switch --detach "$dino_pin"
+if [[ ! -s "$dino_weight" ]]; then
+  read -rsp 'DINOv3 ViT-L/16 authorized download URL: ' dino_url
+  printf '\n'
+  printf 'url = "%s"\n' "$dino_url" | curl --config - --fail --location --retry 2 --output "$dino_weight.partial"
+  unset dino_url
+  mv -- "$dino_weight.partial" "$dino_weight"
+fi
+sha256sum "$dino_weight"
+python - "$dino_repo" "$dino_pin" "$dino_weight" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+target = Path("configs/paths.local.json")
+cfg = json.loads(target.read_text())
+cfg.update(zip(("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"), sys.argv[1:]))
+temp = target.with_suffix(".json.tmp")
+temp.write_text(json.dumps(cfg, indent=2) + "\n")
+temp.replace(target)
+PY
+python -m pointcloud_lab.unified_runner --mode real_dinov3_backbone --paths configs/paths.local.json --gpu 0
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/paths.local.json \
+  --protocol configs/training/b_suite/b5_visual_backbone_2ep.json --method b5_dinov3_vitl16 --gpu 0
+~~~
 
 ### 从单组开始
 

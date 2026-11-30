@@ -13,11 +13,15 @@ from pointcloud_lab.common import read_json, write_json
 from pointcloud_lab.experiment_registry import EXPERIMENT_REGISTRY, PHASE4_ORIGINAL_REVIEW
 from pointcloud_lab.phase4_campaign import expand
 from pointcloud_lab.extensions_b23_b25 import semantic_boundary
-from pointcloud_lab.phase4_data import BuildRawDepthBuffer, SemanticInterventionReader, previous_images, previous_in_scene
+from pointcloud_lab.phase4_data import (BuildRawDepthBuffer, SemanticInterventionReader, configure_point_backbone,
+                                        previous_images, previous_in_scene)
 from pointcloud_lab.diagnostic_campaign import split_scenes
 from pointcloud_lab.diagnostics_suite import visual_patch_diagnostics
 from pointcloud_lab.point_branch import exact_neighbors, surface_descriptors
 from pointcloud_lab.run_diagnostics import raw_occlusion_strata
+from pointcloud_lab.ordered_memory import OrderedScoreMemory, ordered_scene_tokens
+from pointcloud_lab.phase4_multimodal import local_image_condition
+from pointcloud_lab.image_branch import local_hires_tokens
 from pointcloud_lab.phase4_sampling import CorrespondenceAssignment
 from pointcloud_lab.phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS
 
@@ -35,7 +39,7 @@ class Phase4ExecutionTests(unittest.TestCase):
         common_controls = [j for j in jobs if j["kind"] == "train" and j["method"] == "control"
                            and {"EXP-B-POINT/screen", "EXP-B-IMG/screen", "EXP-B-QUALITY/screen"} <= set(j["groups"])]
         self.assertEqual(len(common_controls), 1)
-        diagnostic = [j for j in jobs if "diagnostic" in j]
+        diagnostic = [j for j in jobs if j["id"].startswith("EXP-D")]
         self.assertEqual(sum(j["kind"] == "cpu_diag" for j in diagnostic), 20)
         self.assertEqual(sum(j["kind"] == "diag_eval" for j in diagnostic), 22)
         self.assertEqual(sum(j["kind"] == "gpu_diag" for j in diagnostic), 1)
@@ -48,6 +52,97 @@ class Phase4ExecutionTests(unittest.TestCase):
         self.assertFalse({j["method"] for j in eligible} & EXTERNAL_METHODS.keys())
         _, match, _ = expand(suite, ROOT, ROOT / "example_run", ["EXP-B-POINT"], method="b14_null")
         self.assertEqual({j["method"] for j in match}, {"control", "b14_null", "b14_softmax"})
+        _, memory, _ = expand(suite, ROOT, ROOT / "example_run", ["EXP-B-TIME-ONLINE"])
+        self.assertEqual([j["kind"] for j in memory], ["cpu_diag", "gpu_diag", "gpu_diag", "gpu_diag", "gpu_diag"])
+        _, local, _ = expand(suite, ROOT, ROOT / "example_run", ["EXP-B-QUALITY"], method="b18_local_rgb_occlusion")
+        self.assertEqual({j["method"] for j in local if "local_pattern" in j},
+                         {"control", "b18_paired_ce", "b18_local_projected_mask", "b18_local_rgb_occlusion"})
+
+    def test_window_and_order_use_the_native_architecture_config(self):
+        backbone = {"enc_patch_size": [1024] * 5, "dec_patch_size": [1024] * 4,
+                    "order": ("z", "hilbert"), "shuffle_orders": True}
+        configure_point_backbone(backbone, "b6_window_256")
+        self.assertEqual(backbone["enc_patch_size"], (256,) * 5)
+        self.assertEqual(backbone["dec_patch_size"], (256,) * 4)
+        self.assertTrue(backbone["shuffle_orders"])
+        configure_point_backbone(backbone, "b6_hilbert_fixed")
+        self.assertEqual(backbone["order"], ("hilbert",))
+        self.assertFalse(backbone["shuffle_orders"])
+
+    def test_local_mask_rgb_match_and_leave_other_points_visible(self):
+        coords = torch.cartesian_prod(torch.arange(12), torch.arange(12)).float()
+        data = dict(image=torch.ones(1, 2, 3, 12, 12), coord=torch.zeros(144, 3),
+                    offset=torch.tensor([144]), image_coord=coords[:, None].expand(-1, 2, -1),
+                    image_mask=torch.ones(144, 2, dtype=torch.bool))
+        for pattern in ("box", "stripe"):
+            result = local_image_condition(data, torch.Generator().manual_seed(2), pattern, .25)
+            mask = local_image_condition(data, torch.Generator().manual_seed(2), pattern, .25, remove_rgb=False)
+            self.assertEqual(int((~result["image_mask"]).sum()), 72)
+            torch.testing.assert_close(mask["image_mask"], result["image_mask"])
+            self.assertTrue(mask["image"].eq(1).all())
+            x, y = coords.long().unbind(1)
+            torch.testing.assert_close(result["image"][0, :, 0, y, x].T.bool(), result["image_mask"])
+
+    def test_local_dino_extracts_a_second_crop_from_the_high_resolution_input(self):
+        class Encoder:
+            patch_size = 4
+            sizes = []
+
+            def __call__(self, image):
+                self.sizes.append(tuple(image.shape[-2:]))
+                return image[:, :1, ::4, ::4], image[:, :1, 0, 0]
+
+        model = Encoder()
+
+        def original(encoder, data):
+            maps, cls = encoder(data["image"].flatten(0, 1))
+            return maps.reshape(1, 2, *maps.shape[1:]), cls.reshape(1, 2, -1), 4
+
+        image = torch.arange(1 * 2 * 3 * 40 * 40).reshape(1, 2, 3, 40, 40).float()
+        data = dict(image=image, coord=torch.zeros(1, 3), offset=torch.tensor([1]),
+                    image_coord=torch.tensor([[[39., 39.], [39., 39.]]]),
+                    image_mask=torch.tensor([[True, False]]))
+        base, _, _ = local_hires_tokens(model, original, data, refine=False)
+        output, _, patch = local_hires_tokens(model, original, data, refine=True)
+        self.assertEqual(model.sizes, [(20, 20), (20, 20), (32, 32)])
+        self.assertEqual(patch, 4)
+        self.assertEqual(output[0, 0, 0, 9, 9], image[0, 0, 0, 36, 36])
+        torch.testing.assert_close(output[0, 1], base[0, 1])
+
+    def test_online_memory_resumes_and_is_label_free_within_each_scene(self):
+        config = read_json(ROOT / "configs/training/phase4_ordered_memory.json")
+        mem, changed_labels = OrderedScoreMemory(config, 16), OrderedScoreMemory(config, 16)
+        xyz = np.asarray([[0., 0., 0.], [5., 0., 0.]], dtype=np.float32)
+        first = np.eye(16, dtype=np.float32)[[3, 10]]
+        second = .52 * np.eye(16, dtype=np.float32)[[6, 11]] + .48 * first
+        frame = {"scene": "a", "sample": "A", "prev": "", "time": .5}
+        mem.update(xyz, first, frame, np.array([3, 10]))
+        changed_labels.update(xyz, first, frame, np.array([6, 11]))
+        later = dict(frame, sample="B", prev="A", time=1.)
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = Path(tmp) / "memory.npz"
+            mem.save(snapshot, "sig")
+            resumed = OrderedScoreMemory(config, 16)
+            resumed.restore(snapshot, "sig")
+            with self.assertRaisesRegex(ValueError, "same checkpoint"):
+                resumed.restore(snapshot, "other")
+            for instance, labels in ((mem, [3, 10]), (resumed, [3, 10]), (changed_labels, [5, 12])):
+                instance.update(xyz, second, later, np.asarray(labels))
+            self.assertEqual(mem.summary(), resumed.summary())
+            self.assertEqual(mem.summary()["results"]["ema"]["count"]["matched"], 2)
+            self.assertEqual(mem.summary()["results"]["ema"]["count"]["changed"], 2)
+            self.assertEqual(mem.summary()["results"]["static_gated_ema"]["count"]["changed"], 1)
+            for field in ("ema", "gated", "base"):
+                np.testing.assert_array_equal(mem.history[-1][field], changed_labels.history[-1][field])
+            with self.assertRaisesRegex(ValueError, "unique next keyframe"):
+                mem.update(xyz, second, later, np.array([3, 10]))
+            mem.update(xyz, second, dict(frame, scene="b", sample="C"), np.array([3, 10]))
+            np.testing.assert_array_equal(mem.history[0]["ema"], second)
+        rows = [{"token": token, "lidar_token": token.lower(), "timestamp": time}
+                for token, time in (("B", 1.), ("A", .5))]
+        samples = [{"token": "A", "scene_token": "a", "prev": ""},
+                   {"token": "B", "scene_token": "a", "prev": "A"}]
+        self.assertEqual(ordered_scene_tokens(rows, samples, {"scenes": 1}), ["a", "b"])
 
     def test_scene_calibration_is_deterministic_and_disjoint(self):
         infos = [{"token": f"{s}-{f}", "lidar_token": f"lidar-{s}-{f}", "timestamp": f}

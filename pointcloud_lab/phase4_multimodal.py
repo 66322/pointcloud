@@ -20,16 +20,19 @@ from .validity import install_isolated_injection
 
 PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar"}
 SYNERGY = {"b10_mscr_synergy", "b16_projected_grad"}
+FACTORIZED = {"b10_shared_private", "b10_factorized_control"}
 EVIDENCE = {"b15_static_evidential", "b15_static_evidential_dark", "b15_dynamic_evidential", "b15_complement"}
-BIDIRECTIONAL = {"b17_bidirectional", "b17_conflict_reconstruct"}
+BIDIRECTIONAL = {"b17_oneway_matched", "b17_bidirectional", "b17_conflict_suppress",
+                 "b17_conflict_reject", "b17_conflict_reconstruct"}
 EMA_TEACHERS = {"b19_ema_slkd", "b19_selective_ema_slkd"}
 TEACHERS = EMA_TEACHERS | {"b19_fixed_slkd"}
 INDEPENDENT_DECODERS = TEACHERS | {"b19_unshared_slkd", "b19_unshared", "b19_feature_kd"}
+LOCAL_MISSING = {"b18_local_projected_mask", "b18_local_rgb_occlusion", "b18_local_rgb_stripes"}
 MISSING = {"b18_isolated_control", "b18_switch_dropout", "b18_mofe", "b18_metabev_mofe",
            "b18_paired_ce", "b18_switch_paired_ce",
-           "b19_shared_head_slkd"} | PAST_IMAGE_METHODS | INDEPENDENT_DECODERS
+           "b19_shared_head_slkd"} | PAST_IMAGE_METHODS | INDEPENDENT_DECODERS | LOCAL_MISSING
 DARKENED = {"b15_upfuse_drift", "b15_dynamic_evidential", "b15_static_evidential_dark", "b15_corrupt_control"}
-METHODS = PATH | SYNERGY | EVIDENCE | BIDIRECTIONAL | MISSING | DARKENED
+METHODS = PATH | SYNERGY | FACTORIZED | EVIDENCE | BIDIRECTIONAL | MISSING | DARKENED
 
 
 def model_result(model, logits, data, extra_loss=None):
@@ -82,6 +85,32 @@ def partial_camera_data(data, generator, *, switched, available_views):
         keep = (keep & (draw >= 1 / 3)) | (draw >= 2 / 3)
     keep = keep.to(offsets.device).repeat_interleave(lengths, 0, output_size=len(data["coord"]))
     return dict(data, image_mask=data["image_mask"] & keep, lab_camera_keep=keep)
+
+
+def local_image_condition(data, generator, pattern, fraction=None, *, remove_rgb=True):
+    image = data["image"]
+    frames, cameras, _, height, width = image.shape
+    offsets = data.get("unmix3d_offset", data["offset"]).long()
+    if len(offsets) != frames or pattern not in {"box", "stripe"}:
+        raise ValueError("Expected aligned local image occlusion geometry")
+    samples = torch.rand(frames, cameras, 3, generator=generator)
+    area = torch.full_like(samples[..., 0], fraction) if fraction is not None else .15 + .35 * samples[..., 0]
+    dx = area.sqrt() if pattern == "box" else area
+    dy = area.sqrt() if pattern == "box" else torch.ones_like(area)
+    size_x, size_y = (dx * width).round().clamp_min(1), (dy * height).round().clamp_min(1)
+    x, y = (samples[..., 1] * (width - size_x)).floor(), (samples[..., 2] * (height - size_y)).floor()
+    edges = torch.stack((x, y, x + size_x, y + size_y), -1).to(image.device)
+    frame_ends = offsets.diff(prepend=offsets.new_zeros(1))
+    x0, y0, x1, y1 = edges.repeat_interleave(frame_ends, 0, output_size=len(data["coord"])).unbind(-1)
+    u, v = data["image_coord"].unbind(-1)
+    covered = (u >= x0) & (u < x1) & (v >= y0) & (v < y1)
+    if remove_rgb:
+        ix, iy = torch.arange(width, device=image.device), torch.arange(height, device=image.device)
+        left, top, right, bottom = edges.unbind(-1)
+        mask_x = (ix >= left[..., None]) & (ix < right[..., None])
+        mask_y = (iy >= top[..., None]) & (iy < bottom[..., None])
+        image = image.masked_fill((mask_y[..., :, None] & mask_x[..., None, :])[:, :, None], 0)
+    return dict(data, image=image, image_mask=data["image_mask"] & ~covered)
 
 
 def validate_fusion_layers(backbone, api):
@@ -161,6 +190,15 @@ def install_multimodal(model, api, method, policy):
         modules["image_head"] = nn.Sequential(nn.LayerNorm(img_c), nn.Linear(img_c, classes))
     if method in SYNERGY:
         modules["synergy"] = MSCRSynergyLoss()
+    if method in FACTORIZED:
+        factor_channels = 32
+        modules["point_factor"] = nn.Linear(pt_c, 2 * factor_channels)
+        modules["image_factor"] = nn.Linear(img_c, 2 * factor_channels)
+        modules["factor_fusion"] = nn.Linear(3 * factor_channels, classes)
+        modules["factor_point_head"] = nn.Linear(2 * factor_channels, classes)
+        modules["factor_image_head"] = nn.Linear(2 * factor_channels, classes)
+        nn.init.zeros_(modules["factor_fusion"].weight)
+        nn.init.zeros_(modules["factor_fusion"].bias)
     if method in EVIDENCE:
         modules["evidence"] = DynamicEvidentialFusion(classes, dynamic=method == "b15_dynamic_evidential")
     if method in {"b15_upfuse_drift", "b15_dynamic_evidential"}:
@@ -238,6 +276,10 @@ def install_multimodal(model, api, method, policy):
     def forward(self, data):
         targets = data.get("segment")
         used_images = data
+        if self.training and method in LOCAL_MISSING:
+            used_images = local_image_condition(data, policy.generator,
+                                                "stripe" if method == "b18_local_rgb_stripes" else "box",
+                                                remove_rgb=method != "b18_local_projected_mask")
         if self.training and method in DARKENED:
             image = data["image"]
             corrupt = image.clone()
@@ -261,8 +303,8 @@ def install_multimodal(model, api, method, policy):
             logits = self.seg_head(paired_decode(backbone, api, data, effective, patch).feat)
             return model_result(self, logits, data, None if drift_loss is None else .2 * drift_loss)
         if method in MISSING:
-            used = data
-            if self.training and method != "b18_isolated_control":
+            used = used_images if method in LOCAL_MISSING else data
+            if self.training and method not in LOCAL_MISSING | {"b18_isolated_control"}:
                 used = partial_camera_data(data, policy.generator, switched=method in {
                     "b18_switch_dropout", "b18_switch_paired_ce", "b18_metabev_mofe"} | PAST_IMAGE_METHODS,
                     available_views=maps.shape[1])
@@ -275,7 +317,10 @@ def install_multimodal(model, api, method, policy):
                 logits = torch.where(missing[:, None], modules["missing_head"](features), logits)
             extra = None
             if self.training and targets is not None and method not in {"b18_isolated_control", "b18_switch_dropout"}:
-                full_feature = paired_decode(backbone, api, data, maps, patch).feat
+                clean_maps = maps
+                if method in LOCAL_MISSING - {"b18_local_projected_mask"}:
+                    clean_maps, _, _ = api.get_image_feat(backbone.img_enc, data)
+                full_feature = paired_decode(backbone, api, data, clean_maps, patch).feat
                 full = self.seg_head(full_feature)
                 extra = .5 * masked_ce(full, targets, targets >= 0)
                 if method.startswith("b18_"):
@@ -322,7 +367,8 @@ def install_multimodal(model, api, method, policy):
                     match = valid[start:end, cam]
                     xy = data["image_coord"][start:end, cam].float() / patch
                     xy = xy.masked_fill(~match[:, None], 0).floor()
-                    updated, grid = modules["interaction"](p, grid, xy, match)
+                    updated, grid = modules["interaction"](p, grid, xy, match,
+                                                           bidirectional=method != "b17_oneway_matched")
                     feature = grid[:, xy[:, 1].long(), xy[:, 0].long()].T
                     image_log = modules["image_head"](feature)
                     if "reconstruct" in modules:
@@ -330,6 +376,13 @@ def install_multimodal(model, api, method, policy):
                         replacement = modules["reconstruct"](p)
                         repaired = score[:, None] * feature + (1 - score[:, None]) * replacement
                         updated = p + self.lab_phase4["interaction"].i2p(repaired).to(p.dtype)
+                    elif method in {"b17_conflict_suppress", "b17_conflict_reject"}:
+                        lidar_logits = point_logits[start:end].float()
+                        if method == "b17_conflict_suppress":
+                            confidence = F.cosine_similarity(image_log.float(), lidar_logits).sigmoid()
+                        else:
+                            confidence = image_log.argmax(-1) == lidar_logits.argmax(-1)
+                        updated = p + (updated - p) * confidence[:, None].to(updated.dtype)
                     accum = accum + (updated - p).masked_fill(~match[:, None], 0)
                     img_accum = img_accum + image_log.masked_fill(~match[:, None], 0)
                 seen = valid[start:end].sum(1, keepdim=True).clamp_min(1)
@@ -366,6 +419,27 @@ def install_multimodal(model, api, method, policy):
                             index = targets[valid, None]
                             improvement = combined[valid].gather(1, index) > point_prob[valid].gather(1, index)
                         extra = extra + .2 * F.binary_cross_entropy_with_logits(value[valid], improvement.float())
+            return model_result(self, logits, data, extra)
+
+        if method in FACTORIZED:
+            features = paired_decode(backbone, api, data, maps, patch).feat
+            point = modules["point_factor"](lidar(data))
+            image = modules["image_factor"](api.assign_image_feat(data, maps, patch, None))
+            point_shared, point_private = point.chunk(2, dim=-1)
+            image_shared, image_private = image.chunk(2, dim=-1)
+            shared = torch.where(visible[:, None], .5 * (point_shared + image_shared), point_shared)
+            combined = torch.cat((shared, point_private, image_private.masked_fill(~visible[:, None], 0)), -1)
+            logits = self.seg_head(features) + modules["factor_fusion"](combined)
+            extra = None
+            if self.training and targets is not None:
+                extra = .2 * (masked_ce(modules["factor_point_head"](point), targets, targets >= 0)
+                              + masked_ce(modules["factor_image_head"](image), targets, visible))
+                if method == "b10_shared_private" and visible.any():
+                    a, b, u, v = [F.normalize(x[visible].float(), dim=-1)
+                                  for x in (point_shared, image_shared, point_private, image_private)]
+                    alignment = (a - b).square().sum(1)
+                    redundancy = (a * u).sum(1).square() + (b * v).sum(1).square() + (u * v).sum(1).square()
+                    extra = extra + .05 * (alignment + redundancy).mean()
             return model_result(self, logits, data, extra)
 
         # Paired interventions use the same point serialization RNG draw.

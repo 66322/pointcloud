@@ -194,19 +194,28 @@ def automatic_policy(root, jobs, record, runs):
             continue
         if (here / "model").is_dir():
             keep.append((here / "model").relative_to(root).as_posix())
-        if job.get("diagnostic") != "pretrained_eval" or job.get("disposable") is not True:
+        if job.get("diagnostic") == "ordered_memory":
+            checkpoint = here / "temporal_state.npz"
+            if job["status"] != "completed" or not (record / "jobs" / job["id"] / "summary.json").is_file():
+                if checkpoint.is_file():
+                    keep.append(checkpoint.relative_to(root).as_posix())
+                continue
+        elif job.get("diagnostic") != "pretrained_eval" or job.get("disposable") is not True:
             continue
         consumers = [item for item in jobs if job["id"] in item["dependencies"]]
-        ready = (job["status"] == "completed" and bool(consumers)
+        temporal = job.get("diagnostic") == "ordered_memory"
+        ready = (job["status"] == "completed" and (temporal or bool(consumers))
                  and all(item["status"] == "completed"
                          and (record / "jobs" / item["id"] / "summary.json").is_file() for item in consumers))
-        for pattern in ("result/*_pred.npy", "calibration/*.npz"):
+        patterns = ("temporal_state.npz",) if temporal else ("result/*_pred.npy", "calibration/*.npz")
+        for pattern in patterns:
             for file in sorted(here.glob(pattern)):
                 if file.is_symlink() or file.resolve() != file or not file.is_file():
                     continue
                 linked = file.stat().st_nlink > 1 or any(file == p or p in file.parents for p in paths)
                 disposable = ready and not unreadable and not linked
-                reason = ("registered diagnostic consumer evidence exported" if disposable
+                reason = ("ordered run and state recovery complete" if disposable and temporal
+                          else "registered diagnostic consumer evidence exported" if disposable
                           else "producer or consumer evidence missing" if not ready
                           else "registered references could not all be read" if unreadable
                           else "shared inode or registered external reference")

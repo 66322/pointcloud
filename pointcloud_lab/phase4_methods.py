@@ -3,10 +3,13 @@
 PHASE4_METHODS = (
     # B1: Image upsampling
     "b1_bilinear", "b1_anyup_linear", "b1_uplift_fast", "b1_jafar_rope", "b1_rgb_refine", "b1_hard_hires",
+    "b1_grid_2x_linear", "b1_anyup_official",
+    "b1_local_hires_control", "b1_local_hires_dino",
     # B2: Visual denoising / proxies
     "b2_high_norm_suppress", "b2_dvt_pe_proxy", "b2_spatial_smooth_proxy",
     # B3: Frequency enhancement
     "b3_alpf", "b3_ahpf", "b3_freq_fusion", "b3_haar_wavelet", "b3_quality_gated_ahpf",
+    "b3_uniform_detail", "b3_geometry_depth_detail",
     # B4: VFM adapters
     "b4_adapter", "b4_lora", "b4_fit3d_concat", "b4_rein_token", "b4_backbone_lora", "b4_full_finetune", "b2_multilayer", "b1_input_518",
     "b4_backbone_adapter",
@@ -14,9 +17,11 @@ PHASE4_METHODS = (
     # B6-B7: Point branch
     "b6_knn_prop", "b6_geom_prop", "b6_lact_fast_weight", "b7_local_geom", "b7_frnet_1x3_ring",
     "b6_exact_knn", "b6_multiscale_knn", "b7_normals_curvature", "b7_fourier_xyz", "b7_point_voxel_range",
+    "b6_window_256", "b6_window_512", "b6_morton_fixed", "b6_hilbert_fixed",
     "b8_cross_ptv3_dinov2", "b8_cross_ptv3_dinov3", "b8_cross_litept_dinov2", "b8_cross_litept_dinov3",
     # B9-B10: Fusion & synergy
     "b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", "b10_mscr_synergy",
+    "b10_shared_private", "b10_factorized_control",
     *(f"b9_only_dec{stage}" for stage in range(4)),
     *(f"b9_drop_dec{stage}" for stage in range(4)),
     # B12-B14: Correspondence & occlusion in the native DITR route
@@ -27,9 +32,11 @@ PHASE4_METHODS = (
     "b14_geometry_only", "b14_semantic_only",
     # B15-B19: Quality & missing robustness
     "b15_upfuse_drift", "b15_static_evidential", "b15_dynamic_evidential", "b15_complement", "b16_projected_grad", "b17_bidirectional", "b17_conflict_reconstruct",
+    "b17_oneway_matched", "b17_conflict_suppress", "b17_conflict_reject",
     "b15_static_evidential_dark", "b15_corrupt_control",
     "b18_isolated_control", "b18_switch_dropout", "b18_mofe", "b18_metabev_mofe", "b19_unshared_slkd", "b19_unshared", "b19_shared_head_slkd",
     "b18_paired_ce", "b18_switch_paired_ce",
+    "b18_local_projected_mask", "b18_local_rgb_occlusion", "b18_local_rgb_stripes",
     "b19_fixed_slkd", "b19_ema_slkd", "b19_selective_ema_slkd", "b19_feature_kd",
     # B21: Temporal memory
     "b21_ema_memory", "b21_lact_4d_memory",
@@ -49,9 +56,10 @@ BLOCKED_METHODS = {
 
 DEPTH_METHODS = frozenset(m for m in PHASE4_METHODS
                           if ((m.startswith(("b13_", "b14_")) and m not in {"b13_unchecked", "b14_semantic_only"})
-                              or m == "b23_depth_weighted"))
+                              or m in {"b23_depth_weighted", "b3_geometry_depth_detail"}))
 RING_METHODS = frozenset({"b7_frnet_1x3_ring", "b7_point_voxel_range"})
 RAW_DEPTH_METHODS = frozenset({"b13_raw_depth_3x3"})
+PTV3_CONFIG_METHODS = frozenset({"b6_window_256", "b6_window_512", "b6_morton_fixed", "b6_hilbert_fixed"})
 HISTORY_METHODS = frozenset({"b21_pair_lidar", "b21_pair_lidar_decay", "b22_pair_static_gate"})
 PAST_IMAGE_METHODS = frozenset(m for m in PHASE4_METHODS if "previous_image" in m)
 TEMPORAL_METHODS = HISTORY_METHODS | PAST_IMAGE_METHODS
@@ -61,6 +69,7 @@ BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross
 POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar"})
 FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar"}) | BACKBONE_METHODS
 EXTERNAL_METHODS = {
+    "b1_anyup_official": ("anyup_repo", "anyup_commit", "anyup_paper_weight"),
     "b5_dinov3_vitl16": ("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
     "b8_cross_ptv3_dinov3": ("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
     "b8_cross_litept_dinov2": ("litept_repo", "litept_commit"),
@@ -68,10 +77,14 @@ EXTERNAL_METHODS = {
 }
 
 DIRECT_CONTROLS = {
+    "b1_anyup_official": "b1_grid_2x_linear",
+    "b1_local_hires_dino": "b1_local_hires_control",
+    "b3_geometry_depth_detail": "b3_uniform_detail",
     "b5_dinov3_vitl16": "b5_dinov2_matched_size",
     "b4_backbone_adapter": "b4_adapter",
     "b6_exact_knn": "b6_knn_prop",
     "b6_multiscale_knn": "b6_exact_knn",
+    "b6_hilbert_fixed": "b6_morton_fixed",
     "b7_normals_curvature": "b7_local_geom",
     "b7_fourier_xyz": "b7_local_geom",
     "b7_point_voxel_range": "b7_frnet_1x3_ring",
@@ -83,10 +96,17 @@ DIRECT_CONTROLS = {
     "b15_dynamic_evidential": "b15_static_evidential_dark",
     "b15_complement": "b15_static_evidential",
     "b16_projected_grad": "b10_mscr_synergy",
+    "b10_shared_private": "b10_factorized_control",
     "b17_conflict_reconstruct": "b17_bidirectional",
+    "b17_bidirectional": "b17_oneway_matched",
+    "b17_conflict_suppress": "b17_bidirectional",
+    "b17_conflict_reject": "b17_bidirectional",
     "b18_switch_dropout": "b18_isolated_control",
     "b18_mofe": "b18_paired_ce",
     "b18_metabev_mofe": "b18_switch_paired_ce",
+    "b18_local_projected_mask": "b18_paired_ce",
+    "b18_local_rgb_occlusion": "b18_local_projected_mask",
+    "b18_local_rgb_stripes": "b18_local_rgb_occlusion",
     "b19_unshared_slkd": "b19_unshared",
     "b19_fixed_slkd": "b19_unshared_slkd",
     "b19_ema_slkd": "b19_unshared_slkd",

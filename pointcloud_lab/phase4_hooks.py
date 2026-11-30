@@ -20,7 +20,7 @@ from .sampling import assign_sampled, point_validity
 from .validity import install_isolated_injection
 from .image_branch import install_backbone_image_treatment
 
-from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, PHASE4_METHODS
+from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, PTV3_CONFIG_METHODS
 
 
 def _wrap_get_image_feat(image_module, transform_fn, scale=1):
@@ -40,7 +40,7 @@ def _wrap_get_image_feat(image_module, transform_fn, scale=1):
     image_module.get_image_feat = wrapped_get
 
 
-def install_phase4_treatment(model, image_module, method, protocol, policy, resources=None):
+def install_phase4_treatment(model, image_module, method, protocol, policy, resources=None, reloading=False):
     """Attach Phase 4 module(s) onto real DITR `model` and hook `image_module` / `model.forward`."""
     backbone = model.backbone
     img_c = backbone.img_enc.output_channels
@@ -52,7 +52,7 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         install_backbone_comparison(model, image_module, method, resources or {})
         return policy
 
-    if method in {"b5_dinov2_matched_size", "b5_dinov3_vitl16"}:
+    if method in {"b5_dinov2_matched_size", "b5_dinov3_vitl16"} or method in PTV3_CONFIG_METHODS:
         return policy
     if method in {"b1_input_518", "b2_multilayer", "b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter"}:
         install_backbone_image_treatment(model, image_module, method)
@@ -61,6 +61,26 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
     if method == "b1_bilinear":
         image_module.assign_image_feat = lambda data, maps, patch, missing=None: assign_sampled(
             data, maps, patch, missing, mode="bilinear")
+        return policy
+    if method == "b1_grid_2x_linear":
+        _wrap_get_image_feat(image_module, lambda m, _rgb: F.interpolate(
+            m, scale_factor=2, mode="bilinear", align_corners=False), scale=2)
+        return policy
+    if method == "b1_anyup_official":
+        from .image_branch import load_anyup, official_anyup_grid
+        from .training_models import frozen_train
+
+        upsampler = load_anyup(resources or {}, initialize=not reloading)
+        upsampler.train = MethodType(frozen_train, upsampler)
+        model.add_module("lab_phase4", upsampler)
+        _wrap_get_image_feat(image_module, lambda m, rgb: official_anyup_grid(upsampler, m, rgb), scale=2)
+        return policy
+    if method in {"b1_local_hires_control", "b1_local_hires_dino"}:
+        from .image_branch import local_hires_tokens
+
+        original = image_module.get_image_feat
+        image_module.get_image_feat = lambda encoder, data: local_hires_tokens(
+            encoder, original, data, refine=method == "b1_local_hires_dino")
         return policy
 
     # --- B1: Image Feature Upsampling (scale=2 for real 6-cam memory safety) ---
@@ -90,6 +110,21 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         return policy
 
     # --- B3: Frequency Enhancement ---
+    if method in {"b3_uniform_detail", "b3_geometry_depth_detail"}:
+        from .image_branch import depth_boundary_gate
+
+        original = image_module.get_image_feat
+        mod = FrequencyDetailEnhancer(img_c, mode="quality_gated_ahpf")
+        model.add_module("lab_phase4", mod)
+
+        def extract(encoder, data):
+            maps, aux, patch = original(encoder, data)
+            weight = depth_boundary_gate(data, maps, patch) if method == "b3_geometry_depth_detail" else 1.
+            output = mod(maps.flatten(0, 1), weight).reshape_as(maps)
+            return output, aux, patch
+
+        image_module.get_image_feat = extract
+        return policy
     b3_map = {
         "b3_alpf": "low_freq_alpf",
         "b3_ahpf": "high_freq_ahpf",

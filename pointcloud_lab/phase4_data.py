@@ -12,6 +12,16 @@ from .phase4_methods import (
 PAST_IMAGE_HW = (378, 672)
 
 
+def configure_point_backbone(backbone, method):
+    if method in {"b6_window_256", "b6_window_512"}:
+        width = int(method.rsplit("_", 1)[1])
+        backbone["enc_patch_size"] = (width,) * len(backbone["enc_patch_size"])
+        backbone["dec_patch_size"] = (width,) * len(backbone["dec_patch_size"])
+    if method in {"b6_morton_fixed", "b6_hilbert_fixed"}:
+        backbone["order"] = ("z",) if method == "b6_morton_fixed" else ("hilbert",)
+        backbone["shuffle_orders"] = False
+
+
 def configure_phase4_data(split, methods):
     if methods & RAW_DEPTH_METHODS:
         from pointcept.datasets.transform import TRANSFORMS
@@ -55,6 +65,8 @@ def configure_phase4_data(split, methods):
                 step["keys"] = tuple(dict.fromkeys((*step["keys"], *keys)))
         if "b1_input_518" in methods and step["type"] == "ImageResize":
             step["size"] = [518, 924]
+        if methods & {"b1_local_hires_control", "b1_local_hires_dino"} and step["type"] == "ImageResize":
+            step["size"] = [756, 1344]
         if methods & ({"b5_dinov2_matched_size", "b5_dinov3_vitl16"} | BACKBONE_METHODS) and step["type"] == "ImageResize":
             step["size"] = [448, 672]  # Divisible by both 14 and 16.
 

@@ -92,11 +92,15 @@ class TrueBidirectionalInteraction(nn.Module):
         self.img_refine = nn.Conv2d(image_channels * 2, image_channels, 1)
         nn.init.zeros_(self.i2p.weight)
 
-    def forward(self, point_feat, img_grid, pix_xy, valid_mask):
+    def forward(self, point_feat, img_grid, pix_xy, valid_mask, *, bidirectional=True):
         """point_feat: (N, C), img_grid: (C, H, W), pix_xy: (N, 2) token coords."""
         _, h, w = img_grid.shape
         msg_grid = torch.zeros_like(img_grid)
-        if valid_mask.any():
+        if not bidirectional:
+            channels = self.p2i.in_features
+            index = torch.arange(channels, device=img_grid.device) % img_grid.shape[0]
+            msg_grid = self.p2i(img_grid[index].permute(1, 2, 0)).permute(2, 0, 1)
+        elif valid_mask.any():
             px = pix_xy[valid_mask, 0].round().long().clamp(0, w - 1)
             py = pix_xy[valid_mask, 1].round().long().clamp(0, h - 1)
             cells = py * w + px

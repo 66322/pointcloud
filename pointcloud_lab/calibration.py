@@ -8,19 +8,14 @@ from .common import fresh_dir, read_json, write_json
 from .metrics import confusion, scores
 
 
-def export_tta(tester, output, samples, condition, identity):
+def original_point_scores(tester, start=0):
     import torch
     from pointcept.datasets.utils import collate_fn
-    from .training_protocol import sample_seed
 
-    shards = output / "calibration"
-    shards.mkdir()
-    frames = []
     classes = tester.cfg.data.num_classes
-    total = np.zeros((classes, classes), dtype=np.int64)
     tester.model.eval()
     with torch.inference_mode():
-        for ordinal, pack in enumerate(tester.test_loader):
+        for ordinal, pack in enumerate(tester.test_loader, start):
             frame = pack[0]
             name, labels = frame["name"], frame["segment"]
             probabilities = torch.zeros((len(labels), classes), device="cuda")
@@ -36,17 +31,28 @@ def export_tta(tester, output, samples, condition, identity):
             if "origin_segment" in frame:
                 probabilities = probabilities[frame["inverse"]]
                 labels = frame["origin_segment"]
-            labels = np.asarray(labels, dtype=np.int64)
-            total += confusion(probabilities.argmax(-1).cpu().numpy(), labels, classes)
-            valid = np.flatnonzero(labels >= 0)
-            if samples and len(valid) > samples:
-                rng = np.random.default_rng(sample_seed(20261101, ordinal))
-                valid = np.sort(rng.choice(valid, samples, replace=False))
-            filename = f"{ordinal:06d}.npz"
-            np.savez_compressed(shards / filename,
-                                logits=probabilities[valid].clamp_min(1e-12).log().cpu().numpy(),
-                                targets=labels[valid])
-            frames.append({"id": str(name), "file": filename, "points": len(valid)})
+            yield ordinal, str(name), probabilities, np.asarray(labels, dtype=np.int64).reshape(-1)
+
+
+def export_tta(tester, output, samples, condition, identity):
+    from .training_protocol import sample_seed
+
+    shards = output / "calibration"
+    shards.mkdir()
+    frames = []
+    classes = tester.cfg.data.num_classes
+    total = np.zeros((classes, classes), dtype=np.int64)
+    for ordinal, name, probabilities, labels in original_point_scores(tester):
+        total += confusion(probabilities.argmax(-1).cpu().numpy(), labels, classes)
+        valid = np.flatnonzero(labels >= 0)
+        if samples and len(valid) > samples:
+            rng = np.random.default_rng(sample_seed(20261101, ordinal))
+            valid = np.sort(rng.choice(valid, samples, replace=False))
+        filename = f"{ordinal:06d}.npz"
+        np.savez_compressed(shards / filename,
+                            logits=probabilities[valid].clamp_min(1e-12).log().cpu().numpy(),
+                            targets=labels[valid])
+        frames.append({"id": name, "file": filename, "points": len(valid)})
     write_json(shards / "manifest.json", {
         "schema": 1, "condition": condition, "frames": frames, "checkpoint": identity,
         "score_type": "log_of_pointwise_tta_mean_probability", "samples_per_frame": samples,

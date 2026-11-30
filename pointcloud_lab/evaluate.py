@@ -7,7 +7,7 @@ from pathlib import Path
 from types import MethodType
 
 from .common import fresh_dir, git_state, read_json, select_infos, timestamp, write_json
-from .eval_conditions import condition_description
+from .eval_conditions import condition_description, local_occlusion_description
 from .phase4_methods import DEPTH_METHODS, PHASE4_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 
 
@@ -29,6 +29,10 @@ def main():
                         help="Use identity geometric augmentation with the normal test voxelization")
     parser.add_argument("--feature-audit", type=Path,
                         help="Profile original-point DINO patches and darkening; compare this matched no-vision cache")
+    parser.add_argument("--ordered-memory-config", type=Path, help="Evaluate causal score memory after full TTA")
+    parser.add_argument("--resume-temporal", action="store_true", help="Continue the registered ordered evaluation")
+    parser.add_argument("--local-occlusion", choices=("box", "stripe"))
+    parser.add_argument("--local-occlusion-fraction", type=float, choices=(.25, .5))
     parser.add_argument("--trained-run", help="Completed lab training directory; install its saved treatment")
     parser.add_argument("--camera-count", type=int, choices=(0, 1, 3, 6), default=6)
     parser.add_argument("--pixel-shift-x", type=float, default=0.0)
@@ -43,6 +47,20 @@ def main():
     parser.add_argument("--allow-upstream-drift", action="store_true",
                         help="Compatibility option; upstream commit is now recorded, not gated")
     args = parser.parse_args()
+    if bool(args.local_occlusion) != bool(args.local_occlusion_fraction):
+        parser.error("Local occlusion needs both a pattern and a fraction")
+    if args.local_occlusion and (args.camera_count != 6 or args.pixel_shift_x or args.counterfactual
+                                 or args.proposal_condition or args.ordered_memory_config or args.feature_audit
+                                 or args.calibration_samples_per_frame is not None):
+        parser.error("Use an independent complete-camera local-occlusion condition")
+    if args.resume_temporal and args.ordered_memory_config is None:
+        parser.error("Temporal resume requires the saved ordered memory protocol")
+    if args.ordered_memory_config and (
+            args.trained_run or args.feature_audit or args.proposal_condition or args.counterfactual
+            or args.single_augmentation or args.injection_stages != "all" or args.pixel_shift_x
+            or args.reference_predictions or args.calibration_samples_per_frame is not None):
+        parser.error("Ordered memory uses the registered pretrained DITR TTA conditions")
+    memory_config = read_json(args.ordered_memory_config) if args.ordered_memory_config else None
     if args.feature_audit:
         args.feature_audit = args.feature_audit.resolve(strict=True)
         if (args.trained_run or args.camera_count != 6 or args.pixel_shift_x or args.injection_stages != "all"
@@ -99,7 +117,9 @@ def main():
                                  for k, v in (("camera_order", "normal"), ("dx", 0), ("dy", 0))):
         raise ValueError("Official assignment cannot silently apply an intervention")
     upstream = git_state(paths["ditr_root"])
-    output = fresh_dir(args.out)
+    output = Path(args.out).resolve() if args.resume_temporal else fresh_dir(args.out)
+    if args.resume_temporal and read_json(output / "status.json")["status"] != "running":
+        raise ValueError("Only an interrupted ordered evaluation can be resumed")
     write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
     try:
         os.environ.setdefault("HF_HOME", paths["hf_cache"])
@@ -121,8 +141,17 @@ def main():
         )
         from .phase4_data import (
             PastFrameReader, PointMetadataReader, SemanticInterventionReader, configure_phase4_data,
+            configure_point_backbone,
         )
         from pointcept.utils.logger import get_root_logger
+
+        prepared, source_tokens = None, tokens
+        if memory_config is not None:
+            from .ordered_memory import prepare
+
+            prepared = prepare(paths, tokens, output, memory_config, condition_description(args.camera_count, 0),
+                               args.resume_temporal)
+            source_tokens = tokens[prepared[0].cursor:]
 
         cfg = default_config_parser(paths["config"], {
             "save_path": output.as_posix(), "weight": paths["weight"],
@@ -137,6 +166,7 @@ def main():
                 cfg.data.test.type = "ProposalSemanticSTF"
         if phase4:
             configure_phase4_data(cfg.data.test, {trained["method"]})
+            configure_point_backbone(cfg.model.backbone, trained["method"])
         if args.single_augmentation:
             cfg.data.test.test_cfg.aug_transform = [[]]
         cfg.resume = False
@@ -213,6 +243,17 @@ def main():
                         return forward(dict(data, image=images))
 
                     model.forward = MethodType(forward_intervened, model)
+                if args.local_occlusion:
+                    from .phase4_multimodal import local_image_condition
+
+                    forward = model.forward
+
+                    def forward_occluded(self, data):
+                        generator = torch.Generator(device="cpu").manual_seed(experiment.get("seed", 20261101) + 137)
+                        occluded = local_image_condition(data, generator, args.local_occlusion, args.local_occlusion_fraction)
+                        return forward(occluded)
+
+                    model.forward = MethodType(forward_occluded, model)
                 if trained is None and (args.camera_count != 6 or args.pixel_shift_x):
                     from .eval_conditions import EvaluationAssignment
                     original.assign_image_feat = EvaluationAssignment(
@@ -242,7 +283,7 @@ def main():
                 else:
                     dataset = build_dataset(cfg.data.test)
                     full_infos = dataset.data_list
-                    dataset.data_list = select_infos(full_infos, tokens=tokens)
+                    dataset.data_list = select_infos(full_infos, tokens=source_tokens)
                     from .raw_cache import attach_raw_cache
                     cached = attach_raw_cache(dataset, None if point_only else paths.get("decoded_val_cache"))
                     if proposal:
@@ -274,6 +315,11 @@ def main():
                 )
                 return TimedFrameLoader(loader, image_cache, get_root_logger().info)
 
+        evidence_condition = ({"proposal_condition": condition, "external": external} if proposal
+                              else condition_description(args.camera_count, args.pixel_shift_x))
+        if args.local_occlusion:
+            evidence_condition["local_occlusion"] = local_occlusion_description(
+                args.local_occlusion, args.local_occlusion_fraction)
         write_json(output / "provenance.json", {
             "created_at": timestamp(), "experiment": experiment, "paths": paths,
             "lab_git": git_state(Path(__file__).resolve().parents[1]), "upstream_git": upstream,
@@ -288,11 +334,11 @@ def main():
             "training_experiment": trained,
             "injection_stages": args.injection_stages,
             "single_augmentation": args.single_augmentation,
+            "ordered_memory": memory_config,
             "feature_audit_no_vision": str(args.feature_audit) if args.feature_audit else None,
             "counterfactual": args.counterfactual,
             "counterfactual_train_ids": args.counterfactual_class,
-            "evaluation_condition": ({"proposal_condition": condition, "external": external} if proposal
-                                     else condition_description(args.camera_count, args.pixel_shift_x)),
+            "evaluation_condition": evidence_condition,
             "execution": {
                 "raw_io_threads": args.io_workers, "prefetch_frames": args.prefetch_frames,
                 "dataloader_processes": 0, "transform_order_and_rng": "original sequential",
@@ -306,6 +352,16 @@ def main():
             raise RuntimeError("DINO freeze audit failed")
         torch.cuda.reset_peak_memory_stats()
         import time
+        if prepared is not None:
+            from .ordered_memory import evaluate as evaluate_memory
+
+            started = time.perf_counter()
+            result = evaluate_memory(tester, prepared, paths, tokens)
+            write_json(output / "runtime.json", {"wall_seconds_this_invocation": time.perf_counter() - started,
+                                                  "peak_allocated_bytes": torch.cuda.max_memory_allocated()})
+            write_json(output / "summary.json", result)
+            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+            return
         if args.feature_audit:
             from .run_diagnostics import run_feature_audit
 

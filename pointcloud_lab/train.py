@@ -56,7 +56,7 @@ def main():
         from .training_models import after_treatment_update, backward_treatment, install_treatment, load_full_state
         from .training_data import PairedDataset, EpochSampler, PairedCollator, initialize_worker
         from .training_setup import build_training_scheduler, configure_optimizer
-        from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data
+        from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data, configure_point_backbone
 
         cfg = default_config_parser(paths["config"], {
             "save_path": str(output), "weight": paths["weight"], "resume": False,
@@ -67,6 +67,7 @@ def main():
         for split in ("train", "val", "test"):
             cfg.data[split].data_root = paths["data_root"]
         configure_phase4_data(cfg.data.train, {args.method})
+        configure_point_backbone(cfg.model.backbone, args.method)
         if protocol.get("proposal_inputs"):
             from .proposal_data import configure_fields
             configure_fields(cfg.data.train)

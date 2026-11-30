@@ -82,6 +82,11 @@ EXPERIMENT_REGISTRY = {
         "record": "records/experiments/coverage_overlap_range_pilot100_20261101/summary.json",
         "status": "独立模块单元测试通过",
     },
+    "EXP-B-TIME-ONLINE": {
+        "line": "T", "b_id": "B21,B22", "nature": "完整 TTA 后的分数级时间记忆及无记忆对照",
+        "module": "pointcloud_lab/ordered_memory.py", "config": "configs/training/phase4_ordered_memory.json",
+        "record": None, "status": "独立模块单元测试通过", "real_cuda_verified": False,
+    },
     "B20_mma_lts_calibration": {
         "line": "M", "b_id": "B20.1", "nature": "熵难度代理的全局、局部和缺失感知温度缩放",
         "module": "pointcloud_lab/calibration.py",
@@ -156,16 +161,34 @@ B_IMPLEMENTATION = {**dict.fromkeys(range(1, 6), "image_branch"), 6: "point_bran
                     22: "phase4_data", 23: "phase4_sampling", 24: "extensions_b23_b25", 25: "validity"}
 
 CONTINUATION_DETAIL = {
+    "b1_anyup_official": "原论文 AnyUp 官方源码和原版权重，冻结后对 DITR ViT-L 特征 2× 重采样。",
+    "b1_grid_2x_linear": "相同几何尺寸和最近点赋值的 2× 双线性特征格对照。",
+    "b1_local_hires_control": "756×1344 输入下采样后只重采样粗分辨率特征。",
+    "b1_local_hires_dino": "真实高输入裁剪，同 DINO 主干重新编码相机内部点投影区域。",
+    "b3_uniform_detail": "同一高频增强核对所有 Patch 均匀作用。",
+    "b3_geometry_depth_detail": "真实投影点的相邻 Patch 光轴深度跳变调节高频增益。",
     "b4_backbone_adapter": "冻结视觉主干，ViT 各块输出增加零初始化瓶颈残差。",
     "b6_exact_knn": "相同门控使用完整可见点树的严格 Euclidean 1NN。",
     "b6_multiscale_knn": "严格 4/16 双尺度逆距离传播，记录局部半径，仅更新不可见点。",
+    "b6_window_256": "用原生 PTv3 配置把编码和解码窗口等比设置为 256。",
+    "b6_window_512": "用原生 PTv3 配置把编码和解码窗口设置为 512。",
+    "b6_morton_fixed": "固定 Morton Z 码序列化和窗口，关闭随机次序。",
+    "b6_hilbert_fixed": "按相同窗口固定 Hilbert 序列化，关闭随机次序。",
     "b7_normals_curvature": "严格 16 邻域 PCA 法线、曲率与平面性，退化面法线抑制。",
     "b7_fourier_xyz": "现有 xCPE 上加四个频率的三维 Fourier 坐标残差。",
     "b7_point_voxel_range": "按原生环号和环绕方位角汇聚，并与稀疏体素特征联合更新原点。",
+    "b10_factorized_control": "共享及私有分路结构与单模态监督对照。",
+    "b10_shared_private": "对齐共享项并惩罚共享与私有冗余，参与真实分割前向。",
     "b12_coarse_to_fine": "9 个粗候选的软后验中心决定第二次 9 候选连续采样位置。",
     "b13_raw_depth_3x3": "在 2D 增强后、任何体素化前用完整原始点建 3×3 光轴深度缓冲。",
     "b14_geometry_only": "仅用光轴深度一致性构造候选权重及可靠性。",
     "b14_semantic_only": "仅用点云与图像分类概率相似度选择候选，类别头有投影点监督。",
+    "b17_oneway_matched": "与双向相同模块和参数量，视觉图更新输入来自图像而非点特征。",
+    "b17_conflict_suppress": "以两路类别证据的连续相似度衰减视觉残差。",
+    "b17_conflict_reject": "两路 top-1 类别冲突时拒绝视觉残差。",
+    "b18_local_projected_mask": "遮挡几何只阻断投影点对应，RGB 保持原样。",
+    "b18_local_rgb_occlusion": "训练随机方形 RGB 遮挡及同位置投影屏蔽。",
+    "b18_local_rgb_stripes": "训练随机竖向条带 RGB 遮挡及同位置投影屏蔽。",
 }
 
 
@@ -181,6 +204,8 @@ for method in PHASE4_METHODS:
         status, evidence = "存在明确阻塞条件", None
     elif external:
         status, evidence = "独立训练配置已完成", "外部资源接口静态核对，实际权重待验证"
+        if method == "b1_anyup_official":
+            evidence = "官方权重本地 CPU 1024 通道前向及严格重载通过，真实帧和 CUDA 待验证"
     else:
         status, evidence = "本地模拟集成测试通过", "tests/test_batches_7_8_9.py / unified_runner mock"
     path = None if blocked else f"configs/training/b_suite/{config}.json"
