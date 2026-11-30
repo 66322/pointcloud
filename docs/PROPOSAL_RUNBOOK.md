@@ -24,6 +24,8 @@ git clone --branch main https://github.com/66322/pointcloud.git "$phase5"
 cd "$phase5"
 cp "$project/configs/paths.local.json" configs/paths.local.json
 ln -s "$project/runs" runs
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate pointcept-torch2.5.0-cu12.4
 prior="$project/runs/phase4_full_20261130_r01"
 CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.phase4_audit --run "$prior"
 ~~~
@@ -55,6 +57,13 @@ SemanticKITTI 优先在 `/home/jovyan/zzx/pointcloud_data/` 下准备原始包�
 
 SemanticKITTI DITR 基准使用作者 ViT-L 权重及其固定配置版本。源代码为 `f66d1dadb82e97ded7750567a043e4783305b01c`，可放独立工作树并在路径配置指向该根。原生冻结 DINO 需要本地缓存 `vit_large_patch14_reg4_dinov2`，现有 nuScenes 合并权重保留原用途。独立 PTv3 配置允许从头训练，或明确提供匹配的 19 类权重。两个训练条件采用同样的单卡 batch、轮数、种子和作者 AdamW/OneCycle 配方。运行依赖现有 Pointcept PyTorch/CUDA、spconv、FlashAttention、torch-scatter、timm 与图像处理依赖。完整训练保存滚动 `model_last.pth`。轮数和有效批次数进入回执。[作者代码与依赖](https://github.com/RWTHVision/ditr/tree/f66d1dadb82e97ded7750567a043e4783305b01c) · [作者 SemanticKITTI 权重与配置](https://huggingface.co/rwthvision/ditr/tree/main/semantic_kitti/semseg-ptv3_dino-L)
 
+~~~bash
+model_root=/home/jovyan/zzx/pointcloud_repro/weights
+HF_HOME="$model_root/hf_cache" hf download rwthvision/ditr --revision 054f3ed \
+  semantic_kitti/semseg-ptv3_dino-L/model/model_best.pth \
+  semantic_kitti/semseg-ptv3_dino-L/config.py --local-dir "$model_root"
+~~~
+
 | 后续数据 | 下载与评测准备 |
 |---|---|
 | SemanticSTF | 复用已解包的 250 帧 val、`val/val.txt`、左相机 RGB 和校正标定。几何统计按原生有效点和九共同类分别计算。扩展原生训练时沿用官方划分和原生映射。部署若缺 RGB 或标定，按帧配对原始 STF。[SemanticSTF 发布](https://github.com/xiaoaoran/SemanticSTF#dataset) · [原始 STF](https://github.com/princeton-computational-imaging/SeeingThroughFog) |
@@ -69,7 +78,7 @@ CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.semantic_kitti_benchmark inspec
 
 ### 使用 GPU 0 和 1 的后续队列
 
-拿到 Phase 4 终态及诊断回执后，优先核查同权重、同视角、同 TTA 的历史结果。确认缺哪项再选正式组。需要全六路 D2 补跑时加入 `--group EXP-HET-D2-CLEAN`。`--after` 等待既有控制器和批次，多个 Phase 5 组由同一控制器派发。固定前视、随机一路与完整六路都评同一矩阵，独立 PTv3 只推理一次。
+拿到 Phase 4 终态及诊断回执后，优先核查同权重、同视角、同 TTA 的历史结果。只缺一项 D2 时，使用 `--group EXP-HET-D2 --method only_back` 这种单条件选法。需要全六路 D2 补跑时加入 `--group EXP-HET-D2-CLEAN`。`--after` 等待既有控制器和批次，多个 Phase 5 组由同一控制器派发。固定前视、随机一路与完整六路都评同一矩阵，独立 PTv3 只推理一次。
 
 ~~~bash
 suite=configs/training/phase5_heterogeneous_suite.json
@@ -78,6 +87,8 @@ python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-D2 --group EXP
 bash scripts/start_campaign.sh phase5_het_gpu_20261201_r01 --plan "$suite" \
   --group EXP-HET-D2 --group EXP-HET-P1-A --after "$prior"
 ~~~
+
+`--group EXP-HET-P1-A-10EP` 采用同一矩阵和原始初始化，单独登记十轮。选择新 run ID，由同一锁在上批终态后派发。历史覆盖的固定前视首个 CPU 条件复用 `pointcloud_lab.view_coverage --condition only_front --outage persistent`，按真实时间戳记录，不与旧 D4 的三路结果合并。
 
 原生 SemanticKITTI 另跑，`prior` 指已先执行的 Phase 5 GPU 批次，或直接指实际最后一批现有 GPU 作业。以作者对应权重完成一次真实验证帧检查，通过后移除 `--limit 1`，用新的 run ID 进行完整验证。`--mode ditr_off` 同一权重遮蔽图像，`--mode ptv3` 加载独立点云权重。
 

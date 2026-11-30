@@ -8,6 +8,7 @@
 
 | 目录 | 已归档的证据 |
 |---|---|
+| [het_d1_semanticstf_val_20261201](het_d1_semanticstf_val_20261201/README.md) | 本地 CPU 实测 250 帧原图几何覆盖，按天气、原始标签和九共同类分层 |
 | [view_assignment_fullval_20261101_r02](view_assignment_fullval_20261101_r02/README.md) | 原权重mean82.64、first82.55；完成回执与结果表 |
 | [finetune_stage1_20261101_r02](finetune_stage1_20261101_r02/README.md) | 四组两轮微调最终mIoU、成功更新、completed回执 |
 | [multi_route_20261101_r01](multi_route_20261101_r01/README.md) | 11组clean、4项缺相机结果、2组失败、分时进度和重启接续；两份完整逐类JSON |

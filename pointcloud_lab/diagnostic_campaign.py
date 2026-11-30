@@ -35,7 +35,7 @@ def split_scenes(infos, samples, config, seed):
             "frame_scenes": dict(fit + evaluation)}
 
 
-def diagnostic_jobs(stage, config, output, prerequisites=()):
+def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None):
     jobs = []
     def add(suffix, task, kind, deps=(), **settings):
         identifier = f"{stage}__{suffix}"
@@ -52,8 +52,9 @@ def diagnostic_jobs(stage, config, output, prerequisites=()):
         from .het_coverage import CONDITIONS
 
         for condition in CONDITIONS:
-            if (condition == "clean") == (stage == "EXP-HET-D2-CLEAN"):
+            if (condition == "clean") == (stage == "EXP-HET-D2-CLEAN") and method in {None, condition}:
                 add(condition, "het_eval", "diag_eval", het_condition=condition)
+                jobs[-1]["method"] = condition
         return jobs
     if stage == "EXP-D4":
         for outage in ("current-only", "persistent"):

@@ -16,7 +16,7 @@ from pointcloud_lab.phase4_audit import audit
 from pointcloud_lab.phase4_campaign import command, expand
 from pointcloud_lab.phase4_multimodal import partial_camera_data
 from pointcloud_lab.point_branch import PointVoxelRangeInteraction
-from pointcloud_lab.proposal_data import camera_geometry, route_groups
+from pointcloud_lab.proposal_data import camera_geometry, prepare_frame, route_groups
 from pointcloud_lab.proposal_model import ProposalFusion, encode_views
 from pointcloud_lab.semantic_kitti_benchmark import inspect
 
@@ -85,6 +85,17 @@ class Phase5Tests(unittest.TestCase):
             self.assertEqual(report["reference_front_invisible"]["segmentation"]["confusion"], [[0, 0], [1, 0]])
             self.assertEqual(report["all"]["all_points"]["covered"], len(chosen))
 
+    def test_heterogeneous_rgb_resize_scales_pixels_and_intrinsics(self):
+        cams = {name: camera() for name in ("front", "back")}
+        raw = {"name": "frame", "coord": np.array([[3, 2, 1], [5, 2, 1]], dtype=np.float32),
+               "strength": np.ones((2, 1)), "segment": np.array([0, 1]),
+               "image": [np.zeros((4, 4, 3), dtype=np.uint8), np.zeros((8, 8, 3), dtype=np.uint8)]}
+        out = prepare_frame(raw, cams, "clean", output_hw=(8, 8), calibration=True)
+        self.assertEqual(out["image"].shape, (2, 8, 8, 3))
+        np.testing.assert_array_equal(out["image_mask"], [[True, True], [False, True]])
+        np.testing.assert_allclose(out["image_coord"][0], [[6, 4], [3, 2]])
+        np.testing.assert_allclose(out["lab_camera_intrinsics"][0, 0].diagonal(), [2, 2, 1])
+
     def test_partial_training_and_native_64_ring_range(self):
         for count in (0, 1, 5):
             data = {"offset": torch.tensor([2, 5]), "coord": torch.zeros(5, 3),
@@ -126,10 +137,15 @@ class Phase5Tests(unittest.TestCase):
         out = Path("preview")
         _, diag, _ = expand(suite, ROOT, out)
         self.assertEqual(Counter(job["kind"] for job in diag), {"cpu_diag": 2, "diag_eval": 6})
+        _, remaining, _ = expand(suite, ROOT, out, ["EXP-HET-D2"], method="only_back")
+        self.assertEqual([j["het_condition"] for j in remaining], ["only_back"])
         protocols, jobs, _ = expand(suite, ROOT, out, ["EXP-HET-P1-A"])
         by_id = {job["id"]: dict(job, gpu="0") for job in jobs}
         self.assertEqual(Counter(job["kind"] for job in jobs), {"train": 4, "eval": 22})
         self.assertEqual(len({p["epochs"] for p in protocols.values()}), 1)
+        longer, verification, _ = expand(suite, ROOT, out, ["EXP-HET-P1-A-10EP"])
+        self.assertEqual({p["epochs"] for p in longer.values()}, {10})
+        self.assertEqual(Counter(job["kind"] for job in verification), {"train": 4, "eval": 22})
         for job in by_id.values():
             argv = command(job, out, by_id, 6019)
             if job["kind"] == "eval":

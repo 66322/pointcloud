@@ -9,6 +9,8 @@
     {"id": "EXP-HET-D2", "task": "diagnostics", "tier": "eval_only", "deps": []},
     {"id": "EXP-HET-D2-CLEAN", "task": "diagnostics", "tier": "eval_only", "default": false, "deps": []},
     {"id": "EXP-HET-P1-A", "task": "het_training", "tier": "train_2ep", "default": false, "deps": [],
-      "config": "configs/training/phase5_view_training.json"}
+      "config": "configs/training/phase5_view_training.json"},
+    {"id": "EXP-HET-P1-A-10EP", "task": "het_training", "tier": "train_10ep", "default": false, "deps": [],
+      "config": "configs/training/phase5_view_training.json", "epochs": 10}
   ]
 }

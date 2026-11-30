@@ -180,13 +180,35 @@ def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration
     return output
 
 
-def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False):
+def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False, neighbors=None, output_hw=None):
     selected = retained_indices(raw["coord"], str(raw["name"]), condition)
     frame = {k: raw[k][selected] for k in ("coord", "strength", "segment")}
     frame["name"] = raw["name"]
-    frame["image"] = corrupt_image(raw["image"], condition)
-    frame.update(camera_geometry(frame["coord"], cameras, frame["image"].shape[1:3],
-                                 condition, keep_names, calibration=calibration))
+    images = raw["image"]
+    if len(images) != len(cameras):
+        raise ValueError("RGB input and calibration must have the same camera order and count")
+    if output_hw is None:
+        if not isinstance(images, np.ndarray) or images.ndim != 4:
+            raise ValueError("Per-camera native sizes require an explicit network input size")
+        geometry = camera_geometry(frame["coord"], cameras, images.shape[1:3], condition, keep_names,
+                                   calibration=calibration, neighbors=neighbors)
+    else:
+        from PIL import Image
+
+        h, w = output_hw
+        if min(h, w) <= 0:
+            raise ValueError("Expected positive network image dimensions")
+        sizes = np.asarray([img.shape[:2] for img in images]).reshape(-1, 2)
+        geometry = camera_geometry(frame["coord"], cameras, sizes, condition, keep_names,
+                                   calibration=calibration, neighbors=neighbors)
+        scale = np.asarray([w, h], dtype=np.float32) / sizes[:, ::-1]
+        geometry["image_coord"] = (geometry["image_coord"] * scale).astype(np.float32)
+        if calibration:
+            geometry["lab_camera_intrinsics"][0, :, :2, :] *= scale[..., None]
+        images = (np.stack([np.asarray(Image.fromarray(img).resize((w, h), Image.Resampling.BILINEAR))
+                            for img in images]) if cameras else np.empty((0, h, w, 3), dtype=np.uint8))
+    frame["image"] = corrupt_image(images, condition)
+    frame.update(geometry)
     frame["lab_depth_ok"] = np.array([condition not in ALIGN and condition not in SE3_CONDITIONS
                                      and condition != "se3_train"], dtype=bool)
     return frame

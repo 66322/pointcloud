@@ -52,13 +52,16 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                     pending[stage_id] = "统一训练矩阵需要全部直接对照"
                     continue
                 spec = read_json(root / stage["config"])
+                if "epochs" in stage:
+                    spec = dict(spec, id=f"het_p1a_{stage['epochs']}ep", epochs=stage["epochs"])
                 batch, cohort = het_training_jobs(stage_id, spec, output)
                 jobs.extend(batch)
                 protocols.update(cohort)
                 terminal[stage_id] = [j["id"] for j in batch]
                 continue
             if stage.get("task") in {"diagnostics", "view_coverage"}:
-                if method or any(dep in pending for dep in deps):
+                selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN"}
+                if (method and not selectable) or any(dep in pending for dep in deps):
                     pending[stage_id] = "独立诊断或前置依赖不可用"
                     continue
                 if resources is not None:
@@ -74,7 +77,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                             continue
                 prior = [key for dep in deps for key in terminal[dep]]
                 config = read_json(root / stage["config"]) if "config" in stage else {}
-                batch = diagnostic_campaign.diagnostic_jobs(stage_id, config, output, prior)
+                batch = diagnostic_campaign.diagnostic_jobs(stage_id, config, output, prior, method=method)
                 jobs.extend(batch)
                 terminal[stage_id] = [j["id"] for j in batch]
                 continue
