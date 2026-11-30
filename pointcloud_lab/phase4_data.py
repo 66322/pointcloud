@@ -4,7 +4,11 @@ from functools import partial
 import numpy as np
 
 from .common import resolve_raw
-from .phase4_methods import BACKBONE_METHODS, DEPTH_METHODS, HISTORY_METHODS, POINT_ONLY_METHODS, RING_METHODS
+from .phase4_methods import (
+    BACKBONE_METHODS, DEPTH_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RING_METHODS, TEMPORAL_METHODS,
+)
+
+PAST_IMAGE_HW = (378, 672)
 
 
 def configure_phase4_data(split, methods):
@@ -25,8 +29,12 @@ def configure_phase4_data(split, methods):
             keys = ("lab_depth",) if methods & DEPTH_METHODS else ()
             if methods & RING_METHODS:
                 keys += ("lab_ring", "lab_scan_index")
-            if methods & HISTORY_METHODS:
+            if methods & TEMPORAL_METHODS:
                 keys += ("lab_history",)
+            if methods & PAST_IMAGE_METHODS:
+                keys += ("lab_past_coord", "lab_past_mask")
+                if step["type"] == "Collect":
+                    keys += ("lab_past_image", "lab_past_age")
             if keys:
                 step["keys"] = tuple(dict.fromkeys((*step["keys"], *keys)))
         if "b1_input_518" in methods and step["type"] == "ImageResize":
@@ -65,6 +73,40 @@ class PointMetadataReader:
         return raw
 
 
+class SemanticInterventionReader:
+    """Paint a single diagnostic region before resize and all TTA fragments."""
+
+    def __init__(self, dataset, mode, classes, cached=None):
+        self.reader = cached if cached is not None else partial(type(dataset).get_data, dataset)
+        self.mode = mode
+        self.classes = tuple(classes)
+
+    def __call__(self, index):
+        import cv2
+
+        raw = self.reader(index)
+        target = np.isin(raw["segment"], self.classes)
+        images = raw["image"].copy()
+        _, h, w, _ = images.shape
+        footprint = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+        for camera, image in enumerate(images):
+            coords = raw["image_coord"][:, camera]
+            valid = (target & raw["image_mask"][:, camera] & np.isfinite(coords).all(1))
+            x, y = np.rint(coords[valid]).astype(np.int64).T
+            inside = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+            mask = np.zeros((h, w), dtype=np.uint8)
+            mask[y[inside], x[inside]] = 1
+            region = cv2.dilate(mask, footprint).astype(bool)
+            if not region.any():
+                continue
+            if self.mode == "class_erase":
+                image[region] = np.rint(image.mean(axis=(0, 1))).astype(image.dtype)
+            else:
+                texture = np.roll(image, max(1, w // 2), axis=1)
+                image[region] = texture[region]
+        return dict(raw, image=images)
+
+
 def previous_in_scene(current, by_sample, metadata):
     sample = metadata[current["token"]]
     previous_token = sample["prev"]
@@ -77,13 +119,58 @@ def previous_in_scene(current, by_sample, metadata):
     return previous
 
 
-class PastLidarReader:
+class ImmutableImages(np.ndarray):
+    """TTA shares an immutable array of past images across frame fragments."""
+
+    def __deepcopy__(self, memo):
+        memo[id(self)] = self
+        return self
+
+
+def previous_images(xyz, current, previous, data_root, output_hw=PAST_IMAGE_HW):
+    from PIL import Image
+    from .geometry import project
+    from .view_coverage import previous_coordinates
+
+    names = tuple(current["cams"])
+    h, w = output_hw
+    images = np.zeros((1, len(names), 3, h, w), dtype=np.float32)
+    pixels = np.zeros((len(xyz), len(names), 2), dtype=np.float32)
+    visibility = np.zeros((len(xyz), len(names)), dtype=bool)
+    ages = np.zeros((1, len(names)), dtype=np.float32)
+    if previous is not None:
+        rebased = previous_coordinates(xyz, current, previous)
+        current_us = round(current["timestamp"] * 1_000_000)
+        mean = np.asarray([.485, .456, .406], dtype=np.float32)
+        std = np.asarray([.229, .224, .225], dtype=np.float32)
+        for index, name in enumerate(names):
+            camera = previous["cams"].get(name)
+            if camera is None:
+                continue
+            age = (current_us - camera["timestamp"]) / 1_000_000
+            if not 0 < age < 1.5:
+                continue
+            with Image.open(resolve_raw(data_root, camera["data_path"])) as source:
+                src_w, src_h = source.size
+                uv, mask = project(rebased, camera, (src_h, src_w))
+                if not mask.any():
+                    continue
+                rgb = np.asarray(source.convert("RGB").resize((w, h), Image.Resampling.BILINEAR), dtype=np.float32)
+            pixels[mask, index] = uv[mask] * np.asarray([w / src_w, h / src_h])
+            visibility[:, index] = mask
+            images[0, index] = ((rgb / 255 - mean) / std).transpose(2, 0, 1)
+            ages[0, index] = age
+    return {"lab_past_image": images.view(ImmutableImages), "lab_past_coord": pixels,
+            "lab_past_mask": visibility, "lab_past_age": ages}
+
+
+class PastFrameReader:
     """Pair each current keyframe with its actual preceding scene keyframe.
 
     Pairing uses acquisition metadata before augmentation. The model receives
     invariant point distances, intensities and age, and never mutates state.
     """
-    def __init__(self, dataset, path=None, cached=None, full_infos=None):
+    def __init__(self, dataset, path=None, cached=None, full_infos=None, *, read_images=False):
         from .common import read_json
 
         self.dataset = dataset
@@ -91,6 +178,7 @@ class PastLidarReader:
         self.by_sample = {info["token"]: info for info in (dataset.data_list if full_infos is None else full_infos)}
         samples = read_json(path or resolve_raw(dataset.data_root, "v1.0-trainval/sample.json"))
         self.metadata = {sample["token"]: sample for sample in samples}
+        self.read_images = read_images
 
     def __call__(self, index):
         from scipy.spatial import cKDTree
@@ -115,4 +203,6 @@ class PastLidarReader:
                 history[valid, 3] = old[row[valid], 3] / 255
                 history[valid, 4] = np.linalg.norm(old[row[valid], :3], axis=1) / 50.
         raw["lab_history"] = history
+        if self.read_images:
+            raw.update(previous_images(xyz, current, previous, self.dataset.data_root))
         return raw

@@ -9,7 +9,7 @@ import sys
 import time
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
-from .phase4_methods import DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, RING_METHODS, HISTORY_METHODS, POINT_ONLY_METHODS
+from .phase4_methods import DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 from .training_protocol import METHODS, validate_protocol
 
 
@@ -53,10 +53,10 @@ def main():
         from pointcept.datasets import build_dataset, point_collate_fn
         from pointcept.utils.optimizer import build_optimizer
         from .model_init import checkpoint_only_dino_init
-        from .training_models import backward_treatment, install_treatment, load_full_state
+        from .training_models import after_treatment_update, backward_treatment, install_treatment, load_full_state
         from .training_data import PairedDataset, EpochSampler, PairedCollator, initialize_worker
         from .training_setup import build_training_scheduler, configure_optimizer
-        from .phase4_data import PastLidarReader, PointMetadataReader, configure_phase4_data
+        from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data
 
         cfg = default_config_parser(paths["config"], {
             "save_path": str(output), "weight": paths["weight"], "resume": False,
@@ -88,8 +88,9 @@ def main():
                                               protocol.get("proposal_training", "mixed"))
         elif args.method in DEPTH_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, args.method, cached)
-        elif args.method in HISTORY_METHODS:
-            dataset.get_data = PastLidarReader(dataset, paths.get("nuscenes_samples"), cached)
+        elif args.method in TEMPORAL_METHODS:
+            dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), cached,
+                                               read_images=args.method in PAST_IMAGE_METHODS)
         logger.info("Dataset ready: frames=%d workers=%d prefetch=%d decoded_cache=%s",
                     len(dataset), protocol["workers"], protocol["prefetch_factor"],
                     paths.get("decoded_train_cache"))
@@ -281,6 +282,7 @@ def main():
                             raise RuntimeError("Non-finite first training gradients")
                         optimizer.step()
                     if successful:
+                        after_treatment_update(model)
                         scheduler.step()
                         updates += 1
                     attempts += 1
@@ -323,6 +325,9 @@ def main():
                                "profiled_steps": profiled_steps,
                                "profile_h2d_ms_per_step": profile_h2d_ms / profiled_steps if profiled_steps else None,
                                "profile_model_stream_ms_per_step": profile_model_ms / profiled_steps if profiled_steps else None}
+                        cosine = result.get("lab_gradient_cosine")
+                        if cosine is not None:
+                            row["shared_head_gradient_cosine"] = float(cosine) if cosine.isfinite() else None
                         trajectory.write(json.dumps(row) + "\n")
                         last_log_time, last_log_step, last_log_wait = now, attempts, wait_seconds
                         logger.info("Train %s: [%d/%d] loss=%.5f wall/step=%.3fs wait/step=%.3fs ETA=%.1fmin",

@@ -115,6 +115,7 @@ class FrameImageCache:
         self.image = None
         self.output = None
         self.encoder = self.autocast = None
+        self.history = None
         self.calls = self.hits = self.computations = 0
 
     def begin_frame(self, token):
@@ -122,9 +123,16 @@ class FrameImageCache:
         self.active_frame = token
         self.image = self.output = None
         self.encoder = self.autocast = None
+        if self.history is not None:
+            self.history.begin_frame(token)
 
     def __call__(self, encoder, data):
         import torch
+        if data.get("lab_extract_history"):
+            if self.history is None:
+                self.history = FrameImageCache(self.original)
+                self.history.begin_frame(self.active_frame)
+            return self.history(encoder, dict(data, lab_extract_history=False))
         self.calls += 1
         training = getattr(encoder, "training", getattr(getattr(encoder, "vit", None), "training", True))
         if self.active_frame is None or training or torch.is_grad_enabled():
@@ -150,7 +158,10 @@ class FrameImageCache:
         return self.output
 
     def stats(self):
-        return {"calls": self.calls, "hits": self.hits, "computations": self.computations}
+        current = {"calls": self.calls, "hits": self.hits, "computations": self.computations}
+        if self.history is not None:
+            current["previous_images"] = self.history.stats()
+        return current
 
 
 class TimedFrameLoader:

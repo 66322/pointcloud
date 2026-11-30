@@ -23,13 +23,18 @@ PHASE4_METHODS = (
     "b14_softmax", "b14_searaft_reject", "b14_null", "b14_sigmoid",
     # B15-B19: Quality & missing robustness
     "b15_upfuse_drift", "b15_static_evidential", "b15_dynamic_evidential", "b15_complement", "b16_projected_grad", "b17_bidirectional", "b17_conflict_reconstruct",
+    "b15_static_evidential_dark", "b15_corrupt_control",
     "b18_isolated_control", "b18_switch_dropout", "b18_mofe", "b18_metabev_mofe", "b19_unshared_slkd", "b19_unshared", "b19_shared_head_slkd",
     "b18_paired_ce", "b18_switch_paired_ce",
+    "b19_fixed_slkd", "b19_ema_slkd", "b19_selective_ema_slkd", "b19_feature_kd",
     # B21: Temporal memory
     "b21_ema_memory", "b21_lact_4d_memory",
     "b21_pair_lidar", "b21_pair_lidar_decay", "b22_pair_static_gate",
+    "b21_previous_image_persistent", "b21_previous_image_transient", "b22_previous_image_static_gate",
     # B23-B25: Extensions
     "b23_topk_attn", "b23_attn", "b24_focal", "b24_small_boost", "b25_missing_token", "b25_seq_ib",
+    "b23_valid_mean", "b23_quality_weighted", "b23_depth_weighted",
+    "b24_ce_only", "b24_class_reweighted", "b24_boundary_ce", "b24_hard_ce",
 )
 
 # These historical IDs remain discoverable while the required inputs are developed.
@@ -39,9 +44,12 @@ BLOCKED_METHODS = {
 }
 
 DEPTH_METHODS = frozenset(m for m in PHASE4_METHODS
-                          if m.startswith(("b13_", "b14_")) and m != "b13_unchecked")
+                          if ((m.startswith(("b13_", "b14_")) and m != "b13_unchecked")
+                              or m == "b23_depth_weighted"))
 RING_METHODS = frozenset({"b7_frnet_1x3_ring"})
 HISTORY_METHODS = frozenset({"b21_pair_lidar", "b21_pair_lidar_decay", "b22_pair_static_gate"})
+PAST_IMAGE_METHODS = frozenset(m for m in PHASE4_METHODS if "previous_image" in m)
+TEMPORAL_METHODS = HISTORY_METHODS | PAST_IMAGE_METHODS
 
 DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune"})
 BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_"))
@@ -59,7 +67,8 @@ DIRECT_CONTROLS = {
     **{name: "b12_center" for name in PHASE4_METHODS if name.startswith("b12_") and name != "b12_center"},
     **{name: "b13_unchecked" for name in PHASE4_METHODS if name.startswith("b13_") and name != "b13_unchecked"},
     **{name: "b14_softmax" for name in PHASE4_METHODS if name.startswith("b14_") and name != "b14_softmax"},
-    "b15_dynamic_evidential": "b15_static_evidential",
+    "b15_upfuse_drift": "b15_corrupt_control",
+    "b15_dynamic_evidential": "b15_static_evidential_dark",
     "b15_complement": "b15_static_evidential",
     "b16_projected_grad": "b10_mscr_synergy",
     "b17_conflict_reconstruct": "b17_bidirectional",
@@ -67,7 +76,17 @@ DIRECT_CONTROLS = {
     "b18_mofe": "b18_paired_ce",
     "b18_metabev_mofe": "b18_switch_paired_ce",
     "b19_unshared_slkd": "b19_unshared",
+    "b19_fixed_slkd": "b19_unshared_slkd",
+    "b19_ema_slkd": "b19_unshared_slkd",
+    "b19_selective_ema_slkd": "b19_ema_slkd",
+    "b19_feature_kd": "b19_unshared",
     "b21_pair_lidar_decay": "b21_pair_lidar",
     "b22_pair_static_gate": "b21_pair_lidar_decay",
+    "b21_previous_image_persistent": "b18_switch_dropout",
+    "b21_previous_image_transient": "b18_switch_dropout",
+    "b22_previous_image_static_gate": "b21_previous_image_persistent",
     "b23_topk_attn": "b23_attn",
+    "b23_attn": "b23_valid_mean",
+    "b23_quality_weighted": "b23_valid_mean",
+    "b23_depth_weighted": "b23_valid_mean",
 }

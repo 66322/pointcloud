@@ -8,7 +8,7 @@ from types import MethodType
 
 from .common import fresh_dir, git_state, read_json, select_infos, timestamp, write_json
 from .eval_conditions import condition_description
-from .phase4_methods import DEPTH_METHODS, PHASE4_METHODS, RING_METHODS, HISTORY_METHODS, POINT_ONLY_METHODS
+from .phase4_methods import DEPTH_METHODS, PHASE4_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 
 
 def main():
@@ -30,7 +30,9 @@ def main():
     parser.add_argument("--pixel-shift-x", type=float, default=0.0)
     parser.add_argument("--injection-stages", choices=("all", "none", "0", "1", "2", "3",
                                                        "drop0", "drop1", "drop2", "drop3"), default="all")
-    parser.add_argument("--counterfactual", choices=("center_erase", "center_texture"))
+    parser.add_argument("--counterfactual", choices=("center_erase", "center_texture", "class_erase", "class_texture"))
+    parser.add_argument("--counterfactual-class", type=int, choices=range(16), action="append",
+                        help="nuScenes train ID of a projected semantic region; can be repeated")
     parser.add_argument("--calibration-samples-per-frame", type=int,
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
@@ -70,6 +72,9 @@ def main():
         raise ValueError("Stage ablation uses the official or matched DITR control structure")
     if (proposal or point_only) and args.counterfactual:
         raise ValueError("Counterfactual patch commands use the native DITR evaluation pipeline")
+    class_intervention = args.counterfactual in {"class_erase", "class_texture"}
+    if class_intervention != bool(args.counterfactual_class):
+        parser.error("Semantic counterfactuals require --counterfactual-class train IDs")
     if args.expected_frames is not None and len(tokens) != args.expected_frames:
         raise ValueError("Token count differs from --expected-frames")
     if args.reference_predictions and len(tokens) != 1:
@@ -105,7 +110,9 @@ def main():
         from .data_pipeline import (
             FrameImageCache, TimedFrameLoader, OrderedRawReader, OrderedFramePrefetch,
         )
-        from .phase4_data import PastLidarReader, PointMetadataReader, configure_phase4_data
+        from .phase4_data import (
+            PastFrameReader, PointMetadataReader, SemanticInterventionReader, configure_phase4_data,
+        )
         from pointcept.utils.logger import get_root_logger
 
         cfg = default_config_parser(paths["config"], {
@@ -181,7 +188,7 @@ def main():
                                     str(stage) != name[-1] if name.startswith("drop")
                                     else str(stage) == name) for stage in range(4))
                     install_stagewise_injection(model, original, stages)
-                if args.counterfactual:
+                if args.counterfactual and not class_intervention:
                     forward = model.forward
 
                     def forward_intervened(self, data):
@@ -232,8 +239,15 @@ def main():
                         dataset.get_data = ProposalReader(dataset, condition, cached)
                     elif phase4 and trained["method"] in DEPTH_METHODS | RING_METHODS:
                         dataset.get_data = PointMetadataReader(dataset, trained["method"], cached)
-                    elif phase4 and trained["method"] in HISTORY_METHODS:
-                        dataset.get_data = PastLidarReader(dataset, paths.get("nuscenes_samples"), cached, full_infos)
+                    elif phase4 and trained["method"] in TEMPORAL_METHODS:
+                        dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), cached,
+                                                           full_infos, read_images=trained["method"] in PAST_IMAGE_METHODS)
+                    if class_intervention:
+                        # Preserve any installed depth/history reader and the
+                        # projection/point alignment of the current raw frame.
+                        existing = dataset.get_data
+                        dataset.get_data = SemanticInterventionReader(
+                            dataset, args.counterfactual, args.counterfactual_class, existing)
                 raw_reader = None
                 if args.io_workers:
                     if not external and type(dataset).__name__ != "NuScenesDataset":
@@ -263,6 +277,7 @@ def main():
             "training_experiment": trained,
             "injection_stages": args.injection_stages,
             "counterfactual": args.counterfactual,
+            "counterfactual_train_ids": args.counterfactual_class,
             "evaluation_condition": ({"proposal_condition": condition, "external": external} if proposal
                                      else condition_description(args.camera_count, args.pixel_shift_x)),
             "execution": {

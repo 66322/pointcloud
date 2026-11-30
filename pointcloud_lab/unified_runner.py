@@ -9,7 +9,7 @@ import tempfile
 from types import SimpleNamespace
 
 from .common import git_state, read_json
-from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, PHASE4_METHODS, RING_METHODS, HISTORY_METHODS, POINT_ONLY_METHODS
+from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, PHASE4_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
 
 
@@ -142,7 +142,7 @@ def read_protocol(path):
 
 def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", amp=False, steps=1):
     import torch
-    from .training_models import backward_treatment
+    from .training_models import after_treatment_update, backward_treatment
 
     groups = [p for name, p in model.named_parameters() if p.requires_grad and (
         "lab_phase4." in name or "lab_point_gate." in name or "lab_missing_token" in name
@@ -173,6 +173,7 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
             scaler.update()
         else:
             optimizer.step()
+        after_treatment_update(model)
     changed = sum(not torch.equal(previous, p.detach()) for previous, p in zip(before, groups))
     if groups and not (connected and changed):
         raise RuntimeError("New trainable parameters did not receive nonzero gradients and update")
@@ -223,11 +224,23 @@ def verify_mock_ditr_method(method, device="cpu"):
         "lab_scan_index": torch.arange(n, device=dev),
         "segment": torch.randint(0, 16, (n,), device=dev, generator=gen),
     }
+    if method in PAST_IMAGE_METHODS:
+        data.update(lab_past_image=torch.randn(data["image"].shape, device=dev, generator=gen),
+                    lab_past_mask=torch.ones_like(data["image_mask"]),
+                    lab_past_coord=data["image_coord"].clone(),
+                    lab_past_age=torch.full(data["image"].shape[:2], .5, device=dev))
     data["image_mask"][::3] = False
     data["segment"][0] = -1
     optical = data["image_mask"].clone()
     opt = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=.01, weight_decay=0.)
+    teacher_head = model.lab_phase4["teacher_head"] if method in {
+        "b19_fixed_slkd", "b19_ema_slkd", "b19_selective_ema_slkd"} else None
+    teacher_before = teacher_head.weight.detach().clone() if teacher_head is not None else None
     result = verify_update(model, data, opt, device=dev.type, steps=3)
+    if teacher_head is not None:
+        updated = not torch.equal(teacher_before, teacher_head.weight)
+        if teacher_head.training or teacher_head.weight.grad is not None or updated != ("ema" in method):
+            raise RuntimeError("Fixed/EMA teacher did not follow its declared update policy")
     expected = predictions(model, data)
     altered = predictions(model, dict(data, image=-data["image"]))
     visual_effect = bool((expected - altered).abs().amax() > 1e-6)
@@ -238,6 +251,11 @@ def verify_mock_ditr_method(method, device="cpu"):
     a = predictions(model, missing)
     b = predictions(model, dict(missing, image=-missing["image"]))
     torch.testing.assert_close(a, b, rtol=0, atol=0)
+    if method in PAST_IMAGE_METHODS:
+        old_changed = predictions(model, dict(missing, lab_past_image=-missing["lab_past_image"]))
+        effect = bool((old_changed - a).abs().amax() > 1e-6)
+        if effect != (method == "b21_previous_image_transient"):
+            raise RuntimeError("Historical observation was used under the wrong outage policy")
     with tempfile.TemporaryDirectory() as tmp:
         state = Path(tmp) / "mock.pth"
         torch.save({"state_dict": model.state_dict()}, state)
@@ -276,7 +294,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
     from pointcept.utils.optimizer import build_optimizer
     from .eval_conditions import EvaluationAssignment
     from .model_init import checkpoint_only_dino_init
-    from .phase4_data import PastLidarReader, PointMetadataReader, configure_phase4_data
+    from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data
     from .training_models import install_treatment, load_full_state
     from .training_setup import configure_optimizer
 
@@ -306,9 +324,10 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
             dataset.get_data = ProposalReader(dataset, "clean")
         elif method in DEPTH_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, method)
-        elif method in HISTORY_METHODS:
-            dataset.get_data = PastLidarReader(dataset, paths.get("nuscenes_samples"))
-        if method in HISTORY_METHODS:
+        elif method in TEMPORAL_METHODS:
+            dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"),
+                                               read_images=method in PAST_IMAGE_METHODS)
+        if method in TEMPORAL_METHODS:
             row = next((i for i, info in enumerate(dataset.data_list)
                         if dataset.get_data.metadata[info["token"]]["prev"] in dataset.get_data.by_sample), None)
             if row is None:
@@ -338,7 +357,8 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
         optimizer = build_optimizer(cfg.optimizer, model, cfg.param_dicts)
         amp = bool(cfg.enable_amp)
         scaler = torch.amp.GradScaler("cuda") if amp else None
-        result = verify_update(model, batch, optimizer, scaler=scaler, device="cuda", amp=amp)
+        result = verify_update(model, batch, optimizer, scaler=scaler, device="cuda", amp=amp,
+                               steps=3 if method in PAST_IMAGE_METHODS else 1)
         state = Path(tmp) / "real.pth"
         torch.save({"state_dict": model.state_dict()}, state)
         if proposal or method in POINT_ONLY_METHODS:

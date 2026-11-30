@@ -116,7 +116,8 @@ def main():
     parser.add_argument("--out", required=True, help="New output directory")
     args = parser.parse_args()
     paths = read_json(args.paths)
-    source = args.samples or resolve_raw(paths["data_root"], "v1.0-trainval/sample.json")
+    source = args.samples or paths.get("nuscenes_samples") or resolve_raw(
+        paths["data_root"], "v1.0-trainval/sample.json")
     result = audit(paths, read_json(source), args.condition, args.outage, args.limit,
                    read_json(args.tokens) if args.tokens else None)
     result["execution"] = git_state(Path(__file__).resolve().parents[1])

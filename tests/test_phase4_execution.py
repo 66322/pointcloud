@@ -4,13 +4,17 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+import torch
+from PIL import Image
 
 from pointcloud_lab.artifact_cleanup import apply_cleanup, plan_cleanup
 from pointcloud_lab.calibration import check_partition, run
 from pointcloud_lab.common import read_json, write_json
 from pointcloud_lab.experiment_registry import EXPERIMENT_REGISTRY, PHASE4_ORIGINAL_REVIEW
 from pointcloud_lab.phase4_campaign import expand
-from pointcloud_lab.phase4_data import previous_in_scene
+from pointcloud_lab.extensions_b23_b25 import semantic_boundary
+from pointcloud_lab.phase4_data import SemanticInterventionReader, previous_images, previous_in_scene
+from pointcloud_lab.phase4_sampling import CorrespondenceAssignment
 from pointcloud_lab.phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +49,55 @@ class Phase4ExecutionTests(unittest.TestCase):
         meta["a"]["scene_token"] = "different"
         with self.assertRaisesRegex(ValueError, "same scene"):
             previous_in_scene(current, {"a": prior}, meta)
+
+    def test_previous_images_align_pose_and_skip_future_exposures(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "raw").mkdir()
+            Image.new("RGB", (8, 8), (128, 64, 32)).save(root / "raw/prior.png")
+            eye = np.eye(4)
+            current_pose = eye.copy()
+            current_pose[0, 3] = -1.
+            current = dict(timestamp=1., ref_from_car=eye, car_from_global=current_pose,
+                           cams={"a": {}, "b": {}})
+            calibrated = dict(sensor2lidar_rotation=np.eye(3), sensor2lidar_translation=np.zeros(3),
+                              camera_intrinsics=np.eye(3))
+            previous = dict(timestamp=.5, ref_from_car=eye, car_from_global=eye,
+                            cams={"a": dict(calibrated, timestamp=500_000, data_path="prior.png"),
+                                  "b": dict(calibrated, timestamp=1_000_000, data_path="must-not-open.png")})
+            data = previous_images(np.array([[2., 2., 1.]]), current, previous, root, (8, 8))
+            np.testing.assert_allclose(data["lab_past_coord"][0, 0], [3., 2.])
+            self.assertEqual(data["lab_past_mask"].tolist(), [[True, False]])
+            self.assertEqual(data["lab_past_age"].tolist(), [[.5, 0.]])
+            self.assertEqual(data["lab_past_image"].shape, (1, 2, 3, 8, 8))
+
+    def test_view_quality_and_boundaries_use_actual_observations(self):
+        maps = torch.tensor([1., 5.]).reshape(1, 2, 1, 1, 1)
+        rgb = torch.zeros(1, 2, 3, 1, 1)
+        rgb[:, 1] = -10.
+        data = dict(coord=torch.zeros(1, 3), feat=torch.zeros(1, 4), offset=torch.tensor([1]),
+                    image_coord=torch.zeros(1, 2, 2), image_mask=torch.ones(1, 2, dtype=torch.bool),
+                    image=rgb)
+        mean = CorrespondenceAssignment("b23_valid_mean", 1, 4, 16)(dict(data), maps, 1)
+        quality = CorrespondenceAssignment("b23_quality_weighted", 1, 4, 16)(dict(data), maps, 1)
+        self.assertEqual(mean.item(), 3.)
+        self.assertLess(quality.item(), 1.2)
+        # A shared Mix3D voxel contains two original scans. Only the first has a label transition.
+        mask = semantic_boundary(dict(coord=torch.zeros(5, 3), offset=torch.tensor([5]),
+                                      unmix3d_offset=torch.tensor([2, 5]),
+                                      segment=torch.tensor([1, 2, 3, 3, -1])))
+        self.assertEqual(mask.tolist(), [True, True, False, False, False])
+
+    def test_semantic_intervention_only_modifies_target_neighborhood(self):
+        image = np.full((1, 24, 24, 3), 20, dtype=np.uint8)
+        image[0, 3, 3] = 200
+        image[0, 20, 20] = 200
+        raw = {"image": image, "image_coord": np.array([[[3., 3.]], [[20., 20.]]]),
+               "image_mask": np.ones((2, 1), dtype=bool), "segment": np.array([3, 15])}
+        result = SemanticInterventionReader(None, "class_erase", [3], lambda _: raw)(0)
+        self.assertLess(result["image"][0, 3, 3, 0], 200)
+        self.assertEqual(result["image"][0, 20, 20, 0], 200)
+        self.assertEqual(raw["image"][0, 3, 3, 0], 200)
 
     def test_calibration_uses_disjoint_scenes_and_reports_metrics(self):
         with tempfile.TemporaryDirectory() as folder:

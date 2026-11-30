@@ -13,7 +13,7 @@ import torch.nn.functional as F
 from .image_branch import FrequencyDetailEnhancer, ImageFeatureUpsampler, VisualAdapterSuite, VisualFeatureDenoiser
 from .point_branch import BlindZonePropagator, SparseGeometryEnhancer
 from .quality_missing import UPFuseDriftHead
-from .extensions_b23_b25 import LongTailSmallObjectLoss
+from .extensions_b23_b25 import LongTailSmallObjectLoss, semantic_boundary
 from .phase4_multimodal import METHODS as MULTIMODAL, install_multimodal, model_result
 from .phase4_sampling import OCCLUSION, REJECTION, SEARCH, VIEWS, CorrespondenceAssignment
 from .sampling import assign_sampled, point_validity
@@ -220,15 +220,22 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         backbone.dec.register_forward_hook(modify)
         return policy
 
-    if method in {"b24_focal", "b24_small_boost"}:
-        mode = "focal" if method == "b24_focal" else "small_object_boost"
+    if method.startswith("b24_"):
+        mode = {"b24_focal": "focal", "b24_small_boost": "small_object_boost",
+                "b24_ce_only": "ce", "b24_class_reweighted": "class_reweighted",
+                "b24_boundary_ce": "boundary_weighted", "b24_hard_ce": "hard_ce"}[method]
         mod = LongTailSmallObjectLoss(mode=mode)
         model.add_module("lab_phase4", mod)
 
         def forward(self, data):
             logits = self.seg_head(self.backbone(data).feat)
-            extra = .5 * mod(logits, data["segment"]) if self.training and "segment" in data else None
-            return model_result(self, logits, data, extra)
+            if not self.training or "segment" not in data:
+                return model_result(self, logits, data)
+            boundary = semantic_boundary(data) if mode == "boundary_weighted" else None
+            loss = mod(logits, data["segment"], boundary)
+            if mode == "ce":
+                return {"seg_logits": logits, "loss": loss}
+            return model_result(self, logits, data, .5 * loss)
 
         model.forward = MethodType(forward, model)
         return policy

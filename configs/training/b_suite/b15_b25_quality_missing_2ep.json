@@ -39,7 +39,23 @@
       "b22_pair_static_gate",
       "b18_paired_ce",
       "b18_switch_paired_ce",
-      "b10_mscr_synergy"
+      "b10_mscr_synergy",
+      "b21_previous_image_persistent",
+      "b21_previous_image_transient",
+      "b22_previous_image_static_gate",
+      "b23_quality_weighted",
+      "b23_depth_weighted",
+      "b23_valid_mean",
+      "b24_ce_only",
+      "b24_class_reweighted",
+      "b24_boundary_ce",
+      "b24_hard_ce",
+      "b19_fixed_slkd",
+      "b19_ema_slkd",
+      "b19_selective_ema_slkd",
+      "b19_feature_kd",
+      "b15_static_evidential_dark",
+      "b15_corrupt_control"
     ]
   },
   "medium_epochs": 10,
@@ -60,7 +76,14 @@
     "b25_missing_token",
     "b25_seq_ib",
     "b18_paired_ce",
-    "b18_switch_paired_ce"
+    "b18_switch_paired_ce",
+    "b21_previous_image_persistent",
+    "b21_previous_image_transient",
+    "b22_previous_image_static_gate",
+    "b19_fixed_slkd",
+    "b19_ema_slkd",
+    "b19_selective_ema_slkd",
+    "b19_feature_kd"
   ],
   "robust_camera_counts": [
     0,

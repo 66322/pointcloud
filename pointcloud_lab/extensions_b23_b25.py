@@ -30,17 +30,17 @@ class MultiViewAggregator(nn.Module):
             return view_feats[torch.arange(len(view_feats)), chosen] * valid_mask.any(1, keepdim=True).float()
         if self.mode == "mean":
             cnt = valid_mask.sum(dim=1, keepdim=True).clamp_min(1).float()
-            return (view_feats * valid_mask[..., None].float()).sum(dim=1) / cnt
+            return ((view_feats.float() * valid_mask[..., None]).sum(dim=1) / cnt).to(view_feats.dtype)
         if self.mode == "center_weighted":
             raw_w = torch.exp(-2.0 * (center_dist if center_dist is not None else torch.zeros_like(valid_mask).float()))
             w = raw_w.masked_fill(~valid_mask, 0.0)
             w = w / w.sum(dim=1, keepdim=True).clamp_min(1e-6)
-            return (view_feats * w[..., None]).sum(dim=1)
+            return (view_feats * w[..., None].to(view_feats.dtype)).sum(dim=1)
         if self.mode == "quality_weighted":
             raw_w = quality if quality is not None else torch.ones_like(valid_mask).float()
             w = raw_w.masked_fill(~valid_mask, 0.0)
             w = w / w.sum(dim=1, keepdim=True).clamp_min(1e-6)
-            return (view_feats * w[..., None]).sum(dim=1)
+            return (view_feats * w[..., None].to(view_feats.dtype)).sum(dim=1)
         # topk_attn
         scores = self.scorer(view_feats).squeeze(-1).masked_fill(~valid_mask, -1e4)
         k = scores.shape[1] if self.topk is None else min(self.topk, scores.shape[1])
@@ -51,10 +51,26 @@ class MultiViewAggregator(nn.Module):
         return (gathered * w[..., None].to(gathered.dtype)).sum(dim=1)
 
 
+def semantic_boundary(data, cell_size=1.0):
+    xyz, labels = data["coord"], data["segment"]
+    offset = data.get("unmix3d_offset", data["offset"]).long()
+    lengths = offset.diff(prepend=offset.new_zeros(1))
+    frames = torch.arange(len(offset), device=xyz.device).repeat_interleave(lengths, output_size=len(labels))
+    cells = torch.cat((frames[:, None], torch.floor(xyz.float() / cell_size).long()), -1)
+    groups, inverse = torch.unique(cells, dim=0, return_inverse=True)
+    valid = labels >= 0
+    largest = torch.iinfo(labels.dtype).max
+    lo = labels.new_full((len(groups),), largest)
+    hi = labels.new_full((len(groups),), -1)
+    lo.scatter_reduce_(0, inverse[valid], labels[valid], reduce="amin")
+    hi.scatter_reduce_(0, inverse[valid], labels[valid], reduce="amax")
+    return valid & (lo[inverse] != hi[inverse])
+
+
 class LongTailSmallObjectLoss(nn.Module):
     """B24: Focal, class-reweighted, boundary-weighted, and small-object boosted loss."""
 
-    MODES = ("ce", "focal", "small_object_boost", "boundary_weighted")
+    MODES = ("ce", "focal", "small_object_boost", "boundary_weighted", "class_reweighted", "hard_ce")
 
     def __init__(self, mode="ce", gamma=2.0, small_ids=(1, 5, 6, 7), small_weight=2.0):
         super().__init__()
@@ -76,6 +92,12 @@ class LongTailSmallObjectLoss(nn.Module):
         if self.mode == "focal":
             pt = torch.exp(-ce)
             return (((1.0 - pt) ** self.gamma) * ce).mean()
+        if self.mode == "class_reweighted":
+            counts = torch.bincount(y, minlength=logits.shape[1]).float()
+            weights = counts.clamp_min(1).rsqrt()[y]
+            return (weights * ce).sum() / weights.sum()
+        if self.mode == "hard_ce":
+            return ce.topk((len(ce) + 3) // 4).values.mean()
         if self.mode == "small_object_boost":
             w = torch.ones_like(ce)
             for cid in self.small_ids:

@@ -9,20 +9,27 @@ from torch import nn
 from torch.nn import functional as F
 
 from .fusion_correspondence import MSCRSynergyLoss, PathConsistencyLoss
+from .phase4_methods import PAST_IMAGE_METHODS
 from .proposal_model import point_only_unpool
-from .quality_missing import DynamicEvidentialFusion, SimMLMMoFeLoss, TrueBidirectionalInteraction, UPFuseDriftHead
+from .quality_missing import (
+    DynamicEvidentialFusion, SimMLMMoFeLoss, TrueBidirectionalInteraction, UnsharedMissingDecoder, UPFuseDriftHead,
+)
 from .sampling import point_validity
-from .training_models import run_point_backbone
+from .training_models import frozen_train, run_point_backbone
 from .validity import install_isolated_injection
 
 PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar"}
 SYNERGY = {"b10_mscr_synergy", "b16_projected_grad"}
-EVIDENCE = {"b15_static_evidential", "b15_dynamic_evidential", "b15_complement"}
+EVIDENCE = {"b15_static_evidential", "b15_static_evidential_dark", "b15_dynamic_evidential", "b15_complement"}
 BIDIRECTIONAL = {"b17_bidirectional", "b17_conflict_reconstruct"}
+EMA_TEACHERS = {"b19_ema_slkd", "b19_selective_ema_slkd"}
+TEACHERS = EMA_TEACHERS | {"b19_fixed_slkd"}
+INDEPENDENT_DECODERS = TEACHERS | {"b19_unshared_slkd", "b19_unshared", "b19_feature_kd"}
 MISSING = {"b18_isolated_control", "b18_switch_dropout", "b18_mofe", "b18_metabev_mofe",
            "b18_paired_ce", "b18_switch_paired_ce",
-           "b19_unshared_slkd", "b19_unshared", "b19_shared_head_slkd"}
-METHODS = PATH | SYNERGY | EVIDENCE | BIDIRECTIONAL | MISSING | {"b15_upfuse_drift"}
+           "b19_shared_head_slkd"} | PAST_IMAGE_METHODS | INDEPENDENT_DECODERS
+DARKENED = {"b15_upfuse_drift", "b15_dynamic_evidential", "b15_static_evidential_dark", "b15_corrupt_control"}
+METHODS = PATH | SYNERGY | EVIDENCE | BIDIRECTIONAL | MISSING | DARKENED
 
 
 def model_result(model, logits, data, extra_loss=None):
@@ -84,6 +91,16 @@ def validate_fusion_layers(backbone, api):
     return stages
 
 
+@torch.no_grad()
+def update_teacher(teacher, student, rate):
+    parameters = dict(student.named_parameters())
+    buffers = dict(student.named_buffers())
+    for name, target in teacher.named_parameters():
+        target.lerp_(parameters[name].detach(), rate)
+    for name, target in teacher.named_buffers():
+        target.copy_(buffers[name])
+
+
 def install_multimodal(model, api, method, policy):
     backbone = model.backbone
     pt_c, classes = model.seg_head.in_features, model.seg_head.out_features
@@ -92,6 +109,21 @@ def install_multimodal(model, api, method, policy):
     model.add_module("lab_phase4", modules)
     stages = validate_fusion_layers(backbone, api)
     route = ContextVar("enable_visual_injection", default=True)
+    if method in TEACHERS:
+        # The frozen visual encoder is shared. The point teacher retains its
+        # own weights and buffers from the complete-modality initial model.
+        teacher = deepcopy(backbone, {id(backbone.img_enc): nn.Identity()})
+        teacher_head = deepcopy(model.seg_head)
+        for module in (teacher, teacher_head):
+            module.requires_grad_(False).eval()
+            module.train = MethodType(frozen_train, module)
+        modules["teacher"] = teacher
+        modules["teacher_head"] = teacher_head
+        if method in EMA_TEACHERS:
+            def after_update():
+                update_teacher(teacher, backbone, .01)
+                update_teacher(teacher_head, model.seg_head, .01)
+            model.lab_after_update = after_update
     if method in PATH - {"b9_path_consistency"}:
         from .training_models import freeze_dino
 
@@ -143,7 +175,11 @@ def install_multimodal(model, api, method, policy):
             modules["reconstruct"] = nn.Linear(pt_c, 32)
     if method in {"b18_mofe", "b18_metabev_mofe"}:
         modules["mofe"] = SimMLMMoFeLoss(weight=.5)
-    if method in {"b19_unshared", "b19_unshared_slkd"}:
+    if method in PAST_IMAGE_METHODS:
+        modules["history"] = nn.Sequential(nn.LayerNorm(img_c), nn.Linear(img_c, pt_c))
+        nn.init.zeros_(modules["history"][-1].weight)
+        nn.init.zeros_(modules["history"][-1].bias)
+    if method in INDEPENDENT_DECODERS:
         missing_dec = deepcopy(backbone.dec)
         install_isolated_injection(model, api, decoder=missing_dec)
         modules["missing_decoder"] = missing_dec
@@ -177,43 +213,70 @@ def install_multimodal(model, api, method, policy):
             features = torch.where(missing[:, None], features, full)
         return features, missing
 
+    def fuse_past_image(data, current_maps, current_patch, features):
+        available = ~point_validity(data, current_maps, current_patch).any(1)
+        past_mask = data["lab_past_mask"] & available[:, None]
+        keep = data.get("lab_camera_keep")
+        if keep is not None and method != "b21_previous_image_transient":
+            past_mask = past_mask & keep
+        if method == "b22_previous_image_static_gate":
+            history = data["lab_history"]
+            past_mask = past_mask & ((history[:, :1] > 0) & (history[:, 2:3] < .30))
+        if not past_mask.any():
+            return features
+        past = dict(data, image=data["lab_past_image"], image_coord=data["lab_past_coord"],
+                    image_mask=past_mask, lab_extract_history=True)
+        maps, _, patch = api.get_image_feat(backbone.img_enc, past)
+        age_weight = (-data["lab_past_age"].float()).exp().to(maps.dtype)
+        visual = api.assign_image_feat(past, maps, patch)
+        age_map = age_weight[..., None, None, None].expand(*maps.shape[:2], 1, *maps.shape[-2:])
+        point_weight = api.assign_image_feat(past, age_map, patch)
+        valid = past["lab_image_valid"]
+        residual = (modules["history"](visual) * point_weight).masked_fill(~valid[:, None], 0)
+        return features + residual.to(features.dtype)
+
     def forward(self, data):
         targets = data.get("segment")
-        maps, _, patch = api.get_image_feat(backbone.img_enc, data)
+        used_images = data
+        if self.training and method in DARKENED:
+            image = data["image"]
+            corrupt = image.clone()
+            h, w = image.shape[-2:]
+            region = corrupt[..., h // 4:3 * h // 4, w // 4:3 * w // 4]
+            # Upstream ImageNormalize uses ImageNet RGB mean/std.
+            black = image.new_tensor([-2.1179, -2.0357, -1.8044])[None, None, :, None, None]
+            region.mul_(.25).add_(.75 * black)
+            used_images = dict(data, image=corrupt)
+        maps, _, patch = api.get_image_feat(backbone.img_enc, used_images)
         drift_loss = None
         if "drift" in modules:
-            clean = maps
-            if self.training:
-                image = data["image"]
-                corrupt = image.clone()
-                h, w = image.shape[-2:]
-                region = corrupt[..., h // 4:3 * h // 4, w // 4:3 * w // 4]
-                # Upstream ImageNormalize uses ImageNet RGB mean/std.
-                black = image.new_tensor([-2.1179, -2.0357, -1.8044])[None, None, :, None, None]
-                region.mul_(.25).add_(.75 * black)
-                with torch.no_grad():
-                    maps, _, _ = api.get_image_feat(backbone.img_enc, dict(data, image=corrupt))
             drift = modules["drift"](maps.flatten(0, 1)).reshape(*maps.shape[:2], 1, *maps.shape[-2:])
             if self.training:
+                with torch.no_grad():
+                    clean, _, _ = api.get_image_feat(backbone.img_enc, data)
                 drift_loss = modules["drift"].drift_loss(
                     drift.flatten(0, 1), clean.flatten(0, 1), maps.flatten(0, 1))
-            if method == "b15_upfuse_drift":
-                effective = maps * (1 - .5 * drift)
-                logits = self.seg_head(paired_decode(backbone, api, data, effective, patch).feat)
-                return model_result(self, logits, data, None if drift_loss is None else .2 * drift_loss)
+        if method in {"b15_upfuse_drift", "b15_corrupt_control"}:
+            effective = maps * (1 - .5 * drift) if method == "b15_upfuse_drift" else maps
+            logits = self.seg_head(paired_decode(backbone, api, data, effective, patch).feat)
+            return model_result(self, logits, data, None if drift_loss is None else .2 * drift_loss)
         if method in MISSING:
             used = data
             if self.training and method != "b18_isolated_control":
                 used = partial_camera_data(data, policy.generator, switched=method in {
-                    "b18_switch_dropout", "b18_switch_paired_ce", "b18_metabev_mofe"},
+                    "b18_switch_dropout", "b18_switch_paired_ce", "b18_metabev_mofe"} | PAST_IMAGE_METHODS,
                     available_views=maps.shape[1])
             features, missing = routed_missing(used, maps, patch)
+            if method in PAST_IMAGE_METHODS:
+                features = fuse_past_image(used, maps, patch, features)
+                return model_result(self, self.seg_head(features), data)
             logits = self.seg_head(features)
             if missing is not None and "missing_head" in modules:
                 logits = torch.where(missing[:, None], modules["missing_head"](features), logits)
             extra = None
             if self.training and targets is not None and method not in {"b18_isolated_control", "b18_switch_dropout"}:
-                full = self.seg_head(paired_decode(backbone, api, data, maps, patch).feat)
+                full_feature = paired_decode(backbone, api, data, maps, patch).feat
+                full = self.seg_head(full_feature)
                 extra = .5 * masked_ce(full, targets, targets >= 0)
                 if method.startswith("b18_"):
                     point_logits = self.seg_head(lidar(data))
@@ -223,11 +286,23 @@ def install_multimodal(model, api, method, policy):
                     extra = extra + modules["mofe"](full, logits, targets)
                 elif method.endswith("slkd"):
                     eligible = (targets >= 0) & missing & point_validity(data, maps, patch).any(1)
+                    teacher_logits = full
+                    if method in TEACHERS and eligible.any():
+                        with torch.no_grad():
+                            teacher_points = paired_decode(modules["teacher"], api, data, maps, patch)
+                            teacher_logits = modules["teacher_head"](teacher_points.feat)
+                    if method == "b19_selective_ema_slkd":
+                        confidence, predicted = teacher_logits.detach().float().softmax(-1).max(-1)
+                        eligible = eligible & (predicted == targets) & (confidence >= .65)
                     if eligible.any():
-                        # The full path is an online teacher and has separate supervision.
-                        from .quality_missing import UnsharedMissingDecoder
                         extra = extra + .3 * UnsharedMissingDecoder.slkd_loss(
-                            logits[eligible], full[eligible])
+                            logits[eligible], teacher_logits[eligible])
+                elif method == "b19_feature_kd":
+                    eligible = (targets >= 0) & missing & point_validity(data, maps, patch).any(1)
+                    if eligible.any():
+                        student_feat = F.normalize(features[eligible].float(), dim=-1)
+                        teacher_feat = F.normalize(full_feature[eligible].detach().float(), dim=-1)
+                        extra = extra + .3 * (student_feat - teacher_feat).square().sum(-1).mean()
             return model_result(self, logits, data, extra)
 
         if method in EVIDENCE | BIDIRECTIONAL:

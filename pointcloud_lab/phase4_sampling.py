@@ -18,7 +18,8 @@ OCCLUSION = {
     "b13_depth_splat": "depth_splat",
 }
 REJECTION = {"b14_softmax", "b14_null", "b14_sigmoid", "b14_searaft_reject"}
-VIEWS = {"b23_attn", "b23_topk_attn"}
+LEARNED_VIEWS = {"b23_attn", "b23_topk_attn"}
+VIEWS = LEARNED_VIEWS | {"b23_valid_mean", "b23_quality_weighted", "b23_depth_weighted"}
 
 
 class CorrespondenceAssignment(nn.Module):
@@ -41,11 +42,14 @@ class CorrespondenceAssignment(nn.Module):
                 self.reject = SEARAFTOutlierRejector(point_inputs)
             elif method != "b14_softmax":
                 self.reject = nn.Linear(3, 1)
-        if method in VIEWS:
+        if method in LEARNED_VIEWS:
             self.views = MultiViewAggregator(
                 channels, mode="topk_attn", topk=2 if method == "b23_topk_attn" else None)
+        elif method in VIEWS:
+            self.views = MultiViewAggregator(
+                channels, mode="mean" if method == "b23_valid_mean" else "quality_weighted")
 
-    def sample(self, maps, raw, uv, visible, z, depth, targets, patch):
+    def sample(self, maps, raw, uv, visible, z, depth, targets, quality, patch):
         cameras, height, width, channels = maps.shape
         view = torch.arange(cameras, device=uv.device)[None, :, None]
         shift = self.anchors
@@ -137,7 +141,12 @@ class CorrespondenceAssignment(nn.Module):
             weights = scores.masked_fill(~valid, -1e4).softmax(-1).masked_fill(~valid, 0)
         features = (values * weights[..., None].to(values.dtype)).sum(-2)
         if self.method in VIEWS:
-            result = self.views(features, support)
+            view_quality = None
+            if self.method == "b23_quality_weighted":
+                view_quality = quality[view, y_idx, x_idx].squeeze(-1)
+            elif self.method == "b23_depth_weighted":
+                view_quality = torch.exp(-residual[..., 0].abs() / .8)
+            result = self.views(features, support, quality=view_quality)
         else:
             last = (support * torch.arange(1, cameras + 1, device=uv.device)).argmax(1)
             result = features[torch.arange(len(uv), device=uv.device), last]
@@ -149,14 +158,15 @@ class CorrespondenceAssignment(nn.Module):
                 or bounds != sorted(bounds)):
             raise ValueError("Point and image batches have different offsets")
         valid = point_validity(data, maps, patch)
-        depth_mode = OCCLUSION.get(self.method, "single_pixel" if self.method in REJECTION else None)
+        depth_mode = OCCLUSION.get(self.method, "single_pixel" if self.method in
+                                   REJECTION | {"b23_depth_weighted"} else None)
         if depth_mode and ("lab_depth" not in data or data["lab_depth"].shape != valid.shape):
             raise ValueError(f"{self.method} requires aligned camera-axis depth for every point and view")
         targets = data.get("segment", torch.full((len(valid),), -1, device=maps.device, dtype=torch.long))
         raw = data["feat"]
         results, masks, losses = [], [], []
         start = 0
-        for end, frame in zip(bounds, maps):
+        for batch, (end, frame) in enumerate(zip(bounds, maps)):
             xyz_depth = data["lab_depth"][start:end].float() if depth_mode else valid[start:end].float()
             uv = data["image_coord"][start:end]
             frame_valid = valid[start:end]
@@ -167,13 +177,23 @@ class CorrespondenceAssignment(nn.Module):
                 depth = torch.stack([
                     splat_depth_buffer(uv[:, cam], xyz_depth[:, cam], frame_valid[:, cam], h, w, mode=depth_mode)
                     for cam in range(len(frame))])
+            quality = maps.new_empty(0)
+            if self.method == "b23_quality_weighted":
+                rgb = data["image"][batch].float()
+                mean = rgb.new_tensor([.485, .456, .406])[None, :, None, None]
+                std = rgb.new_tensor([.229, .224, .225])[None, :, None, None]
+                linear = (rgb * std + mean).clamp(0, 1)
+                intensity = linear.mean(dim=1, keepdim=True)
+                # Downweight locally underexposed and saturated tokens.
+                quality = F.adaptive_avg_pool2d(
+                    (1 - (2 * intensity - 1).abs()).clamp_min(.02), frame.shape[-2:])[:, 0]
             indices = torch.arange(end - start, device=maps.device)
             frame_maps = frame.permute(0, 2, 3, 1)
             for idx in indices.split(self.chunk_size):
                 if not len(idx):
                     continue
                 args = (frame_maps, raw[start:end][idx], uv[idx], frame_valid[idx],
-                        xyz_depth[idx], depth, targets[start:end][idx], patch)
+                        xyz_depth[idx], depth, targets[start:end][idx], quality, patch)
                 if self.training and torch.is_grad_enabled() and self.method not in OCCLUSION:
                     result, mask, aux = checkpoint(self.sample, *args, use_reentrant=False,
                                                    preserve_rng_state=False)

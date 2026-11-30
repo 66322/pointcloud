@@ -220,7 +220,15 @@ def backward_treatment(model, result, scaler=None):
     factor = scaler.get_scale() if scaler is not None else 1.
     dot = sum(((p.float() / factor) * (a.float() / factor)).sum() for p, a in zip(primary, auxiliary))
     norm = sum((p.float() / factor).square().sum() for p in primary)
+    aux_norm = sum((a.float() / factor).square().sum() for a in auxiliary)
+    result["lab_gradient_cosine"] = dot / (norm * aux_norm).clamp_min(1e-24).sqrt()
     conflict = (dot / norm.clamp_min(1e-12)).clamp_max(0.)
     scale(result["loss"]).backward()
     for parameter, grad in zip(params, primary):
         parameter.grad.sub_(conflict * grad)
+
+
+def after_treatment_update(model):
+    update = getattr(model, "lab_after_update", None)
+    if update is not None:
+        update()
