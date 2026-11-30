@@ -3,6 +3,58 @@
 编制于 2026-11-08，Asia/Shanghai。代码从 GitHub main 的 5a9e16e 接续。
 历史服务器证据截至 11 月 2 日回执，本文件的新增配置待用户在服务器执行。
 
+## Phase 4 暂停后恢复训练吞吐
+
+适用于已暂停的 `phase4_full_20261130_r01`。先测一组 16 Workers、Prefetch 2，使用真实 Control、冻结队列的路径和训练协议、Batch 6、seed 20261101。默认预热 40 步，再计量 120 步。参考已有第 1,560 步记录与 11 月 1 日历史回执。[当前与历史证据对比](../records/analyses/phase4_loader_throughput_20261130.md)
+
+### 运行短训
+
+~~~bash
+set -euo pipefail
+cd /home/jovyan/zzx/pointcloud
+git pull --ff-only
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate pointcept-torch2.5.0-cu12.4
+run=phase4_full_20261130_r01
+trial=phase4_loader16_pf2_20261130_r01
+nvidia-smi -i 0,1 --query-gpu=index,name,utilization.gpu,memory.used --format=csv
+python -m pointcloud_lab.queue_resources --run "runs/$run" inspect
+bash scripts/start_throughput.sh "$run" "$trial"
+~~~
+
+沿用正式队列实际使用的 Conda 环境。短训持有原队列锁与项目 GPU 0/1 锁，确认两卡空闲后只使用 GPU 0。首轮真实前向、反向、优化器、调度器、AMP 与原计时流程一致。运行输出只有必要配置、性能窗口、资源采样和日志，训练结束在第 160 步，模型目录不保存权重。若冻结训练入口与已审查版本不同，先对比服务器冻结入口与当前 Git 版本，确认差异后可用新试验 ID 加 `--checkout-code` 显式测试当前 checkout。报告会记载实际代码来源。
+
+~~~bash
+tail -n 20 "runs/_launch/$trial/console.log" "runs/$trial/console.log"
+cat "runs/$trial/summary.json"
+cat "runs/$trial/comparison_inputs.json"
+~~~
+
+`summary.json` 给出稳态秒/步、帧/秒、阻塞取数、GPU 利用率及原有 CUDA 事件统计。同步时间仅采样日志调用里的 `torch.cuda.synchronize()`，CUDA 事件沿用训练入口的原采样窗口。CPU quota、压力、内存、共享内存和两卡状态在 `resources.jsonl`。对照文件优先使用 `trajectory.jsonl`，同时保存服务器可读的旧训练协议和回执。当前基准窗口默认 1440–1560；日志仅有累计均值时精度受日志舍入影响。单卡短训的 Ceph 负载可能低于恢复双卡后的负载。
+
+### 恢复原队列
+
+约 0.45–0.46 秒/步且阻塞取数 10–30 ms 时，恢复同一个队列。汇总中的 `target_met` 对应每步至多 0.465 秒且取数至多 30 ms，更快也通过。已手动停止的队列用 `record-pause` 登记，登记只读核实进程和两卡空闲，再写暂停回执。若某项确认为这次主动中断、但已被旧控制器记为失败，在首次登记时增加 `--job <队列中的完整ID>`。需要主动停止仍在运行的 Phase 4 时，另用 `pause`，由旧控制器登记的 PID 和队列状态核定信号对象。
+
+~~~bash
+if python -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["target_met"] else "短训尚未达到目标")' "runs/$trial/summary.json"; then
+  python -m pointcloud_lab.queue_resources --run "runs/$run" record-pause &&
+    python -m pointcloud_lab.queue_resources --run "runs/$run" stage --workers 16 --prefetch-factor 2 &&
+    bash scripts/resume_campaign.sh "$run"
+fi
+~~~
+
+默认从完整断点沿用原有效资源设置。若决定让主动暂停的两项早期训练也采用新资源，将上面的恢复命令改为 `bash scripts/resume_campaign.sh "$run" --restart-paused`，只执行一次。旧中间产物移入该次暂停的审计目录，原任务日志追加写入。已完成及已复用节点继续保留；正式任务由原快照启动。资源修订按时间及适用任务登记于 `resources/revisions/`，实际接收的配置随派发登记在 `queue.json` 中。正式产物延续原滚动断点、终态证据与依赖审查清理。主动暂停的历史断点保留在审计目录。
+
+若仍有明显取数等待，先用资源采样检查 cgroup 限流、内存和 Ceph I/O。再用新试验 ID 单独测试 `--workers 24`，或加 `--decoded-train-cache /home/jovyan/zzx/.../decoded_train` 测已有兼容解码缓存。若取数达标而整体较慢，比较 CUDA 流时间与同步样本。恢复后读取两卡普通训练日志的稳定窗口复核。
+
+试验结束后执行下面的轻量导出。根据收到的回执补写实际结论，再按 GitHub 同步约定提交；完整日志、缓存和断点留在服务器。
+
+~~~bash
+python -m pointcloud_lab.export_record --run "runs/$trial" \
+  --record "records/experiments/$run/$trial"
+~~~
+
 ## 首批可以启动的五组
 
 共同协议为 seed 20261101、单模型单卡 batch 6、十轮、46,880 次计划迭代。

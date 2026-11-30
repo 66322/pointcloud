@@ -23,7 +23,12 @@ def main():
     parser.add_argument("--resume", action="store_true", help="Resume this run's own last checkpoint")
     parser.add_argument("--split-checkpoint", action="store_true",
                         help="Keep rolling resume state separate from terminal evaluation weights")
+    parser.add_argument("--benchmark-stop-step", type=int,
+                        help="Stop a fresh performance trial at this attempted training step without saving weights")
     args = parser.parse_args()
+    benchmark_stop = args.benchmark_stop_step
+    if benchmark_stop is not None and (benchmark_stop < 2 or args.resume):
+        parser.error("A benchmark needs a fresh output and at least two attempted steps")
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     paths, protocol = read_json(args.paths), validate_protocol(read_json(args.protocol))
     if args.method not in protocol["methods"]:
@@ -117,6 +122,8 @@ def main():
         loader = torch.utils.data.DataLoader(**loader_kwargs)
         if not len(loader):
             raise ValueError("Training split is smaller than the configured batch")
+        if benchmark_stop is not None and benchmark_stop >= len(loader):
+            raise ValueError("The performance trial must finish inside the first epoch")
 
         image_module = importlib.import_module(
             "pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
@@ -304,15 +311,19 @@ def main():
                             "kind": "first actual optimizer update; no extra smoke training pass",
                         })
                         checked = True
-                        logger.info("First actual update passed: forward/backward connected, DINO frozen/eval; saving checkpoint")
-                        if batch_index + 1 == len(loader):
-                            save_checkpoint(epoch + 1, 0)
-                        else:
-                            save_checkpoint(epoch, batch_index + 1)
+                        logger.info("First actual update passed: forward/backward connected, DINO frozen/eval%s",
+                                    "; saving checkpoint" if benchmark_stop is None else "")
+                        if benchmark_stop is None:
+                            if batch_index + 1 == len(loader):
+                                save_checkpoint(epoch + 1, 0)
+                            else:
+                                save_checkpoint(epoch, batch_index + 1)
                     if cfg.empty_cache:
                         torch.cuda.empty_cache()
-                    if attempts == 1 or attempts % 20 == 0 or attempts == total_attempts:
+                    if attempts == 1 or attempts % 20 == 0 or attempts in (total_attempts, benchmark_stop):
+                        sync_start = time.perf_counter() if benchmark_stop is not None else None
                         torch.cuda.synchronize()
+                        sync_seconds = time.perf_counter() - sync_start if sync_start is not None else None
                         for begin, transferred, finished in profile_events:
                             profile_h2d_ms += begin.elapsed_time(transferred)
                             profile_model_ms += transferred.elapsed_time(finished)
@@ -331,6 +342,9 @@ def main():
                                "profiled_steps": profiled_steps,
                                "profile_h2d_ms_per_step": profile_h2d_ms / profiled_steps if profiled_steps else None,
                                "profile_model_stream_ms_per_step": profile_model_ms / profiled_steps if profiled_steps else None}
+                        if benchmark_stop is not None:
+                            row.update(at=timestamp(), sampled_cuda_sync_seconds=sync_seconds,
+                                       peak_allocated_bytes=torch.cuda.max_memory_allocated())
                         cosine = result.get("lab_gradient_cosine")
                         if cosine is not None:
                             row["shared_head_gradient_cosine"] = float(cosine) if cosine.isfinite() else None
@@ -350,6 +364,13 @@ def main():
                                     row["window_seconds_per_step"], row["window_data_wait_seconds_per_step"],
                                     profiled_steps, row["profile_h2d_ms_per_step"],
                                     row["profile_model_stream_ms_per_step"])
+                        if attempts == benchmark_stop:
+                            if not checked:
+                                raise RuntimeError("No successful optimizer update in performance trial")
+                            write_json(output / "status.json", {
+                                "status": "benchmark_completed", "ended_at": timestamp(),
+                                "attempts": attempts, "optimizer_updates": updates})
+                            return
                 next_batch = 0
                 save_checkpoint(epoch + 1, 0)
                 if cfg.empty_cache_per_epoch:

@@ -13,7 +13,7 @@ from pointcloud_lab.common import read_json, write_json
 from pointcloud_lab.campaign import make_jobs, reuse_campaign_results, validate_plan
 from pointcloud_lab.export_record import export
 from pointcloud_lab.raw_cache import CachedRawReader, dataset_identity, write_frame
-from pointcloud_lab.resource_monitor import memory_info
+from pointcloud_lab.resource_monitor import cpu_info, memory_info
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -111,6 +111,31 @@ class ResourceExecutionTests(unittest.TestCase):
                   "/sys/fs/cgroup/memory.current": str(20*1024**3)}
         with patch("pointcloud_lab.resource_monitor.read_text", side_effect=values.get):
             self.assertEqual(memory_info()["conservative_available_bytes"], 12*1024**3)
+
+    def test_v1_ancestor_quota_limits_a_224_cpu_affinity(self):
+        values = {"/proc/self/cgroup": "3:cpu,cpuacct:/pods/job",
+                  "/proc/self/mountinfo": "21 12 0:25 / /sys/fs/cgroup/cpu,cpuacct rw - cgroup cgroup rw,cpu,cpuacct",
+                  "/sys/fs/cgroup/cpu,cpuacct/pods/job/cpu.cfs_quota_us": "-1",
+                  "/sys/fs/cgroup/cpu,cpuacct/pods/cpu.cfs_quota_us": "16000000",
+                  "/sys/fs/cgroup/cpu,cpuacct/pods/cpu.cfs_period_us": "100000"}
+        with patch("pointcloud_lab.resource_monitor.read_text", side_effect=values.get), patch(
+                "os.sched_getaffinity", return_value=set(range(224)), create=True):
+            data = cpu_info()
+        self.assertEqual(data["affinity_cpus"], 224)
+        self.assertEqual(data["budget"], 160)
+        self.assertEqual(data["quotas"][0]["version"], 1)
+
+    def test_v2_subtree_mount_reports_fractional_quota_and_parent_memory(self):
+        values = {"/proc/self/cgroup": "0::/container/task",
+                  "/proc/self/mountinfo": "21 12 0:25 /container /sys/fs/cgroup rw - cgroup2 cgroup rw",
+                  "/sys/fs/cgroup/task/cpu.max": "max 100000",
+                  "/sys/fs/cgroup/cpu.max": "50000 100000",
+                  "/sys/fs/cgroup/task/memory.max": "max",
+                  "/sys/fs/cgroup/memory.max": "4096",
+                  "/sys/fs/cgroup/memory.current": "3072"}
+        with patch("pointcloud_lab.resource_monitor.read_text", side_effect=values.get):
+            self.assertEqual(cpu_info()["budget"], .5)
+            self.assertEqual(memory_info()["conservative_available_bytes"], 1024)
 
     def test_first_wave_has_five_training_jobs_and_twenty_evaluations(self):
         plan = validate_plan(read_json(ROOT / "configs/training/resource_stage1.json"))

@@ -16,6 +16,7 @@ ALLOWED = (
     "selection.json", "artifact_state.json", "retention_plan.json", "artifact_cleanup.jsonl",
     "retention_review.json", "weight_retention.json", "artifact_finalize.json",
     "fit.json", "evaluation.json", "frame_scenes.json", "coverage.json", "ordered_tokens.json", "memory_protocol.json",
+    "trial.json", "comparison_inputs.json",
 )
 
 
@@ -24,10 +25,10 @@ def export(source, target):
     if not source.is_dir():
         raise ValueError("Missing run directory")
     status = read_json(source / "status.json")
-    if status["status"] in {"running", "waiting_for_prior"}:
+    if status["status"] in {"running", "waiting_for_prior", "paused_for_performance"}:
         raise ValueError("Cannot freeze evidence while a run is active")
     queue = source / "queue.json"
-    if queue.is_file() and any(job["status"] in {"pending", "running"}
+    if queue.is_file() and any(job["status"] in {"pending", "running", "paused"}
                                for job in read_json(queue)["jobs"]):
         raise ValueError("Cannot freeze a queue with unfinished jobs")
     if queue.is_file() and (source / "plan.json").exists() and read_json(
@@ -44,6 +45,15 @@ def export(source, target):
     for path in files:
         shutil.copy2(path, target / path.name)
         manifest[path.name] = {"bytes": path.stat().st_size}
+    if queue.is_file():
+        runtime = source / "resources"
+        revisions = sorted((runtime / "revisions").glob("*.json"))
+        pauses = sorted((runtime / "pauses").glob("*/receipt.json"))
+        if revisions or pauses:
+            history = target / "resource_history.json"
+            write_json(history, {"revisions": [read_json(path) for path in revisions],
+                                 "pauses": [read_json(path) for path in pauses]})
+            manifest[history.name] = {"bytes": history.stat().st_size}
     # Keep small exact final metric lines, not the full runtime log.
     if (source / "test.log").is_file():
         lines = (source / "test.log").read_text(encoding="utf-8", errors="replace").splitlines()

@@ -246,7 +246,10 @@ def report(output, jobs):
 
 
 def same_runtime_snapshot(output, prior):
+    from .throughput import FROZEN_TRAIN, source_hash
+
     management = {"campaign.py", "phase4_campaign.py", "proposal_queue.py", "diagnostic_campaign.py",
+                  "queue_resources.py", "throughput.py", "resource_monitor.py",
                   "artifact_cleanup.py", "export_record.py", "proposal_record.py", "prepare_point_probe.py"}
 
     def sources(run):
@@ -256,10 +259,18 @@ def same_runtime_snapshot(output, prior):
 
     current = sources(output)
     comparison = Path("configs/experiments/default_assignment.json")
+    trainer = Path("pointcloud_lab/train.py")
+    # These exact files differ only by a short-trial exit and its telemetry.
+    reviewed = {FROZEN_TRAIN, "1a2f6b39b12c689c27ecac5afbefddc852663a6bf27547e1078eb156dbe398ae"}
+
+    def same_file(name):
+        left, right = output / "code" / name, prior / "code" / name
+        return (left.is_file() and right.is_file() and
+                (left.read_bytes() == right.read_bytes() or
+                 name == trainer and {source_hash(left), source_hash(right)} == reviewed))
+
     return (bool(current) and current == sources(prior)
-            and all((output / "code" / name).is_file() and (prior / "code" / name).is_file()
-                    and (output / "code" / name).read_bytes() == (prior / "code" / name).read_bytes()
-                    for name in current | {comparison}))
+            and all(same_file(name) for name in current | {comparison}))
 
 
 def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=True):
@@ -283,7 +294,8 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
     prior_removed = cleanup_receipts(prior)
     reused = []
     for train in jobs:
-        if train["kind"] != "train" or train["status"] != "pending":
+        if (train["kind"] != "train" or train["status"] != "pending"
+                or train.get("resume_checkpoint") or train.get("started_at")):
             continue
         method = train["method"]
         compatible = same_runtime or (not train["proposal"] and method in legacy)
@@ -394,6 +406,7 @@ def reuse_registered(output, preferred, jobs, paths, tokens, runs):
 
 def run(args, suite):
     from .artifact_cleanup import SERVER_RUNS, finalize_queue
+    from .queue_resources import prepare_resume
 
     output = Path(args.out or ".").resolve()
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
@@ -419,7 +432,6 @@ def run(args, suite):
         if args.method or args.group or args.after or args.retention_review:
             raise ValueError("Resume uses the original stage selection and protocol snapshots")
         paths = read_json(output / "paths.json")
-        jobs = read_json(output / "queue.json")["jobs"]
         selection = read_json(output / "selection.json")
         tokens = read_json(output / "tokens.json")
     else:
@@ -458,6 +470,11 @@ def run(args, suite):
             write_json(output / "retention_review.json", review)
         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
     with campaign.controller_lock(output):
+        if args.resume:
+            jobs = read_json(output / "queue.json")["jobs"]
+        pause = campaign.optional_json(output / "resources/pause.json") or {}
+        if pause.get("status") == "stopping":
+            raise RuntimeError("Finish the targeted performance pause before resuming this queue")
         campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
         try:
             if selection["after"]:
@@ -465,11 +482,18 @@ def run(args, suite):
             gpu_session = (campaign.project_gpu_lock(output)
                            if any(job["kind"] != "cpu_diag" for job in jobs) else nullcontext())
             with gpu_session:
+                if args.resume:
+                    resumed = prepare_resume(output, jobs, args.restart_paused)
+                    if resumed:
+                        campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
+                        campaign.atomic_json(output / "resources/pause.json", resumed)
                 if any(job["kind"] == "train" and job["status"] == "pending" for job in jobs):
                     reused = reuse_registered(output, selection["after"], jobs, paths, tokens, SERVER_RUNS)
+                    campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                     campaign.atomic_json(output / "reuse.json", reused)
                 campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
-                state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report)
+                state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report,
+                                               managed_resources=True)
                 campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})
                 if state in {"completed", "completed_with_failures"}:
                     try:

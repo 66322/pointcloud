@@ -2,7 +2,8 @@
 import argparse
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import shutil
 import subprocess
 import time
@@ -17,36 +18,93 @@ def read_text(path):
         return None
 
 
+def cgroup_dirs(controller):
+    """Resolve the process's cgroup in its mount namespace, leaf first."""
+    paths = {}
+    for line in (read_text("/proc/self/cgroup") or "").splitlines():
+        _, names, group = line.split(":", 2)
+        paths.update((name, PurePosixPath(group)) for name in names.split(","))
+    for line in (read_text("/proc/self/mountinfo") or "").splitlines():
+        left, right = line.split(" - ", 1)
+        fs, _, options = right.split()[:3]
+        v1 = fs == "cgroup" and controller in options.split(",")
+        if not v1 and fs != "cgroup2":
+            continue
+        group = paths.get(controller if v1 else "")
+        if group is None or ".." in group.parts:
+            continue
+        def unescape(value):
+            return re.sub(r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), value)
+        fields = left.split()
+        root, mount = PurePosixPath(unescape(fields[3])), Path(unescape(fields[4]))
+        if group.is_relative_to(root):
+            relative = group.relative_to(root)
+        elif root != PurePosixPath("/"):
+            # cgroup namespace may report / for a subtree-mounted root.
+            relative = group.relative_to("/")
+        else:
+            continue
+        leaf = mount.joinpath(*relative.parts)
+        for directory in (leaf, *leaf.parents):
+            yield (1 if v1 else 2), directory
+            if directory == mount:
+                break
+
+
+def group_locations(controller):
+    return list(cgroup_dirs(controller)) or [
+        (2, Path("/sys/fs/cgroup")), (1, Path(f"/sys/fs/cgroup/{controller}"))]
+
+
 def memory_info():
     text = read_text("/proc/meminfo") or ""
     info = {}
     for line in text.splitlines():
         key, value = line.split(":", 1)
         info[key] = int(value.split()[0]) * 1024
-    limit_text = read_text("/sys/fs/cgroup/memory.max")
-    current_text = read_text("/sys/fs/cgroup/memory.current")
-    # cgroup v1 fallback for older container images.
-    if limit_text is None:
-        limit_text = read_text("/sys/fs/cgroup/memory/memory.limit_in_bytes")
-        current_text = read_text("/sys/fs/cgroup/memory/memory.usage_in_bytes")
-    limit = int(limit_text) if limit_text and limit_text != "max" else None
-    current = int(current_text) if current_text else None
     available = info.get("MemAvailable")
-    if limit is not None and current is not None:
-        headroom = max(0, limit - current)
-        available = min(available, headroom) if available is not None else headroom
+    limits = []
+    for version, directory in group_locations("memory"):
+        limit_file, current_file = (("memory.max", "memory.current") if version == 2 else
+                                    ("memory.limit_in_bytes", "memory.usage_in_bytes"))
+        cap = read_text((directory / limit_file).as_posix())
+        usage = read_text((directory / current_file).as_posix())
+        # v1 represents unlimited with a PAGE-aligned value near LONG_MAX.
+        if cap and cap.isdigit() and int(cap) < 2**60 and usage is not None:
+            limits.append((int(cap), int(usage), str(directory)))
+    limit, current, group = min(limits, key=lambda item: item[0] - item[1]) if limits else (None, None, None)
+    if limits:
+        available = min(available if available is not None else limit, max(0, limit - current))
     return {"host_total_bytes": info.get("MemTotal"), "host_available_bytes": info.get("MemAvailable"),
             "cgroup_limit_bytes": limit, "cgroup_current_bytes": current,
+            "limiting_cgroup": group,
             "conservative_available_bytes": available, "host_cached_bytes": info.get("Cached")}
 
 
+def cpu_info():
+    affinity = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
+    quotas, statistics = [], []
+    for version, directory in group_locations("cpu"):
+        if version == 2:
+            amount, period = (read_text((directory / "cpu.max").as_posix()) or "max 0").split()
+        else:
+            amount = read_text((directory / "cpu.cfs_quota_us").as_posix()) or "-1"
+            period = read_text((directory / "cpu.cfs_period_us").as_posix()) or "0"
+        if amount != "max" and int(amount) > 0 and int(period) > 0:
+            quotas.append({"version": version, "path": str(directory),
+                           "quota_us": int(amount), "period_us": int(period),
+                           "cores": int(amount) / int(period)})
+        stats = read_text((directory / "cpu.stat").as_posix())
+        if stats:
+            statistics.append({"path": str(directory), "version": version,
+                               **{key: int(val) for key, val in
+                                  (line.split() for line in stats.splitlines())}})
+    budget = min([affinity, *(quota["cores"] for quota in quotas)])
+    return {"affinity_cpus": affinity, "budget": budget, "quotas": quotas, "cgroup_stats": statistics}
+
+
 def cpu_count():
-    count = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
-    quota = read_text("/sys/fs/cgroup/cpu.max")
-    if quota and quota.split()[0] != "max":
-        amount, period = map(int, quota.split())
-        count = min(count, max(1, amount // period))
-    return count
+    return cpu_info()["budget"]
 
 
 def gpu_info():
@@ -61,14 +119,15 @@ def gpu_info():
 
 
 def inventory():
-    memory, cores = memory_info(), cpu_count()
+    memory, cpu = memory_info(), cpu_info()
+    cores = int(cpu["budget"])
     loader_workers = 4 if cores >= 12 else 2 if cores >= 6 else 1
     idle_cores = max(0, cores - 2*loader_workers - 4)
     available = memory["conservative_available_bytes"]
     gib = 1024**3
     reserve = max(16*gib, available*.25) if available is not None else None
     cache = max(0, min(available*.5, available-reserve)) if available is not None else None
-    return {"at": timestamp(), "cpu_budget": cores, "memory": memory, "gpus": gpu_info(),
+    return {"at": timestamp(), "cpu_budget": cpu["budget"], "cpu": cpu, "memory": memory, "gpus": gpu_info(),
             "shm": dict(zip(("total", "used", "free"), shutil.disk_usage("/dev/shm")))
                 if Path("/dev/shm").exists() else None,
             "recommendation": {
@@ -80,6 +139,7 @@ def inventory():
                 "reserve_bytes": int(reserve) if reserve is not None else None,
                 "note": "Starting budget only; inspect actual data wait, CPU quota, memory pressure and throughput"},
             "loadavg": read_text("/proc/loadavg"),
+            "cpu_pressure": read_text("/proc/pressure/cpu"),
             "io_pressure": read_text("/proc/pressure/io"),
             "memory_pressure": read_text("/proc/pressure/memory"),
             "cpu_stat": (read_text("/proc/stat") or "").splitlines()[:1],

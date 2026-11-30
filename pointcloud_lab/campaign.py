@@ -6,6 +6,7 @@ own code/config snapshot and has an independent output directory.
 """
 import argparse
 from collections import deque
+from contextlib import contextmanager
 import csv
 import json
 import os
@@ -290,12 +291,18 @@ def project_gpu_lock(output):
 
 class AdoptedProcess:
     """Observe, without killing, a job from an interrupted controller."""
-    def __init__(self, job):
+    def __init__(self, job, run=None):
         self.pid, self.output = job["pid"], Path(job["output"])
         self.returncode = None
+        self.job, self.run = job, run
 
     def poll(self):
-        if process_alive(self.pid, self.output):
+        if self.run is not None:
+            from .queue_resources import job_process_matches
+            alive = job_process_matches(self.pid, self.job, self.run)
+        else:
+            alive = process_alive(self.pid, self.output)
+        if alive:
             return None
         status = optional_json(self.output / "status.json")
         self.returncode = 0 if status and status.get("status") == "completed" else 1
@@ -359,7 +366,8 @@ def write_reports(output, jobs):
     (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None):
+def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
+                  managed_resources=False):
     command_builder = command_builder or job_command
     reporter = reporter or write_reports
     by_id, active = {job["id"]: job for job in jobs}, {}
@@ -370,7 +378,10 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 raise ValueError("Saved queue may only own GPU 0 or 1")
             if gpu in active:
                 raise ValueError("Saved queue has multiple active jobs on one GPU")
-            active[gpu] = (job, AdoptedProcess(job), None)
+            if managed_resources and job.get("command"):
+                from .queue_resources import effective_command
+                effective_command(job, output, list(job["command"]))
+            active[gpu] = (job, AdoptedProcess(job, output if managed_resources else None), None)
     def save():
         atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
         reporter(output, jobs)
@@ -385,6 +396,12 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     stream.close()
                 result = optional_json(Path(job["output"]) / "summary.json")
                 status = optional_json(Path(job["output"]) / "status.json")
+                if (managed_resources and isinstance(process, AdoptedProcess) and not status
+                        and not Path(job["output"]).exists() and not job.get("recovered_unreleased_launch")):
+                    job.update(status="pending", recovered_unreleased_launch=True)
+                    del active[gpu]
+                    save()
+                    continue
                 if (isinstance(process, AdoptedProcess) and code != 0 and job["kind"] == "train"
                         and status and status["status"] == "running"
                         and not job.get("resume_checkpoint")
@@ -451,15 +468,30 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 ready.pop("gpu_probe_error", None)
                 ready["gpu"] = None if gpu == "cpu" else gpu
                 command = command_builder(ready, output, by_id, frame_count)
+                if managed_resources:
+                    from .queue_resources import effective_command
+
+                    command = effective_command(ready, output, command,
+                                                optional_json(output / "resources/current.json"))
                 ready["log"] = str(output / "logs" / f"{ready['id']}.log")
-                stream = Path(ready["log"]).open("a" if ready.get("resume_checkpoint") or ready.get("resume_temporal") else "w",
-                                                  encoding="utf-8")
+                append = managed_resources or ready.get("resume_checkpoint") or ready.get("resume_temporal")
+                stream = Path(ready["log"]).open("a" if append else "w", encoding="utf-8")
                 try:
                     env = {"env": dict(os.environ, CUDA_VISIBLE_DEVICES="")} if gpu == "cpu" else {}
-                    process = subprocess.Popen(command, cwd=output / "code",
-                                               stdout=stream, stderr=subprocess.STDOUT,
-                                               stdin=subprocess.DEVNULL, **env)
+                    launch_options = dict(cwd=output / "code", stdout=stream, stderr=subprocess.STDOUT,
+                                          stdin=subprocess.DEVNULL, **env)
+                    with launch_gate(command, managed_resources, launch_options) as (process, release):
+                        ready.update(status="running", pid=process.pid, started_at=timestamp(), command=command)
+                        if managed_resources:
+                            from .queue_resources import proc_identity
+
+                            ready["process_identity"] = proc_identity(process.pid)
+                        active[gpu] = (ready, process, stream)
+                        save()
+                        release()
                 except OSError as error:
+                    if gpu in active:
+                        raise
                     stream.close()
                     ready.update(status="failed", error=str(error), ended_at=timestamp())
                     save()
@@ -467,9 +499,6 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 except BaseException:
                     stream.close()
                     raise
-                ready.update(status="running", pid=process.pid, started_at=timestamp(), command=command)
-                active[gpu] = (ready, process, stream)
-                save()
                 slot = "CPU" if gpu == "cpu" else f"GPU {gpu}"
                 print(f"START {ready['id']}: {slot}, PID {process.pid}, log={ready['log']}", flush=True)
             if any(job["status"] not in TERMINAL for job in jobs):
@@ -483,6 +512,32 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
             if stream is not None:
                 stream.close()
     return "completed_with_failures" if any(job["status"] in {"failed", "blocked"} for job in jobs) else "completed"
+
+
+@contextmanager
+def launch_gate(command, enabled, options):
+    if not enabled or sys.platform != "linux":
+        yield subprocess.Popen(command, **options), lambda: None
+        return
+    # A controller lost between Popen and queue publication closes the pipe
+    # without starting work. POSIX exec preserves the registered child PID.
+    gate = ("import os,sys\n"
+            "fd=int(sys.argv[1])\n"
+            "go=os.read(fd,1)\n"
+            "os.close(fd)\n"
+            "if go==b'1': os.execv(sys.argv[2],sys.argv[2:])\n")
+    read_fd, write_fd = os.pipe()
+    try:
+        env = dict(options.get("env", os.environ))
+        env.update({key: "1" for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+                                         "BLIS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")})
+        options.update(env=env)
+        child = subprocess.Popen([sys.executable, "-c", gate, str(read_fd), *command],
+                                 pass_fds=(read_fd,), **options)
+        yield child, lambda: os.write(write_fd, b"1")
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
 
 
 def wait_for_prior(prior, output, poll_seconds=15):
@@ -512,6 +567,8 @@ def main():
     parser.add_argument("--after", help="Wait for this existing batch; reuse completed same-budget work")
     parser.add_argument("--out")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--restart-paused", action="store_true",
+                        help="Start intentionally paused jobs from scratch, retaining their previous artifacts")
     parser.add_argument("--preview", action="store_true", help="Expand a plan without data or a GPU")
     parser.add_argument("--seed", type=int, action="append", help="Select registered training seeds explicitly; a native plan has one fixed seed")
     parser.add_argument("--with-stf", action="store_true", help="Include external single-camera weather validation")
@@ -526,8 +583,10 @@ def main():
     if plan.get("schema") == "phase4_suite_v1":
         from .phase4_campaign import run
 
+        if args.restart_paused and not args.resume:
+            parser.error("--restart-paused requires --resume")
         return run(args, plan)
-    if args.group or args.method or args.retention_review:
+    if args.group or args.method or args.retention_review or args.restart_paused:
         parser.error("--group/--method require a phase4_suite_v1 plan")
     if plan.get("schema") == "proposal_v1":
         from .proposal_queue import run
