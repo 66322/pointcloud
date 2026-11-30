@@ -21,6 +21,8 @@ def main():
     parser.add_argument("--gpu", choices=("0", "1"), required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--resume", action="store_true", help="Resume this run's own last checkpoint")
+    parser.add_argument("--split-checkpoint", action="store_true",
+                        help="Keep rolling resume state separate from terminal evaluation weights")
     args = parser.parse_args()
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     paths, protocol = read_json(args.paths), validate_protocol(read_json(args.protocol))
@@ -128,7 +130,9 @@ def main():
             load_full_state(model, paths["weight"])
         policy = install_treatment(model, image_module, args.method, protocol,
                                    resources=paths, reloading=args.resume)
-        resume_checkpoint = load_full_state(model, output / "model/model_last.pth") if args.resume else None
+        weights_path = output / "model/model_last.pth"
+        resume_path = output / "model/model_resume.pth" if args.split_checkpoint else weights_path
+        resume_checkpoint = load_full_state(model, resume_path) if args.resume else None
         model = model.cuda()
         optimizer = build_optimizer(cfg.optimizer, model, cfg.param_dicts)
         cfg.scheduler.total_steps = len(loader) * protocol["epochs"]
@@ -206,9 +210,8 @@ def main():
                 "camera_rng": policy.generator.get_state(),
                 "camera_calls": policy.calls, "cameras_dropped": policy.dropped,
             }
-            target = output / "model/model_last.pth"
-            torch.save(payload, str(target) + ".tmp")
-            os.replace(str(target) + ".tmp", target)
+            torch.save(payload, str(resume_path) + ".tmp")
+            os.replace(str(resume_path) + ".tmp", resume_path)
 
         checked = (output / "first_step.json").is_file() if args.resume else False
         started = time.perf_counter()
@@ -350,13 +353,20 @@ def main():
                     torch.cuda.empty_cache()
         if not checked:
             raise RuntimeError("No successful optimizer update")
+        if args.split_checkpoint:
+            payload = {"state_dict": model.state_dict(), "epoch": protocol["epochs"],
+                       "lab": {"method": args.method, "protocol": protocol, "layout": "weights_only_final"}}
+            torch.save(payload, str(weights_path) + ".tmp")
+            os.replace(str(weights_path) + ".tmp", weights_path)
         write_json(output / "summary.json", {
             "kind": "training_completed_pending_full_validation", "method": args.method,
             "epochs": protocol["epochs"], "attempts": attempts, "optimizer_updates": updates,
             "amp_skipped_steps": attempts - updates,
             "wall_seconds_this_invocation": time.perf_counter() - started,
             "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
-            "checkpoint": str(output / "model/model_last.pth"), "first_step_passed": checked,
+            "checkpoint": str(weights_path), "first_step_passed": checked,
+            "checkpoint_layout": "split" if args.split_checkpoint else "combined",
+            "resume_checkpoint": str(resume_path),
             "camera_dropout_forward_calls": policy.calls, "cameras_dropped": policy.dropped,
         })
         write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})

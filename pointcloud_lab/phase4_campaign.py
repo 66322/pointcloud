@@ -13,7 +13,7 @@ from .eval_conditions import condition_description, local_occlusion_description
 from .phase4_methods import DIRECT_CONTROLS, EXTERNAL_METHODS
 
 
-def expand(suite, root, output, groups=(), resources=None, method=None):
+def expand(suite, root, output, groups=(), resources=None, method=None, *, allow_blocked=False):
     if (suite["seed"], suite["gpus"], suite["max_jobs_per_gpu"]) != (20261101, [0, 1], 1):
         raise ValueError("Use the registered single seed and one job per physical GPU 0/1")
     stages = {stage["id"]: stage for stage in suite["stages"]}
@@ -83,6 +83,15 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
             if method and method not in master["methods"]:
                 terminal[stage_id] = []
                 continue
+            if method:
+                control = method
+                while control in DIRECT_CONTROLS:
+                    control = DIRECT_CONTROLS[control]
+                    if control in matched:
+                        break
+                    matched.add(control)
+                if method.startswith(("b18_", "b19_")):
+                    matched.add("b18_isolated_control")
             absent = {}
             if resources is not None:
                 for name in sorted(matched):
@@ -91,6 +100,10 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                                    Path(resources[key]).is_absolute() and Path(resources[key]).exists()))]
                     if missing:
                         absent[name] = "缺少本地资源 " + ", ".join(missing)
+                for candidate in matched & set(master["methods"]):
+                    control = DIRECT_CONTROLS.get(candidate)
+                    if control in absent and candidate not in absent:
+                        absent[candidate] = f"直接对照 {control} 缺少资源"
                 if absent:
                     pending[stage_id] = absent
                     if method in absent or master["methods"][0] in absent:
@@ -103,14 +116,6 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                     master, id=plan["id"] + "_medium", epochs=plan["medium_epochs"])}
                 batch = campaign.make_jobs(plan, output)
             if method:
-                control = method
-                while control in DIRECT_CONTROLS:
-                    control = DIRECT_CONTROLS[control]
-                    if control in matched:
-                        break
-                    matched.add(control)
-                if method.startswith(("b18_", "b19_")):
-                    matched.add("b18_isolated_control")
                 batch = [j for j in batch if j["method"] in matched]
             if absent:
                 batch = [j for j in batch if j["method"] not in absent]
@@ -131,6 +136,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                     group = stage_id + "/" + item["phase"]
                     if group not in job["groups"]:
                         job["groups"].append(group)
+                    if job["kind"] == "train" and job["method"] == master["methods"][0]:
+                        job["protected_weight"] = True
                 else:
                     job = dict(item, id=stage_id + "__" + original, phase=protocol_name,
                                groups=[stage_id + "/" + item["phase"]], proposal=proposal,
@@ -140,6 +147,12 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                     job["output"] = str(output / "jobs" / job["id"])
                     job["dependencies"] = [known[d] for d in item["dependencies"]]
                     if job["kind"] == "train":
+                        job["checkpoint_layout"] = "split"
+                        job["protected_weight"] = (
+                            job["method"] == master["methods"][0] or job["method"] in DIRECT_CONTROLS.values())
+                        job["retain_optimizer"] = stage["tier"] == "full_retrain"
+                        if item["phase"] == "screen" and job["method"] in stage.get("evidence_only_weights", {}):
+                            job["discard_weight_reason"] = stage["evidence_only_weights"][job["method"]]
                         job["dependencies"].extend(j for dep in deps for j in terminal[dep])
                     else:
                         job["train_job"] = known[item["train_job"]]
@@ -151,7 +164,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
             terminal[stage_id] = list(dict.fromkeys(stage_ids))
         if not progressed:
             raise ValueError("Suite dependencies contain a cycle")
-    if method and not any(job["method"] == method for job in jobs):
+    if method and not any(job["method"] == method for job in jobs) and not (
+            allow_blocked and any(isinstance(reason, dict) and method in reason for reason in pending.values())):
         raise ValueError(f"Method is unavailable in the selected runnable stages: {method}; {pending}")
     return protocols, jobs, pending
 
@@ -163,9 +177,11 @@ def command(job, output, by_id, frames):
         return [sys.executable, "-u", "-m", "pointcloud_lab.view_coverage", "--paths", str(output / "paths.json"),
                 "--tokens", str(output / "tokens.json"), "--condition", job["condition"], "--outage", job["outage"],
                 "--out", job["output"]]
-    if job["proposal"]:
-        return proposal_queue.command(job, output, by_id, frames)
-    return campaign.job_command(job, output, by_id, frames)
+    build = proposal_queue.command if job["proposal"] else campaign.job_command
+    args = build(job, output, by_id, frames)
+    if job["kind"] == "train" and job.get("checkpoint_layout") == "split":
+        args.append("--split-checkpoint")
+    return args
 
 
 def report(output, jobs):
@@ -225,8 +241,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
         if train["kind"] != "train" or train["status"] != "pending":
             continue
         method = train["method"]
-        if not same_commit and (train["proposal"] or method not in legacy):
-            continue
+        compatible = same_commit or (not train["proposal"] and method in legacy)
         resources = set(EXTERNAL_METHODS.get(method, ()))
         if train["proposal"]:
             resources.add("semanticstf_root")
@@ -237,6 +252,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
         protocol = read_json(output / (train["phase"] + "_protocol.json"))
         desired = [job for job in jobs if job.get("train_job") == train["id"]]
         cleaned_candidate = None
+        cleaned_different_revision = None
         for candidate in prior_jobs:
             if (candidate["kind"], candidate["method"]) != ("train", method):
                 continue
@@ -245,6 +261,16 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             receipt = campaign.optional_json(source / "summary.json")
             if not old_spec or not receipt or old_spec["method"] != method or not campaign.same_budget(
                     protocol, old_spec["protocol"]):
+                continue
+            weight = (source / "model/model_last.pth").is_file()
+            relative = source.relative_to(prior) / "model/model_last.pth" if source.is_relative_to(prior) else None
+            own = campaign.optional_json(source / "artifact_state.json") or {}
+            parent = campaign.optional_json(prior / "artifact_state.json") or {}
+            cleaned = (not weight and ("model/model_last.pth" in own.get("removed", ()) or
+                       (relative and relative.as_posix() in parent.get("removed", ()))))
+            if not compatible:
+                if cleaned:
+                    cleaned_different_revision = source
                 continue
             comparable = {}
             for eval_job in desired:
@@ -267,13 +293,8 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                             and {"miou_pct", "macc_pct", "oa_pct"}.issubset(metrics)):
                         comparable[eval_job["id"]] = (str(evaluated), metrics)
                         break
-            weight = (source / "model/model_last.pth").is_file()
             if not weight and len(comparable) != len(desired):
-                relative = source.relative_to(prior) / "model/model_last.pth" if source.is_relative_to(prior) else None
-                own = campaign.optional_json(source / "artifact_state.json") or {}
-                parent = campaign.optional_json(prior / "artifact_state.json") or {}
-                if ("model/model_last.pth" in own.get("removed", ()) or
-                        (relative and relative.as_posix() in parent.get("removed", ()))):
+                if cleaned:
                     cleaned_candidate = (source, receipt, comparable)
                 continue
             train.update(status="reused", output=str(source), summary=receipt, weights_available=weight)
@@ -295,6 +316,9 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                     reused.append(eval_job["id"])
                 else:
                     eval_job.update(status="blocked", error="Completed training weights were cleaned; new inference needs a retained compatible checkpoint")
+        elif train["status"] == "pending" and cleaned_different_revision and allow_cleaned_missing:
+            train.update(status="blocked", historical_receipt=str(cleaned_different_revision),
+                         error="Matching historical protocol completed and weights were cleaned. Source revision differs; check before a deliberate rerun.")
     return reused
 
 
@@ -329,15 +353,20 @@ def run(args, suite):
             raise ValueError("Preview takes a plan, not a running queue")
         resources = campaign.optional_json(Path(args.paths))
         _, jobs, pending = expand(suite, campaign.ROOT, output, args.group,
-                                  resources=resources, method=args.method)
+                                  resources=resources, method=args.method, allow_blocked=True)
+        if args.retention_review:
+            from .artifact_cleanup import validate_training_review
+
+            validate_training_review(read_json(args.retention_review), jobs)
         print(json.dumps({"jobs": dict(Counter(j["kind"] for j in jobs)), "pending": pending,
+                          "predeclared_evidence_only_training": [j["id"] for j in jobs if j.get("discard_weight_reason")],
                           "resource_config_checked": resources is not None,
                           "configured_groups": sorted({g.split("/")[0] for j in jobs for g in j["groups"]})},
                          ensure_ascii=False, indent=2))
         return
     campaign.validate_server_output(output)
     if args.resume:
-        if args.method or args.group or args.after:
+        if args.method or args.group or args.after or args.retention_review:
             raise ValueError("Resume uses the original stage selection and protocol snapshots")
         paths = read_json(output / "paths.json")
         jobs = read_json(output / "queue.json")["jobs"]
@@ -351,6 +380,9 @@ def run(args, suite):
         tokens = [str(row["lidar_token"]) for row in load_infos(paths["info"])]
         selection = {"after": str(Path(args.after).resolve()) if args.after else None,
                      "groups": args.group, "method": args.method, "pending": pending}
+        from .artifact_cleanup import validate_training_review
+
+        review = validate_training_review(read_json(args.retention_review), jobs) if args.retention_review else None
         fresh_dir(output)
         (output / "jobs").mkdir()
         (output / "logs").mkdir()
@@ -365,6 +397,8 @@ def run(args, suite):
             write_json(output / (name + ".json"), payload)
         for name, protocol in protocols.items():
             write_json(output / (name + "_protocol.json"), protocol)
+        if review:
+            write_json(output / "retention_review.json", review)
         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
     with campaign.controller_lock(output):
         campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})

@@ -388,7 +388,8 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 if (isinstance(process, AdoptedProcess) and code != 0 and job["kind"] == "train"
                         and status and status["status"] == "running"
                         and not job.get("resume_checkpoint")
-                        and (Path(job["output"]) / "model/model_last.pth").is_file()):
+                        and (Path(job["output"]) / "model" /
+                             ("model_resume.pth" if job.get("checkpoint_layout") == "split" else "model_last.pth")).is_file()):
                     job.update(status="pending", resume_checkpoint=True)
                     del active[gpu]
                     save()
@@ -516,6 +517,7 @@ def main():
     parser.add_argument("--with-stf", action="store_true", help="Include external single-camera weather validation")
     parser.add_argument("--group", action="append", default=[], help="Select a registered Phase 4 suite stage")
     parser.add_argument("--method", help="Run one Phase 4 candidate and its registered controls")
+    parser.add_argument("--retention-review", help="Reviewed Phase 4 training artifact decisions")
     args = parser.parse_args()
     if not args.out and not args.preview:
         parser.error("--out is required for an actual run")
@@ -525,7 +527,7 @@ def main():
         from .phase4_campaign import run
 
         return run(args, plan)
-    if args.group or args.method:
+    if args.group or args.method or args.retention_review:
         parser.error("--group/--method require a phase4_suite_v1 plan")
     if plan.get("schema") == "proposal_v1":
         from .proposal_queue import run

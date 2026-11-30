@@ -123,7 +123,7 @@ git commit -m "Record Phase 4 results for $run"
 git push origin main
 ~~~
 
-提交前核对回执中的权重来源、条件、数据划分、预算、指标、失败、清理与复用信息。更新交接和矩阵时把实际变更的文档一起提交。新原生缺视角、像素错位和局部遮挡评测流式累计 TTA 混淆矩阵。自动清理处理已登记、消费者完成且无共享引用的诊断临时预测、校准分片及终态时序断点。默认保留权重、共享缓存和未知文件。
+提交前核对回执中的权重来源、条件、数据划分、预算、指标、失败、清理与复用信息。更新交接和矩阵时把实际变更的文档一起提交。新原生缺视角、像素错位和局部遮挡评测流式累计 TTA 混淆矩阵。队列归档后会按登记审查诊断临时产物和训练文件。关键权重、共享缓存和用途未明确的文件继续保留。
 
 实例诊断默认使用 sample.json 同目录的 sample_annotation.json、instance.json 和来自 nuScenes-lidarseg 的 category.json。自定义位置使用 nuscenes_annotation_root。重叠收益诊断的 first_predictions、mean_predictions 指向历史同原始点索引的完整 result 目录。缺路径会在预览中看到阻塞原因。使用样本与权重回执核实缓存所属协议。
 
@@ -149,7 +149,8 @@ python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-MOTION-EMA --pre
 
 ~~~bash
 python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-CONFIRM --method b18_local_rgb_occlusion --preview
-bash scripts/start_campaign.sh phase4_occlusion_24ep_r01 --plan "$suite" +  --group EXP-B-CONFIRM --method b18_local_rgb_occlusion --after "runs/$run"
+bash scripts/start_campaign.sh phase4_occlusion_24ep_r01 --plan "$suite" \
+  --group EXP-B-CONFIRM --method b18_local_rgb_occlusion --after "runs/$run"
 ~~~
 
 ### 官方 AnyUp 与 DINOv3 资源
@@ -313,15 +314,26 @@ python -m pointcloud_lab.calibration --fit runs/cal_fit_cam3_r01/calibration \
 
 ### 大型产物归档和清理
 
-训练按现有 model_last.pth 原子覆盖。完成评测后先导出轻量证据，记录所依赖的权重、缓存和后续实验。artifact_cleanup 默认预览，--apply 在项目锁下执行每个登记的 D 类文件。策略 JSON 包含 schema=1、dependency_review=complete、keep、dependencies 和 artifacts。每项 artifacts 填 file（相对 run 路径）、class、type、experiment、reason。type 支持 checkpoint、predictions、features、cache、temporary。A/B/C 及保留路径不会成为清理候选。
+新的 Phase 4 队列将训练断点写入 `model/model_resume.pth`，完成后将评估权重写入 `model/model_last.pth`。已有快照沿用各自保存格式。终态首先导出轻量证据，再检查本队列的评测、直接下游和其他登记批次的权重引用。只有证据齐全、无依赖且审查为 D 的项目登记文件才会自动清理。独立全量重训的优化器断点保留。八个 B9 逐层两轮探针的权重按事先登记的诊断用途审查，短训 mIoU 不参与删除判定。
 
-~~~bash
-python -m pointcloud_lab.export_record --run runs/RUN_ID --record records/experiments/RUN_ID/final
-python -m pointcloud_lab.artifact_cleanup --run runs/RUN_ID \
-  --record records/experiments/RUN_ID/final --policy runs/RUN_ID/retention.json
+`weight_retention.json` 分别登记权重与断点等级。A 为保护项，B 为研究模型或依赖项，C 为待确定用途，D 为证据归档后可删除。批次间的 checkpoint/教师引用通过相邻运行的队列、路径和来源凭据检查。尚未登记的计划可在审查文件 `future_dependencies` 中说明，也可主动指定 B。`weights` 与 `resume` 必须各自给出等级和共同 `reason`，`training` 键使用 `queue.json` 中的完整训练 ID。
+
+~~~json
+{"schema":1,"training":{"EXP-B-POINT__screen_b9_only_dec0_train":{"weights":"B","resume":"D","reason":"组合消融会复用最终权重","future_dependencies":["下一批逐层组合"]}}}
 ~~~
 
-证据不齐或任务仍活动时暂停清理。确认终态、依赖审查和候选集合后自动化可使用同一命令加 --apply。日志和实验完成状态留存。复用逻辑可读取有完整同协议证据、权重已清理的终态，不重复完成的实验。
+~~~bash
+run=runs/RUN_ID
+record=records/experiments/RUN_ID/final
+python -m pointcloud_lab.export_record --run "$run" --record "$record"
+cat "$run/weight_retention.json" "$run/retention_plan.json"
+python -m pointcloud_lab.artifact_cleanup --run "$run" \
+  --record "$record" --review "$run/retention_review.json"
+python -m pointcloud_lab.artifact_cleanup --run "$run" \
+  --record "$record" --review "$run/retention_review.json" --apply
+~~~
+
+先按上面的 JSON 格式将人工决定写到 `retention_review.json`。启动前也可给 `start_campaign.sh` 传入 `--retention-review FILE`，让控制器冻结该决定。日志 `artifact_cleanup.jsonl` 和状态 `artifact_state.json` 记录删除路径和释放空间。与历史协议一致的已清理训练保留完成回执。其新增推理若依赖已删除权重，单独标为阻塞。已有通用产物的 `--policy` 入口继续接受审查后的明确文件清单。
 
 ## 预览和启动
 

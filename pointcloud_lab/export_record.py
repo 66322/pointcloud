@@ -14,6 +14,7 @@ ALLOWED = (
     "protocol.json", "experiment.json", "first_step.json", "config.py", "trajectory.jsonl",
     "plan.json", "screen_protocol.json", "medium_protocol.json", "queue.json", "reuse.json",
     "selection.json", "artifact_state.json", "retention_plan.json", "artifact_cleanup.jsonl",
+    "retention_review.json", "weight_retention.json", "artifact_finalize.json",
     "fit.json", "evaluation.json", "frame_scenes.json", "coverage.json", "ordered_tokens.json", "memory_protocol.json",
 )
 
