@@ -136,6 +136,16 @@ class SimMLMMoFeLoss(nn.Module):
         return self.weight * torch.relu(ce_f - ce_l).mean()
 
 
+def dirichlet_uncertainty(evidence):
+    """Expected conditional entropy and mutual information of the Dirichlet predictive."""
+    alpha = evidence.float() + 1
+    concentration = alpha.sum(-1, keepdim=True)
+    probabilities = alpha / concentration
+    total = -(probabilities * probabilities.log()).sum(-1, keepdim=True)
+    aleatoric = torch.digamma(concentration + 1) - (probabilities * torch.digamma(alpha + 1)).sum(-1, keepdim=True)
+    return aleatoric.clamp_min(0), (total - aleatoric).clamp_min(0)
+
+
 class UnsharedMissingDecoder(nn.Module):
     """B19: AdaMM-style unshared missing-modality decoder head + MST-KDNet Z-score SLKD."""
 

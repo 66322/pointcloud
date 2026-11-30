@@ -87,6 +87,16 @@ EXPERIMENT_REGISTRY = {
         "module": "pointcloud_lab/ordered_memory.py", "config": "configs/training/phase4_ordered_memory.json",
         "record": None, "status": "独立模块单元测试通过", "real_cuda_verified": False,
     },
+    "EXP-B-INSTANCE-SIZE": {
+        "line": "F3", "b_id": "B24", "nature": "真实三维标注尺寸、实例数和语义分层",
+        "module": "pointcloud_lab/instance_audit.py", "config": "configs/training/phase4_b1_b25_suite.json",
+        "record": None, "status": "独立模块单元测试通过", "real_cuda_verified": False,
+    },
+    "EXP-B-OVERLAP": {
+        "line": "F3", "b_id": "B23", "nature": "同原始点缓存的单视角和重叠视角增益",
+        "module": "pointcloud_lab/run_diagnostics.py", "config": "configs/training/phase4_b1_b25_suite.json",
+        "record": None, "status": "独立模块已实现", "blocked_by": "first_predictions, mean_predictions",
+    },
     "B20_mma_lts_calibration": {
         "line": "M", "b_id": "B20.1", "nature": "熵难度代理的全局、局部和缺失感知温度缩放",
         "module": "pointcloud_lab/calibration.py",
@@ -165,8 +175,12 @@ CONTINUATION_DETAIL = {
     "b1_grid_2x_linear": "相同几何尺寸和最近点赋值的 2× 双线性特征格对照。",
     "b1_local_hires_control": "756×1344 输入下采样后只重采样粗分辨率特征。",
     "b1_local_hires_dino": "真实高输入裁剪，同 DINO 主干重新编码相机内部点投影区域。",
+    "b2_spectral_qkv": "在实际 ViT QKV 权重中沿主奇异分量学习衰减，使用任务监督。",
+    "b2_position_field": "通过 Patch 对齐的平移成对图像学习零均值共享位置场。",
     "b3_uniform_detail": "同一高频增强核对所有 Patch 均匀作用。",
     "b3_geometry_depth_detail": "真实投影点的相邻 Patch 光轴深度跳变调节高频增益。",
+    "b3_official_freqfusion": "官方 FreqFusion 的动态低通、高通及相似性重采样，适配 RGB/DINO 双尺度。",
+    "b4_official_rein": "作者的 LoRAReins 特征模块接在每个 DINO block 后，保留首部及 register tokens。",
     "b4_backbone_adapter": "冻结视觉主干，ViT 各块输出增加零初始化瓶颈残差。",
     "b6_exact_knn": "相同门控使用完整可见点树的严格 Euclidean 1NN。",
     "b6_multiscale_knn": "严格 4/16 双尺度逆距离传播，记录局部半径，仅更新不可见点。",
@@ -183,12 +197,20 @@ CONTINUATION_DETAIL = {
     "b13_raw_depth_3x3": "在 2D 增强后、任何体素化前用完整原始点建 3×3 光轴深度缓冲。",
     "b14_geometry_only": "仅用光轴深度一致性构造候选权重及可靠性。",
     "b14_semantic_only": "仅用点云与图像分类概率相似度选择候选，类别头有投影点监督。",
+    "b15_point_quality": "依据点密度、距离和反射强度，对四级实际输入缩放强度回归并折扣点证据。",
+    "b15_aleatoric_discount": "按 Dirichlet 分类期望条件熵折扣视觉证据。",
+    "b15_epistemic_discount": "按 Dirichlet 预测熵与期望条件熵之差折扣视觉证据。",
+    "b16_mmpareto": "按论文双损失 Pareto 公式更新点编码器和视觉 Adapter，等结构联合控制。",
     "b17_oneway_matched": "与双向相同模块和参数量，视觉图更新输入来自图像而非点特征。",
     "b17_conflict_suppress": "以两路类别证据的连续相似度衰减视觉残差。",
     "b17_conflict_reject": "两路 top-1 类别冲突时拒绝视觉残差。",
     "b18_local_projected_mask": "遮挡几何只阻断投影点对应，RGB 保持原样。",
     "b18_local_rgb_occlusion": "训练随机方形 RGB 遮挡及同位置投影屏蔽。",
     "b18_local_rgb_stripes": "训练随机竖向条带 RGB 遮挡及同位置投影屏蔽。",
+    "b19_progressive_independent": "前 1/3 训练进度独立监督，后段增加标准化 logit 蒸馏。",
+    "b19_gap_align": "在共享可投影样本内按类对齐特征均值与标准差。",
+    "b24_within_class_uniform": "保留原类别频率权重，每类均匀采样四分之一点训练辅助 CE。",
+    "b24_within_class_hard": "相同类内样本数量和类别权重，选择困难点训练辅助 CE。",
 }
 
 
@@ -206,6 +228,10 @@ for method in PHASE4_METHODS:
         status, evidence = "独立训练配置已完成", "外部资源接口静态核对，实际权重待验证"
         if method == "b1_anyup_official":
             evidence = "官方权重本地 CPU 1024 通道前向及严格重载通过，真实帧和 CUDA 待验证"
+        elif method == "b3_official_freqfusion":
+            evidence = "官方源码 CPU 前向、反向与严格重载通过，CUDA CARAFE 待验证"
+        elif method == "b4_official_rein":
+            evidence = "官方特征模块接入 DITR CPU 模拟通过参数更新与严格重载"
     else:
         status, evidence = "本地模拟集成测试通过", "tests/test_batches_7_8_9.py / unified_runner mock"
     path = None if blocked else f"configs/training/b_suite/{config}.json"

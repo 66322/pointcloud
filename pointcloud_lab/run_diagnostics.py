@@ -147,6 +147,38 @@ def run_feature_audit(config, model, paths, tokens, no_vision_predictions):
             "note": "Darkening measures token drift. Fusion quadrants compare the original clean predictions."}
 
 
+def overlap_gain(paths, tokens):
+    from PIL import Image
+
+    variants = {key: Path(paths[key + "_predictions"]) for key in ("baseline", "first", "mean")}
+    frames = select_infos(load_infos(paths["info"]), tokens=tokens)
+    metrics = {key: {region: np.zeros((16, 16), dtype=np.int64) for region in ("one_view", "multi_view")}
+               for key in variants}
+    switches = defaultdict(Counter)
+    for row in frames:
+        token = str(row["lidar_token"])
+        xyz = np.fromfile(resolve_raw(paths["data_root"], row["lidar_path"]), np.float32).reshape(-1, 5)[:, :3]
+        labels = LEARNING_MAP[np.fromfile(resolve_raw(paths["data_root"], row["gt_segment_path"]), np.uint8)]
+        first_view = next(iter(row["cams"].values()))
+        with Image.open(resolve_raw(paths["data_root"], first_view["data_path"])) as im:
+            geometry = camera_geometry(xyz, row["cams"], im.size[::-1], "clean")
+        count = geometry["image_mask"].sum(1)
+        masks = {"one_view": count == 1, "multi_view": count >= 2}
+        pred = {name: np.load(path / f"{token}_pred.npy", allow_pickle=False) for name, path in variants.items()}
+        for name, prediction in pred.items():
+            confusion(prediction, labels)
+            for key, mask in masks.items():
+                metrics[name][key] += confusion(prediction[mask], labels[mask])
+        paired = fusion_oracle_and_intervention_stats(pred["first"], pred["mean"], labels, masks)
+        for name, counts in paired.get("strata", {}).items():
+            switches[name].update({key: value for key, value in counts.items() if isinstance(value, int)})
+    return {"counts": {"frames": len(frames)},
+            "strata": {key: summarize_strata(sum(views.values()), views) for key, views in metrics.items()},
+            "first_vs_mean_transitions": {name: dict(values) for name, values in switches.items()},
+            "predictions": {key: str(directory) for key, directory in variants.items()},
+            "scope": "LiDAR points grouped by geometric camera overlap on matched predictions"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=("d0_stratified", "d3_ece"), required=True)

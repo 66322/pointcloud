@@ -27,6 +27,8 @@
       "b2_high_norm_suppress",
       "b2_dvt_pe_proxy",
       "b2_spatial_smooth_proxy",
+      "b2_spectral_qkv",
+      "b2_position_field",
       "b3_alpf",
       "b3_ahpf",
       "b3_freq_fusion",
@@ -34,6 +36,8 @@
       "b3_quality_gated_ahpf",
       "b3_uniform_detail",
       "b3_geometry_depth_detail",
+      "b3_freqfusion_pair_control",
+      "b3_official_freqfusion",
       "b4_adapter",
       "b4_lora",
       "b4_fit3d_concat",
@@ -42,6 +46,7 @@
       "b2_multilayer",
       "b4_backbone_lora",
       "b4_backbone_adapter",
+      "b4_official_rein",
       "b4_full_finetune"
     ]
   },

@@ -92,10 +92,11 @@ fi
 bash scripts/start_campaign.sh "$run" --plan "$suite" "${after[@]}" \
   --group EXP-L-RECOVERY --group EXP-L1 --group EXP-L2 --group EXP-L-ALIGN \
   --group EXP-D0 --group EXP-D2 --group EXP-D3 --group EXP-D4 \
-  --group EXP-B-IMG --group EXP-B-POINT --group EXP-B-QUALITY --group EXP-B-TIME-ONLINE
+  --group EXP-B-IMG --group EXP-B-POINT --group EXP-B-QUALITY --group EXP-B-TIME-ONLINE \
+  --group EXP-B-INSTANCE-SIZE --group EXP-B-OVERLAP
 ~~~
 
-EXP-L-RECOVERY 覆盖有效性修复短训、历史四像素及缺相机补评、其余十轮结构对照。控制器先核对可复用训练、样本和评测协议。已登记清理的完成权重保留回执，需要原权重的新增评测记为阻塞。
+EXP-L-RECOVERY 覆盖有效性修复短训、历史四像素及缺相机补评、其余十轮结构对照。控制器扫描本项目中登记的终态队列，优先尝试明确指定的前序。权重、样本顺序和协议一致时才复用。已登记清理的完成权重保留回执，需要原权重的新增评测记为阻塞。
 
 ~~~bash
 cat "runs/$run/status.json"
@@ -122,7 +123,9 @@ git commit -m "Record Phase 4 results for $run"
 git push origin main
 ~~~
 
-提交前核对回执中的权重来源、条件、数据划分、预算、指标、失败、清理与复用信息。更新交接和矩阵时把实际变更的文档一起提交。自动清理仅处理已登记、消费者完成且无共享引用的诊断临时预测与校准分片。默认保留权重、缓存和未知文件。
+提交前核对回执中的权重来源、条件、数据划分、预算、指标、失败、清理与复用信息。更新交接和矩阵时把实际变更的文档一起提交。新原生缺视角、像素错位和局部遮挡评测流式累计 TTA 混淆矩阵。自动清理处理已登记、消费者完成且无共享引用的诊断临时预测、校准分片及终态时序断点。默认保留权重、共享缓存和未知文件。
+
+实例诊断默认使用 sample.json 同目录的 sample_annotation.json、instance.json 和来自 nuScenes-lidarseg 的 category.json。自定义位置使用 nuscenes_annotation_root。重叠收益诊断的 first_predictions、mean_predictions 指向历史同原始点索引的完整 result 目录。缺路径会在预览中看到阻塞原因。使用样本与权重回执核实缓存所属协议。
 
 | 验证层级 | 执行方式 |
 |---|---|
@@ -213,6 +216,41 @@ PY
 python -m pointcloud_lab.unified_runner --mode real_dinov3_backbone --paths configs/paths.local.json --gpu 0
 python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/paths.local.json \
   --protocol configs/training/b_suite/b5_visual_backbone_2ep.json --method b5_dinov3_vitl16 --gpu 0
+~~~
+
+### 官方 FreqFusion 与 Rein 资源
+
+两组从 DITR 权重初始化，额外模块在本项目监督下训练。FreqFusion 使用 CUDA CARAFE。在服务器的 Pointcept 环境核对 mmcv.ops.carafe 可用，编译时匹配现有 Torch、CUDA 和 H100 架构。Rein 使用作者发布的 simple_reins 特征适配器。[FreqFusion 官方仓库](https://github.com/Linwei-Chen/FreqFusion) · [Rein 特征代码](https://github.com/w1oves/Rein/tree/train/simple_reins)
+
+~~~bash
+mkdir -p external
+freq_repo="$PWD/external/freqfusion"
+freq_pin=3fb0c70637a3c194fb74294d3ce4681958b26241
+rein_repo="$PWD/external/rein"
+rein_pin=38b688ea7236b0aa58d1186dcaf37a240816bd81
+if [[ ! -d "$freq_repo/.git" ]]; then
+  git clone https://github.com/Linwei-Chen/FreqFusion.git "$freq_repo"
+fi
+if [[ ! -d "$rein_repo/.git" ]]; then
+  git clone --branch train https://github.com/w1oves/Rein.git "$rein_repo"
+fi
+git -C "$freq_repo" switch --detach "$freq_pin"
+git -C "$rein_repo" switch --detach "$rein_pin"
+python - "$freq_repo" "$freq_pin" "$rein_repo" "$rein_pin" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+target = Path("configs/paths.local.json")
+cfg = json.loads(target.read_text())
+cfg.update(zip(("freqfusion_repo", "freqfusion_commit", "rein_repo", "rein_commit"), sys.argv[1:]))
+temp = target.with_suffix(".json.tmp")
+temp.write_text(json.dumps(cfg, indent=2) + "\n")
+temp.replace(target)
+PY
+python -c 'from mmcv.ops.carafe import carafe, normal_init, xavier_init; print(carafe.__module__)'
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-IMG --method b3_official_freqfusion --preview
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-B-IMG --method b4_official_rein --preview
 ~~~
 
 ### 从单组开始

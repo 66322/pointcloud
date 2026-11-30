@@ -20,7 +20,7 @@ test -f configs/paths.local.json
 mkdir -p runs/_launch
 mkdir "$launch"
 CUDA_VISIBLE_DEVICES=0,1 nohup python -u -m pointcloud_lab.campaign \
-  --paths configs/paths.local.json --out "runs/$run_id" "$@" \
+  --paths configs/paths.local.json --out "$PWD/runs/$run_id" "$@" \
   > "$launch/console.log" 2>&1 < /dev/null &
 pid="$!"
 printf '%s\n' "$pid" > "$launch/pid"

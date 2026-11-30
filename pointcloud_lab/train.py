@@ -240,6 +240,8 @@ def main():
                     if profiling:
                         events[1].record()
                     optimizer.zero_grad()
+                    if args.method == "b19_progressive_independent":
+                        model.lab_training_fraction = attempts / total_attempts
                     with torch.autocast("cuda", enabled=cfg.enable_amp):
                         result = model(batch)
                         loss = result["loss"]
@@ -329,6 +331,10 @@ def main():
                         cosine = result.get("lab_gradient_cosine")
                         if cosine is not None:
                             row["shared_head_gradient_cosine"] = float(cosine) if cosine.isfinite() else None
+                        if "lab_modality_gradient_cosines" in result:
+                            row["modality_gradient_cosines"] = {
+                                key: float(value) if value.isfinite() else None
+                                for key, value in result["lab_modality_gradient_cosines"].items()}
                         trajectory.write(json.dumps(row) + "\n")
                         last_log_time, last_log_step, last_log_wait = now, attempts, wait_seconds
                         logger.info("Train %s: [%d/%d] loss=%.5f wall/step=%.3fs wait/step=%.3fs ETA=%.1fmin",

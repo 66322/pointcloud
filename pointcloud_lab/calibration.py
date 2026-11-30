@@ -62,6 +62,26 @@ def export_tta(tester, output, samples, condition, identity):
             "frames": len(frames), "calibration_points": sum(item["points"] for item in frames)}
 
 
+def stream_tta_metrics(tester, tokens):
+    from .metrics import CLASS_NAMES
+
+    classes = len(CLASS_NAMES)
+    total = np.zeros((classes, classes), dtype=np.int64)
+    frame_names = []
+    for _, token, probabilities, labels in original_point_scores(tester):
+        total += confusion(probabilities.argmax(-1).cpu().numpy(), labels, classes)
+        frame_names.append(token)
+    if frame_names != tokens:
+        raise ValueError("TTA metrics require every registered point frame exactly once")
+    result = scores(total)
+    accuracy = np.divide(100 * total.diagonal(), total.sum(1), out=np.zeros(classes), where=total.sum(1) != 0)
+    per_class = {name: {"id": i, "iou_pct": result["iou_pct"][i], "accuracy_pct": float(accuracy[i])}
+                 for i, name in enumerate(CLASS_NAMES)}
+    return {**result, "miou_pct": result["miou_fixed16_pct"], "macc_pct": result["macc_fixed16_pct"],
+            "per_class": per_class, "confusion": total.tolist(), "frames": len(frame_names),
+            "source": "streamed original-point TTA metrics"}
+
+
 def check_partition(fit, evaluation, frame_scenes):
     fit_frames = {row["id"] for m in fit for row in m["frames"]}
     heldout_frames = {row["id"] for m in evaluation for row in m["frames"]}

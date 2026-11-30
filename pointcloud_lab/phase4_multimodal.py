@@ -13,6 +13,7 @@ from .phase4_methods import PAST_IMAGE_METHODS
 from .proposal_model import point_only_unpool
 from .quality_missing import (
     DynamicEvidentialFusion, SimMLMMoFeLoss, TrueBidirectionalInteraction, UnsharedMissingDecoder, UPFuseDriftHead,
+    dirichlet_uncertainty,
 )
 from .sampling import point_validity
 from .training_models import frozen_train, run_point_backbone
@@ -21,18 +22,22 @@ from .validity import install_isolated_injection
 PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar"}
 SYNERGY = {"b10_mscr_synergy", "b16_projected_grad"}
 FACTORIZED = {"b10_shared_private", "b10_factorized_control"}
-EVIDENCE = {"b15_static_evidential", "b15_static_evidential_dark", "b15_dynamic_evidential", "b15_complement"}
+PARETO_PAIR = {"b16_mm_joint", "b16_mmpareto"}
+DIRICHLET_ABLATIONS = {"b15_aleatoric_discount", "b15_epistemic_discount"}
+POINT_QUALITY = {"b15_intensity_control", "b15_point_quality"}
+EVIDENCE = {"b15_static_evidential", "b15_static_evidential_dark", "b15_dynamic_evidential", "b15_complement"} | DIRICHLET_ABLATIONS | POINT_QUALITY
 BIDIRECTIONAL = {"b17_oneway_matched", "b17_bidirectional", "b17_conflict_suppress",
                  "b17_conflict_reject", "b17_conflict_reconstruct"}
 EMA_TEACHERS = {"b19_ema_slkd", "b19_selective_ema_slkd"}
 TEACHERS = EMA_TEACHERS | {"b19_fixed_slkd"}
-INDEPENDENT_DECODERS = TEACHERS | {"b19_unshared_slkd", "b19_unshared", "b19_feature_kd"}
+INDEPENDENT_DECODERS = TEACHERS | {"b19_unshared_slkd", "b19_unshared", "b19_feature_kd",
+                                   "b19_gap_align", "b19_progressive_independent"}
 LOCAL_MISSING = {"b18_local_projected_mask", "b18_local_rgb_occlusion", "b18_local_rgb_stripes"}
 MISSING = {"b18_isolated_control", "b18_switch_dropout", "b18_mofe", "b18_metabev_mofe",
            "b18_paired_ce", "b18_switch_paired_ce",
            "b19_shared_head_slkd"} | PAST_IMAGE_METHODS | INDEPENDENT_DECODERS | LOCAL_MISSING
 DARKENED = {"b15_upfuse_drift", "b15_dynamic_evidential", "b15_static_evidential_dark", "b15_corrupt_control"}
-METHODS = PATH | SYNERGY | FACTORIZED | EVIDENCE | BIDIRECTIONAL | MISSING | DARKENED
+METHODS = PATH | SYNERGY | FACTORIZED | PARETO_PAIR | EVIDENCE | BIDIRECTIONAL | MISSING | DARKENED
 
 
 def model_result(model, logits, data, extra_loss=None):
@@ -111,6 +116,27 @@ def local_image_condition(data, generator, pattern, fraction=None, *, remove_rgb
         mask_y = (iy >= top[..., None]) & (iy < bottom[..., None])
         image = image.masked_fill((mask_y[..., :, None] & mask_x[..., None, :])[:, :, None], 0)
     return dict(data, image=image, image_mask=data["image_mask"] & ~covered)
+
+
+def point_quality_features(data):
+    xyz, strength = data["coord"].float(), data["feat"][:, -1].float()
+    offsets = data.get("unmix3d_offset", data["offset"]).long()
+    frames = torch.arange(len(offsets), device=xyz.device).repeat_interleave(
+        offsets.diff(prepend=offsets.new_zeros(1)), output_size=len(xyz))
+    cells = torch.cat((frames[:, None], xyz.floor().long()), 1)
+    _, index, counts = torch.unique(cells, dim=0, return_inverse=True, return_counts=True)
+    return torch.stack((xyz.norm(dim=-1) / 50, strength, counts[index].float().log1p()), -1)
+
+
+def feature_gap_loss(student, teacher, labels):
+    losses = []
+    for label in labels.unique():
+        chosen = labels == label
+        x = F.normalize(student[chosen].float(), dim=-1)
+        y = F.normalize(teacher[chosen].detach().float(), dim=-1)
+        spread_x, spread_y = [(values.var(0, unbiased=False) + 1e-6).sqrt() for values in (x, y)]
+        losses.append((x.mean(0) - y.mean(0)).square().sum() + (spread_x - spread_y).abs().mean())
+    return torch.stack(losses).mean()
 
 
 def validate_fusion_layers(backbone, api):
@@ -199,8 +225,16 @@ def install_multimodal(model, api, method, policy):
         modules["factor_image_head"] = nn.Linear(2 * factor_channels, classes)
         nn.init.zeros_(modules["factor_fusion"].weight)
         nn.init.zeros_(modules["factor_fusion"].bias)
+    if method in PARETO_PAIR:
+        from .image_branch import VisualAdapterSuite
+
+        modules["modality_image_encoder"] = VisualAdapterSuite(img_c, img_c, mode="adapter", rank=16)
+        modules["modality_point_head"] = deepcopy(model.seg_head)
+        modules["modality_image_head"] = nn.Linear(img_c, classes)
     if method in EVIDENCE:
         modules["evidence"] = DynamicEvidentialFusion(classes, dynamic=method == "b15_dynamic_evidential")
+    if method in POINT_QUALITY:
+        modules["point_quality"] = nn.Sequential(nn.Linear(3, 16), nn.GELU(), nn.Linear(16, 1))
     if method in {"b15_upfuse_drift", "b15_dynamic_evidential"}:
         modules["drift"] = UPFuseDriftHead(img_c)
     if method == "b15_complement":
@@ -275,6 +309,15 @@ def install_multimodal(model, api, method, policy):
 
     def forward(self, data):
         targets = data.get("segment")
+        intensity = None
+        if self.training and method in POINT_QUALITY:
+            offsets = data.get("unmix3d_offset", data["offset"]).long()
+            lengths = offsets.diff(prepend=offsets.new_zeros(1))
+            frame_strength = torch.randint(0, 4, (len(offsets),), generator=policy.generator).float() * .25 + .25
+            intensity = frame_strength.to(offsets.device).repeat_interleave(lengths, output_size=len(data["coord"]))
+            points = data["feat"].clone()
+            points[:, -1] = points[:, -1] * intensity.to(points.dtype)
+            data = dict(data, feat=points)
         used_images = data
         if self.training and method in LOCAL_MISSING:
             used_images = local_image_condition(data, policy.generator,
@@ -290,6 +333,8 @@ def install_multimodal(model, api, method, policy):
             region.mul_(.25).add_(.75 * black)
             used_images = dict(data, image=corrupt)
         maps, _, patch = api.get_image_feat(backbone.img_enc, used_images)
+        if method in PARETO_PAIR:
+            maps = modules["modality_image_encoder"](maps.flatten(0, 1)).reshape_as(maps)
         drift_loss = None
         if "drift" in modules:
             drift = modules["drift"](maps.flatten(0, 1)).reshape(*maps.shape[:2], 1, *maps.shape[-2:])
@@ -329,7 +374,8 @@ def install_multimodal(model, api, method, policy):
                 if "mofe" in modules:
                     extra = extra + modules["mofe"](logits, point_logits, targets)
                     extra = extra + modules["mofe"](full, logits, targets)
-                elif method.endswith("slkd"):
+                elif (method.endswith("slkd") or
+                      (method == "b19_progressive_independent" and getattr(self, "lab_training_fraction", .5) >= 1 / 3)):
                     eligible = (targets >= 0) & missing & point_validity(data, maps, patch).any(1)
                     teacher_logits = full
                     if method in TEACHERS and eligible.any():
@@ -342,12 +388,15 @@ def install_multimodal(model, api, method, policy):
                     if eligible.any():
                         extra = extra + .3 * UnsharedMissingDecoder.slkd_loss(
                             logits[eligible], teacher_logits[eligible])
-                elif method == "b19_feature_kd":
+                elif method in {"b19_feature_kd", "b19_gap_align"}:
                     eligible = (targets >= 0) & missing & point_validity(data, maps, patch).any(1)
                     if eligible.any():
-                        student_feat = F.normalize(features[eligible].float(), dim=-1)
-                        teacher_feat = F.normalize(full_feature[eligible].detach().float(), dim=-1)
-                        extra = extra + .3 * (student_feat - teacher_feat).square().sum(-1).mean()
+                        if method == "b19_gap_align":
+                            extra = extra + .3 * feature_gap_loss(features[eligible], full_feature[eligible], targets[eligible])
+                        else:
+                            student_feat = F.normalize(features[eligible].float(), dim=-1)
+                            teacher_feat = F.normalize(full_feature[eligible].detach().float(), dim=-1)
+                            extra = extra + .3 * (student_feat - teacher_feat).square().sum(-1).mean()
             return model_result(self, logits, data, extra)
 
         if method in EVIDENCE | BIDIRECTIONAL:
@@ -400,6 +449,15 @@ def install_multimodal(model, api, method, policy):
             uncertainty = api.assign_image_feat(data, drift, patch, None) if "drift" in modules else None
             e_img = F.softplus(image_logits.float()) * visible[:, None]
             e_point = F.softplus(point_logits.float())
+            if method in DIRICHLET_ABLATIONS:
+                conditional, mutual_information = dirichlet_uncertainty(e_img)
+                # Expected entropy and mutual information share a common log(K) scale.
+                selected = conditional if method == "b15_aleatoric_discount" else mutual_information
+                e_img = e_img * (1 - selected / e_img.new_tensor(classes).log()).clamp(.05, 1)
+            if method in POINT_QUALITY:
+                quality = modules["point_quality"](point_quality_features(data)).float().sigmoid()
+                if method == "b15_point_quality":
+                    e_point = e_point * (.1 + .9 * quality)
             if method == "b15_complement":
                 value = modules["value"](torch.cat((point_logits.detach(), image_logits.detach()), -1)).float()
                 e_img = e_img * value.sigmoid()
@@ -410,6 +468,8 @@ def install_multimodal(model, api, method, policy):
                 extra = .2 * (masked_ce(point_logits, targets, targets >= 0) + masked_ce(image_logits, targets, visible))
                 if drift_loss is not None:
                     extra = extra + .2 * drift_loss
+                if intensity is not None:
+                    extra = extra + .2 * F.mse_loss(quality[:, 0], intensity)
                 if method == "b15_complement":
                     valid = (targets >= 0) & visible
                     if valid.any():
@@ -441,6 +501,22 @@ def install_multimodal(model, api, method, policy):
                     redundancy = (a * u).sum(1).square() + (b * v).sum(1).square() + (u * v).sum(1).square()
                     extra = extra + .05 * (alignment + redundancy).mean()
             return model_result(self, logits, data, extra)
+
+        if method in PARETO_PAIR:
+            with preserve_rng(data["coord"]):
+                fused = self.seg_head(paired_decode(backbone, api, data, maps, patch).feat)
+            output = model_result(self, fused, data)
+            if self.training and targets is not None:
+                p_logits = modules["modality_point_head"](lidar(data))
+                image = api.assign_image_feat(data, maps, patch, None)
+                i_logits = modules["modality_image_head"](image)
+                primary = output["loss"]
+                point_loss = .25 * masked_ce(p_logits, targets, targets >= 0)
+                image_loss = .25 * masked_ce(i_logits, targets, visible)
+                output["loss"] = primary + point_loss + image_loss
+                if method == "b16_mmpareto":
+                    output["lab_mmpareto"] = (primary, point_loss, image_loss)
+            return output
 
         # Paired interventions use the same point serialization RNG draw.
         with preserve_rng(data["coord"]):

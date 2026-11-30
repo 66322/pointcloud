@@ -33,6 +33,7 @@ def main():
     parser.add_argument("--resume-temporal", action="store_true", help="Continue the registered ordered evaluation")
     parser.add_argument("--local-occlusion", choices=("box", "stripe"))
     parser.add_argument("--local-occlusion-fraction", type=float, choices=(.25, .5))
+    parser.add_argument("--metrics-only", action="store_true", help="Stream native TTA metrics without dense predictions")
     parser.add_argument("--trained-run", help="Completed lab training directory; install its saved treatment")
     parser.add_argument("--camera-count", type=int, choices=(0, 1, 3, 6), default=6)
     parser.add_argument("--pixel-shift-x", type=float, default=0.0)
@@ -55,6 +56,10 @@ def main():
         parser.error("Use an independent complete-camera local-occlusion condition")
     if args.resume_temporal and args.ordered_memory_config is None:
         parser.error("Temporal resume requires the saved ordered memory protocol")
+    if args.metrics_only and (not args.trained_run or args.proposal_condition or args.ordered_memory_config
+                              or args.reference_predictions or args.calibration_samples_per_frame is not None
+                              or args.feature_audit):
+        parser.error("Streaming metrics require an independent native trained-checkpoint evaluation")
     if args.ordered_memory_config and (
             args.trained_run or args.feature_audit or args.proposal_condition or args.counterfactual
             or args.single_augmentation or args.injection_stages != "all" or args.pixel_shift_x
@@ -85,6 +90,8 @@ def main():
         if experiment.get("assignment", "official") != "official":
             raise ValueError("Trained-run evaluation installs its own saved assignment treatment")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
+    if args.metrics_only and proposal:
+        raise ValueError("Proposal metrics require its registered detailed native output path")
     phase4 = bool(trained and trained["method"] in PHASE4_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
     condition = args.proposal_condition or "clean"
@@ -334,6 +341,7 @@ def main():
             "training_experiment": trained,
             "injection_stages": args.injection_stages,
             "single_augmentation": args.single_augmentation,
+            "dense_prediction_cache": not args.metrics_only,
             "ordered_memory": memory_config,
             "feature_audit_no_vision": str(args.feature_audit) if args.feature_audit else None,
             "counterfactual": args.counterfactual,
@@ -352,6 +360,16 @@ def main():
             raise RuntimeError("DINO freeze audit failed")
         torch.cuda.reset_peak_memory_stats()
         import time
+        if args.metrics_only:
+            from .calibration import stream_tta_metrics
+
+            started = time.perf_counter()
+            result = stream_tta_metrics(tester, tokens)
+            write_json(output / "runtime.json", {"wall_seconds": time.perf_counter() - started,
+                                                  "peak_allocated_bytes": torch.cuda.max_memory_allocated()})
+            write_json(output / "summary.json", result)
+            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+            return
         if prepared is not None:
             from .ordered_memory import evaluate as evaluate_memory
 

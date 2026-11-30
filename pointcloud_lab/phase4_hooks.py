@@ -54,7 +54,8 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
 
     if method in {"b5_dinov2_matched_size", "b5_dinov3_vitl16"} or method in PTV3_CONFIG_METHODS:
         return policy
-    if method in {"b1_input_518", "b2_multilayer", "b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter"}:
+    if method in {"b1_input_518", "b2_multilayer", "b2_spectral_qkv",
+                  "b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter"}:
         install_backbone_image_treatment(model, image_module, method)
         return policy
 
@@ -98,6 +99,41 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         return policy
 
     # --- B2: Visual Denoising / Proxies ---
+    if method == "b2_position_field":
+        from .image_branch import PositionalArtifactField
+
+        field = PositionalArtifactField(img_c)
+        model.add_module("lab_phase4", field)
+        original_extract, original_forward = image_module.get_image_feat, model.forward
+
+        def extract(encoder, data):
+            raw, aux, patch = original_extract(encoder, data)
+            corrected = field(raw)
+            if model.training:
+                axis = int(torch.randint(2, (), generator=policy.generator)) - 2
+                if raw.shape[axis] < 2:
+                    raise ValueError("Position-field training requires at least two tokens on the translation axis")
+                shifted = torch.roll(data["image"], shifts=patch, dims=axis)
+                with torch.no_grad():
+                    target, _ = encoder(shifted.flatten(0, 1))
+                positive = field(target.reshape_as(raw))
+                width = raw.shape[axis] - 1
+                left = corrected.narrow(axis, 0, width).float()
+                right = positive.narrow(axis, 1, width).float()
+                data["lab_position_consistency"] = (F.smooth_l1_loss(left, right)
+                                                    + .01 * field.estimate(*raw.shape[-2:]).square().mean())
+            return corrected, aux, patch
+
+        def forward(self, data):
+            current = dict(data)
+            result = original_forward(current)
+            if self.training and "loss" in result:
+                result["loss"] = result["loss"] + .1 * current["lab_position_consistency"]
+            return result
+
+        image_module.get_image_feat = extract
+        model.forward = MethodType(forward, model)
+        return policy
     b2_map = {
         "b2_high_norm_suppress": "high_norm_suppress",
         "b2_dvt_pe_proxy": "dvt_pe_proxy",
@@ -110,6 +146,14 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         return policy
 
     # --- B3: Frequency Enhancement ---
+    if method in {"b3_freqfusion_pair_control", "b3_official_freqfusion"}:
+        from .image_branch import PyramidalImageFusion, load_freqfusion
+
+        layers = load_freqfusion(resources or {}) if method == "b3_official_freqfusion" else (None, False)
+        mod = PyramidalImageFusion(img_c, *layers)
+        model.add_module("lab_phase4", mod)
+        _wrap_get_image_feat(image_module, mod, scale=2)
+        return policy
     if method in {"b3_uniform_detail", "b3_geometry_depth_detail"}:
         from .image_branch import depth_boundary_gate
 
@@ -145,6 +189,11 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         return policy
 
     # --- B4: VFM Adapters ---
+    if method == "b4_official_rein":
+        from .image_branch import install_official_rein
+
+        install_official_rein(model, resources or {})
+        return policy
     b4_map = {
         "b4_adapter": "adapter",
         "b4_lora": "lora",
@@ -265,7 +314,8 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
     if method.startswith("b24_"):
         mode = {"b24_focal": "focal", "b24_small_boost": "small_object_boost",
                 "b24_ce_only": "ce", "b24_class_reweighted": "class_reweighted",
-                "b24_boundary_ce": "boundary_weighted", "b24_hard_ce": "hard_ce"}[method]
+                "b24_boundary_ce": "boundary_weighted", "b24_hard_ce": "hard_ce",
+                "b24_within_class_uniform": "within_class_uniform", "b24_within_class_hard": "within_class_hard"}[method]
         mod = LongTailSmallObjectLoss(mode=mode)
         model.add_module("lab_phase4", mod)
 

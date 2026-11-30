@@ -242,6 +242,76 @@ class LowRankWeight(nn.Module):
         return weight + (self.left @ self.right).to(weight.dtype)
 
 
+class SpectralWeightAttenuation(nn.Module):
+    """Learned attenuation along a fixed leading singular component."""
+
+    def __init__(self, weight, seed):
+        super().__init__()
+        matrix = weight.detach().float()
+        generator = torch.Generator(device=matrix.device).manual_seed(seed)
+        direction = F.normalize(torch.randn(matrix.shape[1], generator=generator, device=matrix.device), dim=0)
+        for _ in range(16):
+            output = F.normalize(matrix @ direction, dim=0)
+            direction = F.normalize(matrix.T @ output, dim=0)
+        output = matrix @ direction
+        self.register_buffer("left", output)
+        self.register_buffer("right", direction)
+        self.strength = nn.Parameter(torch.zeros(()))
+
+    def forward(self, weight):
+        delta = self.left[:, None] * self.right[None, :]
+        return weight - (.25 * self.strength.tanh() * delta).to(weight.dtype)
+
+
+class PositionalArtifactField(nn.Module):
+    """Shared image-position field estimated with patch-aligned translated pairs."""
+
+    def __init__(self, channels):
+        super().__init__()
+        self.field = nn.Parameter(torch.zeros(1, channels, 27, 48))
+
+    def estimate(self, h, w):
+        field = F.interpolate(self.field, size=(h, w), mode="bilinear", align_corners=False)
+        return field - field.mean((-1, -2), keepdim=True)
+
+    def forward(self, maps):
+        b, v, c, h, w = maps.shape
+        field = self.estimate(h, w).to(maps.dtype)
+        return (maps.reshape(b * v, c, h, w) - field).reshape_as(maps)
+
+
+def install_official_rein(model, resources):
+    from pathlib import Path
+    from types import ModuleType
+    from .common import git_state
+
+    try:
+        repo = Path(resources["rein_repo"]).resolve(strict=True)
+        pin = resources["rein_commit"]
+        source = (repo / "simple_reins/reins.py").resolve(strict=True)
+    except (KeyError, FileNotFoundError) as error:
+        raise ValueError("Rein requires a local official git checkout and pinned commit") from error
+    state = git_state(repo)
+    if state["sha"] != pin or state["dirty"] or source.parent != repo / "simple_reins":
+        raise ValueError("Rein requires the clean official pinned source layout")
+    module = ModuleType("official_rein")
+    module.__file__ = str(source)
+    exec(compile(source.read_bytes(), str(source), "exec"), vars(module))
+    encoder = model.backbone.img_enc
+    vit = encoder.vit
+    prefix = getattr(vit, "num_prefix_tokens", 1)
+    adaptation = module.LoRAReins(num_layers=len(vit.blocks), embed_dims=encoder.output_channels,
+                                  patch_size=encoder.patch_size, token_length=100, lora_dim=16)
+    model.add_module("lab_phase4", adaptation)
+
+    def hook(_block, _inputs, output, layer):
+        prefixes, patches = output[:, :prefix], output[:, prefix:]
+        return torch.cat((prefixes, adaptation(patches, layer, batch_first=True, has_cls_token=False)), dim=1)
+
+    for layer, block in enumerate(vit.blocks):
+        block.register_forward_hook(lambda m, inp, out, layer=layer: hook(m, inp, out, layer))
+
+
 def install_backbone_image_treatment(model, api, method):
     encoder = model.backbone.img_enc
     if method == "b1_input_518":
@@ -260,6 +330,13 @@ def install_backbone_image_treatment(model, api, method):
             qkv = block.attn.qkv
             update = LowRankWeight(qkv.out_features, qkv.in_features)
             register_parametrization(qkv, "weight", update.to(qkv.weight))
+        return
+    if method == "b2_spectral_qkv":
+        from torch.nn.utils.parametrize import register_parametrization
+
+        for i, block in enumerate(vit.blocks):
+            qkv = block.attn.qkv
+            register_parametrization(qkv, "weight", SpectralWeightAttenuation(qkv.weight, 20261101 + i))
         return
     if method == "b4_backbone_adapter":
         for block in vit.blocks:
@@ -401,6 +478,63 @@ def depth_boundary_gate(data, maps, patch):
     far = F.max_pool2d(far.reshape_as(near), 3, stride=1, padding=1)
     spread = torch.where(near.isfinite() & far.isfinite(), (far - near) / (.8 + .04 * near), 0)
     return (1 + .5 * spread.clamp(0, 1)).to(maps.dtype)
+
+
+class PyramidalImageFusion(nn.Module):
+    """Fuse a learned high-resolution RGB stream with a coarse DINO stream."""
+
+    def __init__(self, channels, frequency=None, cuda_carafe=False):
+        super().__init__()
+        hidden = 32
+        self.high = nn.Sequential(nn.Conv2d(3, hidden, 3, padding=1), nn.GELU())
+        self.low = nn.Conv2d(channels, hidden, 1)
+        self.project = nn.Conv2d(hidden * 2, channels, 1)
+        nn.init.normal_(self.project.weight, std=.001)
+        nn.init.zeros_(self.project.bias)
+        self.frequency = frequency
+        self.cuda_carafe = cuda_carafe
+
+    def forward(self, features, rgb):
+        size = (features.shape[-2] * 2, features.shape[-1] * 2)
+        low, high = self.low(features), self.high(F.adaptive_avg_pool2d(rgb, size))
+        base = F.interpolate(features, size=size, mode="bilinear", align_corners=False)
+        if self.frequency is None:
+            low = F.interpolate(low, size=size, mode="bilinear", align_corners=False)
+        else:
+            if rgb.is_cuda and not self.cuda_carafe:
+                raise RuntimeError("Official FreqFusion on CUDA requires the compiled MMCV CARAFE operator")
+            # Use FP32 inside the external operators and checkpoint each small
+            # camera batch to bound saved activations.
+            high_parts, low_parts = [], []
+            with torch.autocast(device_type=features.device.type, enabled=False):
+                for h, l in zip(high.split(2), low.split(2)):
+                    _, refined, lifted = self.frequency(h.float(), l.float(), use_checkpoint=self.training and rgb.is_cuda)
+                    high_parts.append(refined)
+                    low_parts.append(lifted)
+            high, low = torch.cat(high_parts), torch.cat(low_parts)
+        return base + self.project(torch.cat((high, low), dim=1)).to(base.dtype)
+
+
+def load_freqfusion(resources):
+    from pathlib import Path
+    from types import ModuleType
+    from .common import git_state
+
+    try:
+        repo = Path(resources["freqfusion_repo"]).resolve(strict=True)
+        pin = resources["freqfusion_commit"]
+        source = (repo / "FreqFusion.py").resolve(strict=True)
+    except (KeyError, FileNotFoundError) as error:
+        raise ValueError("FreqFusion requires a local official git checkout and pinned commit") from error
+    revision = git_state(repo)
+    if revision["sha"] != pin or revision["dirty"] or source.parent != repo:
+        raise ValueError("FreqFusion requires the clean official pinned source layout")
+    module = ModuleType("official_freqfusion")
+    module.__file__ = str(source)
+    exec(compile(source.read_bytes(), str(source), "exec"), vars(module))
+    freq = module.FreqFusion(hr_channels=32, lr_channels=32, compressed_channels=32,
+                             feature_resample=True, semi_conv=True, comp_feat_upsample=True)
+    return freq, module.carafe.__module__.startswith("mmcv.")
 
 
 def load_dinov3(resources, initialize=True):

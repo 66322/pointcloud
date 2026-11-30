@@ -199,7 +199,7 @@ def predictions(model, data, *, amp=False):
     return logits
 
 
-def verify_mock_ditr_method(method, device="cpu"):
+def verify_mock_ditr_method(method, device="cpu", resources=None):
     import torch
     from .training_models import install_treatment, load_full_state
 
@@ -213,7 +213,7 @@ def verify_mock_ditr_method(method, device="cpu"):
     torch.manual_seed(20261101)
     build, api = mock_ditr()
     model = build()
-    install_treatment(model, api, method, protocol, reloading=method in BACKBONE_METHODS)
+    install_treatment(model, api, method, protocol, resources=resources, reloading=method in BACKBONE_METHODS)
     model.to(dev).train()
     n, v = 24, 6
     data = {
@@ -276,7 +276,8 @@ def verify_mock_ditr_method(method, device="cpu"):
         state = Path(tmp) / "mock.pth"
         torch.save({"state_dict": model.state_dict()}, state)
         other = build()
-        install_treatment(other, api, method, protocol, reloading=method in BACKBONE_METHODS)
+        install_treatment(other, api, method, protocol, resources=resources,
+                          reloading=method in BACKBONE_METHODS or resources is not None)
         load_full_state(other.to(dev), state)
         torch.testing.assert_close(predictions(other, data), expected, rtol=0, atol=0)
         torch.testing.assert_close(predictions(model, data), expected, rtol=0, atol=0)
@@ -427,7 +428,8 @@ def main():
         import torch
         torch.set_num_threads(1)
         methods = [m for m in PHASE4_METHODS if m not in BLOCKED_METHODS and m not in EXTERNAL_METHODS] if args.method == "all" else [args.method]
-        results = [verify_mock_ditr_method(m) for m in methods]
+        resources = read_json(args.paths) if args.paths else None
+        results = [verify_mock_ditr_method(m, resources=resources) for m in methods]
         print(json.dumps({"verified_count": len(results), "methods": results, "blocked": BLOCKED_METHODS, "external": EXTERNAL_METHODS}, indent=2))
     else:
         if not args.paths or (args.mode == "real_ditr_smoke" and (not args.protocol or args.method == "all")):

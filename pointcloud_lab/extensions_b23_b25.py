@@ -70,7 +70,8 @@ def semantic_boundary(data, cell_size=1.0):
 class LongTailSmallObjectLoss(nn.Module):
     """B24: Focal, class-reweighted, boundary-weighted, and small-object boosted loss."""
 
-    MODES = ("ce", "focal", "small_object_boost", "boundary_weighted", "class_reweighted", "hard_ce")
+    MODES = ("ce", "focal", "small_object_boost", "boundary_weighted", "class_reweighted", "hard_ce",
+             "within_class_uniform", "within_class_hard")
 
     def __init__(self, mode="ce", gamma=2.0, small_ids=(1, 5, 6, 7), small_weight=2.0):
         super().__init__()
@@ -98,6 +99,17 @@ class LongTailSmallObjectLoss(nn.Module):
             return (weights * ce).sum() / weights.sum()
         if self.mode == "hard_ce":
             return ce.topk((len(ce) + 3) // 4).values.mean()
+        if self.mode in {"within_class_uniform", "within_class_hard"}:
+            # Each present class retains its original frequency weight; only
+            # the selected points within that class differ between the arms.
+            selected = []
+            for label in y.unique():
+                values = ce[y == label]
+                take = (len(values) + 3) // 4
+                sample = (values.topk(take).values if self.mode == "within_class_hard" else
+                          values[torch.randperm(len(values), device=values.device)[:take]])
+                selected.append(sample.mean() * len(values))
+            return torch.stack(selected).sum() / len(ce)
         if self.mode == "small_object_boost":
             w = torch.ones_like(ce)
             for cid in self.small_ids:

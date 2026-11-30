@@ -208,9 +208,53 @@ def load_full_state(model, path):
     return checkpoint
 
 
+def mmpareto_weights(primary_norm2, auxiliary_norm2, dot, gamma=1.5):
+    """Two-objective Pareto direction and summed-gradient magnitude (Eq. 5, 16)."""
+    separation = (primary_norm2 + auxiliary_norm2 - 2 * dot).clamp_min(1e-24)
+    alpha = torch.where(dot < 0, ((auxiliary_norm2 - dot) / separation).clamp(0, 1), .5)
+    beta = 1 - alpha
+    norm = (alpha.square() * primary_norm2 + beta.square() * auxiliary_norm2
+            + 2 * alpha * beta * dot).clamp_min(0).sqrt()
+    magnitude = (primary_norm2 + auxiliary_norm2 + 2 * dot).clamp_min(0).sqrt()
+    nonconflict = gamma * magnitude / norm.clamp_min(1e-12)
+    multiplier = torch.where(norm > 1e-12, nonconflict, 0.)
+    cosine = dot / (primary_norm2 * auxiliary_norm2).clamp_min(1e-24).sqrt()
+    factors = (alpha * multiplier, beta * multiplier)
+    return factors, cosine
+
+
+def backward_mmpareto(model, result, scale, factor):
+    primary, pointwise, visual = result["lab_mmpareto"]
+    groups = {
+        "point_encoder": (pointwise, [p for name, p in model.backbone.named_parameters()
+                                      if p.requires_grad and name.startswith(("embedding.", "embed.", "enc."))]),
+        "visual_adapter": (visual, list(model.lab_phase4["modality_image_encoder"].parameters())),
+    }
+    replacements, cosines = [], {}
+    for name, (unimodal_loss, parameters) in groups.items():
+        a = torch.autograd.grad(scale(primary), parameters, retain_graph=True, allow_unused=True)
+        b = torch.autograd.grad(scale(unimodal_loss), parameters, retain_graph=True, allow_unused=True)
+        energy_a = sum((x.float() / factor).square().sum() for x in a if x is not None)
+        energy_b = sum((x.float() / factor).square().sum() for x in b if x is not None)
+        dot = sum(((x.float() / factor) * (y.float() / factor)).sum()
+                  for x, y in zip(a, b) if x is not None and y is not None)
+        coefficients, cosines[name] = mmpareto_weights(*(torch.as_tensor(v, device=primary.device)
+                                                       for v in (energy_a, energy_b, dot)))
+        for parameter, x, y in zip(parameters, a, b):
+            if x is not None or y is not None:
+                replacements.append((parameter, (coefficients[0] * x if x is not None else 0)
+                                     + (coefficients[1] * y if y is not None else 0)))
+    scale(result["loss"]).backward()
+    for parameter, updated in replacements:
+        parameter.grad = updated
+    result["lab_modality_gradient_cosines"] = cosines
+
+
 def backward_treatment(model, result, scaler=None):
     """Optionally project conflicting auxiliary gradients on the shared head."""
     scale = scaler.scale if scaler is not None else lambda value: value
+    if "lab_mmpareto" in result:
+        return backward_mmpareto(model, result, scale, scaler.get_scale() if scaler is not None else 1.)
     if "lab_aux_loss" not in result:
         scale(result["loss"]).backward()
         return

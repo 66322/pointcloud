@@ -2,13 +2,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import torch
 from PIL import Image
 
 from pointcloud_lab.artifact_cleanup import apply_cleanup, finalize_queue, plan_cleanup
-from pointcloud_lab.calibration import check_partition, run
+from pointcloud_lab.calibration import check_partition, run, stream_tta_metrics
 from pointcloud_lab.common import read_json, write_json
 from pointcloud_lab.experiment_registry import EXPERIMENT_REGISTRY, PHASE4_ORIGINAL_REVIEW
 from pointcloud_lab.phase4_campaign import expand
@@ -22,6 +23,9 @@ from pointcloud_lab.run_diagnostics import raw_occlusion_strata
 from pointcloud_lab.ordered_memory import OrderedScoreMemory, ordered_scene_tokens
 from pointcloud_lab.phase4_multimodal import local_image_condition
 from pointcloud_lab.image_branch import local_hires_tokens
+from pointcloud_lab.instance_audit import assign_boxes
+from pointcloud_lab.quality_missing import dirichlet_uncertainty
+from pointcloud_lab.training_models import mmpareto_weights
 from pointcloud_lab.phase4_sampling import CorrespondenceAssignment
 from pointcloud_lab.phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS
 
@@ -154,6 +158,50 @@ class Phase4ExecutionTests(unittest.TestCase):
         scene = first["frame_scenes"]
         self.assertFalse({scene[x] for x in first["fit"]} & {scene[x] for x in first["evaluation"]})
         self.assertEqual([len(first[key]) for key in ("fit", "evaluation")], [6, 4])
+
+    def test_object_sizes_are_oriented_and_match_semantic_class(self):
+        corners = np.array([[0., 0., 0.], [1.5, 0., 0.], [0., 1.5, 0.], [0., 0., .2]])
+        targets = np.array([3, 3, 3, 6])
+        first = {"token": "a", "translation": [0., 0., 0.], "size": [1., 4., 1.], "rotation": [1., 0., 0., 0.],
+                 "train_id": 3}
+        rotated = dict(first, token="b", size=[1., 4., .5],
+                       rotation=[np.sqrt(.5), 0., 0., np.sqrt(.5)])
+        index, volume = assign_boxes(corners, targets, [first, rotated])
+        self.assertEqual(index.tolist(), [1, 0, 1, -1])
+        np.testing.assert_allclose(volume, [4., 2.])
+
+    def test_mmpareto_magnitude_and_direction_with_conflicting_losses(self):
+        main = torch.tensor([2., 0.])
+        auxiliary = torch.tensor([-1., 2.])
+        (a, b), cosine = mmpareto_weights(main.square().sum(), auxiliary.square().sum(), main @ auxiliary)
+        aligned = a * main + b * auxiliary
+        self.assertLess(cosine.item(), 0.)
+        self.assertGreater((aligned @ main).item(), 0.)
+        self.assertGreater((aligned @ auxiliary).item(), 0.)
+        torch.testing.assert_close(aligned.norm(), 1.5 * (main + auxiliary).norm())
+        (a, b), _ = mmpareto_weights(main.square().sum(), main.square().sum(), -(main @ main))
+        torch.testing.assert_close(a * main - b * main, torch.zeros(2))
+
+    def test_dirichlet_concentration_separates_mutual_information_at_fixed_prediction(self):
+        weak = torch.zeros(1, 16)
+        strong = torch.full_like(weak, 20.)
+        a, e = dirichlet_uncertainty(weak)
+        b, f = dirichlet_uncertainty(strong)
+        torch.testing.assert_close(a + e, b + f)
+        self.assertGreater(b.item(), a.item())
+        self.assertLess(f.item(), e.item())
+
+    def test_streaming_tta_preserves_per_class_counts_and_checks_frame_order(self):
+        probabilities = torch.eye(16)[[3, 6, 3]]
+        records = [(0, "alpha", probabilities, np.array([3, 3, -1]))]
+        with patch("pointcloud_lab.calibration.original_point_scores", return_value=records):
+            result = stream_tta_metrics(None, ["alpha"])
+            self.assertEqual(result["frames"], 1)
+            self.assertEqual(result["oa_pct"], 50)
+            self.assertEqual(result["per_class"]["car"]["iou_pct"], 50)
+            self.assertEqual(result["confusion"][3][6], 1)
+            with self.assertRaisesRegex(ValueError, "every registered point frame"):
+                stream_tta_metrics(None, ["beta"])
 
     def test_exact_lookup_and_planar_descriptors(self):
         keys = torch.zeros(9000, 3)

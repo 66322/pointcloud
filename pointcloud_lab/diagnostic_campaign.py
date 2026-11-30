@@ -49,6 +49,10 @@ def diagnostic_jobs(stage, config, output, prerequisites=()):
         for outage in ("current-only", "persistent"):
             add(f"triple_a_{outage}", "view_coverage", "cpu_diag", outage=outage)
         return jobs
+    if stage in {"EXP-B-INSTANCE-SIZE", "EXP-B-OVERLAP"}:
+        task = "instance_size" if stage == "EXP-B-INSTANCE-SIZE" else "overlap_gain"
+        add(task, task, "cpu_diag")
+        return jobs
     if stage == "EXP-B-TIME-ONLINE":
         split = add("order", "ordered_partition", "cpu_diag", diagnostic_config=config)
         for count in config["camera_counts"]:
@@ -124,7 +128,15 @@ def run_cpu(root, job, by_id):
     task = job["diagnostic"]
     write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
     try:
-        if task in {"partition", "ordered_partition"}:
+        if task == "instance_size":
+            from .instance_audit import audit
+
+            result = audit(paths, read_json(root / "tokens.json"))
+        elif task == "overlap_gain":
+            from .run_diagnostics import overlap_gain
+
+            result = overlap_gain(paths, read_json(root / "tokens.json"))
+        elif task in {"partition", "ordered_partition"}:
             source = paths.get("nuscenes_samples") or resolve_raw(paths["data_root"], "v1.0-trainval/sample.json")
             infos, samples = load_infos(paths["info"]), read_json(source)
             if task == "ordered_partition":

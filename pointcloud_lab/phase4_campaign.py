@@ -51,6 +51,12 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                 if method or any(dep in pending for dep in deps):
                     pending[stage_id] = "独立诊断或前置依赖不可用"
                     continue
+                if resources is not None:
+                    missing = [name for name in stage.get("requires", ()) if not resources.get(name)
+                               or not (Path(resources[name]).is_absolute() and Path(resources[name]).is_dir())]
+                    if missing:
+                        pending[stage_id] = "缺少既有预测目录 " + ", ".join(missing)
+                        continue
                 prior = [key for dep in deps for key in terminal[dep]]
                 config = read_json(root / stage["config"]) if "config" in stage else {}
                 batch = diagnostic_campaign.diagnostic_jobs(stage_id, config, output, prior)
@@ -124,6 +130,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None):
                     job = dict(item, id=stage_id + "__" + original, phase=protocol_name,
                                groups=[stage_id + "/" + item["phase"]], proposal=proposal,
                                control_method=master["methods"][0])
+                    if not proposal and item["kind"] == "eval" and item["phase"] in {"robust", "projection"}:
+                        job["metrics_only"] = True
                     job["output"] = str(output / "jobs" / job["id"])
                     job["dependencies"] = [known[d] for d in item["dependencies"]]
                     if job["kind"] == "train":
@@ -193,7 +201,7 @@ def report(output, jobs):
         (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def reuse_prior(output, prior, jobs, paths, tokens):
+def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=True):
     old = campaign.optional_json(prior / "queue.json")
     old_paths = campaign.optional_json(prior / "paths.json")
     provenance_fields = {"ditr_root", "data_root", "info", "config", "weight", "expected_upstream_commit"}
@@ -271,7 +279,7 @@ def reuse_prior(output, prior, jobs, paths, tokens):
                     eval_job.update(status="reused", output=path, summary=metrics)
                     reused.append(eval_job["id"])
             break
-        if train["status"] == "pending" and cleaned_candidate:
+        if train["status"] == "pending" and cleaned_candidate and allow_cleaned_missing:
             source, receipt, comparable = cleaned_candidate
             train.update(status="reused", output=str(source), summary=receipt, weights_available=False)
             reused.append(train["id"])
@@ -285,7 +293,29 @@ def reuse_prior(output, prior, jobs, paths, tokens):
     return reused
 
 
+def reuse_registered(output, preferred, jobs, paths, tokens, runs):
+    matches = campaign.optional_json(output / "reuse.json") or {"jobs": [], "sources": {}}
+    prior = [Path(preferred)] if preferred else []
+    if runs.is_dir():
+        prior.extend(sorted(item for item in runs.iterdir()
+                            if item.is_dir() and not item.is_symlink() and item != output and item not in prior))
+    terminal = []
+    for item in prior:
+        state = campaign.optional_json(item / "status.json")
+        if state and state["status"] in {"completed", "completed_with_failures", "failed"}:
+            terminal.append(item)
+    for allow_cleaned in (False, True):
+        for item in terminal:
+            reused = reuse_prior(output, item, jobs, paths, tokens, allow_cleaned_missing=allow_cleaned)
+            if reused:
+                matches["jobs"] = list(dict.fromkeys((*matches["jobs"], *reused)))
+                matches.setdefault("sources", {}).update({key: str(item) for key in reused})
+    return matches
+
+
 def run(args, suite):
+    from .artifact_cleanup import SERVER_RUNS, finalize_queue
+
     output = Path(args.out or ".").resolve()
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
         raise ValueError("Suite uses its registered seed and nuScenes. Use an explicit proposal plan for SemanticSTF.")
@@ -336,17 +366,16 @@ def run(args, suite):
         try:
             if selection["after"]:
                 campaign.wait_for_prior(Path(selection["after"]), output)
-                reused = reuse_prior(output, Path(selection["after"]), jobs, paths, tokens)
-                campaign.atomic_json(output / "reuse.json", {"jobs": reused})
             gpu_session = (campaign.project_gpu_lock(output)
                            if any(job["kind"] != "cpu_diag" for job in jobs) else nullcontext())
             with gpu_session:
+                if any(job["kind"] == "train" and job["status"] == "pending" for job in jobs):
+                    reused = reuse_registered(output, selection["after"], jobs, paths, tokens, SERVER_RUNS)
+                    campaign.atomic_json(output / "reuse.json", reused)
                 campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
                 state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report)
                 campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})
                 if state in {"completed", "completed_with_failures"}:
-                    from .artifact_cleanup import SERVER_RUNS, finalize_queue
-
                     try:
                         result = finalize_queue(output, jobs, SERVER_RUNS)
                         final = {"status": "completed", **result}

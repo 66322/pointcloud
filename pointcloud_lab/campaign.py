@@ -235,8 +235,16 @@ def process_alive(pid, output=None):
     proc = Path(f"/proc/{pid}/cmdline")
     if output is not None and proc.is_file():
         try:
-            return str(output).encode() in proc.read_bytes()
-        except FileNotFoundError:
+            raw = proc.read_bytes()
+            if os.fsencode(output) in raw:
+                return True
+            args = [os.fsdecode(arg) for arg in raw.split(b"\0") if arg]
+            if "--out" in args and args.index("--out") + 1 < len(args):
+                declared = Path(args[args.index("--out") + 1])
+                base = Path(f"/proc/{pid}/cwd").resolve(strict=True)
+                return (base / declared).resolve() == Path(output).resolve()
+            return False
+        except (FileNotFoundError, ProcessLookupError):
             return False
     return True
 
@@ -307,6 +315,8 @@ def job_command(job, output, by_id, frame_count):
     command += ["--camera-count", str(job["camera_count"]), "--pixel-shift-x", str(job["shift_x"])]
     if "local_pattern" in job:
         command += ["--local-occlusion", job["local_pattern"], "--local-occlusion-fraction", str(job["local_fraction"])]
+    if job.get("metrics_only"):
+        command.append("--metrics-only")
     return command
 
 
@@ -482,7 +492,9 @@ def wait_for_prior(prior, output, poll_seconds=15):
         state = optional_json(prior / "status.json")
         status = state.get("status") if state else "status_not_ready"
         if status in {"completed", "failed", "completed_with_failures"}:
-            return
+            controller = optional_json(prior / "controller.json")
+            if not controller or not process_alive(controller["pid"], prior.resolve()):
+                return
         atomic_json(output / "status.json", {
             "status": "waiting_for_prior", "prior_batch": str(prior),
             "prior_status": status, "updated_at": timestamp()})
