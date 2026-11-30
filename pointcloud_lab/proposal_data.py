@@ -4,13 +4,8 @@ import zlib
 
 import numpy as np
 
-RING = ("CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_RIGHT", "CAM_BACK",
-        "CAM_BACK_LEFT", "CAM_FRONT_LEFT")
-ALIGN = {"yaw_m1": -1., "yaw_p1": 1., "yaw_m3": -3., "yaw_p3": 3., "tx_020": 0.}
-QUALITY = ("dark", "blur", "sparse", "dark_sparse")
-MISSING = {"triple_a": RING[::2], "triple_b": RING[1::2], "none": (),
-           **{"only_" + c[4:].lower(): (c,) for c in RING}}
-CONDITIONS = ("clean", *ALIGN, *QUALITY, *MISSING)
+from .eval_conditions import ALIGN, CONDITIONS, MISSING, QUALITY, RING
+
 POINT_KEYS = ("lab_depth", "lab_primary")
 FRAME_KEYS = ("lab_keep", "lab_pose", "lab_depth_ok")
 

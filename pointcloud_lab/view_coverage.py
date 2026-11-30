@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from .common import fresh_dir, git_state, load_infos, read_json, resolve_raw, select_infos, write_json
+from .common import fresh_dir, git_state, load_infos, read_json, resolve_raw, select_infos, timestamp, write_json
 from .geometry import project
 from .proposal_data import MISSING, RING
 
@@ -122,6 +122,8 @@ def main():
     result["execution"] = git_state(Path(__file__).resolve().parents[1])
     out = fresh_dir(args.out)
     write_json(out / "coverage.json", result)
+    write_json(out / "summary.json", result)
+    write_json(out / "status.json", {"status": "completed", "ended_at": timestamp()})
     print(out / "coverage.json")
 
 

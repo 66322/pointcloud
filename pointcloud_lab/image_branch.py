@@ -28,11 +28,14 @@ class ImageFeatureUpsampler(nn.Module):
                 nn.GELU(),
                 nn.Conv2d(guide_channels, guide_channels, 3, padding=1),
             )
-            self.feat_key = nn.Conv2d(feat_channels, guide_channels, 1)
+            if mode in {"anyup_linear", "jafar_rope"}:
+                self.feat_key = nn.Conv2d(feat_channels, guide_channels, 1)
             self.refine = nn.Sequential(
-                nn.Conv2d(feat_channels + guide_channels, feat_channels, 1),
+                nn.Conv2d(feat_channels + guide_channels, guide_channels, 1),
                 nn.GELU(),
-                nn.Conv2d(feat_channels, feat_channels, 3, padding=1),
+                nn.Conv2d(guide_channels, guide_channels, 3, padding=1, groups=guide_channels),
+                nn.GELU(),
+                nn.Conv2d(guide_channels, feat_channels, 1),
             )
             nn.init.zeros_(self.refine[-1].weight)
             nn.init.zeros_(self.refine[-1].bias)
@@ -59,7 +62,8 @@ class ImageFeatureUpsampler(nn.Module):
             return base + w_attn * delta
         if self.mode == "uplift_fast":
             # Progressive 2x step-wise local refinement (O(nT) linear scaling)
-            cur = feat
+            g_coarse = F.interpolate(g, size=feat.shape[-2:], mode="bilinear", align_corners=False)
+            cur = feat + self.refine(torch.cat((feat, g_coarse), dim=1))
             steps = max(1, int(math.log2(self.scale)))
             for _ in range(steps):
                 cur = F.interpolate(cur, scale_factor=2, mode="bilinear", align_corners=False)
@@ -145,23 +149,17 @@ class FrequencyDetailEnhancer(nn.Module):
         if mode not in self.MODES:
             raise ValueError(f"Unsupported frequency mode: {mode}")
         self.mode = mode
-        if mode != "none":
+        if mode not in {"none", "haar_wavelet"}:
             self.lpf = nn.Conv2d(channels, channels, 3, padding=1, groups=channels, bias=False)
             nn.init.constant_(self.lpf.weight, 1.0 / 9.0)
+        if mode in {"high_freq_ahpf", "haar_wavelet", "quality_gated_ahpf", "freq_fusion"}:
             self.alpha = nn.Parameter(torch.tensor(0.0))
+        if mode == "freq_fusion":
+            self.low_scale = nn.Parameter(torch.tensor(0.0))
 
     def forward(self, feat, quality_weight=None):
         if self.mode == "none":
             return feat
-        low = self.lpf(feat)
-        high = feat - low
-        if self.mode == "low_freq_alpf":
-            return low
-        if self.mode == "high_freq_ahpf":
-            return feat + torch.tanh(self.alpha) * high
-        if self.mode == "quality_gated_ahpf":
-            q = 1.0 if quality_weight is None else quality_weight
-            return low + q * (1.0 + torch.tanh(self.alpha)) * high
         if self.mode == "haar_wavelet":
             # 2x2 Haar low/high decomposition and re-synthesis
             b, c, h, w = feat.shape
@@ -171,8 +169,17 @@ class FrequencyDetailEnhancer(nn.Module):
             ll_up = F.interpolate(ll, size=x.shape[-2:], mode="nearest")[:, :, :h, :w]
             hf = feat - ll_up
             return ll_up + (1.0 + torch.tanh(self.alpha)) * hf
-        # freq_fusion
-        return low + (1.0 + torch.tanh(self.alpha)) * high
+        low = self.lpf(feat)
+        if self.mode == "low_freq_alpf":
+            return low
+        high = feat - low
+        if self.mode == "high_freq_ahpf":
+            return (1.0 + torch.tanh(self.alpha)) * high
+        if self.mode == "quality_gated_ahpf":
+            if quality_weight is None:
+                raise ValueError("Quality-gated frequency fusion requires a quality estimate")
+            return low + quality_weight * (1.0 + torch.tanh(self.alpha)) * high
+        return (1.0 + self.low_scale.tanh()) * low + (1.0 + self.alpha.tanh()) * high
 
 
 class VisualAdapterSuite(nn.Module):
@@ -220,3 +227,90 @@ class VisualAdapterSuite(nn.Module):
             flat = feat.flatten(2).transpose(1, 2)
             out = (flat + self.token_mlp(flat)).transpose(1, 2).reshape(b, c, h, w)
         return self.out_proj(out) if self.out_proj is not None else out
+
+
+class LowRankWeight(nn.Module):
+    """Registered low-rank residual on the frozen attention QKV matrix."""
+
+    def __init__(self, out_channels, in_channels, rank=8):
+        super().__init__()
+        self.left = nn.Parameter(torch.zeros(out_channels, rank))
+        self.right = nn.Parameter(torch.empty(rank, in_channels))
+        nn.init.kaiming_uniform_(self.right, a=math.sqrt(5))
+
+    def forward(self, weight):
+        return weight + (self.left @ self.right).to(weight.dtype)
+
+
+def install_backbone_image_treatment(model, api, method):
+    encoder = model.backbone.img_enc
+    if method == "b1_input_518":
+        return  # The upstream ImageResize transform owns this condition.
+    if method == "b4_full_finetune":
+        del encoder.train
+        encoder.requires_grad_(True)
+        return
+    vit = getattr(encoder, "vit", None)
+    if vit is None or len(vit.blocks) < 2:
+        raise ValueError(f"{method} requires a timm ViT with registered transformer blocks")
+    if method == "b4_backbone_lora":
+        from torch.nn.utils.parametrize import register_parametrization
+
+        for block in vit.blocks:
+            qkv = block.attn.qkv
+            update = LowRankWeight(qkv.out_features, qkv.in_features)
+            register_parametrization(qkv, "weight", update.to(qkv.weight))
+        return
+    if not hasattr(vit, "forward_intermediates"):
+        raise ValueError("Multilayer DINO requires timm VisionTransformer.forward_intermediates")
+    module = VisualFeatureDenoiser(encoder.output_channels, mode="multilayer_agg", num_layers=2)
+    model.add_module("lab_phase4", module)
+
+    def extract(_encoder, data):
+        image = data["image"]
+        b, v = image.shape[:2]
+        with torch.no_grad():
+            tokens, maps = vit.forward_intermediates(
+                image.flatten(0, 1), indices=[len(vit.blocks) // 2 - 1, len(vit.blocks) - 1],
+                norm=True, output_fmt="NCHW")
+        features = module(maps)
+        return features.reshape(b, v, *features.shape[1:]), tokens[:, 0].reshape(b, v, -1), encoder.patch_size
+
+    api.get_image_feat = extract
+
+
+class DinoV3Encoder(nn.Module):
+    patch_size = 16
+    output_channels = 1024
+
+    def __init__(self, vit):
+        super().__init__()
+        self.vit = vit
+
+    def forward(self, image):
+        h, w = image.shape[-2:]
+        if h % self.patch_size or w % self.patch_size:
+            raise ValueError("DINOv3 inputs must be divisible by its patch size")
+        output = self.vit.forward_features(image)
+        tokens = output["x_norm_patchtokens"]
+        b = len(image)
+        maps = tokens.transpose(1, 2).reshape(b, self.output_channels, h // self.patch_size, w // self.patch_size)
+        return maps, output["x_norm_clstoken"]
+
+
+def load_dinov3(resources, initialize=True):
+    from pathlib import Path
+    from .common import git_state
+
+    try:
+        repository = Path(resources["dinov3_repo"]).resolve(strict=True)
+        pin = resources["dinov3_commit"]
+        weights = Path(resources["dinov3_vitl16_weight"]).resolve(strict=initialize)
+    except (KeyError, FileNotFoundError) as error:
+        raise ValueError("DINOv3 requires a local official git checkout, pinned commit and initial weights") from error
+    source = git_state(repository)
+    if source["sha"] != pin or source["dirty"]:
+        raise ValueError("DINOv3 checkout must be clean and match its configured commit")
+    vit = torch.hub.load(str(repository), "dinov3_vitl16", source="local", pretrained=initialize,
+                         weights=str(weights))
+    return DinoV3Encoder(vit)

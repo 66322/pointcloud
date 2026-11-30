@@ -63,7 +63,7 @@ class ProtocolTests(unittest.TestCase):
                 self.assertIn(gpu, ("0", "1"))
                 calls.append(command)
                 if "pointcloud_lab.train" in command:
-                    self.assertEqual(command[command.index("--protocol") + 1], str(root / "run/protocol.json"))
+                    self.assertEqual(command[command.index("--protocol") + 1], str((root / "run/protocol.json").resolve()))
                     method = command[command.index("--method") + 1]
                     write_json(output / "summary.json", {"optimizer_updates": 10, "amp_skipped_steps": 0})
                 else:
@@ -79,7 +79,7 @@ class ProtocolTests(unittest.TestCase):
                 "pointcloud_lab.run_training.git_state", return_value={"sha": "test"}
             ), patch("pointcloud_lab.run_training.subprocess.Popen", side_effect=launch), patch(
                 "pointcloud_lab.run_training.time.sleep"
-            ):
+            ), patch("pointcloud_lab.campaign.project_gpu_lock"):
                 queue_main()
             self.assertEqual(len(calls), 8)
             result = read_json(root / "run/summary.json")

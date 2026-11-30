@@ -4,9 +4,11 @@ import importlib
 import os
 import sys
 from pathlib import Path
+from types import MethodType
 
 from .common import fresh_dir, git_state, read_json, select_infos, timestamp, write_json
 from .eval_conditions import condition_description
+from .phase4_methods import DEPTH_METHODS, PHASE4_METHODS, RING_METHODS, HISTORY_METHODS, POINT_ONLY_METHODS
 
 
 def main():
@@ -26,12 +28,21 @@ def main():
     parser.add_argument("--trained-run", help="Completed lab training directory; install its saved treatment")
     parser.add_argument("--camera-count", type=int, choices=(0, 1, 3, 6), default=6)
     parser.add_argument("--pixel-shift-x", type=float, default=0.0)
+    parser.add_argument("--injection-stages", choices=("all", "none", "0", "1", "2", "3",
+                                                       "drop0", "drop1", "drop2", "drop3"), default="all")
+    parser.add_argument("--counterfactual", choices=("center_erase", "center_texture"))
+    parser.add_argument("--calibration-samples-per-frame", type=int,
+                        help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
     parser.add_argument("--allow-upstream-drift", action="store_true",
                         help="Compatibility option; upstream commit is now recorded, not gated")
     args = parser.parse_args()
     if args.io_workers < 0 or args.prefetch_frames < 0:
         parser.error("I/O workers and prefetch frames must be nonnegative")
+    if args.calibration_samples_per_frame is not None and (
+            args.calibration_samples_per_frame < 0 or args.proposal_condition or args.reference_predictions
+            or args.pixel_shift_x or args.injection_stages != "all" or args.counterfactual):
+        parser.error("Calibration export requires a nonnegative sample cap and fixed nuScenes camera conditions")
     # Must happen before ANY import of torch, timm, or upstream pointcept.
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     paths, experiment, tokens = read_json(args.paths), read_json(args.experiment), read_json(args.tokens)
@@ -45,6 +56,8 @@ def main():
         if experiment.get("assignment", "official") != "official":
             raise ValueError("Trained-run evaluation installs its own saved assignment treatment")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
+    phase4 = bool(trained and trained["method"] in PHASE4_METHODS)
+    point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
     condition = args.proposal_condition or "clean"
     external = condition == "stf_val"
     if args.proposal_condition and not proposal:
@@ -53,6 +66,10 @@ def main():
         from .proposal_data import CONDITIONS
         if (condition not in (*CONDITIONS, "stf_val") or args.camera_count != 6 or args.pixel_shift_x):
             raise ValueError("Use one registered proposal evaluation condition")
+    if args.injection_stages != "all" and trained is not None and trained["method"] != "control":
+        raise ValueError("Stage ablation uses the official or matched DITR control structure")
+    if (proposal or point_only) and args.counterfactual:
+        raise ValueError("Counterfactual patch commands use the native DITR evaluation pipeline")
     if args.expected_frames is not None and len(tokens) != args.expected_frames:
         raise ValueError("Token count differs from --expected-frames")
     if args.reference_predictions and len(tokens) != 1:
@@ -88,6 +105,7 @@ def main():
         from .data_pipeline import (
             FrameImageCache, TimedFrameLoader, OrderedRawReader, OrderedFramePrefetch,
         )
+        from .phase4_data import PastLidarReader, PointMetadataReader, configure_phase4_data
         from pointcept.utils.logger import get_root_logger
 
         cfg = default_config_parser(paths["config"], {
@@ -101,6 +119,8 @@ def main():
             configure_fields(cfg.data.test)
             if external:
                 cfg.data.test.type = "ProposalSemanticSTF"
+        if phase4:
+            configure_phase4_data(cfg.data.test, {trained["method"]})
         cfg.resume = False
         cfg = default_setup(cfg)
         # Save EFFECTIVE config after all overrides, including data root.
@@ -109,7 +129,7 @@ def main():
             "pointcept.models.point_transformer_v3.point_transformer_v3m1_image"
         )
         image_cache = FrameImageCache(original.get_image_feat) if args.image_cache else None
-        if image_cache is not None:
+        if image_cache is not None and trained is None:
             original.get_image_feat = image_cache
         if mode != "official":
             def intervention(data, feats, patch, missing=None):
@@ -133,11 +153,49 @@ def main():
                         from pointcept.models import build_model
                         from .training_models import install_treatment, load_full_state
                         model = build_model(cfg.model)
-                        install_treatment(model, original, trained["method"], trained["protocol"])
+                        assign = None
+                        if not phase4 and not proposal and (args.camera_count != 6 or args.pixel_shift_x):
+                            from .eval_conditions import EvaluationAssignment
+                            # Apply the same input intervention outside the trained model.
+                            condition_adapter = EvaluationAssignment(None, args.camera_count, args.pixel_shift_x)
+                        else:
+                            condition_adapter = None
+                        install_treatment(model, original, trained["method"], trained["protocol"],
+                                          extract=image_cache, assign=assign, resources=paths, reloading=True)
                         load_full_state(model, paths["weight"])
+                        if (phase4 and not point_only) or condition_adapter is not None:
+                            from .eval_conditions import EvaluationAssignment
+                            condition_adapter = EvaluationAssignment(None, args.camera_count, args.pixel_shift_x)
+                            forward = model.forward
+
+                            def forward_conditioned(self, data):
+                                return forward(condition_adapter.prepare(data))
+
+                            model.forward = MethodType(forward_conditioned, model)
                         model = model.cuda()
                 backbone = model.module.backbone if hasattr(model, "module") else model.backbone
-                if args.camera_count != 6 or args.pixel_shift_x:
+                if args.injection_stages != "all":
+                    from .diagnostics_suite import install_stagewise_injection
+                    name = args.injection_stages
+                    stages = tuple((False if name == "none" else
+                                    str(stage) != name[-1] if name.startswith("drop")
+                                    else str(stage) == name) for stage in range(4))
+                    install_stagewise_injection(model, original, stages)
+                if args.counterfactual:
+                    forward = model.forward
+
+                    def forward_intervened(self, data):
+                        images = data["image"].clone()
+                        h, w = images.shape[-2:]
+                        patch = images[..., h // 4:3 * h // 4, w // 4:3 * w // 4]
+                        if args.counterfactual == "center_erase":
+                            patch.zero_()  # The normalized ImageNet mean color.
+                        else:
+                            patch.copy_(patch.roll(patch.shape[-1] // 2, dims=-1))
+                        return forward(dict(data, image=images))
+
+                    model.forward = MethodType(forward_intervened, model)
+                if trained is None and (args.camera_count != 6 or args.pixel_shift_x):
                     from .eval_conditions import EvaluationAssignment
                     original.assign_image_feat = EvaluationAssignment(
                         original.assign_image_feat, args.camera_count, args.pixel_shift_x)
@@ -165,12 +223,17 @@ def main():
                     dataset = build_stf(cfg.data.test, paths["semanticstf_root"], tokens, source_front)
                 else:
                     dataset = build_dataset(cfg.data.test)
-                    dataset.data_list = select_infos(dataset.data_list, tokens=tokens)
+                    full_infos = dataset.data_list
+                    dataset.data_list = select_infos(full_infos, tokens=tokens)
                     from .raw_cache import attach_raw_cache
-                    cached = attach_raw_cache(dataset, paths.get("decoded_val_cache"))
+                    cached = attach_raw_cache(dataset, None if point_only else paths.get("decoded_val_cache"))
                     if proposal:
                         from .proposal_data import ProposalReader
                         dataset.get_data = ProposalReader(dataset, condition, cached)
+                    elif phase4 and trained["method"] in DEPTH_METHODS | RING_METHODS:
+                        dataset.get_data = PointMetadataReader(dataset, trained["method"], cached)
+                    elif phase4 and trained["method"] in HISTORY_METHODS:
+                        dataset.get_data = PastLidarReader(dataset, paths.get("nuscenes_samples"), cached, full_infos)
                 raw_reader = None
                 if args.io_workers:
                     if not external and type(dataset).__name__ != "NuScenesDataset":
@@ -198,6 +261,8 @@ def main():
             "physical_gpu_requested": args.gpu,
             "kind": "trained_checkpoint_full_validation" if trained else "evaluation_intervention_not_retrained_method",
             "training_experiment": trained,
+            "injection_stages": args.injection_stages,
+            "counterfactual": args.counterfactual,
             "evaluation_condition": ({"proposal_condition": condition, "external": external} if proposal
                                      else condition_description(args.camera_count, args.pixel_shift_x)),
             "execution": {
@@ -213,6 +278,21 @@ def main():
             raise RuntimeError("DINO freeze audit failed")
         torch.cuda.reset_peak_memory_stats()
         import time
+        if args.calibration_samples_per_frame is not None:
+            from .calibration import export_tta
+
+            weight = Path(paths["weight"]).resolve()
+            info = weight.stat()
+            identity = f"{weight}:{info.st_size}:{info.st_mtime_ns}"
+            started = time.perf_counter()
+            result = export_tta(tester, output, args.calibration_samples_per_frame,
+                                condition_description(args.camera_count, 0), identity)
+            write_json(output / "runtime.json", {
+                "wall_seconds_with_io_tta_logging": time.perf_counter() - started,
+                "peak_allocated_bytes": torch.cuda.max_memory_allocated()})
+            write_json(output / "summary.json", result)
+            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+            return
         torch.cuda.synchronize()
         started = time.perf_counter()
         tester.test()

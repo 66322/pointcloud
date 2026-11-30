@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 .pytest_cache/
 configs/paths.local.json
+.gpu01.controller.lock
 runs/
 external/
 data/
@@ -10,6 +11,7 @@ _weights/
 *.pth
 *.pt
 *.ckpt
+*.safetensors
 *.npy
 *.npz
 *.pkl

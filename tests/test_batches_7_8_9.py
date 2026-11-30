@@ -6,7 +6,8 @@ import torch
 from pointcloud_lab.campaign import make_jobs, validate_plan
 from pointcloud_lab.common import read_json
 from pointcloud_lab.extensions_b23_b25 import InvalidFeatureIsolator, LongTailSmallObjectLoss, MultiViewAggregator
-from pointcloud_lab.phase4_hooks import PHASE4_METHODS
+from pointcloud_lab.phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS
+from pointcloud_lab.phase4_sampling import CorrespondenceAssignment
 from pointcloud_lab.temporal_memory import CausalTemporalMemory, ego_motion_align
 from pointcloud_lab.unified_runner import verify_mock_ditr_method
 
@@ -45,7 +46,7 @@ class Batches7To9Tests(unittest.TestCase):
         targets = torch.arange(n) % 16
         for mode in LongTailSmallObjectLoss.MODES:
             loss = LongTailSmallObjectLoss(mode=mode)(logits, targets, boundary_mask=torch.ones(n, dtype=torch.bool))
-            self.assertGreater(float(loss), 0.0)
+            self.assertGreater(float(loss.detach()), 0.0)
 
         pf = torch.randn(n, c)
         imf = torch.randn(n, c)
@@ -55,16 +56,46 @@ class Batches7To9Tests(unittest.TestCase):
             self.assertEqual(out.shape, (n, c))
 
     def test_all_phase4_methods_mock_ditr_e2e_and_b_suite_configs(self):
-        # Verify EVERY single Phase 4 method through install_treatment -> forward -> backward -> step -> save/reload
         for method in PHASE4_METHODS:
-            res = verify_mock_ditr_method(method, device="cpu")
-            self.assertGreater(res["updated_tensors"], 0, f"{method} updated 0 tensors")
+            with self.subTest(method=method):
+                if method in BLOCKED_METHODS:
+                    with self.assertRaisesRegex(ValueError, "Blocked training treatments"):
+                        verify_mock_ditr_method(method)
+                    continue
+                if method in EXTERNAL_METHODS:
+                    with self.assertRaisesRegex(ValueError, "local official git checkout"):
+                        verify_mock_ditr_method(method)
+                    continue
+                res = verify_mock_ditr_method(method)
+                self.assertTrue(res["strict_reload"])
+                if res["new_trainable_tensors"]:
+                    self.assertGreater(res["updated_tensors"], 0)
 
         # Verify all b_suite campaign configs pass validate_plan & make_jobs
         for cfg_path in sorted((ROOT / "configs/training/b_suite").glob("*.json")):
             plan = validate_plan(read_json(cfg_path))
             jobs = make_jobs(plan, ROOT / "tmp_out")
             self.assertGreater(len(jobs), 0)
+            self.assertFalse({j["method"] for j in jobs} & BLOCKED_METHODS.keys())
+
+    def test_search_and_occlusion_use_pixel_positions_and_actual_depth(self):
+        maps = torch.arange(16.).reshape(1, 1, 1, 4, 4)
+        data = dict(coord=torch.zeros(4, 3), feat=torch.ones(4, 4), offset=torch.tensor([4]),
+                    image_coord=torch.tensor([[[1.0, 1.0]], [[2.0, 1.0]], [[3.0, 1.0]], [[0.0, 0.0]]]),
+                    image_mask=torch.tensor([[True], [True], [True], [False]]),
+                    lab_depth=torch.tensor([[4.], [18.], [18.], [0.]]))
+        masks = {}
+        for method in ("b13_single_pixel", "b13_min_pool_3x3", "b13_depth_splat"):
+            work = dict(data)
+            CorrespondenceAssignment(method, 1, 4, 16)(work, maps, 1)
+            masks[method] = work["lab_image_valid"].tolist()
+        self.assertEqual(masks["b13_single_pixel"], [True, True, True, False])
+        self.assertEqual(masks["b13_min_pool_3x3"], [True, False, True, False])
+        self.assertEqual(masks["b13_depth_splat"], [True, False, False, False])
+        ring = CorrespondenceAssignment("b12_anchors_ring9", 1, 4, 16)
+        self.assertEqual(ring.anchors.shape, (9, 2))
+        out = ring(dict(data), maps, 1)
+        self.assertFalse(torch.equal(out, CorrespondenceAssignment("b12_center", 1, 4, 16)(dict(data), maps, 1)))
 
 
 if __name__ == "__main__":

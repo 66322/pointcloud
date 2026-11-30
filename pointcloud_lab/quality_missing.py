@@ -34,15 +34,18 @@ class DynamicEvidentialFusion(nn.Module):
         super().__init__()
         self.num_classes = num_classes
         self.dynamic = dynamic
-        self.static_beta = nn.Parameter(torch.tensor(0.0))
         if dynamic:
             self.beta_net = nn.Sequential(nn.Linear(1, 16), nn.GELU(), nn.Linear(16, 1))
+        else:
+            self.static_beta = nn.Parameter(torch.tensor(0.0))
 
     def forward(self, e_lidar, e_img, quality_u=None):
         """e_lidar, e_img: non-negative evidence (N, K)."""
         alpha_l = e_lidar.clamp_min(0.0) + 1.0
         alpha_i = e_img.clamp_min(0.0) + 1.0
-        if self.dynamic and quality_u is not None:
+        if self.dynamic:
+            if quality_u is None:
+                raise ValueError("Dynamic evidence fusion requires predicted drift")
             beta_i = torch.sigmoid(self.beta_net(1.0 - quality_u.float()))
         else:
             beta_i = torch.sigmoid(self.static_beta).expand(len(e_img), 1)
@@ -58,6 +61,7 @@ class DynamicEvidentialFusion(nn.Module):
         b_comb = (b_l * b_i + b_l * u_i + b_i * u_l) / denom
         u_comb = (u_l * u_i) / denom
         probs = b_comb + u_comb / self.num_classes
+        probs = probs / probs.sum(-1, keepdim=True)
         return probs, u_comb, beta_i
 
 
@@ -80,11 +84,12 @@ def mmpareto_grad_balance(g_main, g_aux):
 class TrueBidirectionalInteraction(nn.Module):
     """B17: True bidirectional fusion updating BOTH 2D image tokens and 3D point features."""
 
-    def __init__(self, channels):
+    def __init__(self, channels, image_channels=None):
         super().__init__()
-        self.p2i = nn.Linear(channels, channels, bias=False)
-        self.i2p = nn.Linear(channels, channels, bias=False)
-        self.img_refine = nn.Conv2d(channels * 2, channels, 1)
+        image_channels = channels if image_channels is None else image_channels
+        self.p2i = nn.Linear(channels, image_channels, bias=False)
+        self.i2p = nn.Linear(image_channels, channels, bias=False)
+        self.img_refine = nn.Conv2d(image_channels * 2, image_channels, 1)
         nn.init.zeros_(self.i2p.weight)
 
     def forward(self, point_feat, img_grid, pix_xy, valid_mask):

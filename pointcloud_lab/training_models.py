@@ -1,12 +1,13 @@
 """Registered-DINO freezing, identity-initialized fusion gates and camera dropout."""
-from types import MethodType
+from types import MethodType, SimpleNamespace
 
 import torch
 from torch import nn
 
 from .interventions import assign_variant
+from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, FRESH_POINT_METHODS, PHASE4_METHODS
 from .sampling import LocalTokenAttention, assign_sampled, local_average, point_validity
-from .training_protocol import METHODS
+from .training_protocol import METHODS, PROPOSAL_METHODS
 from .validity import validity_pool_forward, validity_unpool_forward
 
 
@@ -86,11 +87,47 @@ class AssignmentPolicy:
         return self.original(modified, features, patch, missing)
 
 
-def install_treatment(model, image_module, method, protocol):
+def run_point_backbone(backbone, point_type, data):
+    """Run the point path from DITR f66d1da after the image-assignment boundary."""
+    point = point_type(data)
+    point.serialization(order=backbone.order, shuffle_orders=backbone.shuffle_orders)
+    point.sparsify()
+    point = backbone.enc(backbone.embedding(point))
+    return point if backbone.cls_mode else backbone.dec(point)
+
+
+def install_treatment(model, image_module, method, protocol, *, extract=None, assign=None,
+                      resources=None, reloading=False):
     if method not in METHODS:
         raise ValueError("Unsupported training treatment")
+    if method in BLOCKED_METHODS:
+        raise ValueError(f"{method}: {BLOCKED_METHODS[method]}")
     backbone = model.backbone
+    if getattr(backbone, "lab_treatment", None) is not None:
+        raise ValueError("A treatment is already installed on this model")
+    backbone.lab_treatment = method
+    if method == "b5_dinov3_vitl16" or method.endswith("_dinov3"):
+        from .image_branch import load_dinov3
+
+        backbone.img_enc = load_dinov3(resources or {}, initialize=not reloading)
+    if method in BACKBONE_METHODS and method.endswith("_dinov2") and not reloading:
+        checkpoint = torch.load((resources or {})["weight"], map_location="cpu", weights_only=False)
+        prefix = "backbone.img_enc."
+        full = {name.removeprefix("module."): value for name, value in checkpoint["state_dict"].items()}
+        backbone.img_enc.load_state_dict({name[len(prefix):]: value for name, value in full.items()
+                                         if name.startswith(prefix)}, strict=True)
     freeze_dino(backbone)
+    # Keep strategy state instance-local. Upstream functions are shared by all
+    # models in the process, including the checkpoint reloading comparison.
+    image_module = SimpleNamespace(**{
+        name: getattr(image_module, name, None)
+        for name in ("Point", "SerializedPooling", "SerializedUnpooling",
+                     "get_image_feat", "assign_image_feat")
+    })
+    if extract is not None:
+        image_module.get_image_feat = extract
+    if assign is not None:
+        image_module.assign_image_feat = assign
     if protocol.get("proposal_inputs"):
         if method != "control":
             from .proposal_model import install_proposal
@@ -118,7 +155,7 @@ def install_treatment(model, image_module, method, protocol):
     if method in {"valid_mask", "valid_pool", "valid_both"}:
         pools = unpools = 0
         for module in list(backbone.modules()):
-            if isinstance(module, image_module.SerializedPooling):
+            if isinstance(module, image_module.SerializedPooling or ()):
                 module.lab_original_forward = module.forward
                 module.lab_mask_pool = method in {"valid_pool", "valid_both"}
                 module.forward = MethodType(validity_pool_forward, module)
@@ -145,9 +182,21 @@ def install_treatment(model, image_module, method, protocol):
             raise ValueError(f"Expected four DITR decoder injection stages, found {count}")
     policy = AssignmentPolicy(backbone, image_module.assign_image_feat, method, protocol)
     image_module.assign_image_feat = policy
-    if method.startswith("b"):
+    if method in PHASE4_METHODS:
         from .phase4_hooks import install_phase4_treatment
-        return install_phase4_treatment(model, image_module, method, protocol, policy)
+        with torch.random.fork_rng(devices=[]):
+            torch.set_rng_state(torch.Generator().manual_seed(protocol["seed"] + 41).get_state())
+            install_phase4_treatment(model, image_module, method, protocol, policy, resources=resources)
+    if method not in PROPOSAL_METHODS[1:] and image_module.Point is not None:
+        def forward(self, data):
+            maps, _, patch = image_module.get_image_feat(self.img_enc, data)
+            inputs = dict(data)
+            inputs["image_feat"] = image_module.assign_image_feat(
+                inputs, maps, patch, self.missing_feature_embedding)
+            return run_point_backbone(self, image_module.Point, inputs)
+
+        if method not in FRESH_POINT_METHODS and method != "b9_lidar_only":
+            backbone.forward = MethodType(forward, backbone)
     return policy
 
 
@@ -156,3 +205,22 @@ def load_full_state(model, path):
     state = {key.removeprefix("module."): value for key, value in checkpoint["state_dict"].items()}
     model.load_state_dict(state, strict=True)
     return checkpoint
+
+
+def backward_treatment(model, result, scaler=None):
+    """Optionally project conflicting auxiliary gradients on the shared head."""
+    scale = scaler.scale if scaler is not None else lambda value: value
+    if "lab_aux_loss" not in result:
+        scale(result["loss"]).backward()
+        return
+    params = tuple(model.seg_head.parameters())
+    primary = torch.autograd.grad(scale(result["lab_primary_loss"]), params, retain_graph=True)
+    auxiliary = torch.autograd.grad(scale(result["lab_aux_loss"]), params, retain_graph=True)
+    # Compute the angle unscaled to avoid overflow with mixed precision.
+    factor = scaler.get_scale() if scaler is not None else 1.
+    dot = sum(((p.float() / factor) * (a.float() / factor)).sum() for p, a in zip(primary, auxiliary))
+    norm = sum((p.float() / factor).square().sum() for p in primary)
+    conflict = (dot / norm.clamp_min(1e-12)).clamp_max(0.)
+    scale(result["loss"]).backward()
+    for parameter, grad in zip(params, primary):
+        parameter.grad.sub_(conflict * grad)

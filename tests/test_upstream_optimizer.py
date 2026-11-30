@@ -84,7 +84,7 @@ UPSTREAM = upstream_root()
 class UpstreamOptimizerTests(unittest.TestCase):
     def test_real_config_optimizer_scheduler_and_update(self):
         import torch
-        from pointcloud_lab.training_setup import configure_optimizer
+        from pointcloud_lab.training_setup import build_training_scheduler, configure_optimizer
         protocol = json.loads((ROOT / "configs/training/stage1.json").read_text())
         with original_utils(UPSTREAM) as upstream:
             Config, ConfigDict = upstream["config"].Config, upstream["config"].ConfigDict
@@ -117,7 +117,7 @@ class UpstreamOptimizerTests(unittest.TestCase):
             block_ids = {id(parameter) for parameter in optimizer.param_groups[1]["params"]}
             self.assertIn(id(model.block.weight), block_ids)
             self.assertNotIn(id(model.head.weight), block_ids)
-            scheduler = upstream["scheduler"].build_scheduler(cfg.scheduler, optimizer)
+            scheduler = build_training_scheduler(cfg.scheduler, optimizer)
             before = model.head.weight.detach().clone()
             frozen = model.img_enc.weight.detach().clone()
             optimizer.zero_grad()

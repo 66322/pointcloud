@@ -36,6 +36,7 @@ def compute_strata_masks(xyz, image_mask, depth=None, label=None, cell_size=1.0)
     # Local voxel cell point density
     cells = np.floor(xyz / cell_size).astype(np.int64)
     _, inv, counts = np.unique(cells, axis=0, return_inverse=True, return_counts=True)
+    inv = inv.reshape(-1)
     density = counts[inv]
 
     masks = {
@@ -57,37 +58,25 @@ def compute_strata_masks(xyz, image_mask, depth=None, label=None, cell_size=1.0)
         # Boundary proxy: cell contains >= 2 distinct valid classes
         boundary = np.zeros(n, dtype=bool)
         if valid_lbl.any():
-            cell_ids = inv[valid_lbl]
-            lbls = label[valid_lbl]
-            order = np.argsort(cell_ids)
-            c_sorted, l_sorted = cell_ids[order], lbls[order]
-            splits = np.flatnonzero(np.diff(c_sorted)) + 1
-            groups = np.split(l_sorted, splits)
-            unique_cells = c_sorted[np.concatenate(([0], splits))]
-            mixed_cells = set(unique_cells[i] for i, g in enumerate(groups) if np.unique(g).size > 1)
-            if mixed_cells:
-                boundary = np.isin(inv, list(mixed_cells))
+            lo = np.full(len(counts), np.iinfo(np.int64).max, dtype=np.int64)
+            hi = np.full(len(counts), -1, dtype=np.int64)
+            np.minimum.at(lo, inv[valid_lbl], label[valid_lbl])
+            np.maximum.at(hi, inv[valid_lbl], label[valid_lbl])
+            boundary = (hi > lo)[inv]
         masks["boundary"] = boundary
         masks["interior"] = ~boundary
 
     if depth is not None and n > 0:
         # Depth-jump proxy: cell depth spread > 1.5m among visible points
-        vis_d = np.where(image_mask, depth, np.nan)
-        with np.errstate(all="ignore"):
-            min_d = np.nanmin(vis_d, axis=1)
+        min_d = np.where(image_mask & np.isfinite(depth), depth, np.inf).min(axis=1)
         jump = np.zeros(n, dtype=bool)
         fin = np.isfinite(min_d)
         if fin.any():
-            c_fin = inv[fin]
-            d_fin = min_d[fin]
-            order = np.argsort(c_fin)
-            c_s, d_s = c_fin[order], d_fin[order]
-            splits = np.flatnonzero(np.diff(c_s)) + 1
-            groups = np.split(d_s, splits)
-            u_cells = c_s[np.concatenate(([0], splits))]
-            jump_cells = [u_cells[i] for i, g in enumerate(groups) if (g.max() - g.min()) > 1.5]
-            if jump_cells:
-                jump = np.isin(inv, jump_cells)
+            lo = np.full(len(counts), np.inf)
+            hi = np.full(len(counts), -np.inf)
+            np.minimum.at(lo, inv[fin], min_d[fin])
+            np.maximum.at(hi, inv[fin], min_d[fin])
+            jump = ((hi - lo) > 1.5)[inv]
         masks["depth_jump"] = jump
     return masks
 
@@ -96,17 +85,18 @@ def stratified_eval(pred, label, masks, num_classes=16):
     """Evaluate overall, small-object, and per-stratum mIoU/OA."""
     valid = (label >= 0) & (label < num_classes)
     overall_cm = confusion(pred[valid], label[valid], num_classes) if valid.any() else np.zeros((num_classes, num_classes), dtype=np.int64)
-    out = {
+    strata = {name: confusion(pred[valid & mask], label[valid & mask], num_classes)
+              for name, mask in masks.items()}
+    return summarize_strata(overall_cm, strata)
+
+
+def summarize_strata(overall_cm, strata):
+    return {
         "overall": _safe_miou(overall_cm),
         "small_objects": _safe_miou(overall_cm, SMALL_OBJECT_IDS),
-        "per_class": {CLASS_NAMES[c]: _safe_miou(overall_cm, [c])["miou_pct"] for c in range(num_classes)},
-        "strata": {},
+        "per_class": {CLASS_NAMES[c]: _safe_miou(overall_cm, [c])["miou_pct"] for c in range(len(overall_cm))},
+        "strata": {name: _safe_miou(cm) for name, cm in strata.items()},
     }
-    for name, m in masks.items():
-        idx = valid & m
-        cm = confusion(pred[idx], label[idx], num_classes) if idx.any() else np.zeros((num_classes, num_classes), dtype=np.int64)
-        out["strata"][name] = _safe_miou(cm)
-    return out
 
 
 def fusion_oracle_and_intervention_stats(pred_lidar, pred_fusion, label, masks=None):
@@ -184,6 +174,8 @@ def install_stagewise_injection(model, image_module, active_stages=(True, True, 
         raise ValueError(f"Expected 4 SerializedUnpooling stages, found {len(unpools)}")
 
     for stage_idx, mod in enumerate(unpools):
+        if not ctrl.active_stages[stage_idx]:
+            mod.proj_image_feat.requires_grad_(False)
         orig_forward = mod.forward
 
         def make_wrapped(idx, orig_fn):

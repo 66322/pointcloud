@@ -225,7 +225,7 @@ class CampaignTests(unittest.TestCase):
                 "pointcloud_lab.campaign.subprocess.Popen", side_effect=launch
             ), patch("pointcloud_lab.campaign.time.sleep"), patch(
                 "pointcloud_lab.campaign.git_state", return_value={"sha": "test"}
-            ):
+            ), patch("pointcloud_lab.campaign.validate_server_output"), patch("pointcloud_lab.campaign.project_gpu_lock"):
                 campaign_main()
                 self.assertEqual(len(commands), 6)
                 with patch("sys.argv", ["campaign", "--out", str(root / "run"), "--resume"]):

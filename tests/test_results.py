@@ -53,7 +53,7 @@ class ResultTests(unittest.TestCase):
             root = Path(tmp)
             paths = self.setup_batch(root)
             argv = ["run_views", "--paths", str(paths), "--out", str(root / "run")]
-            with patch("sys.argv", argv), patch(
+            with patch("sys.argv", argv), patch("pointcloud_lab.run_views.project_gpu_lock"), patch(
                 "pointcloud_lab.run_views.git_state", return_value={"sha": "test", "dirty": ""}
             ), patch(
                 "pointcloud_lab.run_views.subprocess.run",
@@ -82,7 +82,7 @@ class ResultTests(unittest.TestCase):
                 return SimpleNamespace(poll=lambda: 0, returncode=0)
 
             argv = ["run_views", "--paths", str(paths), "--out", str(root / "run"), "--skip-smoke"]
-            with patch("sys.argv", argv), patch(
+            with patch("sys.argv", argv), patch("pointcloud_lab.run_views.project_gpu_lock"), patch(
                 "pointcloud_lab.run_views.git_state", return_value={"sha": "test", "dirty": ""}
             ), patch(
                 "pointcloud_lab.run_views.subprocess.Popen", side_effect=fake_launch

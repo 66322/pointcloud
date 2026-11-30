@@ -9,6 +9,7 @@ import sys
 import time
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
+from .phase4_methods import DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, RING_METHODS, HISTORY_METHODS, POINT_ONLY_METHODS
 from .training_protocol import METHODS, validate_protocol
 
 
@@ -23,7 +24,7 @@ def main():
     args = parser.parse_args()
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     paths, protocol = read_json(args.paths), validate_protocol(read_json(args.protocol))
-    if (protocol.get("proposal_inputs") or args.method.startswith("p_")) and args.method not in protocol["methods"]:
+    if args.method not in protocol["methods"]:
         raise ValueError("Method is absent from the selected training protocol")
     output = Path(args.out).resolve() if args.resume else fresh_dir(args.out)
     if args.resume:
@@ -51,11 +52,11 @@ def main():
         from pointcept.models import build_model
         from pointcept.datasets import build_dataset, point_collate_fn
         from pointcept.utils.optimizer import build_optimizer
-        from pointcept.utils.scheduler import build_scheduler
         from .model_init import checkpoint_only_dino_init
-        from .training_models import install_treatment, load_full_state
+        from .training_models import backward_treatment, install_treatment, load_full_state
         from .training_data import PairedDataset, EpochSampler, PairedCollator, initialize_worker
-        from .training_setup import configure_optimizer
+        from .training_setup import build_training_scheduler, configure_optimizer
+        from .phase4_data import PastLidarReader, PointMetadataReader, configure_phase4_data
 
         cfg = default_config_parser(paths["config"], {
             "save_path": str(output), "weight": paths["weight"], "resume": False,
@@ -65,6 +66,7 @@ def main():
         })
         for split in ("train", "val", "test"):
             cfg.data[split].data_root = paths["data_root"]
+        configure_phase4_data(cfg.data.train, {args.method})
         if protocol.get("proposal_inputs"):
             from .proposal_data import configure_fields
             configure_fields(cfg.data.train)
@@ -79,11 +81,15 @@ def main():
         # This is the actual training load, not a separate scan or preflight.
         dataset = build_dataset(cfg.data.train)
         from .raw_cache import attach_raw_cache
-        cached = attach_raw_cache(dataset, paths.get("decoded_train_cache"))
+        cached = attach_raw_cache(dataset, None if args.method in POINT_ONLY_METHODS else paths.get("decoded_train_cache"))
         if protocol.get("proposal_inputs"):
             from .proposal_data import ProposalReader
             dataset.get_data = ProposalReader(dataset, "train", cached,
                                               protocol.get("proposal_training", "mixed"))
+        elif args.method in DEPTH_METHODS | RING_METHODS:
+            dataset.get_data = PointMetadataReader(dataset, args.method, cached)
+        elif args.method in HISTORY_METHODS:
+            dataset.get_data = PastLidarReader(dataset, paths.get("nuscenes_samples"), cached)
         logger.info("Dataset ready: frames=%d workers=%d prefetch=%d decoded_cache=%s",
                     len(dataset), protocol["workers"], protocol["prefetch_factor"],
                     paths.get("decoded_train_cache"))
@@ -115,15 +121,16 @@ def main():
             model = build_model(cfg.model)
         if cfg.sync_bn:
             model = torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)
-        if not args.resume:
+        if not args.resume and args.method not in FRESH_POINT_METHODS:
             logger.info("Loading initial checkpoint strictly")
             load_full_state(model, paths["weight"])
-        policy = install_treatment(model, image_module, args.method, protocol)
+        policy = install_treatment(model, image_module, args.method, protocol,
+                                   resources=paths, reloading=args.resume)
         resume_checkpoint = load_full_state(model, output / "model/model_last.pth") if args.resume else None
         model = model.cuda()
         optimizer = build_optimizer(cfg.optimizer, model, cfg.param_dicts)
         cfg.scheduler.total_steps = len(loader) * protocol["epochs"]
-        scheduler = build_scheduler(cfg.scheduler, optimizer)
+        scheduler = build_training_scheduler(cfg.scheduler, optimizer)
         scaler = torch.amp.GradScaler("cuda") if cfg.enable_amp else None
         start_epoch = next_batch = attempts = updates = 0
         if resume_checkpoint:
@@ -151,9 +158,13 @@ def main():
                 if (Path(__file__).resolve().parents[1] / "snapshot.json").is_file() else None),
             "upstream_git": git_state(paths["ditr_root"]),
             "torch": str(torch.__version__), "gpu_model": torch.cuda.get_device_name(0),
-            "initial_checkpoint": paths["weight"], "physical_gpu": args.gpu,
-            "initial_weight_name": Path(paths["weight"]).name,
-            "initial_weight_bytes": Path(paths["weight"]).stat().st_size,
+            "initial_checkpoint": None if args.method in FRESH_POINT_METHODS else paths["weight"],
+            "physical_gpu": args.gpu,
+            "external_visual": ({"model": "dinov3_vitl16", "source_commit": paths["dinov3_commit"],
+                                 "weight_name": Path(paths["dinov3_vitl16_weight"]).name}
+                                if args.method == "b5_dinov3_vitl16" else None),
+            "initial_weight_name": None if args.method in FRESH_POINT_METHODS else Path(paths["weight"]).name,
+            "initial_weight_bytes": None if args.method in FRESH_POINT_METHODS else Path(paths["weight"]).stat().st_size,
             "upstream_config_name": Path(paths["config"]).name,
             "train_frames_per_epoch": len(dataset), "steps_per_epoch": len(loader),
             "samples_used_per_epoch": len(loader) * protocol["batch_size"],
@@ -228,18 +239,22 @@ def main():
                         events[1].record()
                     optimizer.zero_grad()
                     with torch.autocast("cuda", enabled=cfg.enable_amp):
-                        loss = model(batch)["loss"]
+                        result = model(batch)
+                        loss = result["loss"]
                     if not checked and not torch.isfinite(loss.detach()):
                         raise RuntimeError("Non-finite first training loss")
+                    backward_treatment(model, result, scaler)
                     if scaler:
-                        scaler.scale(loss).backward()
                         scaler.unscale_(optimizer)
-                    else:
-                        loss.backward()
                     if not checked:
                         dino = model.backbone.img_enc
-                        if dino.training or any(p.requires_grad or p.grad is not None for p in dino.parameters()):
+                        frozen_dino = args.method not in DINO_TRAINABLE_METHODS
+                        if frozen_dino and (dino.training or any(
+                                p.requires_grad or p.grad is not None for p in dino.parameters())):
                             raise RuntimeError("Frozen DINO state/gradient check failed")
+                        if not frozen_dino and not any(
+                                p.requires_grad and p.grad is not None for p in dino.parameters()):
+                            raise RuntimeError("Trainable vision adaptation is disconnected from the task")
                         trainable_grads = [p.grad for p in model.parameters() if p.requires_grad and p.grad is not None]
                         finite = bool(trainable_grads) and all(bool(torch.isfinite(g).all()) for g in trainable_grads)
                         if args.method == "gate" and not any(
@@ -277,7 +292,7 @@ def main():
                             raise RuntimeError("First successful step has non-finite gradients")
                         write_json(output / "first_step.json", {
                             "status": "passed", "loss": float(loss.detach()),
-                            "dino_frozen_and_eval": True, "backward": True,
+                            "dino_frozen_and_eval": frozen_dino, "backward": True,
                             "kind": "first actual optimizer update; no extra smoke training pass",
                         })
                         checked = True

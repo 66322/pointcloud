@@ -9,7 +9,7 @@ from statistics import mean, stdev
 
 from . import campaign
 from .common import fresh_dir, git_state, load_infos, read_json, replace_record, timestamp, write_json
-from .proposal_data import CONDITIONS
+from .eval_conditions import CONDITIONS
 from .run_training import training_command, validation_command
 from .training_protocol import PROPOSAL_METHODS, validate_protocol
 
@@ -64,8 +64,9 @@ def schedule(plan, output, seeds=None, with_stf=False):
 
 def command(job, output, by_id, frames):
     if job["kind"] == "train":
-        return training_command(output / "paths.json", output / (job["phase"] + "_protocol.json"),
+        args = training_command(output / "paths.json", output / (job["phase"] + "_protocol.json"),
                                 job["method"], job["gpu"], job["output"])
+        return args + (["--resume"] if job.get("resume_checkpoint") else [])
     cond = job["condition"]
     tokens, count = ("stf_tokens.json", 250) if cond == "stf_val" else ("tokens.json", frames)
     base = validation_command(output / "paths.json", by_id[job["train_job"]]["output"], output / tokens,
@@ -139,6 +140,8 @@ def report(output, jobs):
 
 def run(args):
     output = Path(args.out or ".").resolve()
+    if not args.preview:
+        campaign.validate_server_output(output)
     if args.resume:
         if args.seed or args.with_stf or args.preview:
             raise ValueError("Resume uses the saved seeds, data and code snapshot")
@@ -195,8 +198,9 @@ def run(args):
         if prior:
             campaign.wait_for_prior(Path(prior), output)
         campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
-        final = campaign.execute_queue(output, jobs, len(read_json(output / "tokens.json")),
-                                       command_builder=command, reporter=report)
+        with campaign.project_gpu_lock(output):
+            final = campaign.execute_queue(output, jobs, len(read_json(output / "tokens.json")),
+                                           command_builder=command, reporter=report)
         campaign.atomic_json(output / "status.json", {"status": final, "ended_at": timestamp()})
     except BaseException as error:
         campaign.atomic_json(output / "status.json", {"status": "failed", "error": str(error),

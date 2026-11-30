@@ -43,12 +43,12 @@ class MultiViewAggregator(nn.Module):
             return (view_feats * w[..., None]).sum(dim=1)
         # topk_attn
         scores = self.scorer(view_feats).squeeze(-1).masked_fill(~valid_mask, -1e4)
-        k = min(self.topk, scores.shape[1])
+        k = scores.shape[1] if self.topk is None else min(self.topk, scores.shape[1])
         vals, idx = scores.topk(k, dim=1)
-        w = torch.softmax(vals, dim=1) * valid_mask.gather(1, idx).float()
+        w = torch.softmax(vals.float(), dim=1) * valid_mask.gather(1, idx)
         w = w / w.sum(dim=1, keepdim=True).clamp_min(1e-6)
         gathered = view_feats.gather(1, idx[..., None].expand(-1, -1, view_feats.shape[-1]))
-        return (gathered * w[..., None]).sum(dim=1)
+        return (gathered * w[..., None].to(gathered.dtype)).sum(dim=1)
 
 
 class LongTailSmallObjectLoss(nn.Module):

@@ -1,6 +1,6 @@
 """Small explicit paired fine-tuning protocol; contains no Torch import."""
 
-from .phase4_hooks import PHASE4_METHODS
+from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, PHASE4_METHODS
 
 PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_geom", "p_imgdepth", "p_reject", "p_oneway",
                     "p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill")
@@ -38,9 +38,15 @@ def validate_protocol(protocol):
             raise ValueError("Proposal training requires its paired methods")
     elif set(methods).intersection(PROPOSAL_METHODS[1:]):
         raise ValueError("Proposal methods require paired proposal inputs")
-    if (not methods or methods[0] != "control" or len(set(methods)) != len(methods)
+    allowed_control = (methods and (methods[0] == "control" or (
+        methods[0] == "b8_cross_ptv3_dinov2" and set(methods) <= BACKBONE_METHODS)))
+    if (not allowed_control or len(set(methods)) != len(methods)
             or set(methods) - set(METHODS)):
-        raise ValueError("Unique known methods required, beginning with control")
+        raise ValueError("Unique known methods required, beginning with their registered control")
+    blocked = set(methods) & BLOCKED_METHODS.keys()
+    if blocked:
+        raise ValueError("Blocked training treatments: " + "; ".join(
+            f"{method}: {BLOCKED_METHODS[method]}" for method in sorted(blocked)))
     return protocol
 
 

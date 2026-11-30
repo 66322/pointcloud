@@ -14,17 +14,59 @@
     "camera_dropout": 0.2,
     "methods": [
       "control",
-      "b15_upfuse_drift", "b15_static_evidential", "b15_dynamic_evidential",
-      "b18_metabev_mofe", "b19_unshared_slkd",
-      "b21_ema_memory", "b21_lact_4d_memory",
-      "b23_topk_attn", "b24_focal", "b24_small_boost",
-      "b25_missing_token", "b25_seq_ib"
+      "b15_upfuse_drift",
+      "b15_static_evidential",
+      "b15_dynamic_evidential",
+      "b18_metabev_mofe",
+      "b19_unshared_slkd",
+      "b23_topk_attn",
+      "b24_focal",
+      "b24_small_boost",
+      "b25_missing_token",
+      "b25_seq_ib",
+      "b15_complement",
+      "b16_projected_grad",
+      "b17_bidirectional",
+      "b17_conflict_reconstruct",
+      "b18_isolated_control",
+      "b18_switch_dropout",
+      "b18_mofe",
+      "b19_unshared",
+      "b19_shared_head_slkd",
+      "b23_attn",
+      "b21_pair_lidar",
+      "b21_pair_lidar_decay",
+      "b22_pair_static_gate",
+      "b18_paired_ce",
+      "b18_switch_paired_ce",
+      "b10_mscr_synergy"
     ]
   },
   "medium_epochs": 10,
-  "medium_methods": ["control", "b18_metabev_mofe"],
-  "robust_methods": ["control", "b18_metabev_mofe", "b19_unshared_slkd"],
-  "robust_camera_counts": [0, 1, 3],
+  "medium_methods": [
+    "control",
+    "b18_metabev_mofe",
+    "b18_switch_paired_ce"
+  ],
+  "robust_methods": [
+    "control",
+    "b18_metabev_mofe",
+    "b19_unshared_slkd",
+    "b18_isolated_control",
+    "b18_switch_dropout",
+    "b18_mofe",
+    "b19_unshared",
+    "b19_shared_head_slkd",
+    "b25_missing_token",
+    "b25_seq_ib",
+    "b18_paired_ce",
+    "b18_switch_paired_ce"
+  ],
+  "robust_camera_counts": [
+    0,
+    1,
+    3
+  ],
   "projection_methods": [],
   "projection_shift_x": 4.0
 }

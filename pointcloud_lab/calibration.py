@@ -1,0 +1,177 @@
+"""B20 fit/evaluate positive temperatures on disjoint nuScenes scenes."""
+import argparse
+from pathlib import Path
+
+import numpy as np
+
+from .common import fresh_dir, read_json, write_json
+from .metrics import confusion, scores
+
+
+def export_tta(tester, output, samples, condition, identity):
+    import torch
+    from pointcept.datasets.utils import collate_fn
+    from .training_protocol import sample_seed
+
+    shards = output / "calibration"
+    shards.mkdir()
+    frames = []
+    classes = tester.cfg.data.num_classes
+    total = np.zeros((classes, classes), dtype=np.int64)
+    tester.model.eval()
+    with torch.inference_mode():
+        for ordinal, pack in enumerate(tester.test_loader):
+            frame = pack[0]
+            name, labels = frame["name"], frame["segment"]
+            probabilities = torch.zeros((len(labels), classes), device="cuda")
+            for fragment in frame["fragment_list"]:
+                data = {k: v.cuda(non_blocking=True) if isinstance(v, torch.Tensor) else v
+                        for k, v in collate_fn([fragment]).items()}
+                logits = tester.model(data)["seg_logits"].float()
+                probabilities.index_add_(0, data["index"].long(), logits.softmax(-1))
+            masses = probabilities.sum(-1, keepdim=True)
+            if not masses.gt(0).all():
+                raise ValueError(f"Uncovered TTA points in {name}")
+            probabilities = probabilities / masses
+            if "origin_segment" in frame:
+                probabilities = probabilities[frame["inverse"]]
+                labels = frame["origin_segment"]
+            labels = np.asarray(labels, dtype=np.int64)
+            total += confusion(probabilities.argmax(-1).cpu().numpy(), labels, classes)
+            valid = np.flatnonzero(labels >= 0)
+            if samples and len(valid) > samples:
+                rng = np.random.default_rng(sample_seed(20261101, ordinal))
+                valid = np.sort(rng.choice(valid, samples, replace=False))
+            filename = f"{ordinal:06d}.npz"
+            np.savez_compressed(shards / filename,
+                                logits=probabilities[valid].clamp_min(1e-12).log().cpu().numpy(),
+                                targets=labels[valid])
+            frames.append({"id": str(name), "file": filename, "points": len(valid)})
+    write_json(shards / "manifest.json", {
+        "schema": 1, "condition": condition, "frames": frames, "checkpoint": identity,
+        "score_type": "log_of_pointwise_tta_mean_probability", "samples_per_frame": samples,
+    })
+    result = scores(total)
+    return {**result, "miou_pct": result["miou_fixed16_pct"], "macc_pct": result["macc_fixed16_pct"],
+            "frames": len(frames), "calibration_points": sum(item["points"] for item in frames)}
+
+
+def check_partition(fit, evaluation, frame_scenes):
+    fit_frames = {row["id"] for m in fit for row in m["frames"]}
+    heldout_frames = {row["id"] for m in evaluation for row in m["frames"]}
+    if not fit_frames or not heldout_frames or fit_frames & heldout_frames:
+        raise ValueError("Fit and evaluation require nonempty disjoint frame sets")
+    missing = (fit_frames | heldout_frames) - frame_scenes.keys()
+    if missing:
+        raise ValueError(f"Scene provenance unavailable for {len(missing)} calibration frames")
+    before = {frame_scenes[token] for token in fit_frames}
+    after = {frame_scenes[token] for token in heldout_frames}
+    if before & after:
+        raise ValueError("Fit and evaluation must use disjoint scenes")
+    checkpoints = {m["checkpoint"] for m in (*fit, *evaluation)}
+    if len(checkpoints) != 1 or None in checkpoints:
+        raise ValueError("A paired calibration experiment requires the same identified checkpoint")
+    return {"fit_scenes": sorted(before), "eval_scenes": sorted(after),
+            "fit_frames": len(fit_frames), "eval_frames": len(heldout_frames)}
+
+
+class CalibrationBins:
+    def __init__(self, bins=15):
+        self.count = np.zeros(bins, dtype=np.int64)
+        self.correct = np.zeros(bins)
+        self.confidence = np.zeros(bins)
+        self.log_loss = 0.
+
+    def update(self, probabilities, labels):
+        confidence, prediction = probabilities.max(1)
+        nll = -probabilities.gather(1, labels[:, None]).clamp_min(1e-12).log().sum()
+        confidence = confidence.numpy()
+        index = np.minimum((confidence * len(self.count)).astype(int), len(self.count) - 1)
+        self.count += np.bincount(index, minlength=len(self.count))
+        self.confidence += np.bincount(index, weights=confidence, minlength=len(self.count))
+        self.correct += np.bincount(index, weights=(prediction == labels).numpy(), minlength=len(self.count))
+        self.log_loss += nll.item()
+
+    def report(self):
+        points = int(self.count.sum())
+        return {"points": points, "ece_pct": 100 * np.abs(self.confidence - self.correct).sum() / points,
+                "nll": self.log_loss / points} if points else {"points": 0, "ece_pct": None, "nll": None}
+
+
+def batches(sources):
+    import torch
+
+    for path, manifest in sources:
+        cameras = manifest["condition"]["camera_indices"]
+        camera = torch.tensor([i in cameras for i in range(6)])[None]
+        for frame in manifest["frames"]:
+            name = Path(frame["file"])
+            if name.name != str(name) or name.suffix != ".npz":
+                raise ValueError("Invalid calibration shard location")
+            with np.load(path / name, allow_pickle=False) as raw:
+                x, y = torch.from_numpy(raw["logits"]).float(), torch.from_numpy(raw["targets"]).long()
+            if x.ndim != 2 or len(y) != len(x) or len(y) != frame["points"]:
+                raise ValueError("Each calibration shard must contain aligned labels and scores")
+            if not torch.isfinite(x).all() or not ((0 <= y) & (y < x.shape[1])).all():
+                raise ValueError("Invalid calibration scores or train IDs")
+            if len(y):
+                yield x, y, camera.expand(len(y), -1), manifest["condition"]["camera_count"]
+
+
+def run(fit_paths, eval_paths, frame_scenes, epochs=5):
+    import torch
+    from torch.nn import functional as F
+    from .quality_missing import MMALTSCalibrator
+
+    fit = [(path, read_json(path / "manifest.json")) for path in fit_paths]
+    val = [(path, read_json(path / "manifest.json")) for path in eval_paths]
+    partition = check_partition([m for _, m in fit], [m for _, m in val], frame_scenes)
+    torch.manual_seed(20261101)
+    global_raw = torch.nn.Parameter(torch.tensor(.11))
+    local = torch.nn.Linear(1, 1)
+    torch.nn.init.zeros_(local.weight)
+    torch.nn.init.constant_(local.bias, .11)
+    missing = MMALTSCalibrator()
+    optim = torch.optim.Adam([global_raw, *local.parameters(), *missing.parameters()], lr=.005)
+
+    def calibrated(x, mask):
+        logp = x.log_softmax(-1)
+        entropy = -(logp.exp() * logp).sum(1, keepdim=True) / np.log(x.shape[1])
+        return {"raw": x, "global": x / (F.softplus(global_raw) + .25),
+                "local": x / (F.softplus(local(entropy)) + .25),
+                "missing_aware": missing(x, entropy, mask)}
+
+    for _ in range(epochs):
+        for x, y, mask, _ in batches(fit):
+            optim.zero_grad(set_to_none=True)
+            loss = sum(F.cross_entropy(score, y) for name, score in calibrated(x, mask).items() if name != "raw")
+            loss.backward()
+            optim.step()
+    by_camera = {}
+    with torch.no_grad():
+        for x, y, mask, count in batches(val):
+            metrics = by_camera.setdefault(str(count), {})
+            for name, score in calibrated(x, mask).items():
+                if not torch.equal(score.argmax(-1), x.argmax(-1)):
+                    raise RuntimeError("Positive temperature changed segmentation predictions")
+                metrics.setdefault(name, CalibrationBins()).update(score.softmax(-1), y)
+    if not by_camera:
+        raise ValueError("Evaluation has no labeled calibration points")
+    return {"partition": partition, "metrics_by_camera_count": {
+        key: {name: metric.report() for name, metric in group.items()} for key, group in by_camera.items()},
+        "fit_epochs": epochs, "difficulty": "pointwise predictive entropy", "git_checkpoint": fit[0][1]["checkpoint"]}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fit", type=Path, required=True, nargs="+")
+    parser.add_argument("--eval", type=Path, required=True, nargs="+")
+    parser.add_argument("--frame-scenes", required=True, help="JSON mapping lidar tokens to scene tokens")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+    result = run(args.fit, args.eval, read_json(args.frame_scenes))
+    write_json(fresh_dir(args.out) / "summary.json", result)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,14 +1,22 @@
 """Granular per-experiment registry mapping B1-B25 sub-solutions to code, configs, records, and honest status."""
 
+from .phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS
+
 STATUS_ENUM = (
     "仅设计",
     "独立模块已实现",
     "独立模块单元测试通过",
     "已接入真实模型",
     "独立训练配置已完成",
+    "本地模拟集成测试通过",
     "真实数据前向已验证",
     "真实CUDA反向已验证",
     "可以正式训练",
+    "正在训练",
+    "训练完成",
+    "评测完成",
+    "结果分析完成",
+    "实验完成且大型产物已清理",
     "训练与评测完成",
     "运行失败",
     "存在明确阻塞条件",
@@ -19,6 +27,13 @@ EXPERIMENT_REGISTRY = {
         "line": "F", "b_id": "B9", "nature": "官方权重复现",
         "module": "pointcloud_lab/run_views.py",
         "config": "configs/experiments/default_assignment.json",
+        "record": "records/experiments/view_assignment_fullval_20261101_r02/README.md",
+        "status": "训练与评测完成",
+    },
+    "VIEW-FIRST": {
+        "line": "F", "b_id": "B23.1", "nature": "原权重干预对照",
+        "module": "pointcloud_lab/interventions.py",
+        "config": "configs/experiments/first_visible_camera.json",
         "record": "records/experiments/view_assignment_fullval_20261101_r02/README.md",
         "status": "训练与评测完成",
     },
@@ -57,72 +72,105 @@ EXPERIMENT_REGISTRY = {
         "record": "records/experiments/coverage_overlap_range_pilot100_20261101/summary.json",
         "status": "独立模块单元测试通过",
     },
-    # --- Wired B1-B25 executable methods (integrated into training_models.py + phase4_hooks.py) ---
-    "b1_image_upsamplers": {
-        "line": "F1", "b_id": "B1.1-B1.3", "nature": "简化机制对照(AnyUp/UPLiFT/JAFAR思想)",
-        "module": "pointcloud_lab/phase4_hooks.py",
-        "config": "configs/training/b_suite/b1_b4_image_2ep.json",
-        "record": None,
-        "status": "独立训练配置已完成",
-    },
-    "b2_image_denoise_proxies": {
-        "line": "F1", "b_id": "B2.1-B2.2", "nature": "简化代理(spatial_smooth_proxy/dvt_pe_proxy)",
-        "module": "pointcloud_lab/phase4_hooks.py",
-        "config": "configs/training/b_suite/b1_b4_image_2ep.json",
-        "record": None,
-        "status": "独立训练配置已完成",
-    },
-    "b3_b4_freq_adapters": {
-        "line": "F1", "b_id": "B3-B4", "nature": "独立机制实现(FreqFusion/Haar/LoRA/FiT3D拼接/Rein)",
-        "module": "pointcloud_lab/phase4_hooks.py",
-        "config": "configs/training/b_suite/b1_b4_image_2ep.json",
-        "record": None,
-        "status": "独立训练配置已完成",
-    },
-    "b6_b7_point_branch": {
-        "line": "F2", "b_id": "B6-B7", "nature": "独立机制实现(kNN/LaCT盲区扩散/FRNet 1x3)",
-        "module": "pointcloud_lab/phase4_hooks.py",
-        "config": "configs/training/b_suite/b6_b14_point_fusion_2ep.json",
-        "record": None,
-        "status": "独立训练配置已完成",
-    },
-    "b9_b14_fusion_corresp": {
-        "line": "F/A", "b_id": "B9-B14", "nature": "独立机制实现(Path/MSCR/Depth-Splat/SEA-RAFT)",
-        "module": "pointcloud_lab/phase4_hooks.py",
-        "config": "configs/training/b_suite/b6_b14_point_fusion_2ep.json",
-        "record": None,
-        "status": "独立训练配置已完成",
-    },
-    "b15_b25_qual_miss_temp": {
-        "line": "Q/M/T", "b_id": "B15-B25", "nature": "独立机制实现(UP-Fuse/Evidential/MoFe/SLKD/LaCT-4D)",
-        "module": "pointcloud_lab/phase4_hooks.py",
-        "config": "configs/training/b_suite/b15_b25_quality_missing_2ep.json",
-        "record": None,
-        "status": "独立训练配置已完成",
-    },
-    # --- Blocked / External weight or full-retrain backbones ---
-    "B5_dinov3_upgrade": {
-        "line": "F1", "b_id": "B5.1", "nature": "视觉主干换代(需外部DINOv3权重与重训proj)",
-        "module": "pointcloud_lab/image_branch.py",
-        "config": None,
-        "record": None,
-        "status": "存在明确阻塞条件",
-    },
-    "B8_litept_sonata_concerto_utonia": {
-        "line": "F2", "b_id": "B8.1-B8.3", "nature": "非兼容点云主干重训(需外部仓库与从头训练)",
-        "module": "pointcloud_lab/point_branch.py",
-        "config": None,
-        "record": None,
-        "status": "存在明确阻塞条件",
-    },
     "B20_mma_lts_calibration": {
-        "line": "M", "b_id": "B20.1", "nature": "事后无损温度校准(需先完成模型训练并保存val logits)",
-        "module": "pointcloud_lab/quality_missing.py",
+        "line": "M", "b_id": "B20.1", "nature": "熵难度代理的全局、局部和缺失感知温度缩放",
+        "module": "pointcloud_lab/calibration.py",
         "config": None,
         "record": None,
         "status": "独立模块单元测试通过",
     },
 }
+
+
+# Review of all 43 unique IDs in 943dc4e. The historical handoff counted 41.
+PHASE4_ORIGINAL_REVIEW = {
+    "b1_bilinear": "原先先放大特征再取整。改为按投影像素直接连续采样。",
+    "b1_anyup_linear": "RGB 引导和稠密残差代理，保留独立对照。外部官方权重未接。",
+    "b1_uplift_fast": "原 scale=2 时和 RGB 细化等价。新增粗尺度细化后再细尺度预测。",
+    "b1_jafar_rope": "二维余弦调制代理，保留独立对照。",
+    "b1_rgb_refine": "RGB 引导单级高分辨率 token 残差，改用低维瓶颈。",
+    "b1_hard_hires": "门控密集插值，尚未按困难区域重新提取原图高分辨率。",
+    "b2_high_norm_suppress": "相机内高范数截断。正式实验需要高范数类别和误差分层。",
+    "b2_dvt_pe_proxy": "1×1 残差代理，位置编码分解尚待实现。",
+    "b2_spatial_smooth_proxy": "深度可分卷积代理，SINDER 主干谱优化尚待接入。",
+    "b3_alpf": "只保留低通输出，移除未使用的增益参数。",
+    "b3_ahpf": "原式与高低频融合等价。修改为高频单带输入。",
+    "b3_freq_fusion": "联合低高频，两个可训练增益。保留为频带融合代理。",
+    "b3_haar_wavelet": "Haar 低频与细节近似重合成，移除闲置低通卷积。",
+    "b3_quality_gated_ahpf": "高频受学习门控。与 B15 成对漂移监督分开解释。",
+    "b4_adapter": "DINO 输出瓶颈 Adapter。",
+    "b4_lora": "DINO 输出低秩残差。主干 QKV 实验为 b4_backbone_lora。",
+    "b4_fit3d_concat": "输出分支拼接，尚无 FiT3D 三维预训练目标。",
+    "b4_rein_token": "逐 token MLP，尚无 Rein 令牌交互。",
+    "b6_knn_prop": "实际可见掩码和原帧偏移。上限采样键集中的单近邻。",
+    "b6_geom_prop": "同帧近邻并按距离衰减，真实尺度效应待核验。",
+    "b6_lact_fast_weight": "同帧可见点更新快速线性状态的代理。",
+    "b7_local_geom": "真实原帧内体素密度、离中心程度及范围，尚未计算法线。",
+    "b7_frnet_1x3_ring": "使用原始环号和采集索引，切断跨环和角间隙邻接。",
+    "b9_path_consistency": "真实纯点云分支和辅助头，加监督及跨路径 KL。",
+    "b10_mscr_synergy": "三种独立预测，图像头只在可投影 LiDAR 标签上监督。",
+    "b12_anchors_horiz": "直接安装实际采样，5 个水平候选。",
+    "b12_anchors_iso": "直接安装实际采样，中心加 4 个斜向候选。",
+    "b12_anchors_ring9": "9 个候选全部进入真实连续采样。",
+    "b13_depth_splat": "真实光轴深度，近物按 1/d 扩散，遮挡样本拒配。",
+    "b13_min_pool_3x3": "真实光轴深度，3×3 最小池化，与扩散为独立机制。",
+    "b14_searaft_reject": "深度残差和扫描语义共同建模，双 Laplace 降权实际影响注入。",
+    "b15_upfuse_drift": "同一输入的干净/暗化 DINO 特征成对监督漂移。",
+    "b15_static_evidential": "独立点云和视觉证据进入静态折扣与类别合成。",
+    "b15_dynamic_evidential": "真实视觉漂移控制点级动态折扣，联合训练。",
+    "b18_metabev_mofe": "全、部分缺失和纯点云真实前向，切换与单调损失有独立配置。",
+    "b19_unshared_slkd": "共享编码器、独立完整/缺失解码器及分类头，在线全模态教师。",
+    "b21_ema_memory": "历史状态依赖原型保留。随机样本和 TTA 缺少有序写入协议。",
+    "b21_lact_4d_memory": "历史状态依赖原型保留。缺逐场景读写、断点状态和时序 TTA 核验。",
+    "b23_topk_attn": "在真实逐点相机候选上选择两路，受可见性与相机开关约束。",
+    "b24_focal": "Focal 辅助项从真实分类头取训练态 logits，保留原标准损失。",
+    "b24_small_boost": "小目标类别加权辅助项，真实实例尺寸加权尚待实现。",
+    "b25_missing_token": "只用有效点更新视觉归一化，缺失标记不读取无效图像。",
+    "b25_seq_ib": "四级注入均用独立点云与视觉表征及真实支持；无支持时直接回退。",
+}
+
+B_RESEARCH = {
+    1: ("F1", "Q2"), 2: ("F1", "Q2"), 3: ("F1/Q", "Q2/Q5"), 4: ("F1", "Q2/Q9"),
+    5: ("F1", "Q2"), 6: ("F2", "Q1"), 7: ("F2", "Q1/Q7"), 8: ("F2/F1", "Q7"),
+    9: ("F3", "Q6"), 10: ("F3/Q", "Q5/Q6"), 11: ("F3/Q", "Q6/Q9"),
+    12: ("A", "Q4"), 13: ("A", "Q4"), 14: ("A", "Q4"), 15: ("Q", "Q5"),
+    16: ("Q", "Q5"), 17: ("Q", "Q10"), 18: ("M", "Q3"), 19: ("M", "Q3"),
+    20: ("M", "Q3"), 21: ("T", "Q8"), 22: ("T", "Q8"), 23: ("F3", "Q9"),
+    24: ("F3", "Q2/Q9"), 25: ("M/F3", "Q3/Q6"),
+}
+
+B_IMPLEMENTATION = {**dict.fromkeys(range(1, 6), "image_branch"), 6: "point_branch", 7: "point_branch",
+                    8: "phase4_multimodal", 9: "phase4_multimodal", 10: "phase4_multimodal",
+                    12: "phase4_sampling", 13: "phase4_sampling", 14: "phase4_sampling",
+                    **dict.fromkeys(range(15, 20), "phase4_multimodal"), 21: "phase4_data",
+                    22: "phase4_data", 23: "phase4_sampling", 24: "extensions_b23_b25", 25: "validity"}
+
+
+for method in PHASE4_METHODS:
+    b_id = int(method.split("_", 1)[0][1:])
+    line, question = B_RESEARCH[b_id]
+    config = ("b1_b4_image_2ep" if b_id <= 4 else "b5_visual_backbone_2ep" if b_id == 5 else
+              "b8_cross_backbones_50ep" if b_id == 8 else "b6_b14_point_fusion_2ep" if b_id <= 14
+              else "b15_b25_quality_missing_2ep")
+    blocked = BLOCKED_METHODS.get(method)
+    external = EXTERNAL_METHODS.get(method)
+    if blocked:
+        status, evidence = "存在明确阻塞条件", None
+    elif external:
+        status, evidence = "独立训练配置已完成", "外部资源接口静态核对，实际权重待验证"
+    else:
+        status, evidence = "本地模拟集成测试通过", "tests/test_batches_7_8_9.py / unified_runner mock"
+    path = None if blocked else f"configs/training/b_suite/{config}.json"
+    EXPERIMENT_REGISTRY[method] = {
+        "line": line, "question": question, "b_id": f"B{b_id}", "status": status,
+        "nature": ("官方源码或权重适配" if external else "项目适配或机制对照"),
+        "module": f"pointcloud_lab/{B_IMPLEMENTATION[b_id]}.py",
+        "config": path, "record": None, "real_cuda_verified": False, "weight_state": "待训练",
+        "evidence": evidence, "review_943dc4e": PHASE4_ORIGINAL_REVIEW.get(method),
+        "blocked_by": blocked or (", ".join(external) if external else None),
+        "train_command": (f"python -m pointcloud_lab.campaign --plan configs/training/"
+                          f"phase4_b1_b25_suite.json --method {method} --preview" if path else None),
+    }
 
 
 def validate_registry():

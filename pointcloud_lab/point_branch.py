@@ -34,7 +34,7 @@ def chunked_nearest_neighbor(query_xyz, key_xyz, chunk_size=1024):
     min_dists, nn_indices = [], []
     # Subsample key_xyz if > 8192 to keep peak memory bounded on 100k+ point clouds
     if len(key_xyz) > 8192:
-        step = max(1, len(key_xyz) // 8192)
+        step = (len(key_xyz) + 8191) // 8192
         key_sub = key_xyz[::step]
         key_map = torch.arange(0, len(key_xyz), step, device=key_xyz.device)
     else:
@@ -121,7 +121,7 @@ class SparseGeometryEnhancer(nn.Module):
             self.ring_conv = nn.Conv1d(channels, channels, kernel_size=3, padding=1, bias=False)
             nn.init.zeros_(self.ring_conv.weight)
 
-    def forward(self, feat, xyz, ring_order=None):
+    def forward(self, feat, xyz, ring=None, scan_index=None):
         if self.mode == "none":
             return feat
         if self.mode == "local_geom_stats":
@@ -132,14 +132,21 @@ class SparseGeometryEnhancer(nn.Module):
             spread = (local - mean[inv]).square().sum(1, keepdim=True)
             stats = torch.cat((counts[inv].log1p().float()[:, None], spread.sqrt(), xyz.float().norm(dim=1, keepdim=True) / 50.0, xyz.float()[:, 2:3] / 10.0), dim=1)
             return feat + self.geom_mlp(stats).to(feat.dtype)
-        # frnet_1x3_ring
-        x = feat[ring_order] if ring_order is not None else feat
-        y = self.ring_conv(x.T.unsqueeze(0)).squeeze(0).T
-        if ring_order is not None:
-            out = feat.clone()
-            out[ring_order] = feat[ring_order] + y
-            return out
-        return feat + y
+        if ring is None or scan_index is None or ring.shape != scan_index.shape or len(ring) != len(feat):
+            raise ValueError("Same-ring geometry requires native LiDAR ring and acquisition indices")
+        if not len(feat):
+            return feat
+        order = (ring.long() * (scan_index.max() + 1) + scan_index).argsort()
+        x, ring = feat[order], ring[order]
+        azimuth = torch.atan2(xyz[order, 1], xyz[order, 0])
+        gap = (azimuth[1:] - azimuth[:-1]).abs()
+        # Do not join retained returns across large holes in the scan.
+        edges = (ring[1:] == ring[:-1]) & (torch.minimum(gap, 2 * torch.pi - gap) < .08)
+        left = torch.cat((torch.zeros_like(x[:1]), x[:-1] * edges[:, None]))
+        right = torch.cat((x[1:] * edges[:, None], torch.zeros_like(x[:1])))
+        weight = self.ring_conv.weight
+        diff = F.linear(left, weight[..., 0]) + F.linear(x, weight[..., 1]) + F.linear(right, weight[..., 2])
+        return feat.index_add(0, order, diff.to(feat.dtype))
 
 
 class PointROPE(nn.Module):

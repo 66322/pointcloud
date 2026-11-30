@@ -60,7 +60,7 @@ class Batches2And3Tests(unittest.TestCase):
 
         for mode in SparseGeometryEnhancer.MODES:
             enh = SparseGeometryEnhancer(c, mode=mode)
-            out = enh(feat.detach(), xyz)
+            out = enh(feat.detach(), xyz, torch.arange(n) % 4, torch.arange(n))
             self.assertEqual(out.shape, (n, c))
 
         blk = LitePTBlock(c, use_attention=True)

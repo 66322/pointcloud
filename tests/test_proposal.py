@@ -169,8 +169,8 @@ class FusionChecks(unittest.TestCase):
         model.backbone = nn.Module()
         model.backbone.img_enc = encoder
         module = SimpleNamespace(assign_image_feat=lambda d, *args: d["image_mask"])
-        install_treatment(model, module, "control", dict(proposal_inputs=True, seed=2, camera_dropout=.2))
-        self.assertFalse(module.assign_image_feat(data, maps, 4).any())
+        assignment = install_treatment(model, module, "control", dict(proposal_inputs=True, seed=2, camera_dropout=.2))
+        self.assertFalse(assignment(data, maps, 4).any())
         self.assertTrue(data["image_mask"].any())
 
     def test_candidate_gradients_depth_supervision_and_tied_gates(self):
@@ -303,7 +303,7 @@ class ProposalQueueChecks(unittest.TestCase):
             write_json(root / "paths.json", {"info": str(root / "info.pkl")})
             calls = []
             def launch(argv, cwd, **kwargs):
-                self.assertEqual(Path(cwd), out / "code")
+                self.assertEqual(Path(cwd).resolve(), (out / "code").resolve())
                 self.assertTrue((Path(cwd) / "pointcloud_lab/proposal_model.py").exists())
                 gpu = argv[argv.index("--gpu") + 1]
                 calls.append((argv[3], gpu))
@@ -324,7 +324,8 @@ class ProposalQueueChecks(unittest.TestCase):
             with patch("pointcloud_lab.campaign.subprocess.Popen", side_effect=launch), patch(
                 "pointcloud_lab.campaign.gpu_idle", return_value=True), patch(
                 "pointcloud_lab.campaign.time.sleep"), patch(
-                "pointcloud_lab.proposal_queue.git_state", return_value={"sha": "execution"}):
+                "pointcloud_lab.proposal_queue.git_state", return_value={"sha": "execution"}), patch(
+                "pointcloud_lab.campaign.validate_server_output"), patch("pointcloud_lab.campaign.project_gpu_lock"):
                 with patch.object(sys, "argv", original):
                     main()
                 with patch.object(sys, "argv", ["campaign", "--out", str(out), "--resume"]):

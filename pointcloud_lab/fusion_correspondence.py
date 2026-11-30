@@ -5,7 +5,7 @@ import torch.nn.functional as F
 
 ANCHOR_PRESETS = {
     "center": [[0.0, 0.0]],
-    "vertical_5": [[0.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [0.0, -2.0], [0.0, 2.0]],
+    "vertical_5": [[0.0, 0.0], [0.0, -1.0], [0.0, 1.0], [0.0, -2.0], [0.0, 2.0]],
     "horizontal_5": [[0.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [-2.0, 0.0], [2.0, 0.0]],
     "isotropic_5": [[0.0, 0.0], [-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]],
     "ring_9": [[0.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0],
@@ -21,7 +21,9 @@ def get_anchors(preset="vertical_5", device=None):
 
 def splat_depth_buffer(xy, z, valid, h, w, mode="depth_splat", radius_scale=15.0, max_radius=2):
     """B13: Occlusion depth buffer (single_pixel, min_pool_3x3, or 1/d radius Depth-Splat)."""
-    buf = z.new_full((h * w,), torch.inf)
+    if mode not in {"single_pixel", "min_pool_3x3", "depth_splat"}:
+        raise ValueError(f"Unknown depth buffer mode: {mode}")
+    buf = z.float().new_full((h * w,), torch.inf)
     if not valid.any():
         return buf.view(h, w)
     xy_v = xy[valid]
@@ -88,20 +90,21 @@ class MSCRSynergyLoss(nn.Module):
     def __init__(self):
         super().__init__()
 
-    def forward(self, logits_fused, logits_lidar, logits_img, targets):
+    def forward(self, logits_fused, logits_lidar, logits_img, targets, observed=None):
         valid = targets >= 0
+        if observed is not None:
+            valid = valid & observed
         if not valid.any():
             return logits_fused.sum() * 0.0
         lf, ll, li, y = logits_fused[valid].float(), logits_lidar[valid].detach().float(), logits_img[valid].detach().float(), targets[valid]
         ce_f = F.cross_entropy(lf, y, reduction="none")
         ce_l = F.cross_entropy(ll, y, reduction="none")
         ce_i = F.cross_entropy(li, y, reduction="none")
-        # Synergy weight: high when unimodal branches struggle or disagree
-        best_uni = torch.minimum(ce_l, ce_i)
-        syn_w = torch.sigmoid(best_uni - ce_f.detach())
-        l_syn = (syn_w * ce_f).mean()
-        l_dom = torch.relu(ce_f - best_uni).mean()
-        return l_syn + 0.5 * l_dom
+        additive = F.cross_entropy((ll + li) / 2, y, reduction="none")
+        weight = torch.sigmoid(additive - .5)
+        synergy = torch.relu(ce_f - additive + .05)
+        dominance = torch.relu(ce_f - torch.minimum(ce_l, ce_i))
+        return (weight * (synergy + .5 * dominance)).mean()
 
 
 class SEARAFTOutlierRejector(nn.Module):
@@ -118,7 +121,7 @@ class SEARAFTOutlierRejector(nn.Module):
         nn.init.constant_(self.net[-1].bias, -2.0)  # start near inlier
 
     def forward(self, point_feat, mean_depth_rel, max_sim, valid_count):
-        cues = torch.stack((mean_depth_rel, max_sim, valid_count / 5.0), dim=-1)
+        cues = torch.stack((mean_depth_rel, max_sim, valid_count), dim=-1)
         out = self.net(torch.cat((point_feat.float(), cues.float()), dim=-1))
         alpha = torch.sigmoid(out[:, 0:1])  # outlier probability
         log_b2 = out[:, 1:2].clamp(-3.0, 3.0)

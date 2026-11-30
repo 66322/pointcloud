@@ -1,0 +1,28 @@
+{
+  "id": "b8_cross_backbones_50ep",
+  "screen_protocol": {
+    "id": "b8_cross_backbones_50ep",
+    "epochs": 50,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "seed": 20261101,
+    "max_lr": 0.002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "methods": [
+      "b8_cross_ptv3_dinov2",
+      "b8_cross_ptv3_dinov3",
+      "b8_cross_litept_dinov2",
+      "b8_cross_litept_dinov3"
+    ]
+  },
+  "medium_epochs": 51,
+  "medium_methods": [],
+  "robust_methods": [],
+  "robust_camera_counts": [],
+  "projection_methods": [],
+  "projection_shift_x": 4.0
+}

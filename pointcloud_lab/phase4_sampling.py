@@ -1,0 +1,194 @@
+"""Bounded point-to-image search and view aggregation for DITR."""
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
+
+from .extensions_b23_b25 import MultiViewAggregator
+from .fusion_correspondence import SEARAFTOutlierRejector, get_anchors, splat_depth_buffer
+from .sampling import point_validity
+
+SEARCH = {
+    "b12_center": "center", "b12_anchors_vert": "vertical_5",
+    "b12_anchors_horiz": "horizontal_5", "b12_anchors_iso": "isotropic_5",
+    "b12_anchors_ring9": "ring_9", "b12_dynamic": "ring_9",
+}
+OCCLUSION = {
+    "b13_single_pixel": "single_pixel", "b13_min_pool_3x3": "min_pool_3x3",
+    "b13_depth_splat": "depth_splat",
+}
+REJECTION = {"b14_softmax", "b14_null", "b14_sigmoid", "b14_searaft_reject"}
+VIEWS = {"b23_attn", "b23_topk_attn"}
+
+
+class CorrespondenceAssignment(nn.Module):
+    def __init__(self, method, channels, point_inputs, classes, chunk_size=256):
+        super().__init__()
+        self.method = method
+        self.chunk_size = chunk_size
+        self.register_buffer("anchors", get_anchors(SEARCH.get(method, "isotropic_5" if method in REJECTION else "center")))
+        if len(self.anchors) > 1:
+            self.query = nn.Linear(point_inputs, 32)
+            self.key = nn.Linear(channels, 32)
+        if method == "b12_dynamic":
+            self.offset = nn.Linear(point_inputs, 2 * len(self.anchors))
+            nn.init.zeros_(self.offset.weight)
+            nn.init.zeros_(self.offset.bias)
+        if method in REJECTION:
+            self.image_classes = nn.Linear(channels, classes)
+            self.point_classes = nn.Linear(point_inputs, classes)
+            if method == "b14_searaft_reject":
+                self.reject = SEARAFTOutlierRejector(point_inputs)
+            elif method != "b14_softmax":
+                self.reject = nn.Linear(3, 1)
+        if method in VIEWS:
+            self.views = MultiViewAggregator(
+                channels, mode="topk_attn", topk=2 if method == "b23_topk_attn" else None)
+
+    def sample(self, maps, raw, uv, visible, z, depth, targets, patch):
+        cameras, height, width, channels = maps.shape
+        view = torch.arange(cameras, device=uv.device)[None, :, None]
+        shift = self.anchors
+        if self.method == "b12_dynamic":
+            shift = shift + 2 * self.offset(raw).float().tanh().reshape(len(uv), 1, -1, 2)
+        pixels = uv[..., None, :].float() + shift
+        finite = torch.isfinite(pixels).all(-1)
+        valid = (finite & visible[..., None] & (pixels[..., 0] >= 0)
+                 & (pixels[..., 0] < width * patch) & (pixels[..., 1] >= 0)
+                 & (pixels[..., 1] < height * patch))
+        safe = pixels.masked_fill(~finite[..., None], 0)
+        x = safe[..., 0]
+        y = safe[..., 1]
+
+        residual = None
+        if depth.numel():
+            depth_x = (x + .5).floor().long().clamp(0, depth.shape[-1] - 1)
+            depth_y = (y + .5).floor().long().clamp(0, depth.shape[-2] - 1)
+            surface = depth[view, depth_y, depth_x]
+            known = surface.isfinite() & z[..., None].isfinite() & valid
+            residual = torch.where(known, z[..., None] - surface, 0)
+            if self.method in OCCLUSION:
+                valid = valid & ~(known & (residual > .8))
+
+        # Flatten camera and point for bilinear sampling, which also trains offsets.
+        if self.method in SEARCH:
+            grid = torch.stack(((x + .5) / (width * patch) * 2 - 1,
+                                (y + .5) / (height * patch) * 2 - 1), -1)
+            values = F.grid_sample(maps.permute(0, 3, 1, 2).float(), grid.transpose(0, 1),
+                                   padding_mode="border", align_corners=False).permute(2, 0, 3, 1)
+            values = values.to(maps.dtype)
+        else:
+            x_idx = (x / patch).long().clamp(0, width - 1)
+            y_idx = (y / patch).long().clamp(0, height - 1)
+            values = maps[view, y_idx, x_idx]
+
+        observed = valid.any(-1)
+        scores = x.new_zeros(x.shape)
+        if len(self.anchors) > 1:
+            key = F.normalize(self.key(values).float(), dim=-1)
+            query = F.normalize(self.query(raw).float(), dim=-1)
+            scores = (key * query[:, None, None]).sum(-1) / .2
+        aux = scores.sum() * 0
+        support = observed
+        if self.method in REJECTION:
+            # Point-sampled semantic supervision uses only available LiDAR labels.
+            image_logits = self.image_classes(values).float()
+            point_logits = self.point_classes(raw).float()
+            similarity = F.cosine_similarity(image_logits.softmax(-1), point_logits.softmax(-1)[:, None, None], dim=-1)
+            distance = residual.abs() / z.abs().clamp_min(1)[..., None]
+            distance = torch.where(known, distance, 0)
+            scores = scores + similarity - distance
+            count = valid.sum(-1)
+            info = torch.stack(((distance * valid).sum(-1) / count.clamp_min(1),
+                                similarity.masked_fill(~valid, 0).amax(-1),
+                                count / len(self.anchors)), -1)
+            if self.method == "b14_searaft_reject":
+                reject, scale = self.reject(raw[:, None].expand(-1, cameras, -1).flatten(0, 1),
+                                            *info.flatten(0, 1).unbind(-1))
+                reject, scale = reject.reshape_as(count), scale.reshape_as(count)
+                supervised = known.any(-1)
+                if self.training and supervised.any():
+                    depth_error = distance.masked_fill(~known, 0).amax(-1)
+                    aux = aux + .1 * self.reject.mixture_nll(
+                        depth_error[supervised], reject[supervised], scale[supervised])
+            elif self.method != "b14_softmax":
+                reject = self.reject(info).squeeze(-1).float().sigmoid()
+                supervised = known.any(-1)
+                if self.training and supervised.any():
+                    occluded = (residual.masked_fill(~known, -torch.inf).amax(-1) > .8)
+                    aux = aux + .1 * F.binary_cross_entropy(reject[supervised], occluded[supervised].float())
+            eligible = (targets >= 0) & observed.any(1)
+            if self.training and eligible.any():
+                aux = aux + .1 * F.cross_entropy(point_logits[eligible], targets[eligible])
+                labeled = (targets[:, None] >= 0) & valid[..., 0] & ~(known[..., 0] & (residual[..., 0] > .8))
+                if labeled.any():
+                    aux = aux + .1 * F.cross_entropy(image_logits[:, :, 0][labeled],
+                                                    targets[:, None].expand_as(labeled)[labeled])
+            if self.method == "b14_null":
+                null_score = torch.logit(reject.clamp(1e-5, 1 - 1e-5))
+                weights = torch.cat((scores.masked_fill(~valid, -1e4), null_score[..., None]), -1).softmax(-1)[..., :-1]
+            elif self.method != "b14_softmax":
+                weights = scores.masked_fill(~valid, -1e4).softmax(-1) * (1 - reject[..., None])
+            else:
+                weights = scores.masked_fill(~valid, -1e4).softmax(-1)
+            weights = weights.masked_fill(~valid, 0)
+            support = observed & (weights.sum(-1) > 0)
+        else:
+            weights = scores.masked_fill(~valid, -1e4).softmax(-1).masked_fill(~valid, 0)
+        features = (values * weights[..., None].to(values.dtype)).sum(-2)
+        if self.method in VIEWS:
+            result = self.views(features, support)
+        else:
+            last = (support * torch.arange(1, cameras + 1, device=uv.device)).argmax(1)
+            result = features[torch.arange(len(uv), device=uv.device), last]
+        return result, support.any(1), aux
+
+    def forward(self, data, maps, patch, missing=None):
+        bounds = data.get("unmix3d_offset", data["offset"]).tolist()
+        if (len(bounds) != len(maps) or (bounds and bounds[-1] != len(data["coord"]))
+                or bounds != sorted(bounds)):
+            raise ValueError("Point and image batches have different offsets")
+        valid = point_validity(data, maps, patch)
+        depth_mode = OCCLUSION.get(self.method, "single_pixel" if self.method in REJECTION else None)
+        if depth_mode and ("lab_depth" not in data or data["lab_depth"].shape != valid.shape):
+            raise ValueError(f"{self.method} requires aligned camera-axis depth for every point and view")
+        targets = data.get("segment", torch.full((len(valid),), -1, device=maps.device, dtype=torch.long))
+        raw = data["feat"]
+        results, masks, losses = [], [], []
+        start = 0
+        for end, frame in zip(bounds, maps):
+            xyz_depth = data["lab_depth"][start:end].float() if depth_mode else valid[start:end].float()
+            uv = data["image_coord"][start:end]
+            frame_valid = valid[start:end]
+            depth = maps.new_empty(0)
+            if depth_mode:
+                frame_valid = frame_valid & xyz_depth.isfinite() & (xyz_depth > 0)
+                h, w = (size * patch for size in frame.shape[-2:])
+                depth = torch.stack([
+                    splat_depth_buffer(uv[:, cam], xyz_depth[:, cam], frame_valid[:, cam], h, w, mode=depth_mode)
+                    for cam in range(len(frame))])
+            indices = torch.arange(end - start, device=maps.device)
+            frame_maps = frame.permute(0, 2, 3, 1)
+            for idx in indices.split(self.chunk_size):
+                if not len(idx):
+                    continue
+                args = (frame_maps, raw[start:end][idx], uv[idx], frame_valid[idx],
+                        xyz_depth[idx], depth, targets[start:end][idx], patch)
+                if self.training and torch.is_grad_enabled() and self.method not in OCCLUSION:
+                    result, mask, aux = checkpoint(self.sample, *args, use_reentrant=False,
+                                                   preserve_rng_state=False)
+                else:
+                    result, mask, aux = self.sample(*args)
+                results.append(result)
+                masks.append(mask)
+                if self.method in REJECTION:
+                    losses.append(aux * len(idx))
+            start = end
+        observed = torch.cat(masks) if masks else valid.new_zeros((0,))
+        result = torch.cat(results) if results else maps.new_zeros((0, maps.shape[2]))
+        if missing is not None:
+            result = torch.where(observed[:, None], result, missing.to(result.dtype))
+        data["lab_image_valid"] = observed
+        if losses:
+            data["lab_candidate_loss"] = torch.stack(losses).sum() / len(observed)
+        return result

@@ -223,9 +223,12 @@ def process_alive(pid, output=None):
     return True
 
 
-def controller_lock(output):
+def controller_lock(output, filename="controller.lock"):
     """An OS-held lock prevents two resumed controllers from sharing a queue."""
-    stream = (output / "controller.lock").open("a+b")
+    lockfile = output / filename
+    if lockfile.is_symlink():
+        raise ValueError(f"Controller locks cannot be symlinks: {lockfile}")
+    stream = lockfile.open("a+b")
     if stream.tell() == 0:
         stream.write(b"0")
         stream.flush()
@@ -239,8 +242,24 @@ def controller_lock(output):
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         stream.close()
-        raise RuntimeError("A controller is already running for this queue")
+        raise RuntimeError(f"A controller already owns {output / filename}")
     return stream
+
+
+def validate_server_output(output):
+    if not Path(output).resolve().is_relative_to(Path("/home/jovyan/zzx").resolve()):
+        raise ValueError("GPU outputs must stay under /home/jovyan/zzx/")
+
+
+def project_gpu_lock(output):
+    """Use one cross-campaign lock at the shared project root on Linux."""
+    if sys.platform != "linux":
+        raise ValueError("GPU controllers run on the authorized Linux server")
+    project = Path("/home/jovyan/zzx/pointcloud").resolve()
+    if not project.is_relative_to(Path("/home/jovyan/zzx").resolve()):
+        raise ValueError("Project root must remain inside the authorized server tree")
+    validate_server_output(output)
+    return controller_lock(project, ".gpu01.controller.lock")
 
 
 class AdoptedProcess:
@@ -259,9 +278,10 @@ class AdoptedProcess:
 
 def job_command(job, output, by_id, frame_count):
     if job["kind"] == "train":
-        return training_command(
+        command = training_command(
             output / "paths.json", output / f"{job['phase']}_protocol.json",
             job["method"], job["gpu"], job["output"])
+        return command + (["--resume"] if job.get("resume_checkpoint") else [])
     command = validation_command(
         output / "paths.json", by_id[job["train_job"]]["output"], output / "tokens.json",
         job["gpu"], job["output"], frame_count,
@@ -315,7 +335,9 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
     by_id, active = {job["id"]: job for job in jobs}, {}
     for job in jobs:
         if job["status"] == "running":
-            gpu = job["gpu"]
+            gpu = "cpu" if job["kind"] == "cpu_diag" else job["gpu"]
+            if gpu not in {"0", "1", "cpu"} or (gpu == "cpu" and job["kind"] != "cpu_diag"):
+                raise ValueError("Saved queue may only own GPU 0 or 1")
             if gpu in active:
                 raise ValueError("Saved queue has multiple active jobs on one GPU")
             active[gpu] = (job, AdoptedProcess(job), None)
@@ -333,9 +355,18 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     stream.close()
                 result = optional_json(Path(job["output"]) / "summary.json")
                 status = optional_json(Path(job["output"]) / "status.json")
+                if (isinstance(process, AdoptedProcess) and code != 0 and job["kind"] == "train"
+                        and status and status["status"] == "running"
+                        and not job.get("resume_checkpoint")
+                        and (Path(job["output"]) / "model/model_last.pth").is_file()):
+                    job.update(status="pending", resume_checkpoint=True)
+                    del active[gpu]
+                    save()
+                    continue
                 valid_result = (isinstance(result, dict) and (
                     {"miou_pct", "macc_pct", "oa_pct"}.issubset(result)
-                    if job["kind"] == "eval" else "optimizer_updates" in result))
+                    if job["kind"] == "eval" else "counts" in result if job["kind"] == "cpu_diag"
+                    else "optimizer_updates" in result))
                 if (code == 0 and valid_result and status
                         and status.get("status") == "completed"):
                     if "seed" in job and job["kind"] == "eval":
@@ -360,15 +391,16 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 if job["status"] == "pending" and dependency_state(job, by_id) == "blocked":
                     job.update(status="blocked", error="A required training/validation job failed")
                     save()
-            for gpu in ("0", "1"):
+            for gpu in ("cpu", "0", "1"):
                 if gpu in active:
                     continue
                 ready = next((job for job in jobs if job["status"] == "pending"
+                              and (job["kind"] == "cpu_diag") == (gpu == "cpu")
                               and dependency_state(job, by_id) == "ready"), None)
                 if ready is None:
                     continue
                 try:
-                    if not gpu_idle(gpu):
+                    if gpu != "cpu" and not gpu_idle(gpu):
                         continue
                 except (OSError, subprocess.SubprocessError) as error:
                     message = f"Cannot inspect GPU {gpu}: {error}"
@@ -378,23 +410,29 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                         save()
                     continue
                 ready.pop("gpu_probe_error", None)
-                ready["gpu"] = gpu
+                ready["gpu"] = None if gpu == "cpu" else gpu
                 command = command_builder(ready, output, by_id, frame_count)
                 ready["log"] = str(output / "logs" / f"{ready['id']}.log")
-                stream = Path(ready["log"]).open("w", encoding="utf-8")
+                stream = Path(ready["log"]).open("a" if ready.get("resume_checkpoint") else "w",
+                                                  encoding="utf-8")
                 try:
+                    env = {"env": dict(os.environ, CUDA_VISIBLE_DEVICES="")} if gpu == "cpu" else {}
                     process = subprocess.Popen(command, cwd=output / "code",
                                                stdout=stream, stderr=subprocess.STDOUT,
-                                               stdin=subprocess.DEVNULL)
+                                               stdin=subprocess.DEVNULL, **env)
                 except OSError as error:
                     stream.close()
                     ready.update(status="failed", error=str(error), ended_at=timestamp())
                     save()
                     continue
+                except BaseException:
+                    stream.close()
+                    raise
                 ready.update(status="running", pid=process.pid, started_at=timestamp(), command=command)
                 active[gpu] = (ready, process, stream)
                 save()
-                print(f"START {ready['id']}: GPU {gpu}, PID {process.pid}, log={ready['log']}", flush=True)
+                slot = "CPU" if gpu == "cpu" else f"GPU {gpu}"
+                print(f"START {ready['id']}: {slot}, PID {process.pid}, log={ready['log']}", flush=True)
             if any(job["status"] not in TERMINAL for job in jobs):
                 time.sleep(poll_seconds)
         save()
@@ -436,11 +474,19 @@ def main():
     parser.add_argument("--preview", action="store_true", help="Expand a plan without data or a GPU")
     parser.add_argument("--seed", type=int, action="append", help="Select registered training seeds explicitly; a native plan has one fixed seed")
     parser.add_argument("--with-stf", action="store_true", help="Include external single-camera weather validation")
+    parser.add_argument("--group", action="append", default=[], help="Select a registered Phase 4 suite stage")
+    parser.add_argument("--method", help="Run one Phase 4 candidate and its registered controls")
     args = parser.parse_args()
     if not args.out and not args.preview:
         parser.error("--out is required for an actual run")
     source_plan = Path(args.out) / "plan.json" if args.resume else args.plan
     plan = read_json(source_plan)
+    if plan.get("schema") == "phase4_suite_v1":
+        from .phase4_campaign import run
+
+        return run(args, plan)
+    if args.group or args.method:
+        parser.error("--group/--method require a phase4_suite_v1 plan")
     if plan.get("schema") == "proposal_v1":
         from .proposal_queue import run
         return run(args)
@@ -459,6 +505,7 @@ def main():
         print("Methods: " + ", ".join(plan["screen_protocol"]["methods"]))
         return
     output = Path(args.out).resolve()
+    validate_server_output(output)
     if args.resume:
         paths = read_json(output / "paths.json")
         prior_value = read_json(output / "provenance.json")["prior_batch"]
@@ -511,7 +558,8 @@ def main():
             atomic_json(output / "reuse.json", reuse)
             print(f"REUSE {len(reuse['reused'])} completed jobs; {reuse['reason']}", flush=True)
         atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
-        final = execute_queue(output, jobs, len(tokens))
+        with project_gpu_lock(output):
+            final = execute_queue(output, jobs, len(tokens))
         atomic_json(output / "status.json", {"status": final, "ended_at": timestamp()})
     except BaseException as error:
         atomic_json(output / "status.json", {

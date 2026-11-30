@@ -8,6 +8,7 @@ import sys
 import time
 
 from .common import fresh_dir, git_state, load_infos, read_json, timestamp, write_json
+from .campaign import project_gpu_lock
 from .results import read_test_metrics
 
 LAB_ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,11 @@ def main():
     tokens = [str(x["lidar_token"]) for x in infos]
     if not tokens:
         raise ValueError("Empty validation index")
+    with project_gpu_lock(args.out):
+        run(args, paths_file, paths, tokens)
+
+
+def run(args, paths_file, paths, tokens):
     output = fresh_dir(args.out)
     write_json(output / "status.json", {"status": "running", "stage": "starting"})
     write_json(output / "tokens.json", tokens)

@@ -61,6 +61,8 @@ def main():
     paths_file, protocol_file = Path(args.paths).resolve(), Path(args.protocol).resolve()
     protocol = validate_protocol(read_json(protocol_file))
     paths = read_json(paths_file)
+    from .campaign import project_gpu_lock
+    gpu_lock = project_gpu_lock(args.out)
     output = fresh_dir(args.out)
     write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
     write_json(output / "protocol.json", protocol)
@@ -151,6 +153,7 @@ def main():
     finally:
         for stream in streams:
             stream.close()
+        gpu_lock.close()
 
 
 if __name__ == "__main__":

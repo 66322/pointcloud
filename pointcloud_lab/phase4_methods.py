@@ -1,0 +1,73 @@
+"""Torch-free identities and data requirements for the fourth-stage suite."""
+
+PHASE4_METHODS = (
+    # B1: Image upsampling
+    "b1_bilinear", "b1_anyup_linear", "b1_uplift_fast", "b1_jafar_rope", "b1_rgb_refine", "b1_hard_hires",
+    # B2: Visual denoising / proxies
+    "b2_high_norm_suppress", "b2_dvt_pe_proxy", "b2_spatial_smooth_proxy",
+    # B3: Frequency enhancement
+    "b3_alpf", "b3_ahpf", "b3_freq_fusion", "b3_haar_wavelet", "b3_quality_gated_ahpf",
+    # B4: VFM adapters
+    "b4_adapter", "b4_lora", "b4_fit3d_concat", "b4_rein_token", "b4_backbone_lora", "b4_full_finetune", "b2_multilayer", "b1_input_518",
+    "b5_dinov2_matched_size", "b5_dinov3_vitl16",
+    # B6-B7: Point branch
+    "b6_knn_prop", "b6_geom_prop", "b6_lact_fast_weight", "b7_local_geom", "b7_frnet_1x3_ring",
+    "b8_cross_ptv3_dinov2", "b8_cross_ptv3_dinov3", "b8_cross_litept_dinov2", "b8_cross_litept_dinov3",
+    # B9-B10: Fusion & synergy
+    "b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", "b10_mscr_synergy",
+    *(f"b9_only_dec{stage}" for stage in range(4)),
+    *(f"b9_drop_dec{stage}" for stage in range(4)),
+    # B12-B14: Correspondence & occlusion in the native DITR route
+    "b12_anchors_horiz", "b12_anchors_iso", "b12_anchors_ring9", "b12_anchors_vert", "b12_center", "b12_dynamic",
+    "b13_unchecked", "b13_depth_splat", "b13_min_pool_3x3", "b13_single_pixel",
+    "b14_softmax", "b14_searaft_reject", "b14_null", "b14_sigmoid",
+    # B15-B19: Quality & missing robustness
+    "b15_upfuse_drift", "b15_static_evidential", "b15_dynamic_evidential", "b15_complement", "b16_projected_grad", "b17_bidirectional", "b17_conflict_reconstruct",
+    "b18_isolated_control", "b18_switch_dropout", "b18_mofe", "b18_metabev_mofe", "b19_unshared_slkd", "b19_unshared", "b19_shared_head_slkd",
+    "b18_paired_ce", "b18_switch_paired_ce",
+    # B21: Temporal memory
+    "b21_ema_memory", "b21_lact_4d_memory",
+    "b21_pair_lidar", "b21_pair_lidar_decay", "b22_pair_static_gate",
+    # B23-B25: Extensions
+    "b23_topk_attn", "b23_attn", "b24_focal", "b24_small_boost", "b25_missing_token", "b25_seq_ib",
+)
+
+# These historical IDs remain discoverable while the required inputs are developed.
+BLOCKED_METHODS = {
+    "b21_ema_memory": "requires chronological scene batches, per-frame poses, and exactly one update per frame",
+    "b21_lact_4d_memory": "requires chronological scene batches, per-frame poses, and a TTA-safe memory policy",
+}
+
+DEPTH_METHODS = frozenset(m for m in PHASE4_METHODS
+                          if m.startswith(("b13_", "b14_")) and m != "b13_unchecked")
+RING_METHODS = frozenset({"b7_frnet_1x3_ring"})
+HISTORY_METHODS = frozenset({"b21_pair_lidar", "b21_pair_lidar_decay", "b22_pair_static_gate"})
+
+DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune"})
+BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_"))
+POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar"})
+FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar"}) | BACKBONE_METHODS
+EXTERNAL_METHODS = {
+    "b5_dinov3_vitl16": ("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
+    "b8_cross_ptv3_dinov3": ("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
+    "b8_cross_litept_dinov2": ("litept_repo", "litept_commit"),
+    "b8_cross_litept_dinov3": ("litept_repo", "litept_commit", "dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
+}
+
+DIRECT_CONTROLS = {
+    "b5_dinov3_vitl16": "b5_dinov2_matched_size",
+    **{name: "b12_center" for name in PHASE4_METHODS if name.startswith("b12_") and name != "b12_center"},
+    **{name: "b13_unchecked" for name in PHASE4_METHODS if name.startswith("b13_") and name != "b13_unchecked"},
+    **{name: "b14_softmax" for name in PHASE4_METHODS if name.startswith("b14_") and name != "b14_softmax"},
+    "b15_dynamic_evidential": "b15_static_evidential",
+    "b15_complement": "b15_static_evidential",
+    "b16_projected_grad": "b10_mscr_synergy",
+    "b17_conflict_reconstruct": "b17_bidirectional",
+    "b18_switch_dropout": "b18_isolated_control",
+    "b18_mofe": "b18_paired_ce",
+    "b18_metabev_mofe": "b18_switch_paired_ce",
+    "b19_unshared_slkd": "b19_unshared",
+    "b21_pair_lidar_decay": "b21_pair_lidar",
+    "b22_pair_static_gate": "b21_pair_lidar_decay",
+    "b23_topk_attn": "b23_attn",
+}

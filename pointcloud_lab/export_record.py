@@ -13,6 +13,7 @@ ALLOWED = (
     "smoke_equivalence.json",
     "protocol.json", "experiment.json", "first_step.json", "config.py", "trajectory.jsonl",
     "plan.json", "screen_protocol.json", "medium_protocol.json", "queue.json", "reuse.json",
+    "selection.json", "artifact_state.json",
 )
 
 
@@ -31,7 +32,9 @@ def export(source, target):
             source / "plan.json").get("schema") == "proposal_v1":
         from .proposal_record import export_proposal
         return export_proposal(source, target)
-    files = [source / name for name in ALLOWED if (source / name).is_file()]
+    files = {source / name for name in ALLOWED if (source / name).is_file()}
+    files.update(source.glob("*_protocol.json"))
+    files = sorted(files)
     if any(x.stat().st_size > 5_000_000 for x in files) or sum(x.stat().st_size for x in files) > 10_000_000:
         raise ValueError("Evidence bundle too large; review before publication")
     target.mkdir(parents=True, exist_ok=False)

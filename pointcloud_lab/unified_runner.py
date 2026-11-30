@@ -1,195 +1,362 @@
-"""Phase 4 verification runner: mock-DITR end-to-end (forward, backward, param update, ckpt save/reload) & real-DITR server smoke."""
+"""Verify the fourth-stage methods with a causal mock or one real nuScenes frame."""
 import argparse
 import importlib
 import json
 import os
+from pathlib import Path
 import sys
 import tempfile
-from pathlib import Path
 from types import SimpleNamespace
 
-import torch
-from torch import nn
-
-from .common import read_json
-from .phase4_hooks import PHASE4_METHODS
-from .training_models import install_treatment, load_full_state
+from .common import git_state, read_json
+from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, PHASE4_METHODS, RING_METHODS, HISTORY_METHODS, POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
 
 
-class _MockPoint(dict):
-    def __init__(self, d):
-        super().__init__(d)
-        for k, v in d.items():
-            setattr(self, k, v)
+def mock_ditr():
+    import torch
+    from torch import nn
+
+    class Point(dict):
+        __getattr__ = dict.__getitem__
+        __setattr__ = dict.__setitem__
+
+        def serialization(self, **_):
+            pass
+
+        def sparsify(self):
+            pass
+
+    class Pool(nn.Module):
+        reduce = "max"
+
+        def forward(self, point):
+            out = Point(feat=point.feat, coord=point.coord, offset=point.offset,
+                        pooling_parent=point, pooling_inverse=torch.arange(len(point.feat), device=point.feat.device))
+            if "image_feat" in point:
+                out.image_feat = point.image_feat
+            return out
+
+    class PointLinear(nn.Sequential):
+        def forward(self, value):
+            if isinstance(value, Point):
+                value.feat = super().forward(value.feat)
+                return value
+            return super().forward(value)
+
+    class Unpool(nn.Module):
+        traceable = True
+
+        def __init__(self):
+            super().__init__()
+            self.proj = PointLinear(nn.Linear(16, 16))
+            self.proj_skip = PointLinear(nn.Linear(16, 16))
+            self.proj_image_feat = nn.Sequential(nn.Linear(16, 16), nn.BatchNorm1d(16))
+
+        def forward(self, point):
+            parent = point.pop("pooling_parent")
+            inverse = point.pop("pooling_inverse")
+            parent.feat = self.proj_skip(parent.feat) + self.proj(point.feat)[inverse] + self.proj_image_feat(parent.image_feat)
+            return parent
+
+    class ToyViT(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.patch = nn.Conv2d(3, 16, 4, stride=4)
+            self.blocks = nn.ModuleList(nn.Module() for _ in range(2))
+            for block in self.blocks:
+                block.attn = nn.Module()
+                block.attn.qkv = nn.Linear(16, 48)
+
+        def forward_intermediates(self, image, **_):
+            maps = self.patch(image)
+            values = maps.flatten(2).transpose(1, 2)
+            layers = []
+            for block in self.blocks:
+                values = values + block.attn.qkv(values).reshape(*values.shape[:2], 3, 16).mean(2)
+                layers.append(values.transpose(1, 2).reshape_as(maps))
+            return values, layers
+
+    class ImageEncoder(nn.Module):
+        output_channels, patch_size = 16, 4
+
+        def __init__(self):
+            super().__init__()
+            self.vit = ToyViT()
+
+        def forward(self, image):
+            tokens, maps = self.vit.forward_intermediates(image)
+            return maps[-1], tokens[:, 0]
+
+    def extract(encoder, data):
+        image = data["image"]
+        b, v = image.shape[:2]
+        maps, cls = encoder(image.flatten(0, 1))
+        return maps.reshape(b, v, *maps.shape[1:]), cls.reshape(b, v, -1), encoder.patch_size
+
+    def assign(data, maps, patch, missing=None):
+        from .interventions import assign_variant
+        return assign_variant(data, maps, patch, missing, mode="last")
+
+    class Backbone(nn.Module):
+        cls_mode, shuffle_orders, order = False, False, "z"
+
+        def __init__(self):
+            super().__init__()
+            self.img_enc = ImageEncoder()
+            self.missing_feature_embedding = None
+            self.embed = nn.Linear(4, 16)
+            self.enc = nn.Sequential(*(Pool() for _ in range(4)))
+            self.dec = nn.Sequential(*(Unpool() for _ in range(4)))
+
+        def embedding(self, point):
+            point.feat = self.embed(point.feat)
+            return point
+
+        def forward(self, data):
+            maps, _, patch = extract(self.img_enc, data)
+            return self.dec(self.enc(self.embedding(Point(dict(data, image_feat=assign(data, maps, patch))))))
+
+    class Segmentor(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.backbone = Backbone()
+            self.seg_head = nn.Linear(16, 16)
+            self.criteria = nn.CrossEntropyLoss(ignore_index=-1)
+
+        def forward(self, data):
+            logits = self.seg_head(self.backbone(data).feat)
+            if self.training:
+                return {"loss": self.criteria(logits, data["segment"])}
+            return {"seg_logits": logits}
+
+    api = SimpleNamespace(Point=Point, SerializedPooling=Pool, SerializedUnpooling=Unpool,
+                          assign_image_feat=assign, get_image_feat=extract)
+    return Segmentor, api
 
 
-class _MockSerializedUnpooling(nn.Module):
-    def __init__(self, c, img_c):
-        super().__init__()
-        self.proj = nn.Linear(c, c)
-        self.proj_skip = nn.Linear(c, c)
-        self.proj_image_feat = nn.Linear(img_c, c)
-        self.traceable = False
-
-    def forward(self, point):
-        return point
+def read_protocol(path):
+    payload = read_json(path)
+    return validate_protocol(payload.get("screen_protocol", payload))
 
 
-class _MockDITRModel(nn.Module):
-    def __init__(self, c=16, img_c=16, num_classes=16):
-        super().__init__()
-        self.backbone = nn.Module()
-        self.backbone.img_enc = nn.Module()
-        self.backbone.img_enc.output_channels = img_c
-        self.backbone.img_enc.patch_size = 4
-        self.backbone.img_enc.proj = nn.Conv2d(3, img_c, 1)
-        self.backbone.unpools = nn.ModuleList([_MockSerializedUnpooling(c, img_c) for _ in range(4)])
-        self.backbone.dec = nn.Linear(c, c)
-        self.seg_head = nn.Linear(c, num_classes)
-        self.criteria = nn.CrossEntropyLoss(ignore_index=-1)
-        # Wrap dec to accept & return _MockPoint
-        orig_dec = self.backbone.dec
+def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", amp=False, steps=1):
+    import torch
+    from .training_models import backward_treatment
 
-        class _DecWrap(nn.Module):
-            def __init__(self, lin):
-                super().__init__()
-                self.lin = lin
+    groups = [p for name, p in model.named_parameters() if p.requires_grad and (
+        "lab_phase4." in name or "lab_point_gate." in name or "lab_missing_token" in name
+        or name.startswith("backbone.img_enc."))]
+    parameters = {id(p) for group in optimizer.param_groups for p in group["params"]}
+    if any(id(p) not in parameters for p in groups):
+        raise RuntimeError("New trainable parameters are missing from the optimizer")
+    before = [p.detach().clone() for p in groups]
+    connected = False
+    for _ in range(steps):
+        optimizer.zero_grad(set_to_none=True)
+        with torch.autocast(device, enabled=amp):
+            result = model(train_input)
+        loss = result["loss"]
+        if not loss.isfinite():
+            raise RuntimeError(f"Non-finite smoke loss: {loss.detach().item()}")
+        backward_treatment(model, result, scaler)
+        if scaler:
+            scaler.unscale_(optimizer)
+        grads = [p.grad for p in model.parameters() if p.grad is not None]
+        if not grads or not all(bool(torch.isfinite(g).all()) for g in grads):
+            raise RuntimeError("Smoke did not produce finite gradients")
+        if any(p.grad is not None for p in model.parameters() if not p.requires_grad):
+            raise RuntimeError("A frozen parameter received gradients")
+        connected |= any(p.grad is not None and bool(p.grad.abs().amax() > 0) for p in groups)
+        if scaler:
+            scaler.step(optimizer)
+            scaler.update()
+        else:
+            optimizer.step()
+    changed = sum(not torch.equal(previous, p.detach()) for previous, p in zip(before, groups))
+    if groups and not (connected and changed):
+        raise RuntimeError("New trainable parameters did not receive nonzero gradients and update")
+    return {"loss": float(loss.detach()), "updated_tensors": changed, "new_trainable_tensors": len(groups)}
 
-            def forward(self, pt):
-                pt.feat = self.lin(pt.feat)
-                return pt
 
-        self.backbone.dec = _DecWrap(orig_dec)
-
-    def forward(self, data):
-        pt = _MockPoint({"coord": data["coord"], "feat": data["feat"], "offset": data["offset"]})
-        pt = self.backbone.dec(pt)
-        logits = self.seg_head(pt.feat)
-        res = {"seg_logits": logits}
-        if "segment" in data:
-            res["loss"] = self.criteria(logits, data["segment"])
-        return res
-
-
-def _mock_image_module():
-    mod = SimpleNamespace()
-    mod.SerializedUnpooling = _MockSerializedUnpooling
-
-    def get_image_feat(encoder, data):
-        imgs = data["image"]
-        b, v, _, h, w = imgs.shape
-        maps = encoder.proj(imgs.flatten(0, 1)).reshape(b, v, encoder.output_channels, h, w)
-        return maps, None, encoder.patch_size
-
-    def assign_image_feat(data, features, patch, missing=None):
-        return data["feat"]
-
-    mod.get_image_feat = get_image_feat
-    mod.assign_image_feat = assign_image_feat
-    return mod
+def predictions(model, data, *, amp=False):
+    import torch
+    model.eval()
+    device = data["coord"].device
+    devices = [device.index] if device.type == "cuda" else []
+    with torch.inference_mode(), torch.random.fork_rng(devices=devices), torch.autocast(device.type, enabled=amp):
+        torch.manual_seed(20261101)
+        logits = model(data)["seg_logits"]
+    if logits.ndim != 2 or len(logits) != len(data["coord"]) or not torch.isfinite(logits).all():
+        raise RuntimeError("Invalid real-point prediction tensor")
+    return logits
 
 
 def verify_mock_ditr_method(method, device="cpu"):
-    """Verify install_treatment -> forward -> finite loss -> backward -> param update -> ckpt save & strict reload."""
+    import torch
+    from .training_models import install_treatment, load_full_state
+
     dev = torch.device(device)
     protocol = validate_protocol({
         "id": f"smoke_{method}", "epochs": 2, "batch_size": 2, "workers": 0, "prefetch_factor": 1,
-        "seed": 20261101, "max_lr": 1e-3, "block_lr_ratio": 0.1, "gate_hidden": 16,
-        "camera_dropout": 0.2, "methods": ["control", method],
+        "seed": 20261101, "max_lr": .001, "block_lr_ratio": .1, "gate_hidden": 16,
+        "camera_dropout": .2, "methods": ["control", method],
     })
-    img_mod = _mock_image_module()
-    model = _MockDITRModel().to(dev)
-    install_treatment(model, img_mod, method, protocol)
-    model = model.to(dev)
-
-    n, v, c, h, w = 12, 6, 16, 4, 4
+    gen = torch.Generator(device=dev).manual_seed(20261101)
+    torch.manual_seed(20261101)
+    build, api = mock_ditr()
+    model = build()
+    install_treatment(model, api, method, protocol, reloading=method in BACKBONE_METHODS)
+    model.to(dev).train()
+    n, v = 24, 6
     data = {
-        "coord": torch.randn(n, 3, device=dev),
-        "feat": torch.randn(n, c, device=dev),
-        "offset": torch.tensor([6, 12], device=dev),
-        "image": torch.randn(2, v, 3, h * 2, w * 2, device=dev),
-        "image_mask": torch.ones(n, v, dtype=torch.bool, device=dev),
-        "segment": torch.randint(0, 16, (n,), device=dev),
+        "coord": torch.randn(n, 3, device=dev, generator=gen),
+        "feat": torch.randn(n, 4, device=dev, generator=gen),
+        "offset": torch.tensor([n], device=dev),
+        "unmix3d_offset": torch.tensor([n // 2, n], device=dev),
+        "image": torch.randn(2, v, 3, 16, 16, device=dev, generator=gen),
+        "image_mask": torch.rand(n, v, device=dev, generator=gen) > .2,
+        "image_coord": torch.rand(n, v, 2, device=dev, generator=gen) * 15,
+        "lab_depth": torch.rand(n, v, device=dev, generator=gen) * 28 + 2,
+        "lab_history": torch.tensor([1., .5, .1, .2, .4], device=dev).expand(n, -1),
+        "lab_ring": torch.arange(n, device=dev) % 4,
+        "lab_scan_index": torch.arange(n, device=dev),
+        "segment": torch.randint(0, 16, (n,), device=dev, generator=gen),
     }
-
-    params = [p for p in model.parameters() if p.requires_grad]
-    before = [p.detach().clone() for p in params]
-    opt = torch.optim.AdamW(params, lr=1e-2)
-    opt.zero_grad()
-
-    # Trigger image path & two-step temporal path
-    _ = img_mod.get_image_feat(model.backbone.img_enc, data)
-    _ = img_mod.assign_image_feat(data, torch.zeros(2, v, c, h, w, device=dev), 4)
-    _ = model(data)
-    out = model(data)
-    loss = out["loss"]
-    if not torch.isfinite(loss):
-        raise RuntimeError(f"{method}: non-finite loss")
-    loss.backward()
-    opt.step()
-
-    # Verify checkpoint save + strict reload
+    data["image_mask"][::3] = False
+    data["segment"][0] = -1
+    optical = data["image_mask"].clone()
+    opt = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=.01, weight_decay=0.)
+    result = verify_update(model, data, opt, device=dev.type, steps=3)
+    expected = predictions(model, data)
+    altered = predictions(model, dict(data, image=-data["image"]))
+    visual_effect = bool((expected - altered).abs().amax() > 1e-6)
+    no_images = method in {"b9_fresh_lidar", "b9_lidar_only"}
+    if no_images == visual_effect:
+        raise RuntimeError(f"{method}: unexpected dependency on image evidence")
+    missing = dict(data, lab_camera_keep=torch.zeros_like(optical), image_mask=torch.zeros_like(optical))
+    a = predictions(model, missing)
+    b = predictions(model, dict(missing, image=-missing["image"]))
+    torch.testing.assert_close(a, b, rtol=0, atol=0)
     with tempfile.TemporaryDirectory() as tmp:
-        ckpt_path = Path(tmp) / "smoke.pth"
-        torch.save({"state_dict": model.state_dict()}, ckpt_path)
-        model2 = _MockDITRModel().to(dev)
-        install_treatment(model2, _mock_image_module(), method, protocol)
-        load_full_state(model2.to(dev), ckpt_path)
-        model2.eval()
-        with torch.no_grad():
-            eval_out = model2(data)
-            if eval_out["seg_logits"].shape != (n, 16):
-                raise RuntimeError(f"{method}: eval shape mismatch")
-
-    updated = sum(1 for b, a in zip(before, params) if not torch.allclose(b, a.detach()))
-    return {"method": method, "loss": float(loss.detach()), "updated_tensors": updated, "total_trainable": len(params)}
+        state = Path(tmp) / "mock.pth"
+        torch.save({"state_dict": model.state_dict()}, state)
+        other = build()
+        install_treatment(other, api, method, protocol, reloading=method in BACKBONE_METHODS)
+        load_full_state(other.to(dev), state)
+        torch.testing.assert_close(predictions(other, data), expected, rtol=0, atol=0)
+        torch.testing.assert_close(predictions(model, data), expected, rtol=0, atol=0)
+    return dict(result, method=method, visual_effect=visual_effect, strict_reload=True)
 
 
 def run_real_ditr_smoke(paths_file, protocol_file, method, gpu):
-    """Run real DITR + nuScenes 1-sample forward/backward/step/save/reload on Linux server."""
+    if gpu not in {"0", "1"}:
+        raise ValueError("Only physical GPU 0 or 1 is permitted")
+    paths, protocol = read_json(paths_file), read_protocol(protocol_file)
+    if method not in protocol["methods"]:
+        raise ValueError("Requested method is absent from the selected protocol")
     os.environ["CUDA_VISIBLE_DEVICES"] = gpu
-    paths = read_json(paths_file)
-    protocol = validate_protocol(read_json(protocol_file))
-    sys.path.insert(0, paths["ditr_root"])
-    os.chdir(paths["ditr_root"])
+    os.environ.setdefault("HF_HOME", paths["hf_cache"])
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    root = Path("/home/jovyan/zzx").resolve()
+    ditr = Path(paths["ditr_root"]).resolve()
+    if not ditr.is_relative_to(root) or not root.is_dir():
+        raise ValueError("Real DITR smoke requires the authorized Linux project tree")
+    upstream = git_state(ditr)["sha"]
+    if upstream != paths["expected_upstream_commit"]:
+        raise ValueError(f"Upstream DITR commit differs from the configured pin: {upstream}")
+    sys.path.insert(0, str(ditr))
+    os.chdir(ditr)
+    import torch
     import timm
     from pointcept.engines.defaults import default_config_parser, default_setup
     from pointcept.datasets import build_dataset, point_collate_fn
     from pointcept.models import build_model
+    from pointcept.utils.env import set_seed
+    from pointcept.utils.optimizer import build_optimizer
+    from .eval_conditions import EvaluationAssignment
     from .model_init import checkpoint_only_dino_init
-    from .training_models import install_treatment as real_install
+    from .phase4_data import PastLidarReader, PointMetadataReader, configure_phase4_data
+    from .training_models import install_treatment, load_full_state
+    from .training_setup import configure_optimizer
 
-    cfg = default_config_parser(paths["config"], {"weight": paths["weight"], "seed": protocol["seed"], "model.backbone.dinov2_frozen": False})
-    cfg.data.train.data_root = paths["data_root"]
-    cfg = default_setup(cfg)
-    dataset = build_dataset(cfg.data.train)
-    batch = point_collate_fn([dataset[0], dataset[1]])
-    for k, v in list(batch.items()):
-        if isinstance(v, torch.Tensor):
-            batch[k] = v.cuda()
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA is required for the real DITR smoke")
+    visible = torch.cuda.device_count()
+    if visible != 1:
+        raise RuntimeError(f"Expected one explicitly selected GPU, found {visible}")
+    torch.cuda.reset_peak_memory_stats()
+    with tempfile.TemporaryDirectory(prefix="pointcloud_smoke_", dir=root) as tmp:
+        cfg = default_config_parser(paths["config"], {
+            "save_path": tmp, "weight": paths["weight"], "seed": protocol["seed"],
+            "model.backbone.dinov2_frozen": False, "batch_size": 1, "num_worker": 1,
+            "epoch": protocol["epochs"], "eval_epoch": protocol["epochs"], "resume": False,
+        })
+        cfg.data.train.data_root = paths["data_root"]
+        configure_phase4_data(cfg.data.train, {method})
+        proposal = protocol.get("proposal_inputs")
+        if proposal:
+            from .proposal_data import ProposalReader, configure_fields
+            configure_fields(cfg.data.train)
+        configure_optimizer(cfg, protocol)
+        cfg = default_setup(cfg)
+        set_seed(protocol["seed"])
+        dataset = build_dataset(cfg.data.train)
+        if proposal:
+            dataset.get_data = ProposalReader(dataset, "clean")
+        elif method in DEPTH_METHODS | RING_METHODS:
+            dataset.get_data = PointMetadataReader(dataset, method)
+        elif method in HISTORY_METHODS:
+            dataset.get_data = PastLidarReader(dataset, paths.get("nuscenes_samples"))
+        if method in HISTORY_METHODS:
+            row = next((i for i, info in enumerate(dataset.data_list)
+                        if dataset.get_data.metadata[info["token"]]["prev"] in dataset.get_data.by_sample), None)
+            if row is None:
+                raise ValueError("No causal adjacent keyframes in the smoke split")
+        else:
+            row = 0
+        batch = point_collate_fn([dataset[row]])
+        batch = {k: v.cuda() if isinstance(v, torch.Tensor) else v for k, v in batch.items()}
+        if batch["segment"].shape != batch["coord"].shape[:1] or not (batch["segment"] >= 0).any():
+            raise ValueError("Expected aligned real nuScenes-lidarseg labels")
+        api = importlib.import_module("pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
 
-    img_mod = importlib.import_module("pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
-    with checkpoint_only_dino_init(timm):
-        model = build_model(cfg.model)
-    load_full_state(model, paths["weight"])
-    real_install(model, img_mod, method, protocol)
-    model = model.cuda()
-    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-4)
-    opt.zero_grad()
-    out = model(batch)
-    loss = out["loss"]
-    assert torch.isfinite(loss), f"Non-finite loss: {loss}"
-    loss.backward()
-    opt.step()
-    with tempfile.TemporaryDirectory() as tmp:
-        ckpt = Path(tmp) / "real_smoke.pth"
-        torch.save({"state_dict": model.state_dict()}, ckpt)
-        with checkpoint_only_dino_init(timm):
-            m2 = build_model(cfg.model)
-        real_install(m2, importlib.import_module("pointcept.models.point_transformer_v3.point_transformer_v3m1_image"), method, protocol)
-        load_full_state(m2.cuda(), ckpt)
-    return {"status": "real_ditr_smoke_ok", "method": method, "loss": float(loss.detach())}
+        def build(initial):
+            with checkpoint_only_dino_init(timm):
+                model = build_model(cfg.model)
+            if cfg.sync_bn:
+                model = torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)
+            if initial and method not in FRESH_POINT_METHODS:
+                load_full_state(model, paths["weight"])
+            install_treatment(model, api, method, protocol, resources=paths, reloading=not initial)
+            return model.cuda()
+
+        model = build(True)
+        model.train()
+        if method not in DINO_TRAINABLE_METHODS and model.backbone.img_enc.training:
+            raise RuntimeError("Frozen visual backbone is in training mode")
+        optimizer = build_optimizer(cfg.optimizer, model, cfg.param_dicts)
+        amp = bool(cfg.enable_amp)
+        scaler = torch.amp.GradScaler("cuda") if amp else None
+        result = verify_update(model, batch, optimizer, scaler=scaler, device="cuda", amp=amp)
+        state = Path(tmp) / "real.pth"
+        torch.save({"state_dict": model.state_dict()}, state)
+        if proposal or method in POINT_ONLY_METHODS:
+            evidence = batch
+        else:
+            evidence = EvaluationAssignment(None).prepare(batch)
+        expected = predictions(model, evidence, amp=amp)
+        labels = batch["segment"]
+        valid = labels >= 0
+        correct = (expected.argmax(-1)[valid] == labels[valid]).float().mean().item()
+        del model, optimizer
+        reloaded = build(False)
+        load_full_state(reloaded, state)
+        torch.testing.assert_close(predictions(reloaded, evidence, amp=amp), expected, rtol=1e-4, atol=1e-4)
+        return dict(result, status="real_ditr_smoke_ok", method=method, upstream=upstream,
+                    points=len(labels), labeled_points=int(valid.sum()), labeled_point_accuracy=correct,
+                    amp=amp, strict_reload=True, physical_gpu=gpu,
+                    peak_allocated_bytes=torch.cuda.max_memory_allocated())
 
 
 def main():
@@ -198,16 +365,23 @@ def main():
     parser.add_argument("--method", default="all")
     parser.add_argument("--paths")
     parser.add_argument("--protocol")
-    parser.add_argument("--gpu", default="0")
+    parser.add_argument("--gpu", choices=("0", "1"), default="0")
     args = parser.parse_args()
     if args.mode == "mock_ditr_e2e":
-        methods = PHASE4_METHODS if args.method == "all" else [args.method]
+        import torch
+        torch.set_num_threads(1)
+        methods = [m for m in PHASE4_METHODS if m not in BLOCKED_METHODS and m not in EXTERNAL_METHODS] if args.method == "all" else [args.method]
         results = [verify_mock_ditr_method(m) for m in methods]
-        print(json.dumps({"verified_count": len(results), "methods": results}, indent=2))
+        print(json.dumps({"verified_count": len(results), "methods": results, "blocked": BLOCKED_METHODS, "external": EXTERNAL_METHODS}, indent=2))
     else:
-        if not args.paths or not args.protocol:
-            raise ValueError("--paths and --protocol required for real_ditr_smoke")
-        print(json.dumps(run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu), indent=2))
+        if not args.paths or not args.protocol or args.method == "all":
+            parser.error("Real smoke requires --paths, --protocol and one --method")
+        from .campaign import gpu_idle, project_gpu_lock
+
+        with project_gpu_lock("/home/jovyan/zzx/pointcloud"):
+            if not gpu_idle(args.gpu):
+                raise RuntimeError(f"Physical GPU {args.gpu} already has a compute process")
+            print(json.dumps(run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu), indent=2))
 
 
 if __name__ == "__main__":

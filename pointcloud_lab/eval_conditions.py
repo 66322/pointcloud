@@ -1,6 +1,14 @@
 """Deterministic, paired evidence removal and image-coordinate stress tests."""
 
 
+RING = ("CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_RIGHT", "CAM_BACK",
+        "CAM_BACK_LEFT", "CAM_FRONT_LEFT")
+ALIGN = {"yaw_m1": -1., "yaw_p1": 1., "yaw_m3": -3., "yaw_p3": 3., "tx_020": 0.}
+QUALITY = ("dark", "blur", "sparse", "dark_sparse")
+MISSING = {"triple_a": RING[::2], "triple_b": RING[1::2], "none": (),
+           **{"only_" + c[4:].lower(): (c,) for c in RING}}
+CONDITIONS = ("clean", *ALIGN, *QUALITY, *MISSING)
+
 def condition_description(camera_count=6, shift_x=0.0):
     subsets = {6: [0, 1, 2, 3, 4, 5], 3: [0, 2, 4], 1: [0], 0: []}
     if camera_count not in subsets:
@@ -15,23 +23,28 @@ class EvaluationAssignment:
         self.original = original
         self.condition = condition_description(camera_count, shift_x)
 
-    def __call__(self, data, features, patch, missing=None):
+    def prepare(self, data):
         import torch
-        if features.shape[1] != 6:
+        if data["image_mask"].shape[1] != 6:
             raise ValueError("Paired camera conditions expect the six nuScenes cameras")
         modified = dict(data)
         keep = torch.zeros(6, device=data["image_mask"].device, dtype=torch.bool)
         keep[self.condition["camera_indices"]] = True
+        modified["lab_camera_keep"] = keep.expand_as(data["image_mask"])
         modified["image_mask"] = data["image_mask"] & keep[None]
         if self.condition["pixel_shift_x"]:
             coords = data["image_coord"].clone()
             coords[..., 0] += self.condition["pixel_shift_x"]
             modified["image_coord"] = coords
-            uv = coords / patch
-            height, width = features.shape[-2:]
-            modified["image_mask"] = (modified["image_mask"] & torch.isfinite(uv).all(-1)
-                                      & (uv[..., 0] >= 0) & (uv[..., 0] < width)
-                                      & (uv[..., 1] >= 0) & (uv[..., 1] < height))
+            modified["image_mask"] = (modified["image_mask"] & torch.isfinite(coords).all(-1)
+                                      & (coords >= 0).all(-1))
+        return modified
+
+    def __call__(self, data, features, patch, missing=None):
+        modified = self.prepare(data)
+        if self.condition["pixel_shift_x"]:
+            from .sampling import point_validity
+            modified["image_mask"] = point_validity(modified, features, patch)
         result = self.original(modified, features, patch, missing)
         # The upstream backbone constructs Point(data) after assignment returns.
         if "lab_image_valid" in modified:
