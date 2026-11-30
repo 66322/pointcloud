@@ -65,7 +65,7 @@ DITR 官方代码与论文对不可见点的处理极其简洁，但也正是多
 2. **经过网络传播后的“非零泄漏”现象与 `[待验证假设]`**：
    - 在解码器 4 个 `SerializedUnpooling` 阶段中，每个点都会走一遍 `Dropout1d -> Linear -> BatchNorm1d -> GELU` 的 `proj_image_feat` 分支，然后再加回主干特征：`parent.feat + point.feat[inverse] + proj_image_feat(parent.image_feat)`。
    - **已观察到的代码机制（Observed in Code）**：即便某点原始 `image_feat` 全为 `0`，经过 `Linear` 偏置与 `BatchNorm1d` 运算后输出并非零向量，而是所有不可见点共用同一常值偏置向量；且同一 `BN1d` 层的 `running_mean / running_var` 统计量同时混合了盲区全零输入与可见区非零输入。
-   - **`[待验证假设]`**：当盲区占比从 `nuScenes`（注：`pilot100` 100 帧验证样本测得有效点 `23.06%` / 全原始点 `44.45%`，全量 6,019 帧尚待统计）骤变至 `SemanticKITTI`（有效点盲区 `81.1%`）或推理期突发丢相机时，`BN` 统计迁移与非零常偏置具体多大程度损害盲区精度、相比特征模态分裂及视觉共适应哪个才是性能退化主因，目前尚未经已完工的独立 CUDA 实验证实（本库 `valid_mask` 两轮 `-0.14 pp` 且未剥离 `Linear.bias/BN` 统计耦合，`valid_pool/both` 的修复版尚待服务器回执）。
+   - **`[待验证假设]`**：当盲区占比从 `nuScenes`（注：`pilot100` 100 帧验证样本测得全原始点 `44.45%`，有效点需按标签更正重算，全量 6,019 帧尚待统计）骤变至 `SemanticKITTI`（有效点盲区 `81.1%`）或推理期突发丢相机时，`BN` 统计迁移与非零常偏置具体多大程度损害盲区精度、相比特征模态分裂及视觉共适应哪个才是性能退化主因，目前尚未经已完工的独立 CUDA 实验证实（本库 `valid_mask` 两轮 `-0.14 pp` 且未剥离 `Linear.bias/BN` 统计耦合，`valid_pool/both` 的修复版尚待服务器回执）。
 
 ---
 

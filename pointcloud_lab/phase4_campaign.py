@@ -47,6 +47,16 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 continue
             visit.remove(stage_id)
             progressed = True
+            if stage.get("task") == "het_training":
+                if method or any(dep in pending for dep in deps):
+                    pending[stage_id] = "统一训练矩阵需要全部直接对照"
+                    continue
+                spec = read_json(root / stage["config"])
+                batch, cohort = het_training_jobs(stage_id, spec, output)
+                jobs.extend(batch)
+                protocols.update(cohort)
+                terminal[stage_id] = [j["id"] for j in batch]
+                continue
             if stage.get("task") in {"diagnostics", "view_coverage"}:
                 if method or any(dep in pending for dep in deps):
                     pending[stage_id] = "独立诊断或前置依赖不可用"
@@ -55,7 +65,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                     missing = [name for name in stage.get("requires", ()) if not resources.get(name)
                                or not (Path(resources[name]).is_absolute() and Path(resources[name]).is_dir())]
                     if missing:
-                        pending[stage_id] = "缺少既有预测目录 " + ", ".join(missing)
+                        pending[stage_id] = "缺少配置的数据或预测目录 " + ", ".join(missing)
                         continue
                     if stage_id == "EXP-B-MOTION-EMA":
                         tracked = Path(resources.get("nuscenes_tracking_predictions") or "")
@@ -194,9 +204,43 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
     return protocols, jobs, pending
 
 
+def het_training_jobs(stage, spec, output):
+    from .het_coverage import CONDITIONS
+    from .training_protocol import validate_protocol
+
+    if spec["seed"] != 20261101 or spec["methods"] != ["control", "b9_lidar_only"]:
+        raise ValueError("Phase 5 needs the shared seed and independent point-only control")
+    jobs, protocols = [], {}
+    for arm in ("full", "only_front", "random_one", "point_only"):
+        method = "b9_lidar_only" if arm == "point_only" else "control"
+        phase = f"{stage}_{arm}"
+        protocol = dict(spec, methods=[method] if method == "control" else spec["methods"])
+        if arm in {"only_front", "random_one"}:
+            protocol["het_training"] = arm
+        protocols[phase] = validate_protocol(protocol)
+        fields = {"phase": phase, "groups": [stage], "status": "pending", "proposal": False}
+        train = f"{stage}__{arm}_train"
+        jobs.append(dict(fields, id=train, kind="train", method=method, dependencies=[],
+                         output=str(output / "jobs" / train), checkpoint_layout="split",
+                         protected_weight=True, retain_optimizer=True))
+        for name in (("point_only",) if arm == "point_only" else CONDITIONS):
+            job = f"{stage}__{arm}_{name}"
+            jobs.append(dict(fields, id=job, kind="eval", method=arm, control_method="full",
+                             condition=name, het_condition=name, train_job=train, dependencies=[train],
+                             output=str(output / "jobs" / job), metrics_only=True))
+    return jobs, protocols
+
+
 def command(job, output, by_id, frames):
     if "diagnostic" in job:
         return diagnostic_campaign.command(job, output, by_id)
+    if "het_condition" in job:
+        from .run_training import validation_command
+
+        args = validation_command(output / "paths.json", by_id[job["train_job"]]["output"], output / "tokens.json",
+                                  job["gpu"], job["output"], 6019,
+                                  output / "code/configs/experiments/default_assignment.json")
+        return args + ["--metrics-only", "--het-condition", job["het_condition"]]
     if job["kind"] == "cpu_diag":
         return [sys.executable, "-u", "-m", "pointcloud_lab.view_coverage", "--paths", str(output / "paths.json"),
                 "--tokens", str(output / "tokens.json"), "--condition", job["condition"], "--outage", job["outage"],
@@ -339,8 +383,13 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                         continue
                     metrics = campaign.optional_json(evaluated / "summary.json")
                     prov = campaign.optional_json(evaluated / "provenance.json")
-                    cond = (proposal_condition_description(eval_job["condition"])
-                            if train["proposal"] else condition_description(eval_job["camera_count"], eval_job["shift_x"]))
+                    if "het_condition" in eval_job:
+                        from .het_coverage import condition_description as het_description
+
+                        cond = het_description(eval_job["het_condition"])
+                    else:
+                        cond = (proposal_condition_description(eval_job["condition"])
+                                if train["proposal"] else condition_description(eval_job["camera_count"], eval_job["shift_x"]))
                     if "local_pattern" in eval_job:
                         cond["local_occlusion"] = local_occlusion_description(eval_job["local_pattern"],
                                                                               eval_job["local_fraction"])

@@ -1,5 +1,18 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-01 Phase 5 接续
+
+| 实验 | 本地状态 | 实际结果或依赖 |
+|---|---|---|
+| EXP-HET-D0 | 全量 CPU 原图覆盖与历史 clean 缓存分层入口已实现 | 需 6,019 帧与同权重、同 TTA、原始点序缓存核验。 |
+| EXP-HET-D1 | 已完成真实本地 CPU 覆盖统计 | [250 帧、四天气和逐类统计](../records/experiments/het_d1_semanticstf_val_20261201/README.md)。 |
+| EXP-HET-D2 | 同权重六种遮蔽条件接入双卡控制器，全六路补跑单独选择 | 等 Phase 4 终态和冻结回执。已有 clean 预测优先用 CPU 分层。 |
+| EXP-HET-P1-A | 四次配对两轮训练、22 次全量推理的上限已通过静态预览 | 三个融合模型各评七条件，独立 PTv3 一次推理重算七套参考点集。等同预算权重核验和真实 CUDA。 |
+| EXP-HET-P2-SK | 原生 XYZI/19 类/标定/时间读入，DITR 和纯 PTv3 训练与流式验证入口已实现 | 已用合成文件做 CPU 回归。需下载实际数据、权重，核验真实 GPU 与官方验证。 |
+| EXP-HET-P1-B/C、P2-OCC/WAYMO/INDOOR、P3-XFER/CAUSAL | 机制、对照与依赖已登记 | 有匹配 Phase 4 权重或结果时复用。原生异构尺寸批次、未来扩展和历史运动验证待开展。 |
+
+参见 [Phase 5 设计](research/sensor_heterogeneity_202611/PHASE5.md) 和 [Phase 4 复用证据](../records/analyses/phase5_phase4_reuse_20261201.md)。
+
 > **第三阶段科研深化映射（2026-11-30）**：下述现有路线与 `B1–B25` 拓展方案的统一六阶段实验映射、功能去重及双卡 DAG 执行顺序，详见 [三分支方案库与去重原则](research/literature_202611/13_branch_and_fusion_solutions.md) 与 [统一六阶段实验体系](research/literature_202611/15_unified_experiment_system_and_plan.md)。本表保留既有状态，不覆盖历史记录。
 
 ## 2026-11-30 第四阶段代码复审

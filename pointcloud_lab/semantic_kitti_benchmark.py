@@ -1,0 +1,196 @@
+"""Inspect native SemanticKITTI and run the pinned DITR or independent PTv3 baseline."""
+import argparse
+from contextlib import nullcontext
+from itertools import zip_longest
+import json
+import os
+from pathlib import Path
+import sys
+from time import perf_counter
+
+import numpy as np
+from PIL import Image
+
+from . import semantic_kitti as sk
+from .common import fresh_dir, git_state, read_json, timestamp, write_json
+from .geometry import project
+from .het_coverage import Coverage, SEED
+from .sensor_profile import SEMANTICKITTI
+
+UPSTREAM = "f66d1dadb82e97ded7750567a043e4783305b01c"
+CONFIGS = {"ditr": "semseg-pt-v3m1-0-image.py", "ptv3": "semseg-pt-v3m1-0-base.py"}
+
+
+def frame_geometry(scan, xyz, color_root):
+    front = SEMANTICKITTI.front
+    cam = sk.calibration(scan.lidar.parents[1] / "calib.txt")
+    with Image.open(scan.image(color_root)) as image:
+        native_hw = image.size[::-1]
+    _, visible = project(xyz, cam, native_hw)
+    return {front: cam}, visible[:, None], native_hw
+
+
+def inspect(root, color_root, limit):
+    frames = sk.scans(root, "val")[:limit]
+    acc, sizes, ages = Coverage(sk.CLASSES), set(), []
+    times = sk.sequence_times(frames[0].lidar.parents[1] / "times.txt")
+    for scan in frames:
+        xyz = SEMANTICKITTI.read_points(scan.lidar)[:, :3]
+        target = sk.labels(scan, len(xyz))
+        cameras, mask, hw = frame_geometry(scan, xyz, color_root)
+        acc.add(xyz, cameras, SEMANTICKITTI.front, mask, SEMANTICKITTI.cameras, SEMANTICKITTI.cameras, target)
+        sizes.add(hw)
+        index = int(scan.lidar.stem)
+        if index >= len(times):
+            raise ValueError(f"{scan.name}: missing scan timestamp")
+        if index:
+            ages.append(float(times[index] - times[index - 1]))
+    return {"frames": len(frames), "native_image_hw": sorted(sizes), "groups": acc.result(),
+            "actual_previous_scan_gap_seconds_range": [min(ages), max(ages)] if ages else None}
+
+
+def stream(tester, frames, color_root, mode):
+    from .calibration import original_point_scores
+
+    report = Coverage(sk.CLASSES)
+    retained = SEMANTICKITTI.cameras if mode == "ditr" else ()
+    for frame, scored in zip_longest(frames, original_point_scores(tester)):
+        if frame is None or scored is None or frame.name != scored[1]:
+            raise ValueError("SemanticKITTI TTA frames differ from the registered split order")
+        xyz = SEMANTICKITTI.read_points(frame.lidar)[:, :3]
+        target = sk.labels(frame, len(xyz))
+        if not np.array_equal(scored[3], target):
+            raise ValueError(f"{frame.name}: SemanticKITTI original labels differ from TTA labels")
+        cams, visible, _ = frame_geometry(frame, xyz, color_root)
+        report.add(xyz, cams, SEMANTICKITTI.front, visible, SEMANTICKITTI.cameras, retained,
+                   target, scored[2].argmax(-1).cpu().numpy())
+    groups = report.result()
+    return {"frames": len(frames), "classes": list(sk.CLASSES), "groups": groups,
+            **groups["all"]["segmentation"]}
+
+
+def configure(cfg, root, color_root, mode, limit):
+    if (cfg.data.num_classes, tuple(cfg.data.names), cfg.data.ignore_index) != (19, sk.CLASSES, -1):
+        raise ValueError("SemanticKITTI needs the pinned native 19-class configuration")
+    for name in ("train", "val", "test"):
+        split = cfg.data[name]
+        split.update(type="LabSemanticKITTIDataset", data_root=str(root), with_images=mode != "ptv3",
+                     color_root=str(color_root) if color_root else None, image_off=mode == "ditr_off")
+    cfg.data.test.update(split="val", limit=limit)
+    cfg.hooks = [hook for hook in cfg.hooks if hook["type"] != "PreciseEvaluator"]
+    for hook in cfg.hooks:
+        if hook["type"] == "CheckpointLoader":
+            hook["strict"] = True
+
+
+def run(args, root, color_root, source, output):
+    from pointcept.engines.defaults import default_config_parser, default_setup
+    from pointcept.utils.env import set_seed
+
+    sk.register_dataset()
+    training = args.action == "train"
+    mode = "ptv3" if args.mode == "ptv3" else "ditr"
+    config = source / "configs/semantic_kitti" / CONFIGS[mode]
+    cfg = default_config_parser(str(config), {
+        "save_path": str(output), "weight": str(args.weight) if args.weight else None,
+        "seed": SEED, "epoch": args.epochs, "eval_epoch": args.epochs,
+        "batch_size": args.batch_size, "num_worker": args.workers, "wandb_project": None,
+        "evaluate": False,
+    })
+    configure(cfg, root, color_root, args.mode, args.limit)
+    cfg = default_setup(cfg)
+    if training:
+        # Full training is one pass per registered epoch under the pinned scheduler.
+        set_seed(SEED)
+    cfg.dump(str(output / "config.py"))
+    if training:
+        from pointcept.engines.train import TRAINERS
+
+        trainer = TRAINERS.build(dict(type=cfg.train.type, cfg=cfg))
+        trainer.train()
+        weight = output / "model/model_last.pth"
+        if not weight.is_file():
+            raise RuntimeError("Upstream trainer returned without a final checkpoint")
+        return {"epochs": args.epochs, "training_frames": len(trainer.train_loader.dataset),
+                "scheduled_batches": len(trainer.train_loader) * args.epochs, "checkpoint": "model/model_last.pth"}
+    from pointcept.engines.test import SemSegTester
+
+    return stream(SemSegTester(cfg=cfg), sk.scans(root, "val")[:args.limit], color_root, args.mode)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("inspect", "train", "evaluate"))
+    parser.add_argument("--paths", default="configs/paths.local.json")
+    parser.add_argument("--mode", choices=("ditr", "ptv3", "ditr_off"), default="ditr")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--gpu", choices=("0", "1"))
+    parser.add_argument("--after", type=Path, help="Wait for the registered active GPU campaign to finish")
+    parser.add_argument("--weight", type=Path)
+    parser.add_argument("--epochs", type=int, default=50)
+    parser.add_argument("--batch-size", type=int, default=6)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--limit", type=int, help="Inspect/evaluate a real prefix for smoke tests")
+    parser.add_argument("--preview", action="store_true")
+    args = parser.parse_args()
+    if min(args.epochs, args.batch_size) < 1 or args.workers < 0 or (args.limit is not None and args.limit < 1):
+        parser.error("Expected positive budget, optional positive limit and nonnegative workers")
+    if args.action == "train" and (args.mode == "ditr_off" or args.limit is not None):
+        parser.error("Train full native splits with DITR or independent PTv3")
+    if not args.preview and (args.out is None or (args.action != "inspect" and (not args.gpu or not args.after))):
+        parser.error("Outputs require --out, and GPU jobs additionally require --gpu and --after")
+    if not args.preview and args.action == "evaluate" and not args.weight:
+        parser.error("Evaluation requires a native matching checkpoint")
+    if args.weight:
+        args.weight = args.weight.resolve(strict=True)
+    if args.preview:
+        print(json.dumps({"action": args.action, "mode": args.mode, "seed": SEED, "upstream_commit": UPSTREAM,
+                          "config": CONFIGS["ptv3" if args.mode == "ptv3" else "ditr"], "epochs": args.epochs,
+                          "batch_size": args.batch_size, "workers": args.workers,
+                          "splits": sk.SPLITS, "classes": sk.CLASSES, "limit": args.limit}, indent=2))
+        return
+    paths = read_json(args.paths)
+    root = sk.sequences(paths["semantickitti_root"])
+    color = sk.sequences(paths["semantickitti_color_root"]) if paths.get("semantickitti_color_root") else None
+    lab = git_state(Path(__file__).resolve().parents[1])
+    gpu = args.action != "inspect"
+    if gpu:
+        from .campaign import project_gpu_lock, validate_server_output, wait_for_prior
+
+        validate_server_output(args.out)
+        source = Path(paths["ditr_root"]).resolve(strict=True)
+        upstream = git_state(source)
+        if upstream != {"sha": UPSTREAM, "dirty": ""}:
+            raise ValueError(f"Native benchmark requires a clean, pinned DITR checkout at {UPSTREAM}")
+        prior = args.after.resolve(strict=True)
+        validate_server_output(prior)
+    output = fresh_dir(args.out)
+    started = perf_counter()
+    try:
+        if gpu:
+            wait_for_prior(prior, output)
+        with project_gpu_lock(output) if gpu else nullcontext():
+            write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
+            if gpu:
+                os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
+                os.environ["HF_HUB_OFFLINE"] = "1"
+                os.environ["NO_ALBUMENTATIONS_UPDATE"] = "1"
+                os.environ["HF_HOME"] = paths["hf_cache"]
+                os.environ["TORCHINDUCTOR_CACHE_DIR"] = str(output / "compile_cache")
+                sys.path.insert(0, str(source))
+                os.chdir(source)
+                result = run(args, root, color, source, output)
+            else:
+                result = inspect(root, color, args.limit)
+            result.update(experiment="EXP-HET-P2-SK", action=args.action, mode=args.mode, seed=SEED,
+                          execution=lab, upstream=upstream if gpu else None, weight=str(args.weight) if args.weight else None,
+                          physical_gpu=args.gpu, wall_seconds=perf_counter() - started)
+            write_json(output / "summary.json", result)
+            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+    except BaseException as error:
+        write_json(output / "status.json", {"status": "failed", "ended_at": timestamp(), "error": str(error)})
+        raise
+
+
+if __name__ == "__main__":
+    main()

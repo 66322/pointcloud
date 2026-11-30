@@ -1,5 +1,11 @@
 # DITR实验总表
 
+## 12 月 1 日 Phase 5 异构传感器与有限视觉覆盖
+
+在同一批原始点比较固定前视、随机一路、全六路训练以及独立 PTv3。记录各条件几何覆盖、全点、固定参考盲区、距离、方位和逐类指标。先用已有权重评方向和视角子集，再用两个训练预算层次核对。传播、独立点云能力保护、因果历史和覆盖率–蒸馏曲线按单机制设计推进。[七个问题与实验编号](research/sensor_heterogeneity_202611/PHASE5.md#问题与实验编号)
+
+SemanticSTF 验证 250 帧的本地 CPU 前视覆盖为 7.91%（全点）、8.80%（有效标签）和 9.62%（九共同类）。nuScenes 全量覆盖及新增 GPU 性能待实际回执。保留 100 帧和 6,019 帧历史结果的各自协议。[原始统计](../records/experiments/het_d1_semanticstf_val_20261201/README.md) · [实现状态](EXPERIMENT_MATRIX.md#2026-12-01-phase-5-接续)
+
 > **第三阶段科研深化与统一实验蓝图（2026-11-30）**：在保留下述所有历史基线、两轮/十轮配置与既有回执的前提下，已完成基于 61 篇文献与 `B1–B25` 突破方向库的六阶段统一实验设计，详见 [研究问题与方案总表](research/literature_202611/12_research_problems_and_master_table.md) 与 [统一六阶段实验体系](research/literature_202611/15_unified_experiment_system_and_plan.md)。当前仅更新规划文档，未修改训练代码或启动服务器任务。
 
 ## 11 月 30 日第四阶段代码复审

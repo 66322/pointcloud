@@ -6,6 +6,7 @@ import numpy as np
 
 from .common import read_json
 from .proposal_data import prepare_frame
+from .sensor_profile import SEMANTICSTF
 
 # Raw SemanticSTF -> pinned nuScenes train ID. All other GT is excluded.
 COMMON = {1: 3, 2: 1, 3: 5, 4: 9, 6: 6, 9: 10, 11: 12, 15: 15, 17: 13}
@@ -61,20 +62,24 @@ def calibration(root):
                           "camera_intrinsics": projection[:, :3]}}, (intr["height"], intr["width"])
 
 
-def labels(root, name):
+def raw_labels(root, name):
     raw = np.fromfile(Path(root) / "val/labels" / (name + ".label"), dtype="<u4") & 0xffff
     if raw.size and raw.max() > 20:
         raise ValueError("SemanticSTF label outside the supplied 0–20 dictionary")
+    return raw
+
+
+def labels(root, name):
     table = np.full(21, -1, dtype=np.int64)
     for src, dst in COMMON.items():
         table[src] = dst
-    return table[raw]
+    return table[raw_labels(root, name)]
 
 
 def read_frame(root, name, cameras, hw):
     from PIL import Image
     folder = Path(root) / "val"
-    points = np.fromfile(folder / "velodyne" / (name + ".bin"), dtype="<f4").reshape(-1, 5)
+    points = SEMANTICSTF.read_points(folder / "velodyne" / (name + ".bin"))
     segment = labels(root, name)
     if len(points) != len(segment) or not len(points):
         raise ValueError("SemanticSTF point/label length mismatch or empty frame")

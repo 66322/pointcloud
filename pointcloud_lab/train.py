@@ -108,6 +108,10 @@ def main():
             raise ValueError("Training split is empty")
         context = mp.get_context("spawn")
         epoch_value = context.Value("q", 0)
+        if protocol.get("het_training"):
+            from .het_coverage import NamedCameraReader
+
+            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, protocol["het_training"], epoch_value)
         paired = PairedDataset(dataset, epoch_value, protocol["seed"])
         loader_kwargs = dict(
             dataset=paired, batch_size=protocol["batch_size"],

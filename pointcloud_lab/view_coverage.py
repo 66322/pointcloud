@@ -20,6 +20,8 @@ def previous_coordinates(xyz, current, previous):
 
 
 def projected_views(xyz, cameras, names, data_root):
+    if not names:
+        return np.empty((len(xyz), 0), bool), np.empty((len(xyz), 0), float)
     masks, distances = [], []
     for name in names:
         cam = cameras[name]

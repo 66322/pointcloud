@@ -80,12 +80,15 @@ def partial_camera_data(data, generator, *, switched, available_views):
     offsets = data.get("unmix3d_offset", data["offset"]).long()
     lengths = offsets.diff(prepend=offsets.new_zeros(1))
     shape = (len(offsets), available_views)
-    # The partial arm always has at least one camera and never has all cameras.
+    if data["image_mask"].shape[1] != available_views:
+        raise ValueError("Available camera count differs from point-mask columns")
+    # With one source view, its only strict subset is empty.
     if available_views < 2:
-        raise ValueError("Paired missing-view training requires two or more source cameras")
-    keep_count = torch.randint(1, available_views, (len(offsets), 1), generator=generator)
-    order = torch.rand(shape, generator=generator).argsort(dim=1).argsort(dim=1)
-    keep = order < keep_count
+        keep = torch.zeros(shape, dtype=torch.bool)
+    else:
+        keep_count = torch.randint(1, available_views, (len(offsets), 1), generator=generator)
+        order = torch.rand(shape, generator=generator).argsort(dim=1).argsort(dim=1)
+        keep = order < keep_count
     if switched:
         draw = torch.rand((len(offsets), 1), generator=generator)
         keep = (keep & (draw >= 1 / 3)) | (draw >= 2 / 3)

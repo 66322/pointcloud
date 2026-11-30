@@ -4,6 +4,7 @@ from functools import partial
 import numpy as np
 
 from .common import resolve_raw
+from .sensor_profile import NUSCENES
 from .phase4_methods import (
     BACKBONE_METHODS, DEPTH_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RAW_DEPTH_METHODS,
     RING_METHODS, SMALL_UPSAMPLING_METHODS, TEMPORAL_METHODS,
@@ -95,10 +96,11 @@ class BuildRawDepthBuffer:
 class PointMetadataReader:
     """Carry optical-axis depth or native LiDAR ring/index with the raw points."""
 
-    def __init__(self, dataset, method, cached=None):
+    def __init__(self, dataset, method, cached=None, *, sensor=NUSCENES):
         self.dataset = dataset
         self.reader = cached if cached is not None else partial(type(dataset).get_data, dataset)
         self.method = method
+        self.sensor = sensor
 
     def __call__(self, index):
         raw = self.reader(index)
@@ -109,14 +111,17 @@ class PointMetadataReader:
                 optical_axis = np.asarray(camera["sensor2lidar_rotation"])[:, 2]
                 origin = np.asarray(camera["sensor2lidar_translation"])
                 depth.append((raw["coord"] - origin) @ optical_axis)
-            raw["lab_depth"] = np.stack(depth, axis=1).astype(np.float32)
+            raw["lab_depth"] = (np.stack(depth, axis=1).astype(np.float32) if depth
+                                else np.empty((len(raw["coord"]), 0), dtype=np.float32))
         if self.method in RING_METHODS:
             path = resolve_raw(self.dataset.data_root, info["lidar_path"])
-            points = np.memmap(path, dtype=np.float32, mode="r").reshape(-1, 5)
-            rings = np.asarray(points[:, 4])
+            if self.sensor.ring_column is None or self.sensor.lidar_lines is None:
+                raise ValueError(f"{self.sensor.name} has no declared native ring field")
+            points = np.memmap(path, dtype="<f4", mode="r").reshape(-1, self.sensor.point_columns)
+            rings = np.asarray(points[:, self.sensor.ring_column])
             if len(rings) != len(raw["coord"]) or np.any(~np.isfinite(rings)) or np.any(
-                    (rings < 0) | (rings >= 32) | (rings != np.floor(rings))):
-                raise ValueError("Invalid nuScenes ring IDs or raw point alignment")
+                    (rings < 0) | (rings >= self.sensor.lidar_lines) | (rings != np.floor(rings))):
+                raise ValueError(f"Invalid {self.sensor.name} ring IDs or raw point alignment")
             raw["lab_ring"] = rings.astype(np.int64)
             raw["lab_scan_index"] = np.arange(len(rings), dtype=np.int64)
         return raw
@@ -176,7 +181,7 @@ class ImmutableImages(np.ndarray):
         return self
 
 
-def previous_images(xyz, current, previous, data_root, output_hw=PAST_IMAGE_HW):
+def previous_images(xyz, current, previous, data_root, output_hw=PAST_IMAGE_HW, *, max_age_seconds=1.5):
     from PIL import Image
     from .geometry import project
     from .view_coverage import previous_coordinates
@@ -197,7 +202,7 @@ def previous_images(xyz, current, previous, data_root, output_hw=PAST_IMAGE_HW):
             if camera is None:
                 continue
             age = (current_us - camera["timestamp"]) / 1_000_000
-            if not 0 < age < 1.5:
+            if not 0 < age < max_age_seconds:
                 continue
             with Image.open(resolve_raw(data_root, camera["data_path"])) as source:
                 src_w, src_h = source.size

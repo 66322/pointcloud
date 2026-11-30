@@ -45,6 +45,16 @@ def diagnostic_jobs(stage, config, output, prerequisites=()):
                          output=str(output / "jobs" / identifier), **settings))
         return identifier
 
+    if stage in {"EXP-HET-D0", "EXP-HET-D1"}:
+        add("coverage", "het_coverage", "cpu_diag", dataset="nuscenes" if stage == "EXP-HET-D0" else "semanticstf")
+        return jobs
+    if stage in {"EXP-HET-D2", "EXP-HET-D2-CLEAN"}:
+        from .het_coverage import CONDITIONS
+
+        for condition in CONDITIONS:
+            if (condition == "clean") == (stage == "EXP-HET-D2-CLEAN"):
+                add(condition, "het_eval", "diag_eval", het_condition=condition)
+        return jobs
     if stage == "EXP-D4":
         for outage in ("current-only", "persistent"):
             add(f"triple_a_{outage}", "view_coverage", "cpu_diag", outage=outage)
@@ -100,6 +110,14 @@ def command(job, output, by_id):
     base = [sys.executable, "-u", "-m"]
     task = job["diagnostic"]
     here, run_paths = Path(job["output"]), output / "paths.json"
+    if task == "het_coverage":
+        return base + ["pointcloud_lab.het_coverage", "--paths", str(run_paths),
+                       "--dataset", job["dataset"], "--out", str(here)]
+    if task == "het_eval":
+        return base + ["pointcloud_lab.evaluate", "--paths", str(run_paths),
+                       "--experiment", str(output / "code/configs/experiments/default_assignment.json"),
+                       "--tokens", str(output / "tokens.json"), "--expected-frames", "6019", "--gpu", job["gpu"],
+                       "--out", str(here), "--metrics-only", "--het-condition", job["het_condition"]]
     if task == "view_coverage":
         return base + ["pointcloud_lab.view_coverage", "--paths", str(run_paths),
                        "--tokens", str(output / "tokens.json"), "--condition", "triple_a",

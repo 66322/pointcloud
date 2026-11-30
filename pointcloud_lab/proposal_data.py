@@ -5,6 +5,7 @@ import zlib
 import numpy as np
 
 from .eval_conditions import ALIGN, CONDITIONS, MISSING, QUALITY, RING, SE3_CONDITIONS
+from .sensor_profile import NUSCENES
 
 POINT_KEYS = ("lab_depth", "lab_primary")
 FRAME_KEYS = ("lab_keep", "lab_pose", "lab_depth_ok")
@@ -113,11 +114,14 @@ def corrupt_image(images, condition):
     return result
 
 
-def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration=False):
+def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration=False, neighbors=None):
     names = tuple(cameras)
-    if not names or (len(names) > 1 and set(names) != set(RING)):
-        raise ValueError(f"Expected the six named nuScenes cameras, got {names}")
-    h, w = hw
+    sizes = np.broadcast_to(np.asarray(hw), (len(names), 2))
+    if np.any(sizes <= 0):
+        raise ValueError("Expected positive image dimensions for every camera")
+    if neighbors is None:
+        neighbors = NUSCENES.neighbors if set(names) <= set(RING) else ()
+    edges = {frozenset(pair) for pair in neighbors}
     yaw = np.deg2rad(ALIGN.get(condition, 0.))
     cs, sn = np.cos(yaw), np.sin(yaw)
     yaw_rotation = np.array([[cs, 0, sn], [0, 1, 0], [-sn, 0, cs]])
@@ -127,7 +131,7 @@ def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration
     new_condition = condition in SE3_CONDITIONS or condition == "se3_train"
     if new_condition:
         from scipy.spatial.transform import Rotation
-    for cam in cameras.values():
+    for cam, (h, w) in zip(cameras.values(), sizes):
         rotation = np.asarray(cam["sensor2lidar_rotation"], dtype=np.float64)
         center = np.asarray(cam["sensor2lidar_translation"], dtype=np.float64)
         error_rot, translation = yaw_rotation, error_trans
@@ -155,23 +159,24 @@ def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration
             vectors.append(q.astype(np.float32))
             intrinsics.append(intrinsic.astype(np.float32))
             targets.append(np.concatenate((-angle, -translation @ error_rot)).astype(np.float32))
-    uv = np.stack(uvs, axis=1)
-    mask = np.stack(masks, axis=1)
-    radius = np.square((uv + .5) / [w, h] - .5).sum(-1)
-    primary = np.where(mask, radius, np.inf).argmin(1)
+    uv = np.stack(uvs, axis=1) if names else np.empty((len(xyz), 0, 2), np.float32)
+    mask = np.stack(masks, axis=1) if names else np.empty((len(xyz), 0), bool)
+    radius = np.square((uv + .5) / sizes[:, ::-1] - .5).sum(-1)
+    primary = np.where(mask, radius, np.inf).argmin(1) if names else np.full(len(xyz), -1)
     allowed = MISSING.get(condition, names) if keep_names is None else keep_names
     keep = np.asarray([n in allowed for n in names], dtype=bool)
     pose = np.zeros((len(names), len(names), 4), dtype=np.float32)
     for i, src in enumerate(names):
         for j, dst in enumerate(names):
-            adjacent = len(names) > 1 and (RING.index(src) - RING.index(dst)) % 6 in (1, 5)
+            adjacent = frozenset((src, dst)) in edges
             angle = axes[j] - axes[i]
             pose[i, j] = adjacent, np.sin(angle), np.cos(angle), np.linalg.norm(centers[j] - centers[i])
-    output = dict(image_coord=uv, image_mask=mask, lab_depth=np.stack(depths, axis=1),
+    output = dict(image_coord=uv, image_mask=mask, lab_depth=(np.stack(depths, axis=1) if names else uv[..., 0]),
                   lab_primary=primary, lab_keep=keep[None], lab_pose=pose[None])
     if calibration:
-        output.update(lab_camera_xyz=np.stack(vectors, axis=1), lab_camera_intrinsics=np.asarray(intrinsics)[None],
-                      lab_calib_target=np.asarray(targets)[None])
+        output.update(lab_camera_xyz=(np.stack(vectors, axis=1) if names else np.empty((len(xyz), 0, 3), np.float32)),
+                      lab_camera_intrinsics=np.asarray(intrinsics, dtype=np.float32).reshape(1, -1, 3, 3),
+                      lab_calib_target=np.asarray(targets, dtype=np.float32).reshape(1, -1, 6))
     return output
 
 
@@ -206,6 +211,10 @@ class ProposalReader:
 
 def route_groups(geometry):
     mask = geometry["image_mask"] & geometry["lab_keep"]
+    if not mask.shape[1]:
+        empty = np.zeros(len(mask), dtype=bool)
+        return {"primary": empty, "neighbor_only": empty, "fallback": ~empty,
+                "other_current_only": empty, "no_current_view": ~empty}
     primary = geometry["lab_primary"]
     direct = mask[np.arange(len(mask)), primary]
     adjacent = geometry["lab_pose"][0, primary, :, 0].astype(bool)

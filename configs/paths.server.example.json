@@ -7,5 +7,8 @@
   "config": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
   "weight": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth",
   "hf_cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache",
+  "semanticstf_root": "/home/jovyan/zzx/pointcloud_data/SemanticSTF",
+  "semantickitti_root": "/home/jovyan/zzx/pointcloud_data/SemanticKITTI",
+  "semantickitti_color_root": "/home/jovyan/zzx/pointcloud_data/SemanticKITTI_color",
   "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c"
 }

@@ -1,0 +1,14 @@
+{
+  "schema": "phase4_suite_v1",
+  "seed": 20261101,
+  "gpus": [0, 1],
+  "max_jobs_per_gpu": 1,
+  "stages": [
+    {"id": "EXP-HET-D0", "task": "diagnostics", "tier": "cpu_diag", "deps": []},
+    {"id": "EXP-HET-D1", "task": "diagnostics", "tier": "cpu_diag", "requires": ["semanticstf_root"], "deps": []},
+    {"id": "EXP-HET-D2", "task": "diagnostics", "tier": "eval_only", "deps": []},
+    {"id": "EXP-HET-D2-CLEAN", "task": "diagnostics", "tier": "eval_only", "default": false, "deps": []},
+    {"id": "EXP-HET-P1-A", "task": "het_training", "tier": "train_2ep", "default": false, "deps": [],
+      "config": "configs/training/phase5_view_training.json"}
+  ]
+}

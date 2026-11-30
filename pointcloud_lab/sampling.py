@@ -19,16 +19,16 @@ class LocalTokenAttention(nn.Module):
     Project keys once per feature map. Checkpoint each point chunk so training
     does not retain N*9*1024 gathered visual values for backward.
     """
-    def __init__(self, channels, hidden=32, chunk_size=2048):
+    def __init__(self, channels, hidden=32, chunk_size=2048, point_channels=4):
         super().__init__()
-        self.query = nn.Linear(4, hidden)
+        self.query = nn.Linear(point_channels, hidden)
         self.key = nn.Linear(channels, hidden)
         self.alpha = nn.Parameter(torch.zeros(()))
         self.chunk_size = chunk_size
 
     def _chunk(self, point_features, image, keys, xy):
-        if point_features.shape[-1] != 4:
-            raise ValueError("Local query expects nuScenes xyz+strength (four features)")
+        if point_features.shape[-1] != self.query.in_features:
+            raise ValueError("Local query input differs from the configured point feature width")
         offsets = xy.new_tensor([(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1)])
         candidate = xy[:, None, :] + offsets[None, :, :]
         height, width = image.shape[-2:]

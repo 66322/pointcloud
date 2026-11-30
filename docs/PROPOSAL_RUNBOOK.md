@@ -10,6 +10,102 @@
 
 上限按新建队列计算。匹配的原生队列产物从已有记录复用。三个入口都只用一个训练种子。完整验证按相同的最后权重、6,019 帧和 TTA 运行。单种子记录差值，后续复核只选有依据的候选和直接对照。外部天气和其余开题原型可按研究问题另列配置。[历史 14 模型规划与旧运行手册](https://github.com/66322/pointcloud/blob/5a79e3cf2787c6beeb1e1a00b82c35d579ec140b/docs/PROPOSAL_RUNBOOK.md)
 
+## Phase 5 异构传感器与有限视觉覆盖
+
+### Phase 4 冻结队列只读核查
+
+从独立检出运行以下命令。它会核对当前静态表、冻结选择、任务状态和逐个诊断产物，并在最后检测读取期间队列是否更新。审查 JSON 后归档轻量回执。`current_only` 与 `frozen_only` 是 ID 差，按冻结计划、资源门控与复用记录再解释。[去重依据](../records/analyses/phase5_phase4_reuse_20261201.md)
+
+~~~bash
+set -euo pipefail
+project=/home/jovyan/zzx/pointcloud
+phase5=/home/jovyan/zzx/pointcloud_phase5
+git clone --branch main https://github.com/66322/pointcloud.git "$phase5"
+cd "$phase5"
+cp "$project/configs/paths.local.json" configs/paths.local.json
+ln -s "$project/runs" runs
+prior="$project/runs/phase4_full_20261130_r01"
+CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.phase4_audit --run "$prior"
+~~~
+
+独立检出已存在时，在该检出目录内执行 `git pull --ff-only` 后从最后两行继续。路径配置按数据部署补齐。[路径示例](../configs/paths.server.example.json)
+
+### CPU 几何覆盖和数据准备
+
+新结果写入独立目录。D1 已归档 250 帧，本地包或标定更新时才复算。D0 有已核对的 clean 预测时，选第二个启动块，汇总覆盖率与性能只读一遍完整验证。无缓存时选第一个，完成纯几何统计。下面的长任务用同一 run ID 前缀和不同输出，二选一。
+
+~~~bash
+suite=configs/training/phase5_heterogeneous_suite.json
+python -m pointcloud_lab.campaign --plan "$suite" --preview
+bash scripts/start_campaign.sh phase5_het_d0_20261201_r01 --plan "$suite" --group EXP-HET-D0
+~~~
+
+~~~bash
+cache=$(python -c 'import json; print(json.load(open("configs/paths.local.json"))["baseline_predictions"])')
+run=phase5_het_d0_cache_20261201_r01
+mkdir -p runs/_launch
+mkdir "runs/_launch/$run"
+CUDA_VISIBLE_DEVICES='' nohup python -u -m pointcloud_lab.het_coverage --dataset nuscenes \
+  --paths configs/paths.local.json --confirmed-baseline-predictions "$cache" --out "runs/$run" \
+  > "runs/_launch/$run/console.log" 2>&1 < /dev/null &
+echo "$!" > "runs/_launch/$run/pid"
+~~~
+
+SemanticKITTI 优先在 `/home/jovyan/zzx/pointcloud_data/` 下准备原始包。登录 KITTI Odometry 下载 Velodyne（80 GB）、彩色相机（65 GB）和标定（约 1 MB），单扫标签约 179 MB。标签、标定和点云解压到共同的 `dataset/sequences`，RGB 可单独解压，保留 `image_2` 与 `times.txt`。`semantickitti_color_root` 留空时从主目录同一序列读图。下载和解压并存按约 300 GB 的工程预算核查实际空间。前视图使用原生标定和尺寸，固定网络尺寸沿用 DITR 配置。官方单扫使用训练 00–07、09–10，验证 08，测试 11–21，19 类 mIoU。正式测试按官方 API 做 train-ID 逆映射和逐点提交；此入口输出本地验证指标。[KITTI Odometry](https://www.cvlibs.net/datasets/kitti/eval_odometry.php) · [SemanticKITTI 下载](https://semantic-kitti.org/dataset) · [评测与提交](https://semantic-kitti.org/tasks.html) · [官方 API](https://github.com/PRBonn/semantic-kitti-api)
+
+SemanticKITTI DITR 基准使用作者 ViT-L 权重及其固定配置版本。源代码为 `f66d1dadb82e97ded7750567a043e4783305b01c`，可放独立工作树并在路径配置指向该根。原生冻结 DINO 需要本地缓存 `vit_large_patch14_reg4_dinov2`，现有 nuScenes 合并权重保留原用途。独立 PTv3 配置允许从头训练，或明确提供匹配的 19 类权重。两个训练条件采用同样的单卡 batch、轮数、种子和作者 AdamW/OneCycle 配方。运行依赖现有 Pointcept PyTorch/CUDA、spconv、FlashAttention、torch-scatter、timm 与图像处理依赖。完整训练保存滚动 `model_last.pth`。轮数和有效批次数进入回执。[作者代码与依赖](https://github.com/RWTHVision/ditr/tree/f66d1dadb82e97ded7750567a043e4783305b01c) · [作者 SemanticKITTI 权重与配置](https://huggingface.co/rwthvision/ditr/tree/main/semantic_kitti/semseg-ptv3_dino-L)
+
+| 后续数据 | 下载与评测准备 |
+|---|---|
+| SemanticSTF | 复用已解包的 250 帧 val、`val/val.txt`、左相机 RGB 和校正标定。几何统计按原生有效点和九共同类分别计算。扩展原生训练时沿用官方划分和原生映射。部署若缺 RGB 或标定，按帧配对原始 STF。[SemanticSTF 发布](https://github.com/xiaoaoran/SemanticSTF#dataset) · [原始 STF](https://github.com/princeton-computational-imaging/SeeingThroughFog) |
+| Waymo | 先申请 Perception 数据许可。固定版本后仅下载有语义标注的片段和必要 Parquet 表（LiDAR、语义、相机影像/投影、校准、pose）；依据对象清单统计容量。先复核 TOP LiDAR、return 和官方类别/忽略规则，独立记录保长宽比与裁顶的覆盖差。需维护独立 Waymo SDK 依赖。[官方数据与下载](https://waymo.com/open/) · [官方 3D 语义教程](https://github.com/waymo-research/waymo-open-dataset/blob/master/tutorial/tutorial_3d_semseg.ipynb) |
+| ScanNet200 | 先提交 ScanNet 数据协议。取官方 train/val 划分、带语义的网格、RGB-D、内参和帧位姿，按授权分批核算 `.sens` 与缓存空间。按官方 ScanNet200 类表、mesh 顶点和评测脚本核验，深度过滤后再测历史覆盖。DITR 公开权重可作为原生参照。[ScanNet 数据协议](https://www.scan-net.org/ScanNet/) · [ScanNet200 评测](https://github.com/ScanNet/ScanNet/tree/master/BenchmarkScripts/ScanNet200) · [DITR 权重](https://huggingface.co/rwthvision/ditr/tree/main/scannet200) |
+
+~~~bash
+run=phase5_het_sk_inputs_20261201_r01
+CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.semantic_kitti_benchmark inspect \
+  --paths configs/paths.local.json --limit 1 --out "runs/$run"
+~~~
+
+### 使用 GPU 0 和 1 的后续队列
+
+拿到 Phase 4 终态及诊断回执后，优先核查同权重、同视角、同 TTA 的历史结果。确认缺哪项再选正式组。需要全六路 D2 补跑时加入 `--group EXP-HET-D2-CLEAN`。`--after` 等待既有控制器和批次，多个 Phase 5 组由同一控制器派发。固定前视、随机一路与完整六路都评同一矩阵，独立 PTv3 只推理一次。
+
+~~~bash
+suite=configs/training/phase5_heterogeneous_suite.json
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-D2 --group EXP-HET-P1-A --preview
+bash scripts/start_campaign.sh phase5_het_gpu_20261201_r01 --plan "$suite" \
+  --group EXP-HET-D2 --group EXP-HET-P1-A --after "$prior"
+~~~
+
+原生 SemanticKITTI 另跑，`prior` 指已先执行的 Phase 5 GPU 批次，或直接指实际最后一批现有 GPU 作业。以作者对应权重完成一次真实验证帧检查，通过后移除 `--limit 1`，用新的 run ID 进行完整验证。`--mode ditr_off` 同一权重遮蔽图像，`--mode ptv3` 加载独立点云权重。
+
+~~~bash
+run=phase5_het_sk_ditr_smoke_20261201_r01
+prior=/home/jovyan/zzx/pointcloud/runs/phase5_het_gpu_20261201_r01
+weight=/home/jovyan/zzx/pointcloud_repro/weights/semantic_kitti/semseg-ptv3_dino-L/model/model_best.pth
+mkdir -p runs/_launch
+mkdir "runs/_launch/$run"
+CUDA_VISIBLE_DEVICES=0 nohup python -u -m pointcloud_lab.semantic_kitti_benchmark evaluate --mode ditr \
+  --paths configs/paths.local.json --weight "$weight" --after "$prior" --gpu 0 --limit 1 --out "runs/$run" \
+  > "runs/_launch/$run/console.log" 2>&1 < /dev/null &
+echo "$!" > "runs/_launch/$run/pid"
+~~~
+
+独立训练示例以纯 PTv3 为例。选择 `--mode ditr` 和新 run ID 执行同预算融合对照。两轮初筛用 `--epochs 2`，保留充分训练的独立 run。
+
+~~~bash
+run=phase5_het_sk_ptv3_20261201_r01
+prior=/home/jovyan/zzx/pointcloud/runs/phase5_het_sk_ditr_smoke_20261201_r01
+mkdir -p runs/_launch
+mkdir "runs/_launch/$run"
+CUDA_VISIBLE_DEVICES=0 nohup python -u -m pointcloud_lab.semantic_kitti_benchmark train --mode ptv3 \
+  --paths configs/paths.local.json --after "$prior" --gpu 0 --epochs 50 --batch-size 6 --out "runs/$run" \
+  > "runs/_launch/$run/console.log" 2>&1 < /dev/null &
+echo "$!" > "runs/_launch/$run/pid"
+~~~
+
 ## 第四阶段统一队列与验证
 
 已暂停队列优先按[短训测速与原队列恢复](RESOURCE_EXPERIMENT_RUNBOOK.md#phase-4-暂停后恢复训练吞吐)选择加载资源并继续原运行目录。

@@ -16,7 +16,8 @@ METHODS = ("control", "gate", "mean", "camera_dropout",
 def validate_protocol(protocol):
     fields = {"id", "epochs", "batch_size", "workers", "prefetch_factor", "seed",
               "max_lr", "block_lr_ratio", "gate_hidden", "camera_dropout", "methods"}
-    if not fields.issubset(protocol) or set(protocol) - fields - {"profile_steps", "proposal_inputs", "proposal_training"}:
+    if not fields.issubset(protocol) or set(protocol) - fields - {"profile_steps", "proposal_inputs", "proposal_training",
+                                                                  "het_training"}:
         raise ValueError(f"Training protocol keys must be {sorted(fields)}")
     for key in ("epochs", "batch_size", "prefetch_factor", "gate_hidden"):
         if not isinstance(protocol[key], int) or protocol[key] < 1:
@@ -30,6 +31,9 @@ def validate_protocol(protocol):
     if not 0 < protocol["camera_dropout"] < 1:
         raise ValueError("camera_dropout must be between zero and one")
     methods = protocol["methods"]
+    if "het_training" in protocol and (protocol["het_training"] not in {"only_front", "random_one"}
+                                       or methods != ["control"] or protocol.get("proposal_inputs")):
+        raise ValueError("Named Phase 5 training requires the original fusion control architecture")
     if "proposal_inputs" in protocol and protocol["proposal_inputs"] is not True:
         raise ValueError("proposal_inputs must be true when supplied")
     if "proposal_training" in protocol and (

@@ -64,6 +64,8 @@ def depth_buffer(xy, z, valid, h, w):
 
 
 def view_selection(uv, valid, keep, primary, pose, h, w, allow_neighbors):
+    if not valid.shape[1]:
+        return torch.full_like(primary, -1), torch.zeros_like(primary, dtype=torch.bool)
     rows = torch.arange(len(primary), device=primary.device)
     available = valid & keep
     current = available[rows, primary]
@@ -262,7 +264,7 @@ class ProposalFusion(nn.Module):
             s = slice(start, end)
             keep = data["lab_keep"][b]
             fields = (data["image_coord"][s], data["image_mask"][s], data["lab_depth"][s], data["lab_primary"][s])
-            if self.method in CALIBRATION_METHODS:
+            if self.method in CALIBRATION_METHODS and len(keep):
                 target = data.get("lab_calib_target")
                 corrected, loss = self.calibrate(p[s], maps[b], patch, data["lab_camera_xyz"][s],
                                                  data["lab_camera_intrinsics"][b],
@@ -314,7 +316,7 @@ def point_only_unpool(self, point):
 
 def encode_views(encoder, extract, data, full_teacher):
     image, keep = data["image"], data["lab_keep"].bool()
-    if full_teacher or keep.all():
+    if image.shape[1] and (full_teacher or keep.all()):
         maps, _, patch = extract(encoder, data)
         return maps, patch
     b, v, _, h, w = image.shape

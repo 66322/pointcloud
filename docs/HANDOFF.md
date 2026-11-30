@@ -1,5 +1,12 @@
 # 两台电脑的当前交接记录
 
+## 2026 年 12 月 1 日 Phase 5 异构传感器接续
+
+- 专项分支 `survey/heterogeneous-sensor-fov` 的 `7c153aa` 已进入 main。七个问题、固定点集和共同测试矩阵见 [Phase 5 协议](research/sensor_heterogeneity_202611/PHASE5.md)。
+- EXP-HET-D1 已用本地 SemanticSTF 250 帧实测，全部原始点覆盖 7.91%，有效标签点 8.80%，九共同类 9.62%。[统计与回执](../records/experiments/het_d1_semanticstf_val_20261201/README.md)
+- 本地实现了 EXP-HET-D0 CPU、D2 既有权重流式 TTA、P1-A 四组同预算计划和 SemanticKITTI 原生 DITR/PTv3 基准。D0 全量、D2、P1-A 真实 GPU 和 SemanticKITTI 真实数据尚待核验。[执行命令](PROPOSAL_RUNBOOK.md#phase-5-异构传感器与有限视觉覆盖)
+- `phase4_full_20261130_r01` 的 695 项、208 项训练和 49 项前置诊断为历史回执。新增只读核查可对比冻结任务、资源选择和每个诊断产物，仍待返回实际服务器 JSON。[核查及复用边界](../records/analyses/phase5_phase4_reuse_20261201.md)
+
 ## 2026 年 11 月 30 日 Phase 4 取数等待
 
 - 用户回执为 `phase4_full_20261130_r01` 共 695 项、208 项训练，两张 H800 已暂停。已有第 1,560 步记录，现行约 0.60 秒/步、取数等待 120–200 ms。历史 H100 日志约 0.458–0.463 秒/步，累计取数等待约 13–17 ms。

@@ -79,9 +79,10 @@ class ExactGeometryPropagation(nn.Module):
 class PointVoxelRangeInteraction(nn.Module):
     """Interactions between sparse voxel and native ring/azimuth cells at a point."""
 
-    def __init__(self, channels, bins=512):
+    def __init__(self, channels, bins=512, ring_count=32):
         super().__init__()
         self.bins = bins
+        self.ring_count = ring_count
         hidden = min(channels, 64)
         self.compress = nn.Linear(channels, hidden)
         self.update = nn.Linear(hidden * 5, channels)
@@ -96,10 +97,10 @@ class PointVoxelRangeInteraction(nn.Module):
         yaw = torch.atan2(xyz[:, 1].float(), xyz[:, 0].float())
         azimuth = ((yaw + torch.pi) * (self.bins / (2 * torch.pi))).long() % self.bins
         ring = ring.long()
-        if ring.shape != azimuth.shape or (ring.numel() and ((ring < 0) | (ring >= 32)).any()):
-            raise ValueError("Point/voxel/range interaction requires the native 32 LiDAR rings")
+        if ring.shape != azimuth.shape or ((ring < 0) | (ring >= self.ring_count)).any():
+            raise ValueError(f"Point/voxel/range interaction requires native IDs in [0, {self.ring_count})")
         index = ring * self.bins + azimuth
-        size = 32 * self.bins
+        size = self.ring_count * self.bins
         density = x.new_zeros(size).index_add_(0, index, torch.ones_like(yaw))
         atlas = x.new_zeros(size, x.shape[1]).index_add_(0, index, x) / density.clamp_min(1)[:, None]
         neighbors = [atlas[ring * self.bins + ((azimuth + shift) % self.bins)] for shift in (-1, 0, 1)]

@@ -45,6 +45,8 @@ def main():
     parser.add_argument("--calibration-samples-per-frame", type=int,
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
+    parser.add_argument("--het-condition", choices=("clean", "only_front", "only_back", "random_one",
+                                                     "triple_a", "triple_b", "none", "point_only"))
     parser.add_argument("--allow-upstream-drift", action="store_true",
                         help="Compatibility option; upstream commit is now recorded, not gated")
     args = parser.parse_args()
@@ -56,7 +58,11 @@ def main():
         parser.error("Use an independent complete-camera local-occlusion condition")
     if args.resume_temporal and args.ordered_memory_config is None:
         parser.error("Temporal resume requires the saved ordered memory protocol")
-    if args.metrics_only and (not args.trained_run or args.ordered_memory_config
+    if args.het_condition and (not args.metrics_only or args.camera_count != 6 or args.pixel_shift_x
+                               or args.single_augmentation or args.injection_stages != "all"
+                               or args.counterfactual or args.proposal_condition or args.local_occlusion):
+        parser.error("Phase 5 requires streaming with its registered full-TTA input condition")
+    if args.metrics_only and ((not args.trained_run and not args.het_condition) or args.ordered_memory_config
                               or args.reference_predictions or args.calibration_samples_per_frame is not None
                               or args.feature_audit):
         parser.error("Streaming metrics require an independent native trained-checkpoint evaluation")
@@ -93,6 +99,8 @@ def main():
     camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
     phase4 = bool(trained and trained["method"] in PHASE4_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
+    if args.het_condition and ((args.het_condition == "point_only") != point_only or proposal):
+        raise ValueError("Phase 5 needs a native fusion checkpoint or a registered point-only checkpoint")
     condition = args.proposal_condition or "clean"
     external = condition == "stf_val"
     if args.metrics_only and proposal and not external and not camera_calibration:
@@ -121,6 +129,8 @@ def main():
     if set(experiment) - allowed:
         raise ValueError("Unrecognized experiment keys")
     mode = experiment.get("assignment", "official")
+    if args.het_condition and mode != "official":
+        raise ValueError("Phase 5 uses official image assignment with a named camera mask")
     if mode not in {"official", "last", "first", "mean", "zero_features"}:
         raise ValueError("Unsupported assignment")
     if mode == "official" and any(experiment.get(k, v) != v
@@ -304,6 +314,10 @@ def main():
                     elif phase4 and trained["method"] in TEMPORAL_METHODS:
                         dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), cached,
                                                            full_infos, read_images=trained["method"] in PAST_IMAGE_METHODS)
+                    if args.het_condition and not point_only:
+                        from .het_coverage import NamedCameraReader
+
+                        dataset.get_data = NamedCameraReader(dataset, dataset.get_data, args.het_condition)
                     if class_intervention:
                         # Preserve any installed depth/history reader and the
                         # projection/point alignment of the current raw frame.
@@ -327,6 +341,10 @@ def main():
 
         evidence_condition = (proposal_condition_description(condition) if proposal
                               else condition_description(args.camera_count, args.pixel_shift_x))
+        if args.het_condition:
+            from .het_coverage import condition_description as het_description
+
+            evidence_condition = het_description(args.het_condition)
         if args.local_occlusion:
             evidence_condition["local_occlusion"] = local_occlusion_description(
                 args.local_occlusion, args.local_occlusion_fraction)
@@ -365,7 +383,11 @@ def main():
         import time
         if args.metrics_only:
             started = time.perf_counter()
-            if external:
+            if args.het_condition:
+                from .het_coverage import stream_nuscenes
+
+                result = stream_nuscenes(tester, paths, tokens, args.het_condition)
+            elif external:
                 from .proposal_metrics import stream_semanticstf
 
                 result = stream_semanticstf(tester, paths["semanticstf_root"], tokens)
