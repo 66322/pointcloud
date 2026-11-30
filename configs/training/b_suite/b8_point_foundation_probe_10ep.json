@@ -1,0 +1,28 @@
+{
+  "id": "b8_point_foundation_probe_10ep",
+  "screen_protocol": {
+    "id": "b8_point_foundation_probe_10ep",
+    "epochs": 10,
+    "batch_size": 2,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "seed": 20261101,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "methods": [
+      "control",
+      "b8_sonata_small_random", "b8_sonata_small_pretrained",
+      "b8_concerto_random", "b8_concerto_pretrained",
+      "b8_utonia_tiny_random", "b8_utonia_tiny_pretrained"
+    ]
+  },
+  "medium_epochs": 24,
+  "medium_methods": [],
+  "robust_methods": [],
+  "robust_camera_counts": [],
+  "projection_methods": [],
+  "projection_shift_x": 4.0
+}

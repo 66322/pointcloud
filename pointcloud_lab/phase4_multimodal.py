@@ -22,7 +22,8 @@ from .validity import install_isolated_injection
 PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar"}
 SYNERGY = {"b10_mscr_synergy", "b16_projected_grad"}
 FACTORIZED = {"b10_shared_private", "b10_factorized_control"}
-PARETO_PAIR = {"b16_mm_joint", "b16_mmpareto"}
+SAM_PAIR = {"b16_sam_joint", "b16_msam"}
+PARETO_PAIR = {"b16_mm_joint", "b16_mmpareto"} | SAM_PAIR
 DIRICHLET_ABLATIONS = {"b15_aleatoric_discount", "b15_epistemic_discount"}
 POINT_QUALITY = {"b15_intensity_control", "b15_point_quality"}
 EVIDENCE = {"b15_static_evidential", "b15_static_evidential_dark", "b15_dynamic_evidential", "b15_complement"} | DIRICHLET_ABLATIONS | POINT_QUALITY
@@ -338,6 +339,11 @@ def install_multimodal(model, api, method, policy):
 
     def forward(self, data):
         targets = data.get("segment")
+        replay = None
+        if self.training and targets is not None and method in SAM_PAIR:
+            from .modality_sam import loss_replay
+
+            replay = loss_replay(self, data)
         intensity = None
         if self.training and method in POINT_QUALITY:
             offsets = data.get("unmix3d_offset", data["offset"]).long()
@@ -545,6 +551,12 @@ def install_multimodal(model, api, method, policy):
                 output["loss"] = primary + point_loss + image_loss
                 if method == "b16_mmpareto":
                     output["lab_mmpareto"] = (primary, point_loss, image_loss)
+                if replay is not None:
+                    from .modality_sam import contribution_weights
+
+                    weights = (contribution_weights(fused, p_logits, i_logits, targets, visible)
+                               if method == "b16_msam" else None)
+                    output["lab_sam"] = (primary, point_loss + image_loss, weights, replay)
             return output
 
         # Paired interventions use the same point serialization RNG draw.

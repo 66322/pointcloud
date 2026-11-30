@@ -1,0 +1,23 @@
+{
+  "id": "b6_serialized_ssm_2ep",
+  "screen_protocol": {
+    "id": "b6_serialized_ssm_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "seed": 20261101,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "methods": ["control", "b6_ssm_memoryless", "b6_ssm_morton", "b6_ssm_hilbert"]
+  },
+  "medium_epochs": 10,
+  "medium_methods": ["control", "b6_ssm_memoryless", "b6_ssm_morton", "b6_ssm_hilbert"],
+  "robust_methods": [],
+  "robust_camera_counts": [],
+  "projection_methods": [],
+  "projection_shift_x": 4.0
+}

@@ -296,6 +296,47 @@ bash scripts/start_campaign.sh phase4_weather_r01 --plan "$suite" --group EXP-B-
 bash scripts/start_campaign.sh phase4_weather_r01 --plan "$suite" --group EXP-B-WEATHER
 ~~~
 
+### B8 点云预训练探针
+
+本组使用作者 Pointcept 的统一 PTv3 接口，选择 Sonata-small、原论文 Concerto-base 和 Utonia-tiny。各自与同结构冻结随机初始化成对训练十轮。输入统一为 nuScenes 几何，缺 RGB 和法线用各模型的中性值，保持各自作者体素配置。按官方逆映射将特征返回到 DITR 采样点。结果权重仅存探针，原预训练权重从快照登记的固定路径恢复。
+
+该组需要 Python 3.10+、Torch 2.10+，以及和该 Torch ABI 兼容的 DITR CUDA 扩展。请在单独验证的环境启动，本手册前面的 Torch 2.5 队列可继续运行。预览会单独报告环境版本或权重不足。获取前核对各权重的研究使用条款。[作者接口及权重说明](https://github.com/Pointcept/PointTransformerV3/tree/4e277e6802eb3a6299fd71f707394d918b96f5fc)
+
+~~~bash
+suite=configs/training/phase4_b1_b25_suite.json
+repo="$PWD/external/official_ptv3"
+pin=4e277e6802eb3a6299fd71f707394d918b96f5fc
+if [[ ! -d "$repo/.git" ]]; then
+  mkdir -p external
+  git clone https://github.com/Pointcept/PointTransformerV3.git "$repo"
+fi
+git -C "$repo" switch --detach "$pin"
+for preset in sonata_small concerto_origin utonia_tiny; do
+  python -m pointcloud_lab.prepare_point_probe --repo "$repo" --preset "$preset"
+done
+bash scripts/start_campaign.sh phase4_point_probe_r01 --plan "$suite" --group EXP-B-POINT-FM --preview
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/paths.local.json \
+  --protocol configs/training/b_suite/b8_point_foundation_probe_10ep.json \
+  --method b8_utonia_tiny_pretrained --gpu 0
+bash scripts/start_campaign.sh phase4_point_probe_r01 --plan "$suite" --group EXP-B-POINT-FM \
+  --method b8_utonia_tiny_pretrained
+~~~
+
+### B6 状态空间、B9 注入位置和 B16 训练机制
+
+B6 按 Morton 和 Hilbert 序列做每帧双向对角状态空间残差。核保留最近 128 个位置，和只保留零时滞的等结构控制做两轮及十轮比较。B9 固定等容量残差和可见点，比较编码前、解码后及原四级注入。B16 组比较联合训练、MMPareto、普通 SAM 和 M-SAM 的 DITR 任务适配。每种优化机制保留两轮和十轮完整配对。M-SAM 使用有效投影点的单模态类别响应分摊融合损失，记录模态贡献和原始优化步。[M-SAM 作者论文](https://openreview.net/pdf?id=22O1ejTxj3)
+
+~~~bash
+suite=configs/training/phase4_b1_b25_suite.json
+bash scripts/start_campaign.sh phase4_point_ssm_r01 --plan "$suite" --group EXP-B-POINT-SSM --preview
+bash scripts/start_campaign.sh phase4_fusion_position_r01 --plan "$suite" --group EXP-B-FUSION-POS --preview
+bash scripts/start_campaign.sh phase4_modality_sam_r01 --plan "$suite" --group EXP-B-MM-SAM --preview
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/paths.local.json \
+  --protocol configs/training/b_suite/b16_modality_sam_2ep.json --method b16_msam --gpu 0
+~~~
+
+使用常规启动命令时只选择完成真机冒烟的组。有仍在运行的前序时，通过 `--after runs/PREVIOUS_RUN_ID` 串接。位置、优化机制、点云探针和 S/14 的独立验证默认只保存指标。
+
 ### 官方 FreqFusion 与 Rein 资源
 
 两组从 DITR 权重初始化，额外模块在本项目监督下训练。FreqFusion 使用 CUDA CARAFE。在服务器的 Pointcept 环境核对 mmcv.ops.carafe 可用，编译时匹配现有 Torch、CUDA 和 H100 架构。Rein 使用作者发布的 simple_reins 特征适配器。[FreqFusion 官方仓库](https://github.com/Linwei-Chen/FreqFusion) · [Rein 特征代码](https://github.com/w1oves/Rein/tree/train/simple_reins)

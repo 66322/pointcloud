@@ -21,8 +21,15 @@ def mock_ditr():
         __getattr__ = dict.__getitem__
         __setattr__ = dict.__setitem__
 
-        def serialization(self, **_):
-            pass
+        def serialization(self, order, **_):
+            keys = self.coord[:, 1 if order == ("hilbert",) else 0]
+            start, chunks = 0, []
+            for end in self.offset.tolist():
+                chunks.append(keys[start:end].argsort() + start)
+                start = end
+            indices = torch.cat(chunks)
+            self.serialized_order = indices[None]
+            self.serialized_inverse = indices.argsort()[None]
 
         def sparsify(self):
             pass
@@ -263,7 +270,7 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
     expected = predictions(model, data)
     altered = predictions(model, dict(data, image=-data["image"]))
     visual_effect = bool((expected - altered).abs().amax() > 1e-6)
-    no_images = method in {"b9_fresh_lidar", "b9_lidar_only"}
+    no_images = method in POINT_ONLY_METHODS
     if no_images == visual_effect:
         raise RuntimeError(f"{method}: unexpected dependency on image evidence")
     missing = dict(data, lab_camera_keep=torch.zeros_like(optical), image_mask=torch.zeros_like(optical))

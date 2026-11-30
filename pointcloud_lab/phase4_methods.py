@@ -1,5 +1,25 @@
 """Torch-free identities and data requirements for the fourth-stage suite."""
 
+from importlib.metadata import PackageNotFoundError, version
+import re
+
+
+POINTCEPT_PTV3_PIN = "4e277e6802eb3a6299fd71f707394d918b96f5fc"
+POINT_PROBE_PRESETS = {"sonata_small": "sonata_small", "concerto": "concerto_origin", "utonia_tiny": "utonia_tiny"}
+POINT_PROBE_METHODS = {f"b8_{name}_{variant}": (preset, variant == "pretrained")
+                       for name, preset in POINT_PROBE_PRESETS.items() for variant in ("random", "pretrained")}
+
+
+def point_probe_runtime_error():
+    try:
+        torch_version = version("torch")
+        match = re.match(r"^(\d+)\.(\d+)", torch_version)
+        if match and tuple(map(int, match.groups())) >= (2, 10):
+            return None
+    except PackageNotFoundError:
+        torch_version = "unavailable"
+    return f"Pointcept PTv3 requires Torch >= 2.10 (active: {torch_version}) and matching DITR extensions"
+
 PHASE4_METHODS = (
     # B1: Image upsampling
     "b1_bilinear", "b1_anyup_linear", "b1_uplift_fast", "b1_jafar_rope", "b1_rgb_refine", "b1_hard_hires",
@@ -21,7 +41,9 @@ PHASE4_METHODS = (
     "b6_knn_prop", "b6_geom_prop", "b6_lact_fast_weight", "b7_local_geom", "b7_frnet_1x3_ring",
     "b6_exact_knn", "b6_multiscale_knn", "b7_normals_curvature", "b7_fourier_xyz", "b7_point_voxel_range",
     "b6_window_256", "b6_window_512", "b6_morton_fixed", "b6_hilbert_fixed",
+    "b6_ssm_memoryless", "b6_ssm_morton", "b6_ssm_hilbert",
     "b8_cross_ptv3_dinov2", "b8_cross_ptv3_dinov3", "b8_cross_litept_dinov2", "b8_cross_litept_dinov3",
+    *POINT_PROBE_METHODS,
     # B9-B10: Fusion & synergy
     "b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", "b10_mscr_synergy",
     "b9_encoder_residual", "b9_decoder_residual_matched",
@@ -36,7 +58,7 @@ PHASE4_METHODS = (
     "b14_geometry_only", "b14_semantic_only",
     # B15-B19: Quality & missing robustness
     "b15_upfuse_drift", "b15_static_evidential", "b15_dynamic_evidential", "b15_complement", "b16_projected_grad", "b17_bidirectional", "b17_conflict_reconstruct",
-    "b16_mm_joint", "b16_mmpareto",
+    "b16_mm_joint", "b16_mmpareto", "b16_sam_joint", "b16_msam",
     "b17_oneway_matched", "b17_conflict_suppress", "b17_conflict_reject",
     "b15_static_evidential_dark", "b15_corrupt_control",
     "b15_aleatoric_discount", "b15_epistemic_discount", "b15_intensity_control", "b15_point_quality",
@@ -74,12 +96,15 @@ TEMPORAL_METHODS = HISTORY_METHODS | PAST_IMAGE_METHODS
 
 DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter", "b2_spectral_qkv"})
 BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_"))
-POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar"})
-FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar"}) | BACKBONE_METHODS
+POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", *POINT_PROBE_METHODS})
+FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar", *POINT_PROBE_METHODS}) | BACKBONE_METHODS
 SMALL_UPSAMPLER_CONTROL = "b1_dinov2s_grid_2x"
 SMALL_UPSAMPLER_SOURCES = {f"b1_{name}_s14_official": name for name in ("uplift", "jafar", "loftup")}
 SMALL_UPSAMPLING_METHODS = frozenset({SMALL_UPSAMPLER_CONTROL, *SMALL_UPSAMPLER_SOURCES})
 EXTERNAL_METHODS = {
+    **{method: ("pointcept_ptv3_repo", "pointcept_ptv3_commit") +
+       ((f"{preset}_weight",) if pretrained else ())
+       for method, (preset, pretrained) in POINT_PROBE_METHODS.items()},
     SMALL_UPSAMPLER_CONTROL: ("dinov2_s14_weight",),
     **{method: ("dinov2_s14_weight", f"{name}_repo", f"{name}_commit", f"{name}_s14_weight")
        for method, name in SMALL_UPSAMPLER_SOURCES.items()},
@@ -93,8 +118,13 @@ EXTERNAL_METHODS = {
 }
 
 DIRECT_CONTROLS = {
+    "b6_ssm_morton": "b6_ssm_memoryless",
+    "b6_ssm_hilbert": "b6_ssm_morton",
+    **{f"b8_{name}_pretrained": f"b8_{name}_random" for name in POINT_PROBE_PRESETS},
     **dict.fromkeys(SMALL_UPSAMPLER_SOURCES, SMALL_UPSAMPLER_CONTROL),
     "b9_encoder_residual": "b9_decoder_residual_matched",
+    "b16_sam_joint": "b16_mm_joint",
+    "b16_msam": "b16_sam_joint",
     "b1_anyup_official": "b1_grid_2x_linear",
     "b1_local_hires_dino": "b1_local_hires_control",
     "b3_geometry_depth_detail": "b3_uniform_detail",

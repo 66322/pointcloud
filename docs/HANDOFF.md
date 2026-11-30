@@ -6,6 +6,9 @@
 - 新 Phase 4 训练独立保存评估权重和优化器断点。终态先归档证据，再检查当前和跨批次依赖。权重清理按用途审查，关键对照和未知用途保留。已有完成证明时可复用已清理训练的回执。见 [产物清理说明](PROPOSAL_RUNBOOK.md#大型产物归档和清理)。
 - EXP-B-UP-S14 使用冻结 DINOv2-S/14 和等分辨率双线性，分别接入作者 UPLiFT、JAFAR、LoftUp。四组均以公开权重通过 CPU 上的 DITR 模拟前向、投影参数更新及严格重载。EXP-B-FUSION-POS 新增参数量相同的编码前与解码后残差，保留原四级解码路径作为第三组。
 - EXP-B-WEATHER 的训练节点可与 EXP-L2 去重，外部验证单独冻结 250 帧，流式输出四种天气和共同类别证据。LitePT 按作者固定提交准备，使用独立算子冒烟再验证真实 DITR。DINOv3 仍需授权 ViT-L/16 权重。
+- EXP-B-MM-SAM 比较相同结构的联合训练、MMPareto、普通 SAM 和 M-SAM 任务适配，登记两轮和十轮。普通 SAM 和 M-SAM 已通过参数更新与重载，扰动撤销、缩放梯度和重放状态有独立测试。
+- EXP-B-POINT-FM 登记 Sonata-small、Concerto 原论文权重与 Utonia-tiny 的几何探针，并为每个骨干登记同结构随机对照。三种随机骨干及 Utonia 官方权重已通过本地 CPU 模拟。该组依赖 Torch 2.10+ 与重建后的 DITR CUDA 扩展。
+- EXP-B-POINT-SSM 新增每帧 Morton、Hilbert 和零时滞对照。对角状态更新与 FFT 核的数值一致性已单测，加入两轮和十轮配置。
 - 本地缺服务器连接配置和真实数据。已补齐的组可逐组预览及冒烟，未准备的外部组记录为阻塞。发布方法、回执范围及待办见 [本批记录](../records/analyses/phase4_continuation_20261130.md)。
 
 ## 2026 年 11 月 30 日 B1–B25 接续开发

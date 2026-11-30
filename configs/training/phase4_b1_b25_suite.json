@@ -25,9 +25,10 @@
     {"id": "EXP-P3-TTT", "tier": "train_10ep", "b_id": "B6,B21,B22", "deps": ["EXP-D4"], "blocked_reason": "分数级时间记忆和有外部因果跟踪的补偿可评测。训练态有序反传与 LaCT 实现仍待。"},
     {"id": "EXP-P3-LiteArch", "tier": "full_retrain", "b_id": "B8,B5,B7", "deps": ["EXP-D0"], "blocked_reason": "需核验固定 LitePT/FlashAttention 依赖、授权 DINOv3 权重及独立 50 轮骨干对照。"},
     {"id": "EXP-B-IMG", "tier": "train_2ep", "b_id": "B1-B4", "config": "configs/training/b_suite/b1_b4_image_2ep.json", "deps": []},
-    {"id": "EXP-B-UP-S14", "tier": "train_2ep", "b_id": "B1", "config": "configs/training/b_suite/b1_s14_upsamplers_2ep.json", "deps": []},
+    {"id": "EXP-B-UP-S14", "tier": "train_2ep", "b_id": "B1", "config": "configs/training/b_suite/b1_s14_upsamplers_2ep.json", "deps": [], "metrics_only": true},
     {"id": "EXP-B-VFM", "tier": "train_2ep", "b_id": "B5", "config": "configs/training/b_suite/b5_visual_backbone_2ep.json", "deps": []},
-    {"id": "EXP-B-FUSION-POS", "tier": "train_2ep", "b_id": "B9", "config": "configs/training/b_suite/b9_fusion_position_2ep.json", "deps": []},
+    {"id": "EXP-B-POINT-SSM", "tier": "train_2ep", "b_id": "B6", "config": "configs/training/b_suite/b6_serialized_ssm_2ep.json", "deps": [], "metrics_only": true},
+    {"id": "EXP-B-FUSION-POS", "tier": "train_2ep", "b_id": "B9", "config": "configs/training/b_suite/b9_fusion_position_2ep.json", "deps": [], "metrics_only": true},
     {"id": "EXP-B-POINT", "tier": "train_2ep", "b_id": "B6-B14", "config": "configs/training/b_suite/b6_b14_point_fusion_2ep.json", "deps": [],
       "evidence_only_weights": {
         "b9_only_dec0": "逐层注入定位的独立对照，组合从同一原始 DITR 初始化并读取归档诊断。",
@@ -40,8 +41,11 @@
         "b9_drop_dec3": "逐层剔除定位的独立对照，组合从同一原始 DITR 初始化并读取归档诊断。"
       }},
     {"id": "EXP-B-QUALITY", "tier": "train_2ep", "b_id": "B15-B25", "config": "configs/training/b_suite/b15_b25_quality_missing_2ep.json", "deps": []},
+    {"id": "EXP-B-MM-SAM", "tier": "train_2ep", "b_id": "B16", "config": "configs/training/b_suite/b16_modality_sam_2ep.json", "deps": [], "metrics_only": true},
     {"id": "EXP-B-CONFIRM", "tier": "train_24ep", "b_id": "B4,B12,B13,B18", "config": "configs/training/phase4_confirm_24ep.json", "deps": [], "default": false},
     {"id": "EXP-L-ALIGN", "tier": "train_2ep", "b_id": "B12", "config": "configs/training/proposal_alignment_pilot.json", "deps": []},
-    {"id": "EXP-B-BACKBONE", "tier": "full_retrain", "b_id": "B8", "config": "configs/training/b_suite/b8_cross_backbones_50ep.json", "deps": []}
+    {"id": "EXP-B-BACKBONE", "tier": "full_retrain", "b_id": "B8", "config": "configs/training/b_suite/b8_cross_backbones_50ep.json", "deps": []},
+    {"id": "EXP-B-POINT-FM", "tier": "train_10ep", "b_id": "B8", "config": "configs/training/b_suite/b8_point_foundation_probe_10ep.json",
+     "deps": [], "metrics_only": true, "reference_requires_candidates": true}
   ]
 }

@@ -1,6 +1,7 @@
 """Granular per-experiment registry mapping B1-B25 sub-solutions to code, configs, records, and honest status."""
 
-from .phase4_methods import BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS, SMALL_UPSAMPLING_METHODS
+from .phase4_methods import (BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS, POINT_PROBE_METHODS,
+                             SMALL_UPSAMPLING_METHODS)
 
 STATUS_ENUM = (
     "仅设计",
@@ -185,8 +186,13 @@ CONTINUATION_DETAIL = {
     "b1_uplift_s14_official": "作者 DINOv2-S/14 检查点和原生单级 2× UPLiFT，冻结后接入 DITR。",
     "b1_jafar_s14_official": "作者 DINOv2-S/14 检查点，使用全图 RGB 引导在 32×32 输出原生 JAFAR。",
     "b1_loftup_s14_official": "作者 DINOv2-S/14 检查点及 ChannelNorm，RGB 引导先缩到 32×32。",
+    "b6_ssm_memoryless": "同参数对角状态空间投影只使用零时滞核，各点独立。",
+    "b6_ssm_morton": "按 Morton 序列做每帧双向对角状态空间残差，核截断至 128 点。",
+    "b6_ssm_hilbert": "保持同参数对角状态空间残差，改用 Hilbert 序列。",
     "b9_encoder_residual": "在 PTv3 首层编码前对可见点注入视觉残差，同时更新稀疏张量。",
     "b9_decoder_residual_matched": "在末层解码后应用相同参数和点支持的视觉残差，匹配编码器位置对照。",
+    "b16_sam_joint": "匹配 B16 结构和联合损失的两次前向 SAM，原参数位置只执行一次优化器更新。",
+    "b16_msam": "DITR 任务适配。按可见点的两模态类别概率分解，优势模态损失在扰动参数处求梯度，另一路和辅助损失在原参数处求梯度。",
     "b2_spectral_qkv": "在实际 ViT QKV 权重中沿主奇异分量学习衰减，使用任务监督。",
     "b2_position_field": "通过 Patch 对齐的平移成对图像学习零均值共享位置场。",
     "b3_uniform_detail": "同一高频增强核对所有 Patch 均匀作用。",
@@ -236,6 +242,12 @@ for method in PHASE4_METHODS:
         config = "b1_s14_upsamplers_2ep"
     if method in {"b9_encoder_residual", "b9_decoder_residual_matched"}:
         config = "b9_fusion_position_2ep"
+    if method in {"b16_sam_joint", "b16_msam"}:
+        config = "b16_modality_sam_2ep"
+    if method in POINT_PROBE_METHODS:
+        config = "b8_point_foundation_probe_10ep"
+    if method.startswith("b6_ssm_"):
+        config = "b6_serialized_ssm_2ep"
     blocked = BLOCKED_METHODS.get(method)
     external = EXTERNAL_METHODS.get(method)
     if blocked:
@@ -254,15 +266,23 @@ for method in PHASE4_METHODS:
             evidence = "固定 LitePT 源码与 72 通道接口已核对，独立算子及真实 DITR 冒烟待服务器"
     else:
         status, evidence = "本地模拟集成测试通过", "tests/test_batches_7_8_9.py / unified_runner mock"
+    if method in POINT_PROBE_METHODS:
+        preset, pretrained = POINT_PROBE_METHODS[method]
+        description = f"官方 {preset} 同一结构的冻结点编码器，几何输入，{'官方预训练' if pretrained else '固定随机初始化'}，训练同结构探针。"
+    else:
+        description = CONTINUATION_DETAIL.get(method)
     path = None if blocked else f"configs/training/b_suite/{config}.json"
     EXPERIMENT_REGISTRY[method] = {
         "line": line, "question": question, "b_id": f"B{b_id}", "status": status,
         "nature": ("官方源码或权重适配" if external else "项目适配或机制对照"),
-        "module": ("pointcloud_lab/official_upsamplers.py" if method in SMALL_UPSAMPLING_METHODS
+        "module": ("pointcloud_lab/serialized_ssm.py" if method.startswith("b6_ssm_")
+                   else "pointcloud_lab/point_foundation.py" if method in POINT_PROBE_METHODS
+                   else "pointcloud_lab/modality_sam.py" if method in {"b16_sam_joint", "b16_msam"}
+                   else "pointcloud_lab/official_upsamplers.py" if method in SMALL_UPSAMPLING_METHODS
                    else f"pointcloud_lab/{B_IMPLEMENTATION[b_id]}.py"),
         "config": path, "record": None, "real_cuda_verified": False, "weight_state": "待训练",
         "evidence": evidence, "review_943dc4e": PHASE4_ORIGINAL_REVIEW.get(method),
-        "implementation_detail": CONTINUATION_DETAIL.get(method),
+        "implementation_detail": description,
         "blocked_by": blocked or (", ".join(external) if external else None),
         "train_command": (f"python -m pointcloud_lab.campaign --plan configs/training/"
                           f"phase4_b1_b25_suite.json --method {method} --preview" if path else None),

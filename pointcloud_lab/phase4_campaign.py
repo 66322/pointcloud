@@ -10,7 +10,7 @@ import sys
 from . import campaign, diagnostic_campaign, proposal_queue
 from .common import fresh_dir, git_state, load_infos, read_json, timestamp, write_json
 from .eval_conditions import condition_description, local_occlusion_description
-from .phase4_methods import DIRECT_CONTROLS, EXTERNAL_METHODS
+from .phase4_methods import DIRECT_CONTROLS, EXTERNAL_METHODS, POINT_PROBE_METHODS, point_probe_runtime_error
 
 
 def expand(suite, root, output, groups=(), resources=None, method=None, *, allow_blocked=False):
@@ -111,6 +111,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                                    Path(resources[key]).is_absolute() and Path(resources[key]).exists()))]
                     if missing:
                         absent[name] = "缺少本地资源 " + ", ".join(missing)
+                    elif name in POINT_PROBE_METHODS and (reason := point_probe_runtime_error()):
+                        absent[name] = reason
                 for candidate in matched & set(master["methods"]):
                     control = DIRECT_CONTROLS.get(candidate)
                     if control in absent and candidate not in absent:
@@ -118,6 +120,9 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 if absent:
                     pending[stage_id] = absent
                     if method in absent or master["methods"][0] in absent:
+                        continue
+                    if (stage.get("reference_requires_candidates") and method is None
+                            and not (matched - absent.keys() - {master["methods"][0]})):
                         continue
             if proposal:
                 cells, batch = proposal_queue.schedule(config, output, [suite["seed"]], with_stf=weather)
@@ -145,6 +150,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 key = json.dumps((item["kind"], item["method"], spec, item.get("condition"),
                                   item.get("camera_count"), item.get("shift_x")), sort_keys=True)
                 original = item["id"]
+                streamed = item.get("condition") == "stf_val" or (
+                    not proposal and (stage.get("metrics_only") or item["phase"] in {"robust", "projection"}))
                 if key in signature:
                     job = signature[key]
                     group = stage_id + "/" + item["phase"]
@@ -152,13 +159,13 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                         job["groups"].append(group)
                     if job["kind"] == "train" and job["method"] == master["methods"][0]:
                         job["protected_weight"] = True
+                    if job["kind"] == "eval" and not streamed:
+                        job.pop("metrics_only", None)
                 else:
                     job = dict(item, id=stage_id + "__" + original, phase=protocol_name,
                                groups=[stage_id + "/" + item["phase"]], proposal=proposal,
                                control_method=master["methods"][0])
-                    if not proposal and item["kind"] == "eval" and item["phase"] in {"robust", "projection"}:
-                        job["metrics_only"] = True
-                    if item.get("condition") == "stf_val":
+                    if item["kind"] == "eval" and streamed:
                         job["metrics_only"] = True
                     job["output"] = str(output / "jobs" / job["id"])
                     job["dependencies"] = [known[d] for d in item["dependencies"]]
@@ -238,6 +245,23 @@ def report(output, jobs):
         (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def same_runtime_snapshot(output, prior):
+    management = {"campaign.py", "phase4_campaign.py", "proposal_queue.py", "diagnostic_campaign.py",
+                  "artifact_cleanup.py", "export_record.py", "proposal_record.py", "prepare_point_probe.py"}
+
+    def sources(run):
+        directory = run / "code"
+        return {p.relative_to(directory) for p in (directory / "pointcloud_lab").rglob("*.py")
+                if p.name not in management}
+
+    current = sources(output)
+    comparison = Path("configs/experiments/default_assignment.json")
+    return (bool(current) and current == sources(prior)
+            and all((output / "code" / name).is_file() and (prior / "code" / name).is_file()
+                    and (output / "code" / name).read_bytes() == (prior / "code" / name).read_bytes()
+                    for name in current | {comparison}))
+
+
 def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=True):
     from .artifact_cleanup import cleanup_receipts
 
@@ -251,6 +275,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
     snapshots = [campaign.optional_json(p / "code/snapshot.json") or {} for p in (output, prior)]
     new, previous = [snapshot.get("source_git", {}) for snapshot in snapshots]
     same_commit = new.get("sha") and new == previous and not new.get("dirty")
+    same_runtime = same_commit or same_runtime_snapshot(output, prior)
     external_tokens = campaign.optional_json(output / "stf_tokens.json")
     legacy = {"control", "mean", "bilinear", "camera_dropout", "whole_camera_dropout", "gate", "center_select",
               "local_attention", "camera_dropout_half", "uniform_camera_dropout"}
@@ -261,7 +286,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
         if train["kind"] != "train" or train["status"] != "pending":
             continue
         method = train["method"]
-        compatible = same_commit or (not train["proposal"] and method in legacy)
+        compatible = same_runtime or (not train["proposal"] and method in legacy)
         resources = set(EXTERNAL_METHODS.get(method, ()))
         if method.startswith(("b21_", "b22_")):
             resources.add("nuscenes_samples")
@@ -277,8 +302,9 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             source = Path(candidate["output"])
             old_spec = campaign.optional_json(source / "experiment.json")
             receipt = campaign.optional_json(source / "summary.json")
-            if not old_spec or not receipt or old_spec["method"] != method or not campaign.same_budget(
-                    protocol, old_spec["protocol"]):
+            status = campaign.optional_json(source / "status.json") or {}
+            if (not old_spec or not receipt or status.get("status") != "completed"
+                    or old_spec["method"] != method or not campaign.same_budget(protocol, old_spec["protocol"])):
                 continue
             weight = (source / "model/model_last.pth").is_file()
             relative = source.relative_to(prior) / "model/model_last.pth" if source.is_relative_to(prior) else None
@@ -296,6 +322,8 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                             old_eval.get(key) != eval_job.get(key) for key in fields):
                         continue
                     evaluated = Path(old_eval["output"])
+                    if (campaign.optional_json(evaluated / "status.json") or {}).get("status") != "completed":
+                        continue
                     metrics = campaign.optional_json(evaluated / "summary.json")
                     prov = campaign.optional_json(evaluated / "provenance.json")
                     cond = ({"proposal_condition": eval_job["condition"], "external": eval_job["condition"] == "stf_val"}
@@ -311,6 +339,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                     if (metrics and prov and prov.get("tokens") == required_tokens
                             and prov.get("evaluation_condition") == cond
                             and prov.get("paths", {}).get("weight") == str(source / "model/model_last.pth")
+                            and (eval_job.get("metrics_only") or prov.get("dense_prediction_cache", True))
                             and {"miou_pct", "macc_pct", "oa_pct"}.issubset(metrics)):
                         comparable[eval_job["id"]] = (str(evaluated), metrics)
                         break

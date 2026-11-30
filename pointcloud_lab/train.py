@@ -338,6 +338,9 @@ def main():
                             row["modality_gradient_cosines"] = {
                                 key: float(value) if value.isfinite() else None
                                 for key, value in result["lab_modality_gradient_cosines"].items()}
+                        if "lab_sam_weights" in result:
+                            row["modality_contributions"] = {
+                                key: float(value) for key, value in result["lab_sam_weights"].items()}
                         trajectory.write(json.dumps(row) + "\n")
                         last_log_time, last_log_step, last_log_wait = now, attempts, wait_seconds
                         logger.info("Train %s: [%d/%d] loss=%.5f wall/step=%.3fs wait/step=%.3fs ETA=%.1fmin",

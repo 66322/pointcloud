@@ -20,7 +20,7 @@ from .sampling import assign_sampled, point_validity
 from .validity import install_isolated_injection
 from .image_branch import install_backbone_image_treatment
 
-from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, PTV3_CONFIG_METHODS,
+from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, POINT_PROBE_METHODS, PTV3_CONFIG_METHODS,
                              SMALL_UPSAMPLING_METHODS)
 
 
@@ -52,6 +52,12 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         from .official_upsamplers import install_small_upsampling
 
         install_small_upsampling(model, image_module, method, resources or {}, reloading)
+        return policy
+
+    if method in POINT_PROBE_METHODS:
+        from .point_foundation import install_point_probe
+
+        install_point_probe(model, method, resources or {}, protocol["seed"])
         return policy
 
     if method in BACKBONE_METHODS:
@@ -277,6 +283,12 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         install_isolated_injection(
             model, image_module,
             treatment="missing_token" if method == "b25_missing_token" else "point_gate")
+        return policy
+
+    if method in {"b6_ssm_memoryless", "b6_ssm_morton", "b6_ssm_hilbert"}:
+        from .serialized_ssm import install_serialized_ssm
+
+        install_serialized_ssm(model, image_module, method)
         return policy
 
     if method.startswith(("b6_", "b7_")):

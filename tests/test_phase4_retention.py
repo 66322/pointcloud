@@ -9,7 +9,7 @@ from pathlib import Path
 from pointcloud_lab.artifact_cleanup import automatic_policy, finalize_queue, validate_training_review
 from pointcloud_lab.common import read_json, write_json
 from pointcloud_lab.eval_conditions import condition_description
-from pointcloud_lab.phase4_campaign import expand, reuse_prior
+from pointcloud_lab.phase4_campaign import expand, reuse_prior, same_runtime_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = "configs/training/phase4_b1_b25_suite.json"
@@ -44,6 +44,20 @@ def finished_run(root):
 
 
 class RetentionAndLaunchTests(unittest.TestCase):
+    def test_identical_training_code_can_reuse_across_controller_revisions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            older, newer = [Path(temp) / folder for folder in ("older", "newer")]
+            for root in (older, newer):
+                code = root / "code"
+                (code / "pointcloud_lab").mkdir(parents=True)
+                (code / "configs/experiments").mkdir(parents=True)
+                (code / "pointcloud_lab/train.py").write_text("same training", encoding="utf-8")
+                (code / "pointcloud_lab/phase4_campaign.py").write_text(root.name, encoding="utf-8")
+                write_json(code / "configs/experiments/default_assignment.json", {"assignment": "official"})
+            self.assertTrue(same_runtime_snapshot(newer, older))
+            (newer / "code/pointcloud_lab/train.py").write_text("changed training", encoding="utf-8")
+            self.assertFalse(same_runtime_snapshot(newer, older))
+
     def test_training_evidence_and_future_and_sibling_references_gate_each_file(self):
         with tempfile.TemporaryDirectory() as temp:
             runs = Path(temp).resolve()

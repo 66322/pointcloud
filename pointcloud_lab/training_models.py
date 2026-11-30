@@ -253,6 +253,10 @@ def backward_mmpareto(model, result, scale, factor):
 def backward_treatment(model, result, scaler=None):
     """Optionally project conflicting auxiliary gradients on the shared head."""
     scale = scaler.scale if scaler is not None else lambda value: value
+    if "lab_sam" in result:
+        from .modality_sam import backward_sam
+
+        return backward_sam(model, result, scale, scaler.get_scale() if scaler is not None else 1.)
     if "lab_mmpareto" in result:
         return backward_mmpareto(model, result, scale, scaler.get_scale() if scaler is not None else 1.)
     if "lab_aux_loss" not in result:
