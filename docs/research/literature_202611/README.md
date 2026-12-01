@@ -1,7 +1,7 @@
-# 图像与点云融合语义分割：跨领域深度调研总览与导航（第四阶段深化与效率拓展版）
+# 图像与点云融合语义分割：跨领域深度调研总览与导航（第六阶段单模态与跨领域拓展版）
 
-> **调研进度快照（截至 2026 年 12 月 1 日，已对齐最新 `origin/main` `68ee126`）**：
-> 在第一至第三阶段 **`61` 篇核心文献（`P01–P61`）**、异构传感器专题 **50 篇文献**及第四阶段 **`37` 篇最新/核心文献（`P62–P98`）**（累计 **`98` 篇**，**`93` 篇全文精读 + `5` 篇非全文**，均不刷篇数）之上，已完成**四条核心主线深化与创新空间分析（含 `B1–B31` 五档创新性分级、反“简单组合”五组实验设计、`phase4_full_20261130_r01` `57/695` 已上传实证剖析、`nuScenes / SemanticKITTI / SemanticSTF / Waymo` 八维数据集与固定前视/随机丢相机对比，以及四条可竞争独立技术路线论证）**，并对齐 `68ee126`（`5bcbf2d` 服务器回执 + `f2da2df` `B26–B31` 阶段代码落地：`propagation.py` / `inference_profile.py` / `temporal_memory.py` / `b27_cross_regions_50ep.json`）。
+> **调研进度快照（截至 2026 年 12 月，已对齐最新 `origin/main` `95441d5`）**：
+> 在第一至第五阶段 **`98` 篇核心多模态/效率文献（`P01–P98`，`93` 全文 + `5` 摘要/DOI）** 及异构专题 **`50` 篇文献**之上，第六阶段新扩**二维视觉与三维点云单模态前沿 + 跨领域可迁移方法 `53` 篇（`P99–P151`，`52` 全文 + `1` DOI/摘要，累计主池 `151` 篇：`145` 全文 / `6` 非全文）**，并完成 **DITR/PTv3 全链路 `16` 环节源码剖析（实证上游已启用 `dinov2-reg4` 与 `SerializedPooling(image_feat, reduce="max")` 非对称零截断效应）**、六大跨领域迁移十问审核、与 `B1–B31` 严格去重的 **`B32–B37`** 候选项及 **`EXP-UNI-1..6`** 对照设计。
 
 ---
 
@@ -9,7 +9,9 @@
 
 | 文件名 | 主题归属 | 核心版本与重点内容 |
 |---|---|---|
-| **[18_four_track_innovation_and_empirical_synthesis.md](./18_four_track_innovation_and_empirical_synthesis.md)** | **🆕 第五阶段：四条主线深化、创新空间与最新实证综合分析** | 对齐 `68ee126`（`5bcbf2d` `57/695` + `f2da2df` 源码）；**四条主线（融合能力/可靠对应/质量感知/缺失保护）**；**`B1–B31` 五档创新性分级 + 五组反“简单组合”对照**；`L1 10ep / D0(dec3) / D2 / D3 / D4 / TIME-ONLINE(EMA vs fast_weights)` 事实-归因-假设严格切分；**四数据集八维机制对比 + 4 条并列竞争性独立技术路线** |
+| **[19_unimodal_vision_and_pointcloud_research.md](./19_unimodal_vision_and_pointcloud_research.md)** | **🆕 第六阶段：二维视觉与三维点云单模态深度调研 + DITR/PTv3 `16` 环节源码剖析** | 新增 **`P99–P151`**（`52` 全文 + `1` DOI/摘要）；**2D 九大子领域（`§2.1–2.9`）+ 3D 九大子领域（`§3.1–3.9`，重点深化 `§3.4` 采样/体素/池化/反池化）**；面向初学者术语导读 + 18 列表格；**16 环节源码真实数据流剖析（含 `dinov2-reg4`、`GridSample` 与 `MaxPool` 截断漏洞）** |
+| **[20_cross_domain_transfer_and_new_research_problems.md](./20_cross_domain_transfer_and_new_research_problems.md)** | **🆕 第六阶段：跨领域方法十问迁移评估、`B32–B37` 去重库与验证实验设计** | **六大跨领域十问逐项评估 + 7 项拒绝强行迁移黑名单**；四条主线+三专项 **`Q11–Q16`** 新问题与**六档创新定级**；与 `B1–B31` 严格去重之 **`B32–B37`**；复用既有体系的 **`EXP-UNI-1..6`**（含 **2D vs 3D vs 融合**同预算净收益公平对比） |
+| **[18_four_track_innovation_and_empirical_synthesis.md](./18_four_track_innovation_and_empirical_synthesis.md)** | **第五阶段：四条主线深化、创新空间与最新实证综合分析** | 对齐 `phase4_full_20261130_r01` `57/695` 冻结回执；**四条主线**；**`B1–B31` 五档创新性分级 + 五组反“简单组合”对照**；`L1 10ep / D0(dec3) / D2 / D3 / D4 / TIME-ONLINE(EMA vs fast_weights)` 事实-归因-假设严格切分；**四数据集八维机制对比 + 4 条并列竞争路线** |
 | **[16_efficient_fusion_and_resource_optimization.md](./16_efficient_fusion_and_resource_optimization.md)** | **第四/五阶段：高效融合架构与源码八问迁移审计（2024–2026）** | **五类效率划分**与**五类覆盖/收益比严格区分**；8 维实测账本与跨任务界限；`B26/B28/B29` **11 项剖析** + §4.5 **`SEPatch3D / ALGM / DiveUp / DynMM / SpaceCache` 源码八问迁移审计**；修订 **`EXP-EFF-1,2,4,5`**（`EFF-3` 并入 `B1 / UP-S14`）及交接清单 |
 | **[17_deep_mechanisms_propagation_and_open_problems.md](./17_deep_mechanisms_propagation_and_open_problems.md)** | **第四/五阶段：八方向深化、传播机制与源码/PDF 八问迁移审计** | 对齐 `68ee126`（`57/695` 已上传回执 + `636` 待跑 + `f2da2df` 源码）；**11 类传播机制**；`B27/B30/B31` **11 项剖析** + §3.4 **`EZ-SP / BFANet / IGLOSS / NTN / IPFP` 源码与 CVPR 全文八问迁移审计**；`EXP-P2-BoundaryProp/ProtoMatch`、**10 项指标**与交接详表 |
 | **[01_fusion_accuracy_F.md](./01_fusion_accuracy_F.md)** | **主线 F：正常场景融合精度** | 按 **DITR Table 5 & 8** 修正 ScanNet200 (`-3.6 pp`) vs nuScenes (`-0.6 pp`) 认知；引入 `PathFusion` 路径正则、`MSCR` 条件恢复 (`4.85%→34.35%`)、`HalluSegBench` 反事实视觉幻觉审计 |
@@ -22,11 +24,11 @@
 | **[07_cross_domain_transfer_matrix.md](./07_cross_domain_transfer_matrix.md)** | **十大跨领域自主迁移矩阵** | 坚持“机制演化而非直插拼接”，系统对照每项外域思想的物理成立边界与陷阱 |
 | **[08_breakthrough_library.md](./08_breakthrough_library.md)** | **竞争性多假说突破库 (`B1–B22`)** | 为每条主线核心矛盾设计 2–3 套竞争技术假说、诊断判决实验与 22 项清晰编号突破 |
 | **[09_expanded_experiments.md](./09_expanded_experiments.md)** | **第二阶段拓展实验路线 (`P0–P3`)** | 对齐 [EXPERIMENT_MASTER.md](../../EXPERIMENT_MASTER.md)，划分零成本诊断 (`P0`)、低阻高兼容 (`P1`)、机理创新 (`P2`) 与架构/时空前瞻 (`P3`) |
-| **[10_literature_index_and_coverage.md](./10_literature_index_and_coverage.md)** | **98 篇全索引、出版核实与纠偏台账** | 逐篇给出 `P01–P98` 标识符、客观出版归属、精读/摘要标签（`93/5`）、覆盖度盘点与 `C1–C10` 纠偏日志 |
-| **[12_research_problems_and_master_table.md](./12_research_problems_and_master_table.md)** | **第三/四阶段：研究问题库与方案总表 (`B1–B31`)** | 按四档证据等级分类 `Q1–Q10` 研究问题，保留 `B1–B25` 并扩充 **`B1.5 / B7.3 / B15.4 / B21.4 / B26–B31`** |
-| **[13_branch_and_fusion_solutions.md](./13_branch_and_fusion_solutions.md)** | **第三/四阶段：三分支方案库与去重原则** | 建立图像、点云、跨模态交互五层递进技术方案库，覆盖 `B1–B31` 独立机制隔离与防堆叠去重表 |
+| **[10_literature_index_and_coverage.md](./10_literature_index_and_coverage.md)** | **151 篇全索引、出版核实与纠偏台账** | 逐篇给出 `P01–P151` 标识符、客观出版归属、精读/摘要标签（`145/6`）、覆盖度盘点与 `C1–C11` 纠偏日志 |
+| **[12_research_problems_and_master_table.md](./12_research_problems_and_master_table.md)** | **第三至六阶段：研究问题库与方案总表 (`B1–B37`)** | 按四档证据等级分类 `Q1–Q10` + 拓展 `Q11–Q16`，保留 `B1–B31` 并严格去重增补 **`B32–B37`** |
+| **[13_branch_and_fusion_solutions.md](./13_branch_and_fusion_solutions.md)** | **第三至六阶段：三分支方案库与去重原则** | 建立图像、点云、跨模态交互五层递进技术方案库，覆盖 `B1–B37` 独立机制隔离与防堆叠去重表 |
 | **[14_cross_domain_transfer_and_temporal_T.md](./14_cross_domain_transfer_and_temporal_T.md)** | **第三阶段：跨领域迁移与时空专题 T** | `M1–M8` 跨领域迁移 12 问深度剖析 + nuScenes 时序 7 项硬核约束核查与 `PoinTTT` 预印本边界界定 |
-| **[15_unified_experiment_system_and_plan.md](./15_unified_experiment_system_and_plan.md)** | **第三/四阶段：统一实验体系与效率专项规划** | 统一原有实验、`B1–B31` 新实验、**`EXP-EFF-1,2,4,5` (`EFF-3` 并入 `B1`)** 与 `EXP-P2-BoundaryProp/ProtoMatch`，对齐 `695/208/49` 待核历史回执与 Codex 工程现状 |
+| **[15_unified_experiment_system_and_plan.md](./15_unified_experiment_system_and_plan.md)** | **第三至六阶段：统一实验体系与效率专项规划** | 统一原有实验、`B1–B37`（含 `EXP-UNI-1..6`）、`EXP-EFF-1,2,4,5` 与 `EXP-P2-BoundaryProp/ProtoMatch`，对齐 `695` 冻结队列与工程现状 |
 | **[sensor_heterogeneity_202611/](../sensor_heterogeneity_202611/README.md)** | **延伸专项（2026-11）：异构传感器与有限视场（50 篇）** | 多数据集传感器配置差异、固定不完整视觉覆盖 (`EXP-HET-D1` SemanticSTF `7.91%` / `EXP-HET-P2-SK` `16.18%`) 与 `Phase 5` 规划 |
 
 ---
