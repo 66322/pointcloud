@@ -1,0 +1,352 @@
+{
+  "run_id": "phase4_full_20261130_r01",
+  "evidence_source": "user_pasted_linux_terminal_output",
+  "recorded_date": "2026-12-01",
+  "recorded_timezone": "Asia/Shanghai",
+  "observed_at": null,
+  "execution_commit": null,
+  "effective_configuration": null,
+  "job_counts_in_receipt": {
+    "total": 695,
+    "completed": 57,
+    "reused": 0,
+    "running": 2,
+    "pending": 636,
+    "failed": 0,
+    "blocked": 0
+  },
+  "complete_pct_in_receipt": 8.2,
+  "job_counts_by_kind_in_receipt": {
+    "cpu_diag": {
+      "total": 22,
+      "completed": 22
+    },
+    "diag_eval": {
+      "total": 22,
+      "completed": 22
+    },
+    "eval": {
+      "total": 438,
+      "completed": 4,
+      "pending": 434
+    },
+    "gpu_diag": {
+      "total": 5,
+      "completed": 5
+    },
+    "train": {
+      "total": 208,
+      "completed": 4,
+      "running": 2,
+      "pending": 202
+    }
+  },
+  "running_in_receipt": [
+    {
+      "id": "EXP-L1__screen_camera_dropout_half_train",
+      "gpu": 1
+    },
+    {
+      "id": "EXP-L1__screen_uniform_camera_dropout_train",
+      "gpu": 0
+    }
+  ],
+  "completed_training_summaries": [
+    {
+      "id": "EXP-L1__screen_control_train",
+      "status": "completed",
+      "epochs": 10,
+      "optimizer_updates": 46861,
+      "wall_hours_this_invocation_reported": 6.52,
+      "checkpoint_relative_to_run": "jobs/EXP-L1__screen_control_train/model/model_last.pth"
+    },
+    {
+      "id": "EXP-L1__screen_mean_train",
+      "status": "completed",
+      "epochs": 10,
+      "optimizer_updates": 46861,
+      "wall_hours_this_invocation_reported": 6.66,
+      "checkpoint_relative_to_run": "jobs/EXP-L1__screen_mean_train/model/model_last.pth"
+    },
+    {
+      "id": "EXP-L1__screen_camera_dropout_train",
+      "status": "completed",
+      "epochs": 10,
+      "optimizer_updates": 46861,
+      "wall_hours_this_invocation_reported": 6.53,
+      "checkpoint_relative_to_run": "jobs/EXP-L1__screen_camera_dropout_train/model/model_last.pth"
+    },
+    {
+      "id": "EXP-L1__screen_whole_camera_dropout_train",
+      "status": "completed",
+      "epochs": 10,
+      "optimizer_updates": 46860,
+      "wall_hours_this_invocation_reported": 6.55,
+      "checkpoint_relative_to_run": "jobs/EXP-L1__screen_whole_camera_dropout_train/model/model_last.pth"
+    }
+  ],
+  "completed_evaluation_and_gpu_diagnostic_summaries": [
+    {
+      "id": "EXP-D0__no_vision",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__no_vision/summary.json",
+      "miou_pct": 31.89,
+      "macc_pct": 36.89,
+      "oa_pct": 85.58
+    },
+    {
+      "id": "EXP-D0__patch_and_quality",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__patch_and_quality/summary.json",
+      "miou_pct": null,
+      "macc_pct": null,
+      "oa_pct": null
+    },
+    {
+      "id": "EXP-D0__identity_aug",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__identity_aug/summary.json",
+      "miou_pct": 80.51,
+      "macc_pct": 87.38,
+      "oa_pct": 94.48
+    },
+    {
+      "id": "EXP-D0__injection_0",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__injection_0/summary.json",
+      "miou_pct": 74.07000000000001,
+      "macc_pct": 79.19,
+      "oa_pct": 93.89
+    },
+    {
+      "id": "EXP-D0__injection_1",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__injection_1/summary.json",
+      "miou_pct": 54.269999999999996,
+      "macc_pct": 59.699999999999996,
+      "oa_pct": 88.51
+    },
+    {
+      "id": "EXP-D0__injection_2",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__injection_2/summary.json",
+      "miou_pct": 35.85,
+      "macc_pct": 41.06,
+      "oa_pct": 86.85000000000001
+    },
+    {
+      "id": "EXP-D0__injection_3",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__injection_3/summary.json",
+      "miou_pct": 36.29,
+      "macc_pct": 42.13,
+      "oa_pct": 88.07000000000001
+    },
+    {
+      "id": "EXP-D0__injection_drop0",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__injection_drop0/summary.json",
+      "miou_pct": 69.62,
+      "macc_pct": 76.85,
+      "oa_pct": 90.93
+    },
+    {
+      "id": "EXP-D0__injection_drop1",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__injection_drop1/summary.json",
+      "miou_pct": 76.36,
+      "macc_pct": 82.44,
+      "oa_pct": 94.38
+    },
+    {
+      "id": "EXP-D0__injection_drop2",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__injection_drop2/summary.json",
+      "miou_pct": 80.39,
+      "macc_pct": 87.16000000000001,
+      "oa_pct": 94.44
+    },
+    {
+      "id": "EXP-D0__injection_drop3",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D0__injection_drop3/summary.json",
+      "miou_pct": 80.42,
+      "macc_pct": 86.47,
+      "oa_pct": 94.44
+    },
+    {
+      "id": "EXP-D2__center_erase",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D2__center_erase/summary.json",
+      "miou_pct": 55.52,
+      "macc_pct": 60.83,
+      "oa_pct": 91.18
+    },
+    {
+      "id": "EXP-D2__center_texture",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D2__center_texture/summary.json",
+      "miou_pct": 59.85,
+      "macc_pct": 66.28,
+      "oa_pct": 92.31
+    },
+    {
+      "id": "EXP-D2__class_erase",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D2__class_erase/summary.json",
+      "miou_pct": 77.94,
+      "macc_pct": 84.96000000000001,
+      "oa_pct": 94.45
+    },
+    {
+      "id": "EXP-D2__class_texture",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D2__class_texture/summary.json",
+      "miou_pct": 77.89,
+      "macc_pct": 85.07000000000001,
+      "oa_pct": 94.42
+    },
+    {
+      "id": "EXP-D3__fit_cam0",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D3__fit_cam0/summary.json",
+      "miou_pct": 34.92171348042233,
+      "macc_pct": 40.38176593936137,
+      "oa_pct": 85.91864193818776
+    },
+    {
+      "id": "EXP-D3__fit_cam1",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D3__fit_cam1/summary.json",
+      "miou_pct": 41.706559744498016,
+      "macc_pct": 47.30935263588103,
+      "oa_pct": 87.6489747513518
+    },
+    {
+      "id": "EXP-D3__fit_cam3",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D3__fit_cam3/summary.json",
+      "miou_pct": 48.32177612472026,
+      "macc_pct": 57.065683149355564,
+      "oa_pct": 91.01473327745293
+    },
+    {
+      "id": "EXP-D3__fit_cam6",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D3__fit_cam6/summary.json",
+      "miou_pct": 76.54282659189971,
+      "macc_pct": 82.60423233748621,
+      "oa_pct": 95.64636774569601
+    },
+    {
+      "id": "EXP-D3__evaluation_cam0",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D3__evaluation_cam0/summary.json",
+      "miou_pct": 31.510816271104915,
+      "macc_pct": 39.59779922997747,
+      "oa_pct": 85.36596874284587
+    },
+    {
+      "id": "EXP-D3__evaluation_cam1",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D3__evaluation_cam1/summary.json",
+      "miou_pct": 43.88449445640994,
+      "macc_pct": 50.15031787598674,
+      "oa_pct": 88.16646016137122
+    },
+    {
+      "id": "EXP-D3__evaluation_cam3",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D3__evaluation_cam3/summary.json",
+      "miou_pct": 54.14614933496438,
+      "macc_pct": 60.83390085073531,
+      "oa_pct": 90.24834810326779
+    },
+    {
+      "id": "EXP-D3__evaluation_cam6",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-D3__evaluation_cam6/summary.json",
+      "miou_pct": 80.4848574817165,
+      "macc_pct": 87.36072994383778,
+      "oa_pct": 94.48062898775123
+    },
+    {
+      "id": "EXP-B-TIME-ONLINE__cam0",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-B-TIME-ONLINE__cam0/summary.json",
+      "miou_pct": null,
+      "macc_pct": null,
+      "oa_pct": null
+    },
+    {
+      "id": "EXP-B-TIME-ONLINE__cam1",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-B-TIME-ONLINE__cam1/summary.json",
+      "miou_pct": null,
+      "macc_pct": null,
+      "oa_pct": null
+    },
+    {
+      "id": "EXP-B-TIME-ONLINE__cam3",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-B-TIME-ONLINE__cam3/summary.json",
+      "miou_pct": null,
+      "macc_pct": null,
+      "oa_pct": null
+    },
+    {
+      "id": "EXP-B-TIME-ONLINE__cam6",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-B-TIME-ONLINE__cam6/summary.json",
+      "miou_pct": null,
+      "macc_pct": null,
+      "oa_pct": null
+    },
+    {
+      "id": "EXP-L1__screen_control_clean",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-L1__screen_control_clean/summary.json",
+      "miou_pct": 82.58,
+      "macc_pct": 90.09,
+      "oa_pct": 94.65,
+      "condition": "clean",
+      "matched_control": "EXP-L1__screen_control_clean",
+      "delta_vs_control_pp": 0.0
+    },
+    {
+      "id": "EXP-L1__screen_mean_clean",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-L1__screen_mean_clean/summary.json",
+      "miou_pct": 82.69999999999999,
+      "macc_pct": 90.14999999999999,
+      "oa_pct": 94.67999999999999,
+      "condition": "clean",
+      "matched_control": "EXP-L1__screen_control_clean",
+      "delta_vs_control_pp": 0.12
+    },
+    {
+      "id": "EXP-L1__screen_camera_dropout_clean",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-L1__screen_camera_dropout_clean/summary.json",
+      "miou_pct": 82.26,
+      "macc_pct": 90.24,
+      "oa_pct": 94.71000000000001,
+      "condition": "clean",
+      "matched_control": "EXP-L1__screen_control_clean",
+      "delta_vs_control_pp": -0.32
+    },
+    {
+      "id": "EXP-L1__screen_whole_camera_dropout_clean",
+      "status": "completed",
+      "summary_relative_to_run": "jobs/EXP-L1__screen_whole_camera_dropout_clean/summary.json",
+      "miou_pct": 82.27,
+      "macc_pct": 90.25,
+      "oa_pct": 94.69999999999999,
+      "condition": "clean",
+      "matched_control": "EXP-L1__screen_control_clean",
+      "delta_vs_control_pp": -0.31
+    }
+  ],
+  "comparison_csv_rows_visible": 29,
+  "report_md_present_in_receipt": false
+}

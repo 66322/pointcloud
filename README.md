@@ -22,6 +22,8 @@
 | 两轮微调，固定三路，control → camera_dropout | 60.79% → 73.13% |
 | 上一行同一对模型，正常六路 | 82.20% → 82.04% |
 
-以上为既有服务器回执，十轮和新筛查的成绩待回传。[原权重推理](records/experiments/view_assignment_fullval_20261101_r02/README.md) · [四组微调](records/experiments/finetune_stage1_20261101_r02/README.md) · [缺失实验](records/experiments/multi_route_20261101_r01/README.md)
+Phase 4 首批十轮回执中，正常六路 control 为 82.58%，mean 为 82.70%，两种已评测的 dropout 为 82.26% 和 82.27%。十轮缺相机配对成绩待回传。[Phase 4 回执](records/experiments/phase4_full_20261130_r01/README.md)
+
+表中为此前的服务器回执。[原权重推理](records/experiments/view_assignment_fullval_20261101_r02/README.md) · [四组微调](records/experiments/finetune_stage1_20261101_r02/README.md) · [缺失实验](records/experiments/multi_route_20261101_r01/README.md)
 
 `configs/` 存实验定义，`pointcloud_lab/` 存训练评测适配器，`scripts/` 存后台入口。服务器由用户执行，仅用 GPU 0、1。机内路径放在忽略提交的 `configs/paths.local.json`，数据、权重和逐点预测保存在服务器。

@@ -1,0 +1,268 @@
+========== 总体实验进度 ==========
+总任务数: 695
+已完成: 57
+已复用: 0
+运行中: 2
+待运行: 636
+失败: 0
+阻塞: 0
+完成率: 8.20%
+
+========== 各类实验进度 ==========
+cpu_diag 总数: 22 {'completed': 22}
+diag_eval 总数: 22 {'completed': 22}
+eval 总数: 438 {'completed': 4, 'pending': 434}
+gpu_diag 总数: 5 {'completed': 5}
+train 总数: 208 {'completed': 4, 'running': 2, 'pending': 202}
+
+========== 正在运行 ==========
+EXP-L1__screen_camera_dropout_half_train GPU: 1
+EXP-L1__screen_uniform_camera_dropout_train GPU: 0
+
+========== 失败及阻塞 ==========
+
+========== 已完成的模型训练 ==========
+
+实验: EXP-L1__screen_control_train
+训练轮数: 10
+优化步数: 46861
+本次运行耗时(小时): 6.52
+权重: jobs/EXP-L1__screen_control_train/model/model_last.pth
+
+实验: EXP-L1__screen_mean_train
+训练轮数: 10
+优化步数: 46861
+本次运行耗时(小时): 6.66
+权重: jobs/EXP-L1__screen_mean_train/model/model_last.pth
+
+实验: EXP-L1__screen_camera_dropout_train
+训练轮数: 10
+优化步数: 46861
+本次运行耗时(小时): 6.53
+权重: jobs/EXP-L1__screen_camera_dropout_train/model/model_last.pth
+
+实验: EXP-L1__screen_whole_camera_dropout_train
+训练轮数: 10
+优化步数: 46860
+本次运行耗时(小时): 6.55
+权重: jobs/EXP-L1__screen_whole_camera_dropout_train/model/model_last.pth
+
+========== 已完成的模型评测 ==========
+
+实验: EXP-D0__no_vision
+mIoU: 31.89
+mAcc: 36.89
+OA: 85.58
+结果文件: jobs/EXP-D0__no_vision/summary.json
+
+实验: EXP-D0__patch_and_quality
+mIoU: 见详细结果
+mAcc: -
+OA: -
+结果文件: jobs/EXP-D0__patch_and_quality/summary.json
+
+实验: EXP-D0__identity_aug
+mIoU: 80.51
+mAcc: 87.38
+OA: 94.48
+结果文件: jobs/EXP-D0__identity_aug/summary.json
+
+实验: EXP-D0__injection_0
+mIoU: 74.07000000000001
+mAcc: 79.19
+OA: 93.89
+结果文件: jobs/EXP-D0__injection_0/summary.json
+
+实验: EXP-D0__injection_1
+mIoU: 54.269999999999996
+mAcc: 59.699999999999996
+OA: 88.51
+结果文件: jobs/EXP-D0__injection_1/summary.json
+
+实验: EXP-D0__injection_2
+mIoU: 35.85
+mAcc: 41.06
+OA: 86.85000000000001
+结果文件: jobs/EXP-D0__injection_2/summary.json
+
+实验: EXP-D0__injection_3
+mIoU: 36.29
+mAcc: 42.13
+OA: 88.07000000000001
+结果文件: jobs/EXP-D0__injection_3/summary.json
+
+实验: EXP-D0__injection_drop0
+mIoU: 69.62
+mAcc: 76.85
+OA: 90.93
+结果文件: jobs/EXP-D0__injection_drop0/summary.json
+
+实验: EXP-D0__injection_drop1
+mIoU: 76.36
+mAcc: 82.44
+OA: 94.38
+结果文件: jobs/EXP-D0__injection_drop1/summary.json
+
+实验: EXP-D0__injection_drop2
+mIoU: 80.39
+mAcc: 87.16000000000001
+OA: 94.44
+结果文件: jobs/EXP-D0__injection_drop2/summary.json
+
+实验: EXP-D0__injection_drop3
+mIoU: 80.42
+mAcc: 86.47
+OA: 94.44
+结果文件: jobs/EXP-D0__injection_drop3/summary.json
+
+实验: EXP-D2__center_erase
+mIoU: 55.52
+mAcc: 60.83
+OA: 91.18
+结果文件: jobs/EXP-D2__center_erase/summary.json
+
+实验: EXP-D2__center_texture
+mIoU: 59.85
+mAcc: 66.28
+OA: 92.31
+结果文件: jobs/EXP-D2__center_texture/summary.json
+
+实验: EXP-D2__class_erase
+mIoU: 77.94
+mAcc: 84.96000000000001
+OA: 94.45
+结果文件: jobs/EXP-D2__class_erase/summary.json
+
+实验: EXP-D2__class_texture
+mIoU: 77.89
+mAcc: 85.07000000000001
+OA: 94.42
+结果文件: jobs/EXP-D2__class_texture/summary.json
+
+实验: EXP-D3__fit_cam0
+mIoU: 34.92171348042233
+mAcc: 40.38176593936137
+OA: 85.91864193818776
+结果文件: jobs/EXP-D3__fit_cam0/summary.json
+
+实验: EXP-D3__fit_cam1
+mIoU: 41.706559744498016
+mAcc: 47.30935263588103
+OA: 87.6489747513518
+结果文件: jobs/EXP-D3__fit_cam1/summary.json
+
+实验: EXP-D3__fit_cam3
+mIoU: 48.32177612472026
+mAcc: 57.065683149355564
+OA: 91.01473327745293
+结果文件: jobs/EXP-D3__fit_cam3/summary.json
+
+实验: EXP-D3__fit_cam6
+mIoU: 76.54282659189971
+mAcc: 82.60423233748621
+OA: 95.64636774569601
+结果文件: jobs/EXP-D3__fit_cam6/summary.json
+
+实验: EXP-D3__evaluation_cam0
+mIoU: 31.510816271104915
+mAcc: 39.59779922997747
+OA: 85.36596874284587
+结果文件: jobs/EXP-D3__evaluation_cam0/summary.json
+
+实验: EXP-D3__evaluation_cam1
+mIoU: 43.88449445640994
+mAcc: 50.15031787598674
+OA: 88.16646016137122
+结果文件: jobs/EXP-D3__evaluation_cam1/summary.json
+
+实验: EXP-D3__evaluation_cam3
+mIoU: 54.14614933496438
+mAcc: 60.83390085073531
+OA: 90.24834810326779
+结果文件: jobs/EXP-D3__evaluation_cam3/summary.json
+
+实验: EXP-D3__evaluation_cam6
+mIoU: 80.4848574817165
+mAcc: 87.36072994383778
+OA: 94.48062898775123
+结果文件: jobs/EXP-D3__evaluation_cam6/summary.json
+
+实验: EXP-B-TIME-ONLINE__cam0
+mIoU: 见详细结果
+mAcc: -
+OA: -
+结果文件: jobs/EXP-B-TIME-ONLINE__cam0/summary.json
+
+实验: EXP-B-TIME-ONLINE__cam1
+mIoU: 见详细结果
+mAcc: -
+OA: -
+结果文件: jobs/EXP-B-TIME-ONLINE__cam1/summary.json
+
+实验: EXP-B-TIME-ONLINE__cam3
+mIoU: 见详细结果
+mAcc: -
+OA: -
+结果文件: jobs/EXP-B-TIME-ONLINE__cam3/summary.json
+
+实验: EXP-B-TIME-ONLINE__cam6
+mIoU: 见详细结果
+mAcc: -
+OA: -
+结果文件: jobs/EXP-B-TIME-ONLINE__cam6/summary.json
+
+实验: EXP-L1__screen_control_clean
+mIoU: 82.58
+mAcc: 90.09
+OA: 94.65
+结果文件: jobs/EXP-L1__screen_control_clean/summary.json
+
+实验: EXP-L1__screen_mean_clean
+mIoU: 82.69999999999999
+mAcc: 90.14999999999999
+OA: 94.67999999999999
+结果文件: jobs/EXP-L1__screen_mean_clean/summary.json
+
+实验: EXP-L1__screen_camera_dropout_clean
+mIoU: 82.26
+mAcc: 90.24
+OA: 94.71000000000001
+结果文件: jobs/EXP-L1__screen_camera_dropout_clean/summary.json
+
+实验: EXP-L1__screen_whole_camera_dropout_clean
+mIoU: 82.27
+mAcc: 90.25
+OA: 94.69999999999999
+结果文件: jobs/EXP-L1__screen_whole_camera_dropout_clean/summary.json
+
+cat: runs/phase4_full_20261130_r01/report.md: No such file or directory
+group,method,condition,status,miou_pct,delta_vs_control_pp,matched_control,source
+EXP-L1/screen,control,clean,completed,82.58,0.0,control,jobs/EXP-L1__screen_control_clean
+EXP-L-RECOVERY/medium,control,clean,completed,82.58,0.0,control,jobs/EXP-L1__screen_control_clean
+EXP-B-IMG/medium,control,clean,completed,82.58,0.0,control,jobs/EXP-L1__screen_control_clean
+EXP-B-POINT-SSM/medium,control,clean,completed,82.58,0.0,control,jobs/EXP-L1__screen_control_clean
+EXP-B-POINT/medium,control,clean,completed,82.58,0.0,control,jobs/EXP-L1__screen_control_clean
+EXP-B-QUALITY/medium,control,clean,completed,82.58,0.0,control,jobs/EXP-L1__screen_control_clean
+EXP-B-MM-SAM/medium,control,clean,completed,82.58,0.0,control,jobs/EXP-L1__screen_control_clean
+EXP-L1/screen,mean,clean,completed,82.69999999999999,0.12,control,jobs/EXP-L1__screen_mean_clean
+EXP-L1/screen,camera_dropout,clean,completed,82.26,-0.32,control,jobs/EXP-L1__screen_camera_dropout_clean
+EXP-L1/screen,whole_camera_dropout,clean,completed,82.27,-0.31,control,jobs/EXP-L1__screen_whole_camera_dropout_clean
+EXP-L1/screen,camera_dropout_half,clean,pending,,,control,jobs/EXP-L1__screen_camera_dropout_half_clean
+EXP-L1/screen,uniform_camera_dropout,clean,pending,,,control,jobs/EXP-L1__screen_uniform_camera_dropout_clean
+EXP-L1/robust,control,camera_3,pending,,,control,jobs/EXP-L1__robust_control_cam3
+EXP-L1/robust,control,camera_1,pending,,,control,jobs/EXP-L1__robust_control_cam1
+EXP-L1/robust,control,camera_0,pending,,,control,jobs/EXP-L1__robust_control_cam0
+EXP-L1/robust,camera_dropout,camera_3,pending,,,control,jobs/EXP-L1__robust_camera_dropout_cam3
+EXP-L1/robust,camera_dropout,camera_1,pending,,,control,jobs/EXP-L1__robust_camera_dropout_cam1
+EXP-L1/robust,camera_dropout,camera_0,pending,,,control,jobs/EXP-L1__robust_camera_dropout_cam0
+EXP-L1/robust,whole_camera_dropout,camera_3,pending,,,control,jobs/EXP-L1__robust_whole_camera_dropout_cam3
+EXP-L1/robust,whole_camera_dropout,camera_1,pending,,,control,jobs/EXP-L1__robust_whole_camera_dropout_cam1
+EXP-L1/robust,whole_camera_dropout,camera_0,pending,,,control,jobs/EXP-L1__robust_whole_camera_dropout_cam0
+EXP-L1/robust,camera_dropout_half,camera_3,pending,,,control,jobs/EXP-L1__robust_camera_dropout_half_cam3
+EXP-L1/robust,camera_dropout_half,camera_1,pending,,,control,jobs/EXP-L1__robust_camera_dropout_half_cam1
+EXP-L1/robust,camera_dropout_half,camera_0,pending,,,control,jobs/EXP-L1__robust_camera_dropout_half_cam0
+EXP-L1/robust,uniform_camera_dropout,camera_3,pending,,,control,jobs/EXP-L1__robust_uniform_camera_dropout_cam3
+EXP-L1/robust,uniform_camera_dropout,camera_1,pending,,,control,jobs/EXP-L1__robust_uniform_camera_dropout_cam1
+EXP-L1/robust,uniform_camera_dropout,camera_0,pending,,,control,jobs/EXP-L1__robust_uniform_camera_dropout_cam0
+EXP-L-RECOVERY/screen,control,clean,pending,,,control,jobs/EXP-L-RECOVERY__screen_control_clean
+EXP-B-IMG/screen,control,clean,pending,,,control,jobs/EXP-L-RECOVERY__screen_control_clean
