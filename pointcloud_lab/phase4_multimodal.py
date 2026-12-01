@@ -242,8 +242,9 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
                             teacher_head.to(logits.device)
                         maps, _, patch = api.get_image_feat(teacher.img_enc, data)
                         eligible = eligible & point_validity(data, maps, patch).any(1)
-                        reference = teacher_head(paired_decode(teacher, api, data, maps, patch).feat)
-                    if eligible.any():
+                        reference = (teacher_head(paired_decode(teacher, api, data, maps, patch).feat)
+                                     if eligible.any() else None)
+                    if reference is not None:
                         extra = .3 * UnsharedMissingDecoder.slkd_loss(logits[eligible], reference[eligible])
             result = model_result(self, logits, data, extra)
             if extra is not None:

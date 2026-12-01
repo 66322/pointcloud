@@ -8,6 +8,8 @@ SemanticSTF 验证 250 帧的本地 CPU 前视覆盖为 7.91%（全点）、8.80
 
 续做登记 P1-B 的 12 组单机制对照以及 P1-C 的五个覆盖级别和纯点部署。在共享固定前视控制、匹配机制和点云基线后，两轮合并 A/B/C 静态展开 35 训、149 评。阶段性归档与 GPU 成绩由各单项终态记录。SemanticKITTI 目前有官方首帧真实数据读取及投影结果，完整序列验证等数据和服务器回执。[首帧回执](../records/experiments/het_p2_sk_native_frame08_20261201/README.md) · [启动命令](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
 
+本地复审在模拟 DITR 验证 B6 的 KNN/LaCT 会在更新后改变同一盲区的特征和 logits，B19 独立解码器仅在缺失条件参与，B21 只读历史允许视角。蒸馏学生部署前向无 RGB，固定几何参考点的评价仍单独读取图像尺寸。当前未取得新 mIoU 或新双卡吞吐。十轮 A/C 合并为 21 训、39 评。[派发、预览和证据索引](../records/analyses/phase5_phase4_reuse_20261201.md#本地派发与行为复审)
+
 > **第三阶段科研深化与统一实验蓝图（2026-11-30）**：在保留下述所有历史基线、两轮/十轮配置与既有回执的前提下，已完成基于 61 篇文献与 `B1–B25` 突破方向库的六阶段统一实验设计，详见 [研究问题与方案总表](research/literature_202611/12_research_problems_and_master_table.md) 与 [统一六阶段实验体系](research/literature_202611/15_unified_experiment_system_and_plan.md)。当前仅更新规划文档，未修改训练代码或启动服务器任务。
 
 ## 11 月 30 日第四阶段代码复审

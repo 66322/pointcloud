@@ -28,9 +28,10 @@ def dataset_identity(dataset):
 
 
 class CachedRawReader:
-    def __init__(self, dataset, root):
+    def __init__(self, dataset, root, *, manifest=None):
         self.root = Path(root).resolve()
-        manifest = read_json(self.root / "manifest.json")
+        if manifest is None:
+            manifest = read_json(self.root / "manifest.json")
         if manifest.get("status") != "ready" or manifest.get("schema") != 1:
             raise ValueError("Raw cache requires a completed schema-1 manifest")
         if manifest["dataset"] != dataset_identity(dataset):
@@ -63,9 +64,22 @@ class CachedRawReader:
         return data
 
 
-def attach_raw_cache(dataset, root):
+def spawn_safe_reader(dataset, reader):
+    """Keep an original bound reader callable after the dataset replaces get_data."""
+    from functools import partial
+
+    if getattr(reader, "__self__", None) is dataset and hasattr(reader, "__func__"):
+        return partial(reader.__func__, dataset)
+    return reader
+
+
+def attach_raw_cache(dataset, root, *, split=None, upstream=None):
     if root:
-        reader = CachedRawReader(dataset, root)
+        manifest = read_json(Path(root) / "manifest.json")
+        if ((split is not None and manifest.get("split") not in (split if isinstance(split, tuple) else (split,)))
+                or (upstream is not None and manifest.get("upstream_git") != upstream)):
+            raise ValueError("Decoded cache split or upstream checkout differs from this run")
+        reader = CachedRawReader(dataset, root, manifest=manifest)
         dataset.get_data = reader
         return reader
     return None

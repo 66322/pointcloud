@@ -21,3 +21,43 @@
 已归档的 pilot100 全点无图 44.45% 和跨相机重叠 4.76% 可用于原 100 帧几何证据。原 `23.06%` 有效点无图与 `6.59%` 有效点重叠受 raw 20 映射错误影响。一并撤回旧离线全量重算 81.719%。补齐这些口径只需使用修正标签和匹配原始预测做 CPU 汇总。[映射更正](diagnostic_mapping_correction_20261101.md) · [pilot100 原件](../experiments/coverage_overlap_range_pilot100_20261101/summary.json) · [原权重 6,019 帧](../experiments/view_assignment_fullval_20261101_r02/README.md) · [历史缺视角对照](../experiments/multi_route_20261101_r01/README.md)
 
 Phase 4 继续按冻结快照执行。读取实际回执后逐项记录配置差、选组、资源门控、归并、同协议复用或未知。只有完成产物、点序、标签、条件、TTA、训练预算及初始化匹配时，旧结果可以替代对应新任务。已有同协议指标但清理过权重的实验可复用该指标，新条件推理仍需要兼容权重。缺文件和当前静态表多出的 ID 留待核实。
+
+
+## 本地派发与行为复审
+
+本节记录 Windows CPU 与公开固定 DITR 源码契约。Phase 4 原运行目录保持原状。现行静态 797 项、232 训再次复核，服务器冻结 695 项、208 训、49 项前置诊断仍只有历史交接，102/24 差额及任务级复用等待独立审计 JSON 和实际产物。
+
+| 静态选择 | 训练 | 评测 | CPU 诊断 |
+|---|---:|---:|---:|
+| 默认 D0 + D2 | 0 | 6 | 1 |
+| D0 + D1 + D2 + D2-CLEAN | 0 | 7 | 2 |
+| 两轮 P1-A | 4 | 22 | 0 |
+| 两轮 P1-B | 17 | 119 | 0 |
+| 两轮 P1-C | 20 | 20 | 0 |
+| 两轮 P1-A/B/C 合并 | 35 | 149 | 0 |
+| 十轮 P1-A | 4 | 22 | 0 |
+| 十轮 P1-C | 20 | 20 | 0 |
+| 十轮 P1-A/C 合并 | 21 | 39 | 0 |
+
+合并去掉两轮 6 训、12 评和十轮 3 训、3 评的重复登记。A/B/C 共享固定前视基础融合训练和对应前视评测。B/C 另共享匹配的前视隔离与传播。A/C 共享相同预算下的完整融合及纯点基线。每个评测只依赖其对应训练节点。用 `--preview-details` 核查每个节点、组别和直接对照。选择部署路径后，主数据、索引、DITR 固定源、配置、权重和 HF 缓存缺失的组写入 `pending`。B21 另要求真实 nuScenes `sample.json`，缺失只影响相关臂；D1 仅要求已登记的本地 SemanticSTF 根。P1-B 目前只登记两轮，保持独立的充分训练提案。
+
+| 本轮核对 | 修订及本地证据 |
+|---|---|
+| 资源链路 | `test_dispatch_16_2_on_two_gpus_with_cpu_diagnostic` 模拟 36 核、内存充足时，两卡实构造 PyTorch loader 各 16/2，控制器及 CPU 诊断计入 36 核预算。`test_dispatch_override_caps_and_eval_threads_and_zero_worker` 覆盖显式方案 24/3 在 12 核下得到 4/3，评测用 2 条 I/O 线程及 1 条前取线程，紧约束下 0 worker、无前取和 persistent。另有内存、shm、I/O 和冻结恢复检查。 |
+| 启动及只读 | `test_queue_cli_saves_overrides_before_dispatch_and_requires_prior` 验证覆盖请求、先核对前序、再进入旧项目锁。`test_independent_gpu_outputs_share_existing_project_lock` 验证两独立输出归属一把锁。`test_job_archive_rejects_symlink_and_shares_only_finished_evidence` 拒绝同目录和链接回指，并比较源文件字节。 |
+| 相机及 TTA | `test_named_camera_reader_in_real_spawned_dataloader` 用真 PyTorch worker 核实跨 epoch 的选择。`test_camera_reads_encoding_and_projected_fusion_across_named_conditions` 对前/后/随机一路、前视裁剪、三路、六路和零路分别追踪 RGB、编码和掩码。科研遮蔽仍读取、编码六路，相机改动仅在可见掩码允许时影响输出。 |
+| B6 | `test_b6_changes_blind_decoder_features_and_logits_after_update` 比较同权重关闭传播、训练后特征和 logits、允许来源及无来源行为。LaCT 初始零门控保留同一基线，移除双重 0.01 衰减并在无可见来源时跳过传播。该检查仅说明机制参加预测。 |
+| 蒸馏及部署 | `test_existing_distillation_kl_student_update_and_strict_reload` 调用此前 KD 梯度、参数变化与严格重载验证。`test_fixed_teacher_freezes_and_point_deployment_reads_no_rgb` 核对教师 eval、无梯度、优化器排除、参数不变和纯态读取与前向。科研 TTA 固定参考几何另读取图像头信息。 |
+| 路由、时序、缓存 | `test_b19_independent_decoder_only_routes_missing_observations` 验证无缺失直走共用读出。`test_b21_reader_opens_only_permitted_earlier_camera` 使用真实小图像和姿态检查同场景、时间、允许相机及文件打开，跳过未使用的历史点云。增强前解码缓存检查数据分割与上游 git，复用原有同帧特征缓存。 |
+| SemanticKITTI | `test_native_semantic_kitti_keeps_the_upstream_loader_and_supports_zero_workers` 覆盖原生两个入口共用的零 worker 配置和有 worker 时沿用作者构造。沿用已归档 08/000000 真实首帧；完整数据和权重仍待服务器。 |
+
+Windows CPU 全量回归共 156 项，154 项通过，2 项因缺官方 S/14 和点云探针资源跳过，最终无失败。包含固定 DITR f66d1da 的优化器和池化/反池化源码契约，未调用 CUDA 扩展。真 spawn 使用一个 CPU worker，16/2 的双卡样例构造 loader 对象且模拟派发。
+
+本地证据不用于估计真实吞吐变化。历史 0.60 和 0.4865 秒/步来自单卡窗口。新双卡队列使用 `queue.json`、各训练的 `loader.json`、`trajectory.jsonl` 及 `provenance.json`，评测使用 `runtime.json`。具体指令与服务器出件路径见 [运行手册](../../docs/PROPOSAL_RUNBOOK.md#phase-5-异构传感器与有限视觉覆盖)。
+
+| 下一项真实验证 | 所需资源和预期证据 |
+|---|---|
+| D0 / D2 / P1 | 需要 nuScenes 完整 val、共同训练数据、兼容权重和登记的 DITR CUDA 环境。D0 用 CPU 输出全点及有效点覆盖；D2 与 P1 写任务级 summary、TTA/效能证据及对应权重。复用前必须匹配点序、标签、条件、共同预算、初始化、权重与 TTA。 |
+| GPU 单帧与双卡 | 启动需要真实的前序终态与项目锁。`unified_runner --mode real_ditr_smoke` 输出 `status.json`、`summary.json`。双卡匹配窗口通过资源监控和两卡训练轨迹核对取数、GPU 利用率、峰值内存、吞吐及数据盘争用。 |
+| P2-SK / P2-OCC | `semantic_kitti_benchmark train/evaluate` 完整库入口待全量官方点云、标签、彩色图、时序、兼容 19 类权重和 Pointcept 扩展。预期原生 `summary.json`、训练 `loader.json` 和 `model/model_last.pth`。P2-OCC 需匹配库内点密度对照、遮挡统计和可验证的 ring；原生 XYZI 不提供 ring。 |
+| SemanticSTF、Waymo、室内、P3 | D1 复用真实 250 帧几何。原生训练、Waymo/室内和跨域对照仍需各自授权数据、标签、标定以及 SDK/依赖。P3 先以 `view_coverage` 的真实因果位姿得到覆盖 summary，再登记跨时或跨库训练。各数据资源入口沿用 [运行手册](../../docs/PROPOSAL_RUNBOOK.md#cpu-几何覆盖和数据准备) 与 [Phase 5 设计](../../docs/research/sensor_heterogeneity_202611/PHASE5.md)。 |

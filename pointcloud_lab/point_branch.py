@@ -146,7 +146,7 @@ def chunked_nearest_neighbor(query_xyz, key_xyz, chunk_size=1024):
 
 
 class BlindZonePropagator(nn.Module):
-    """B6: Propagate visual/semantic context from camera-visible points to 44.45% blind-zone points."""
+    """B6: Propagate context from camera-visible points within one scan."""
 
     MODES = ("none", "local_knn_prop", "geom_consistent_prop", "lact_fast_weight", "exact_knn_prop")
 
@@ -165,7 +165,8 @@ class BlindZonePropagator(nn.Module):
             self.k_proj = nn.Linear(channels, hidden, bias=False)
             self.v_proj = nn.Linear(channels, channels, bias=False)
             self.q_proj = nn.Linear(channels, hidden, bias=False)
-            self.fast_w1 = nn.Parameter(torch.eye(hidden, hidden) * 0.01)
+            # The zero gate preserves the base model. Avoid attenuating both the key and query.
+            self.fast_w1 = nn.Parameter(torch.eye(hidden, hidden))
             self.fast_w2 = nn.Parameter(torch.zeros(hidden, channels))
             self.lambda_gate = nn.Parameter(torch.tensor(0.0))
 
@@ -189,16 +190,13 @@ class BlindZonePropagator(nn.Module):
             out[inv_mask] = feat[inv_mask] + g * self.proj(nbr_feat).to(feat.dtype)
             return out
 
-        # lact_fast_weight: Update on visible points -> Apply to all points (zero-init via tanh(lambda))
-        if visible_mask.any():
-            kv = F.silu(self.k_proj(feat[visible_mask])) @ self.fast_w1
-            vv = self.v_proj(feat[visible_mask])
-            w_eff = self.fast_w2 + 0.05 * (kv.T @ vv) / max(1, kv.shape[0])
-        else:
-            w_eff = self.fast_w2
+        if not visible_mask.any():
+            return feat
+        kv = F.silu(self.k_proj(feat[visible_mask])) @ self.fast_w1
+        vv = self.v_proj(feat[visible_mask])
+        w_eff = self.fast_w2 + 0.05 * (kv.T @ vv) / kv.shape[0]
         q = F.silu(self.q_proj(feat)) @ self.fast_w1
-        mem_out = q @ w_eff
-        return feat + torch.tanh(self.lambda_gate) * mem_out
+        return feat + torch.tanh(self.lambda_gate) * (q @ w_eff)
 
 
 class SparseGeometryEnhancer(nn.Module):

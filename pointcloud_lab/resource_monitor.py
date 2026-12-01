@@ -121,8 +121,7 @@ def gpu_info():
 def inventory(*, include_gpu=True, data_paths=()):
     memory, cpu = memory_info(), cpu_info()
     cores = int(cpu["budget"])
-    loader_workers = 4 if cores >= 12 else 2 if cores >= 6 else 1
-    idle_cores = max(0, cores - 2*loader_workers - 4)
+    idle_cores = max(0, cores - 2 * min(16, max(0, (cores - 4) // 2)) - 4)
     available = memory["conservative_available_bytes"]
     gib = 1024**3
     reserve = max(16*gib, available*.25) if available is not None else None
@@ -138,8 +137,8 @@ def inventory(*, include_gpu=True, data_paths=()):
             "shm": dict(zip(("total", "used", "free"), shutil.disk_usage("/dev/shm")))
                 if Path("/dev/shm").exists() else None,
             "recommendation": {
-                "gpu_jobs": 2, "loader_workers_per_gpu": loader_workers,
-                "loader_prefetch_factor": 1, "cpu_threads_per_worker": 1,
+                "gpu_jobs": 2, "requested_loader_workers_per_gpu": 16,
+                "loader_prefetch_factor": 2, "cpu_threads_per_worker": 1,
                 "cache_build_processes_when_idle": min(4, max(1, cores // 4)),
                 "cache_build_processes_during_training": min(4, idle_cores),
                 "combined_decoded_cache_target_bytes": int(cache) if cache is not None else None,

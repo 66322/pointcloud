@@ -45,7 +45,8 @@ def audit(run, root, spec):
             state = optional(directory / "status.json")
             summary = optional(directory / "summary.json")
             evidence = [name for name in ("summary.json", "status.json", "provenance.json", "coverage.json",
-                                         "manifest.json", "runtime.json", "result", "calibration")
+                                         "manifest.json", "runtime.json", "result", "calibration", "confusions.json",
+                                         "coverage_curve.csv", "fit.json", "evaluation.json", "per_class.csv")
                         if (directory / name).exists()]
         diagnostics.append({"id": job["id"], "kind": job["kind"], "phase": job["phase"],
                             "task": job.get("diagnostic"), "condition": job.get("condition"),
@@ -85,6 +86,10 @@ def audit(run, root, spec):
     }
     result["shared_id_differences"] = {k: v for k, v in result["shared_id_differences"].items() if v}
     result["queue_unchanged_during_read"] = read_json(run / "queue.json") == observed
+    result["diagnostic_terminal_without_completed_artifacts"] = [
+        d["id"] for d in diagnostics if d["queue_status"] in {"completed", "reused"} and
+        (d["artifact_status"] != "completed" or d["summary_fields"] is None)
+    ]
     return result
 
 

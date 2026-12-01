@@ -234,7 +234,9 @@ def condition_description(condition):
 class NamedCameraReader:
     """Remove only the requested image evidence while preserving camera slots and point order."""
     def __init__(self, dataset, reader, condition, epoch=None, *, route_cameras=False):
-        self.dataset, self.reader, self.condition = dataset, reader, condition
+        from .raw_cache import spawn_safe_reader
+
+        self.dataset, self.reader, self.condition = dataset, spawn_safe_reader(dataset, reader), condition
         self.epoch = epoch
         self.route_cameras = route_cameras
 

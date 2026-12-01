@@ -468,8 +468,11 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
             for gpu in ("cpu", "0", "1"):
                 if gpu in active:
                     continue
-                if shared_cpu is not None and len(active) >= max(1, int(shared_cpu)):
-                    continue
+                if shared_cpu is not None:
+                    cores = shared_cpu["cores"] if isinstance(shared_cpu, dict) else shared_cpu
+                    slots = max(1, int(cores) - int(isinstance(shared_cpu, dict)))
+                    if len(active) >= slots:
+                        continue
                 ready = next((job for job in jobs if job["status"] == "pending"
                               and (job["kind"] == "cpu_diag") == (gpu == "cpu")
                               and dependency_state(job, by_id) == "ready"), None)
@@ -494,6 +497,20 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     command = effective_command(ready, output, command,
                                                 optional_json(output / "resources/current.json"),
                                                 shared_cpu=shared_cpu)
+                    resources = ready["resources"]
+                    if isinstance(shared_cpu, dict) and active:
+                        from .queue_resources import cpu_slots
+
+                        occupied = sum(cpu_slots(job) for job, _, _ in active.values())
+                        if occupied + cpu_slots(ready) + shared_cpu["controller_threads"] > int(shared_cpu["cores"]):
+                            continue
+                    resources.setdefault("dispatches", []).append({
+                        "at": timestamp(), "gpu": ready["gpu"],
+                        "source": ("frozen_effective_settings" if resources.get("dispatches")
+                                   or ready.get("resume_checkpoint") or ready.get("resume_temporal")
+                                   else "first_dispatch"),
+                        "resume_checkpoint": bool(ready.get("resume_checkpoint")),
+                    })
                 ready["log"] = str(output / "logs" / f"{ready['id']}.log")
                 append = managed_resources or ready.get("resume_checkpoint") or ready.get("resume_temporal")
                 stream = Path(ready["log"]).open("a" if append else "w", encoding="utf-8")
@@ -570,7 +587,10 @@ def wait_for_prior(prior, output, poll_seconds=15):
         status = state.get("status") if state else "status_not_ready"
         if status in {"completed", "failed", "completed_with_failures"}:
             controller = optional_json(prior / "controller.json")
-            if not controller or not process_alive(controller["pid"], prior.resolve()):
+            queue = optional_json(prior / "queue.json") or {}
+            prior_jobs = queue.get("jobs", ())
+            if ((not controller or not process_alive(controller["pid"], prior.resolve()))
+                    and all(job["status"] in TERMINAL for job in prior_jobs)):
                 return
         atomic_json(output / "status.json", {
             "status": "waiting_for_prior", "prior_batch": str(prior),
@@ -591,12 +611,17 @@ def main():
     parser.add_argument("--restart-paused", action="store_true",
                         help="Start intentionally paused jobs from scratch, retaining their previous artifacts")
     parser.add_argument("--preview", action="store_true", help="Expand a plan without data or a GPU")
+    parser.add_argument("--preview-details", action="store_true", help="Include selected nodes and dependencies")
     parser.add_argument("--seed", type=int, action="append", help="Select registered training seeds explicitly; a native plan has one fixed seed")
     parser.add_argument("--with-stf", action="store_true", help="Include external single-camera weather validation")
     parser.add_argument("--group", action="append", default=[], help="Select a registered Phase 4 suite stage")
     parser.add_argument("--method", help="Run one Phase 4 candidate and its registered controls")
     parser.add_argument("--retention-review", help="Reviewed Phase 4 training artifact decisions")
+    parser.add_argument("--workers", type=int, help="Requested DataLoader workers for a new Phase 5 suite")
+    parser.add_argument("--prefetch-factor", type=int, help="Requested prefetch per worker for a new Phase 5 suite")
     args = parser.parse_args()
+    if args.preview_details and not args.preview:
+        parser.error("--preview-details requires --preview")
     if not args.out and not args.preview:
         parser.error("--out is required for an actual run")
     source_plan = Path(args.out) / "plan.json" if args.resume else args.plan
@@ -607,7 +632,8 @@ def main():
         if args.restart_paused and not args.resume:
             parser.error("--restart-paused requires --resume")
         return run(args, plan)
-    if args.group or args.method or args.retention_review or args.restart_paused:
+    if (args.group or args.method or args.retention_review or args.restart_paused
+            or args.workers is not None or args.prefetch_factor is not None):
         parser.error("--group/--method require a phase4_suite_v1 plan")
     if plan.get("schema") == "proposal_v1":
         from .proposal_queue import run

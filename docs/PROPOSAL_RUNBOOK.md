@@ -14,27 +14,38 @@
 
 ### Phase 4 冻结队列只读核查
 
-从独立检出运行以下命令。它会核对当前静态表、冻结选择、任务状态和逐个诊断产物，并在最后检测读取期间队列是否更新。审查 JSON 后归档轻量回执。`current_only` 与 `frozen_only` 是 ID 差，按冻结计划、资源门控与复用记录再解释。[去重依据](../records/analyses/phase5_phase4_reuse_20261201.md)
+Phase 4 本轮仅审计和导出终态单项。审计对照现行静态表、冻结选择、任务状态和逐个诊断产物，并检查读取期间队列是否更新。若 `queue_unchanged_during_read` 为 false，在独立目录用新时间戳重读。`current_only` 是 ID 差，具体原因需与冻结配置、资源选择、复用和已有产物匹配。[去重依据](../records/analyses/phase5_phase4_reuse_20261201.md)
 
 ~~~bash
 set -euo pipefail
 project=/home/jovyan/zzx/pointcloud
 phase5=/home/jovyan/zzx/pointcloud_phase5
-git clone --branch main https://github.com/66322/pointcloud.git "$phase5"
+if [ ! -e "$phase5/.git" ]; then
+  git clone --branch main https://github.com/66322/pointcloud.git "$phase5"
+fi
 cd "$phase5"
-cp "$project/configs/paths.local.json" configs/paths.local.json
-ln -s "$project/runs" runs
+git pull --ff-only
+test -f configs/paths.local.json || cp "$project/configs/paths.local.json" configs/paths.local.json
 source "$(conda info --base)/etc/profile.d/conda.sh"
 conda activate pointcept-torch2.5.0-cu12.4
 prior="$project/runs/phase4_full_20261130_r01"
-CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.phase4_audit --run "$prior"
+mkdir -p audits runs/_launch
+realpath "$prior" "$phase5/runs" records/experiments
+audit="audits/phase4_$(date +%Y%m%d_%H%M%S).json"
+( set -o noclobber; CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.phase4_audit --run "$prior" > "$audit" )
 ~~~
 
-独立检出已存在时，在该检出目录内执行 `git pull --ff-only` 后从最后两行继续。路径配置按数据部署补齐。[路径示例](../configs/paths.server.example.json)
+已有共享 runs 链接时，上述实际路径必须指向登记的 runs 根目录。独立 runs 也通过同一 `/home/jovyan/zzx/pointcloud/.gpu01.controller.lock` 协调。前序路径指向实际的最后一个项目 GPU 队列。读取真实终态节点 ID 后，导出到独立检出中的新路径。导出目录中 `job_receipt.json` 存在时才表示证据包已写完。
+
+~~~bash
+read -r -p '已核对的 Phase 4 终态任务 ID: ' job
+record="records/experiments/$(basename "$prior")/server_export_$(date +%Y%m%d_%H%M%S)/$job"
+CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.export_record --run "$prior" --job "$job" --record "$record"
+~~~
 
 ### CPU 几何覆盖和数据准备
 
-新结果写入独立目录。D1 已归档 250 帧，本地包或标定更新时才复算。D0 有已核对的 clean 预测时，选第二个启动块，汇总覆盖率与性能只读一遍完整验证。无缓存时选第一个，完成纯几何统计。下面的长任务用同一 run ID 前缀和不同输出，二选一。
+新结果写入独立目录。D1 已归档 250 帧，本地包或标定更新时才复算。D0 有已核对的 clean 预测时，选第二个启动块，汇总覆盖率与性能只读一遍完整验证。无缓存时选第一个，完成纯几何统计。确认 CPU、内存和数据盘有余量再启动。完整 nuScenes val 需要 6,019 帧、点云、标签、RGB 尺寸和标定。以下命令二选一。第一条经 CPU 独立队列写 `runs/<run>/jobs/EXP-HET-D0__coverage/summary.json`，第二条写 `runs/<run>/summary.json`。
 
 ~~~bash
 suite=configs/training/phase5_heterogeneous_suite.json
@@ -85,7 +96,7 @@ suite=configs/training/phase5_heterogeneous_suite.json
 prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
 python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-D2 --group EXP-HET-P1-A --preview
 bash scripts/start_campaign.sh phase5_het_gpu_20261201_r01 --plan "$suite" \
-  --group EXP-HET-D2 --group EXP-HET-P1-A --after "$prior"
+  --group EXP-HET-D2 --group EXP-HET-P1-A --workers 16 --prefetch-factor 2 --after "$prior"
 ~~~
 
 `--group EXP-HET-P1-A-10EP` 采用同一矩阵和原始初始化，单独登记十轮。选择新 run ID，由同一锁在上批终态后派发。历史覆盖的固定前视首个 CPU 条件复用 `pointcloud_lab.view_coverage --condition only_front --outage persistent`，按真实时间戳记录，不与旧 D4 的三路结果合并。
@@ -94,7 +105,7 @@ bash scripts/start_campaign.sh phase5_het_gpu_20261201_r01 --plan "$suite" \
 
 ~~~bash
 run=phase5_het_sk_ditr_smoke_20261201_r01
-prior=/home/jovyan/zzx/pointcloud/runs/phase5_het_gpu_20261201_r01
+prior=$(realpath runs/phase5_het_gpu_20261201_r01)
 weight=/home/jovyan/zzx/pointcloud_repro/weights/semantic_kitti/semseg-ptv3_dino-L/model/model_best.pth
 mkdir -p runs/_launch
 mkdir "runs/_launch/$run"
@@ -108,7 +119,7 @@ echo "$!" > "runs/_launch/$run/pid"
 
 ~~~bash
 run=phase5_het_sk_ptv3_20261201_r01
-prior=/home/jovyan/zzx/pointcloud/runs/phase5_het_sk_ditr_smoke_20261201_r01
+prior=$(realpath runs/phase5_het_sk_ditr_smoke_20261201_r01)
 mkdir -p runs/_launch
 mkdir "runs/_launch/$run"
 CUDA_VISIBLE_DEVICES=0 nohup python -u -m pointcloud_lab.semantic_kitti_benchmark train --mode ptv3 \
@@ -125,11 +136,13 @@ echo "$!" > "runs/_launch/$run/pid"
 cd /home/jovyan/zzx/pointcloud_phase5
 suite=configs/training/phase5_heterogeneous_suite.json
 prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
-python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-P1-B --group EXP-HET-P1-C --preview
-python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-P1-C-10EP --preview
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-P1-A --group EXP-HET-P1-B \
+  --group EXP-HET-P1-C --preview --preview-details
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-P1-A-10EP \
+  --group EXP-HET-P1-C-10EP --preview --preview-details
 ~~~
 
-确认 Phase 4 和此前项目 GPU 队列终态、核对对应权重后，先做需要的新 CUDA 单帧检查。编译、数据、梯度和严格重载成功后，选择正式组排入 GPU 0/1 控制器。已有同协议结果优先复用。[资源记录](RESOURCE_EXPERIMENT_RUNBOOK.md#phase-5-常规资源检查)
+配置了本机路径时，预览会显示阻塞原因和实际可派发节点。尚未部署数据时，可显式指定一个不存在的 `--paths` 文件查看纯静态矩阵。前序 GPU 队列终态、控制器和登记任务均已退出后，用锁保护一次真实单帧验证。该验证需要兼容 nuScenes 权重、固定 DITR checkout、Pointcept CUDA 环境和数据。检查 `runs/$run/{status,summary}.json` 中的梯度更新、AMP 与严格重载，再选择正式节点。已有同协议结果优先复用。部署时延需要单独测量时，`pointcloud_lab.evaluate --trained-run … --metrics-only` 的无命名条件入口只进行纯点 TTA，须由同一项目 GPU 锁保护。科研队列的 `--het-condition point_only` 在推理后按 RGB 尺寸计算固定参考覆盖，记录的是推理和分层统计合计耗时。[资源记录](RESOURCE_EXPERIMENT_RUNBOOK.md#phase-5-常规资源检查)
 
 ~~~bash
 run=phase5_distill_smoke_20261201_r01
@@ -137,28 +150,30 @@ mkdir -p runs/_launch
 mkdir "runs/_launch/$run"
 CUDA_VISIBLE_DEVICES=0 nohup python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
   --paths configs/paths.local.json --protocol configs/training/phase5_view_training.json \
-  --method het_lidar_distill --named-condition only_front --gpu 0 \
+  --method het_lidar_distill --named-condition only_front --gpu 0 --after "$prior" --out "runs/$run" \
   > "runs/_launch/$run/console.log" 2>&1 < /dev/null &
 echo "$!" > "runs/_launch/$run/pid"
 ~~~
 
 ~~~bash
-run=phase5_p1bc_20261201_r01
-bash scripts/start_campaign.sh "$run" --plan "$suite" \
-  --group EXP-HET-P1-B --group EXP-HET-P1-C --after "$prior"
+prior=$(realpath runs/phase5_distill_smoke_20261201_r01)
+python -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "completed")' "$prior/status.json" || exit 1
+run=phase5_p1abc_20261201_r01
+bash scripts/start_campaign.sh "$run" --plan "$suite" --group EXP-HET-P1-A --group EXP-HET-P1-B \
+  --group EXP-HET-P1-C --workers 16 --prefetch-factor 2 --after "$prior"
 ~~~
 
-按队列选择已经终态的节点，归档产物及其前置、后续消费者。保存到新目录后补充目的、配对差值、观察限制与下一步。正在运行的父批次继续派发。
+正式批次的等待或运行状态写入 `runs/$run/status.json`。选组、复用、派发及任务依赖见 `selection.json`、`reuse.json` 和 `queue.json`。按队列选择已经终态的节点，归档产物及其前置、后续消费者。保存到新目录后补充目的、配对差值、观察限制与下一步。正在运行的父批次继续派发。
 
 ~~~bash
 job=EXP-HET-P1-B__b6_knn_prop_only_front
 CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.export_record --run "runs/$run" --job "$job" \
-  --record "records/experiments/$run/$job"
+  --record "records/experiments/$run/server_export_$(date +%Y%m%d_%H%M%S)/$job"
 ~~~
 
 ## 第四阶段统一队列与验证
 
-已暂停队列优先按[短训测速与原队列恢复](RESOURCE_EXPERIMENT_RUNBOOK.md#phase-4-暂停后恢复训练吞吐)选择加载资源并继续原运行目录。
+以下是 Phase 4 原有运行与维护入口。当前 Phase 5 接续使用本页上方的只读审计和终态导出。
 
 ### Linux 服务器从核查到归档
 

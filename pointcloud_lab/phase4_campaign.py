@@ -15,6 +15,17 @@ from .phase4_methods import (DIRECT_CONTROLS, EXTERNAL_METHODS, NAMED_ROUTE_METH
                              POINT_PROBE_METHODS, TEMPORAL_METHODS, point_probe_runtime_error)
 
 
+def missing_het_inputs(stage, paths):
+    if stage == "EXP-HET-D1":
+        return []  # The native SemanticSTF root is validated by the diagnostics stage.
+    directories, files = ["data_root"], ["info"]
+    if stage != "EXP-HET-D0":
+        directories.extend(("ditr_root", "hf_cache"))
+        files.extend(("config", "weight"))
+    return ([key for key in directories if not paths.get(key) or not Path(paths[key]).is_dir()]
+            + [key for key in files if not paths.get(key) or not Path(paths[key]).is_file()])
+
+
 def expand(suite, root, output, groups=(), resources=None, method=None, *, allow_blocked=False):
     if (suite["seed"], suite["gpus"], suite["max_jobs_per_gpu"]) != (20261101, [0, 1], 1):
         raise ValueError("Use the registered single seed and one job per physical GPU 0/1")
@@ -50,6 +61,11 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 continue
             visit.remove(stage_id)
             progressed = True
+            if suite.get("shared_cpu_budget") and resources is not None:
+                missing = missing_het_inputs(stage_id, resources)
+                if missing:
+                    pending[stage_id] = {"missing_inputs": missing}
+                    continue
             if stage.get("task") == "het_training":
                 if any(dep in pending for dep in deps):
                     pending[stage_id] = "前置依赖不可用"
@@ -208,7 +224,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
         if not progressed:
             raise ValueError("Suite dependencies contain a cycle")
     if method and not any(method in (job["method"], job.get("het_model")) for job in jobs) and not (
-            allow_blocked and any(isinstance(reason, dict) and method in reason for reason in pending.values())):
+            allow_blocked and any(isinstance(reason, dict) and (method in reason or "missing_inputs" in reason)
+                                  for reason in pending.values())):
         raise ValueError(f"Method is unavailable in the selected runnable stages: {method}; {pending}")
     return protocols, jobs, pending
 
@@ -554,9 +571,10 @@ def reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens):
 def reuse_registered(output, preferred, jobs, paths, tokens, runs):
     matches = campaign.optional_json(output / "reuse.json") or {"jobs": [], "sources": {}}
     prior = [Path(preferred)] if preferred else []
-    if runs.is_dir():
-        prior.extend(sorted(item for item in runs.iterdir()
-                            if item.is_dir() and not item.is_symlink() and item != output and item not in prior))
+    for registry in dict.fromkeys((runs.resolve(), output.parent.resolve())):
+        if registry.is_dir():
+            prior.extend(sorted(item for item in registry.iterdir()
+                                if item.is_dir() and not item.is_symlink() and item != output and item not in prior))
     terminal = []
     for item in prior:
         state = campaign.optional_json(item / "status.json")
@@ -578,6 +596,13 @@ def run(args, suite):
     output = Path(args.out or ".").resolve()
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
         raise ValueError("Suite uses its registered seed. Select EXP-B-WEATHER to run SemanticSTF.")
+    phase5 = suite.get("shared_cpu_budget", False)
+    requested = {key: value for key in ("workers", "prefetch_factor")
+                 if (value := getattr(args, key, None)) is not None}
+    if requested and (not phase5 or args.resume):
+        raise ValueError("Loader overrides require a new Phase 5 queue")
+    if requested.get("workers", 0) < 0 or requested.get("prefetch_factor", 1) < 1:
+        raise ValueError("Expected nonnegative workers and positive prefetch")
     if args.preview:
         if args.resume:
             raise ValueError("Preview takes a plan, not a running queue")
@@ -588,11 +613,20 @@ def run(args, suite):
             from .artifact_cleanup import validate_training_review
 
             validate_training_review(read_json(args.retention_review), jobs)
-        print(json.dumps({"jobs": dict(Counter(j["kind"] for j in jobs)), "pending": pending,
-                          "predeclared_evidence_only_training": [j["id"] for j in jobs if j.get("discard_weight_reason")],
-                          "resource_config_checked": resources is not None,
-                          "configured_groups": sorted({g.split("/")[0] for j in jobs for g in j["groups"]})},
-                         ensure_ascii=False, indent=2))
+        preview = {"jobs": dict(Counter(j["kind"] for j in jobs)), "pending": pending,
+                   "predeclared_evidence_only_training": [j["id"] for j in jobs if j.get("discard_weight_reason")],
+                   "resource_config_checked": resources is not None,
+                   "configured_groups": sorted({g.split("/")[0] for j in jobs for g in j["groups"]})}
+        if phase5:
+            preview.update(loader_overrides=requested,
+                           shared_nodes=dict(Counter(j["kind"] for j in jobs if len(j["groups"]) > 1)),
+                           merged_memberships=dict(Counter(j["kind"] for j in jobs
+                                                         for _ in range(len(j["groups"]) - 1))))
+        if getattr(args, "preview_details", False):
+            preview["nodes"] = [{key: job.get(key) for key in
+                                 ("id", "kind", "method", "groups", "dependencies", "het_comparisons")}
+                                for job in jobs]
+        print(json.dumps(preview, ensure_ascii=False, indent=2))
         return
     campaign.validate_server_output(output)
     if args.resume:
@@ -604,9 +638,17 @@ def run(args, suite):
     else:
         paths = read_json(args.paths)
         protocols, jobs, pending = expand(suite, campaign.ROOT, output, args.group, paths, args.method)
+        if phase5 and any(job["kind"] != "cpu_diag" for job in jobs):
+            if not args.after:
+                raise ValueError("Phase 5 GPU dispatch requires --after with the previous project GPU run")
+            prior = Path(args.after).resolve(strict=True)
+            campaign.validate_server_output(prior)
+            if output.is_relative_to(prior):
+                raise ValueError("Previous GPU run must be separate from the new output")
         if not jobs:
             raise ValueError(f"Selected stages have no runnable jobs: {pending}")
-        tokens = [str(row["lidar_token"]) for row in load_infos(paths["info"])]
+        stf_coverage_only = all(job.get("dataset") == "semanticstf" and job["kind"] == "cpu_diag" for job in jobs)
+        tokens = [] if stf_coverage_only else [str(row["lidar_token"]) for row in load_infos(paths["info"])]
         external = None
         if any(job.get("condition") == "stf_val" for job in jobs):
             from .semanticstf import validation_tokens
@@ -631,6 +673,13 @@ def run(args, suite):
             write_json(output / (name + ".json"), payload)
         for name, protocol in protocols.items():
             write_json(output / (name + "_protocol.json"), protocol)
+        if requested:
+            resources = output / "resources"
+            resources.mkdir()
+            campaign.atomic_json(resources / "current.json", {
+                "id": "launch", "settings": requested,
+                "eligible_job_ids": [j["id"] for j in jobs if j["kind"] == "train"],
+            })
         if external is not None:
             write_json(output / "stf_tokens.json", external)
         if review:
@@ -661,10 +710,14 @@ def run(args, suite):
                     campaign.atomic_json(output / "reuse.json", reused)
                 campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
                 shared_cpu = None
-                if suite.get("shared_cpu_budget"):
-                    from .resource_monitor import cpu_count
+                if phase5:
+                    from .queue_resources import loader_budget
+                    from .resource_monitor import inventory
 
-                    shared_cpu = cpu_count()
+                    shared_cpu = loader_budget(inventory(include_gpu=False, data_paths=[
+                        paths[key] for key in ("data_root", "decoded_train_cache", "decoded_val_cache")
+                        if paths.get(key) and Path(paths[key]).exists()
+                    ]))
                 state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report,
                                                managed_resources=True, shared_cpu=shared_cpu)
                 campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})

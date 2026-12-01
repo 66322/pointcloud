@@ -14,6 +14,29 @@ from .phase4_methods import (DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_
 from .training_protocol import METHODS, validate_protocol
 
 
+def build_train_loader(torch, protocol, *, dataset, sampler, context, collate_fn, worker_init_fn):
+    kwargs = dict(dataset=dataset, sampler=sampler, collate_fn=collate_fn,
+                  batch_size=protocol["batch_size"], num_workers=protocol["workers"],
+                  drop_last=True, pin_memory=True,
+                  generator=torch.Generator().manual_seed(protocol["seed"] + 503))
+    if protocol["workers"]:
+        kwargs.update(multiprocessing_context=context, persistent_workers=True,
+                      prefetch_factor=protocol["prefetch_factor"], worker_init_fn=worker_init_fn)
+    return torch.utils.data.DataLoader(**kwargs)
+
+
+def loader_receipt(loader, *, resumed=False):
+    return {"num_workers": loader.num_workers, "prefetch_factor": loader.prefetch_factor,
+            "persistent_workers": loader.persistent_workers, "pin_memory": loader.pin_memory,
+            "batch_size": loader.batch_size, "non_blocking": True,
+            "threads_per_worker": 1 if loader.worker_init_fn else 0,
+            "multiprocessing": loader.multiprocessing_context.get_start_method()
+            if loader.multiprocessing_context else None,
+            "transport": "numpy_pipe", "resumed": resumed,
+            "thread_environment": {name: os.environ.get(name) for name in
+                                   ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paths", required=True)
@@ -95,7 +118,9 @@ def main():
         dataset = build_dataset(cfg.data.train)
         from .raw_cache import attach_raw_cache
         read_rgb = args.method not in POINT_ONLY_METHODS or distilling
-        cached = attach_raw_cache(dataset, paths.get("decoded_train_cache") if read_rgb else None)
+        upstream = git_state(paths["ditr_root"])
+        cached = attach_raw_cache(dataset, paths.get("decoded_train_cache") if read_rgb else None,
+                                  split="train", upstream=upstream)
         if protocol.get("proposal_inputs"):
             from .proposal_data import ProposalReader
             dataset.get_data = ProposalReader(dataset, "train", cached,
@@ -117,21 +142,17 @@ def main():
                                                  route_cameras=args.method in NAMED_ROUTE_METHODS)
         if args.method in TEMPORAL_METHODS:
             dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
-                                               read_images=args.method in PAST_IMAGE_METHODS)
+                                               read_images=args.method in PAST_IMAGE_METHODS,
+                                               point_history=args.method != "b21_previous_image_persistent")
         paired = PairedDataset(dataset, epoch_value, protocol["seed"], cached)
-        loader_kwargs = dict(
-            dataset=paired, batch_size=protocol["batch_size"],
-            sampler=EpochSampler(paired, epoch_value, protocol["seed"]),
-            num_workers=protocol["workers"], drop_last=True, pin_memory=True,
+        loader = build_train_loader(
+            torch, protocol, dataset=paired,
+            sampler=EpochSampler(paired, epoch_value, protocol["seed"]), context=context,
             collate_fn=PairedCollator(point_collate_fn, cfg.mix_prob, protocol["seed"]),
-            generator=torch.Generator().manual_seed(protocol["seed"] + 503),
+            worker_init_fn=initialize_worker,
         )
-        if protocol["workers"]:
-            loader_kwargs.update(
-                multiprocessing_context=context, persistent_workers=True,
-                prefetch_factor=protocol["prefetch_factor"], worker_init_fn=initialize_worker,
-            )
-        loader = torch.utils.data.DataLoader(**loader_kwargs)
+        loader_details = loader_receipt(loader, resumed=args.resume)
+        write_json(output / ("loader_resume.json" if args.resume else "loader.json"), loader_details)
         if not len(loader):
             raise ValueError("Training split is smaller than the configured batch")
         if benchmark_stop is not None and benchmark_stop >= len(loader):
@@ -181,7 +202,7 @@ def main():
             "source_snapshot": (
                 read_json(Path(__file__).resolve().parents[1] / "snapshot.json")
                 if (Path(__file__).resolve().parents[1] / "snapshot.json").is_file() else None),
-            "upstream_git": git_state(paths["ditr_root"]),
+            "upstream_git": upstream,
             "torch": str(torch.__version__), "gpu_model": torch.cuda.get_device_name(0),
             "initial_checkpoint": None if args.method in FRESH_POINT_METHODS else paths["weight"],
             "physical_gpu": args.gpu,
@@ -206,6 +227,7 @@ def main():
                 "point_chunk": 2048, "training_value_memory": "non-reentrant activation checkpointing",
             } if args.method == "local_attention" else None),
             "loader_transport": "numpy pipe; main-process pinning; no shared tensor storage",
+            "loader": loader_details,
             "decoded_raw_cache": paths.get("decoded_train_cache"),
             "empty_cache_per_step": bool(cfg.empty_cache),
             "profile_definition": "CUDA stream intervals during attempted iterations 21 onward in this invocation",

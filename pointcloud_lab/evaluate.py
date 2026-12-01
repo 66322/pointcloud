@@ -13,6 +13,16 @@ from .phase4_methods import (DEPTH_METHODS, NAMED_ROUTE_METHODS, NATIVE_HOOK_MET
                              TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 
 
+def build_nuscenes_validation_dataset(build_dataset, config, tokens, *, point_only=False, cache=None, upstream=None):
+    from .raw_cache import attach_raw_cache
+
+    dataset = build_dataset(config)
+    full_infos = dataset.data_list
+    dataset.data_list = select_infos(full_infos, tokens=tokens)
+    cached = attach_raw_cache(dataset, None if point_only else cache, split=("val", "test"), upstream=upstream)
+    return dataset, full_infos, cached
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paths", required=True)
@@ -198,7 +208,7 @@ def main():
         original = importlib.import_module(
             "pointcept.models.point_transformer_v3.point_transformer_v3m1_image"
         )
-        image_cache = FrameImageCache(original.get_image_feat) if args.image_cache else None
+        image_cache = FrameImageCache(original.get_image_feat) if args.image_cache and not point_only else None
         if image_cache is not None and trained is None:
             original.get_image_feat = image_cache
         if mode != "official":
@@ -303,11 +313,10 @@ def main():
                     source_front = load_infos(paths["info"])[0]["cams"]["CAM_FRONT"]
                     dataset = build_stf(cfg.data.test, paths["semanticstf_root"], tokens, source_front)
                 else:
-                    dataset = build_dataset(cfg.data.test)
-                    full_infos = dataset.data_list
-                    dataset.data_list = select_infos(full_infos, tokens=source_tokens)
-                    from .raw_cache import attach_raw_cache
-                    cached = attach_raw_cache(dataset, None if point_only else paths.get("decoded_val_cache"))
+                    dataset, full_infos, cached = build_nuscenes_validation_dataset(
+                        build_dataset, cfg.data.test, source_tokens, point_only=point_only,
+                        cache=paths.get("decoded_val_cache"), upstream=upstream,
+                    )
                     if proposal:
                         from .proposal_data import ProposalReader
                         dataset.get_data = ProposalReader(dataset, condition, cached, calibration=camera_calibration)
@@ -320,7 +329,8 @@ def main():
                                                              route_cameras=named_route)
                     if phase4 and trained["method"] in TEMPORAL_METHODS:
                         dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
-                                                           full_infos, read_images=trained["method"] in PAST_IMAGE_METHODS)
+                                                           full_infos, read_images=trained["method"] in PAST_IMAGE_METHODS,
+                                                           point_history=trained["method"] != "b21_previous_image_persistent")
                     if class_intervention:
                         # Preserve any installed depth/history reader and the
                         # projection/point alignment of the current raw frame.
@@ -376,7 +386,10 @@ def main():
                 "dataloader_processes": 0, "transform_order_and_rng": "original sequential",
                 "cpu_thread_environment": {k: os.environ.get(k) for k in
                                            ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")},
-                "frame_image_cache": args.image_cache, "cache_match": "exact torch.equal; no hashes",
+                "frame_image_cache": image_cache is not None, "cache_match": "exact torch.equal; no hashes",
+                "model_rgb_input": not point_only,
+                "rgb_headers_for_fixed_reference_metrics": bool(point_only and args.het_condition),
+                "latency_scope": ("inference_and_reference_geometry" if args.het_condition else "inference"),
             },
         })
         tester = LabTester(cfg=cfg)

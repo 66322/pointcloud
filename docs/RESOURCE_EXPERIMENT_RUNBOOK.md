@@ -7,7 +7,11 @@
 
 接续材料提供的历史单卡短训中，Workers 4 的训练约 0.60 秒/步、阻塞取数 120–200 ms。Workers 16、Prefetch 2 时约 0.4865 秒/步、取数约 0.29 ms、GPU 利用率中位数约 84%、峰值显存约 20,229 MiB。此次无该窗口的服务器原始日志与双卡稳态回执，配置选择保留其历史条件。
 
-新 Phase 5 队列启动时读取 CPU affinity 与各层 cgroup 配额后取较小值。派发记录共同 CPU 预算、每卡有效 worker 和评测 I/O 线程，并为主进程与 CPU 诊断保留位置。Workers 16 和 Prefetch 2 可作为有证据的候选资源配置，按两卡合计负载核定。已有冻结运行沿用已登记的生效参数。训练预算、Batch 6 和模型流程按各实验协议执行。CPU 覆盖统计使用单独 CPU 队列，可在实际资源有余量时并行。
+Phase 5 新队列的协议请求每卡 16 workers、prefetch 2。启动时可用 `--workers` 和 `--prefetch-factor` 显式覆盖。先按 affinity 与各层 cgroup 配额取较小值，为控制器、两张卡各自的主进程和一个 CPU 诊断各预留一核。训练池按每 worker 单线程计。评测保留自己的 0 DataLoader worker，并将有序 I/O 线程和一条前取线程计入卡位共享预算。
+
+训练每卡 worker 上限取 CPU、可用内存和共享内存约束中的最小值。内存按每 worker 192 MiB 加每个前取样本 24 MiB 估算，两卡总额度留半数给主进程和其他开销。NumPy 管道只按每 worker 2 MiB 预留 IPC 共享内存。I/O pressure some avg10 ≥ 10% 时将训练 workers 至多安排为 4，并暂停并行原始读取。上述估算用于派发和排障，实际内存峰值与磁盘吞吐以配对服务器窗口为准。独立 CPU 队列使用独立目录，在已核查 CPU、内存和文件系统余量时启动。
+
+`queue.json` 中的 `resources` 保留请求来源、预算、降配原因、冻结协议路径及派发记录。任务输出的 `loader.json` 和 `loader_resume.json` 来自构造后的 PyTorch DataLoader。0 workers 时生成 `prefetch_factor: null`、`persistent_workers: false`。CUDA 路径调用非阻塞拷贝。断点恢复沿用冻结路径并记录来源。Batch 6、共同种子、样本和更新预算沿用原协议。
 
 训练保留有界前取、persistent workers、pinned memory、非阻塞传输和每 worker 单线程。增强前解码缓存按实际读取统计命中和请求数。评测采用同帧有限 DINO 缓存及有序 I/O，输出真实等待、帧吞吐和命中次数。D0 每帧共享原始投影和固定参考分组，历史影像分支只读取实际保留的视角。跨任务前景特征、随机增强后的视觉特征和多模型权重驻留需另外验证收益与预算。
 
@@ -17,15 +21,19 @@
 
 ~~~bash
 cd /home/jovyan/zzx/pointcloud_phase5
+mkdir -p audits
+stamp=$(date +%Y%m%d_%H%M%S)
 CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.resource_monitor --cpu-only \
-  --data-path /home/jovyan/zzx/pointcloud_data --out runs/_launch/phase5_resource_inventory.json
+  --data-path /home/jovyan/zzx/pointcloud_data --out "audits/phase5_cpu_$stamp.json"
+CUDA_VISIBLE_DEVICES=0,1 python -m pointcloud_lab.resource_monitor \
+  --data-path /home/jovyan/zzx/pointcloud_data --out "audits/phase5_gpu01_$stamp.json"
 ~~~
 
 先核对 CPU/内存限制、`/dev/shm`、数据与缓存所在文件系统和 I/O 压力。结合已完成短训证据与双卡实际窗口决定是否改变 worker 或缓存。只为区分当前瓶颈运行必要的新配对。已结束的单项可以立即导出阶段、依赖和采样性能证据。[阶段性导出命令](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
 
 ## Phase 4 暂停后恢复训练吞吐
 
-适用于已暂停的 `phase4_full_20261130_r01`。先测一组 16 Workers、Prefetch 2，使用真实 Control、冻结队列的路径和训练协议、Batch 6、seed 20261101。默认预热 40 步，再计量 120 步。参考已有第 1,560 步记录与 11 月 1 日历史回执。[当前与历史证据对比](../records/analyses/phase4_loader_throughput_20261130.md)
+历史维护记录。当前 Phase 5 接续对原 Phase 4 只进行审计和终态单项导出。以下方案仅在旧队列实际需要维护且得到独立授权时适用。先测一组 16 Workers、Prefetch 2，使用真实 Control、冻结队列的路径和训练协议、Batch 6、seed 20261101。默认预热 40 步，再计量 120 步。参考已有第 1,560 步记录与 11 月 1 日历史回执。[当前与历史证据对比](../records/analyses/phase4_loader_throughput_20261130.md)
 
 ### 运行短训
 

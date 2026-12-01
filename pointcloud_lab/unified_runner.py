@@ -8,7 +8,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-from .common import git_state, read_json
+from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
 
@@ -524,6 +524,8 @@ def main():
 
     parser.add_argument("--named-condition", choices=(*HET_COVERAGE_LEVELS, "random_one"))
     parser.add_argument("--gpu", choices=("0", "1"), default="0")
+    parser.add_argument("--after", type=Path, help="Wait for an existing project GPU batch to finish")
+    parser.add_argument("--out", type=Path, help="Fresh receipt directory for a real smoke run")
     args = parser.parse_args()
     if args.mode == "mock_ditr_e2e":
         import torch
@@ -535,18 +537,43 @@ def main():
     else:
         if not args.paths or (args.mode == "real_ditr_smoke" and (not args.protocol or args.method == "all")):
             parser.error("Real smoke requires --paths. Real DITR also requires --protocol and one --method.")
-        from .campaign import gpu_idle, project_gpu_lock
+        from .campaign import gpu_idle, project_gpu_lock, validate_server_output, wait_for_prior
 
-        with project_gpu_lock("/home/jovyan/zzx/pointcloud"):
-            if not gpu_idle(args.gpu):
-                raise RuntimeError(f"Physical GPU {args.gpu} already has a compute process")
-            if args.mode == "real_dinov3_backbone":
-                result = verify_dinov3_backbone(args.paths, args.gpu)
-            elif args.mode == "real_litept_backbone":
-                result = verify_litept_backbone(args.paths, args.gpu)
-            else:
-                result = run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu, args.named_condition)
+        named = args.named_condition is not None or args.method == "het_lidar_distill"
+        if (named or args.after or args.out) and not (args.after and args.out):
+            parser.error("Phase 5 named CUDA checks require --after and a new --out receipt")
+        project = Path("/home/jovyan/zzx/pointcloud")
+        output = None
+        if args.after:
+            prior = args.after.resolve(strict=True)
+            validate_server_output(prior)
+            validate_server_output(args.out)
+            if args.out.resolve().is_relative_to(prior):
+                raise ValueError("Smoke output must be outside the prior run")
+            output = fresh_dir(args.out)
+        try:
+            if output:
+                wait_for_prior(prior, output)
+            with project_gpu_lock(output or project):
+                if not gpu_idle(args.gpu):
+                    raise RuntimeError(f"Physical GPU {args.gpu} already has a compute process")
+                if output:
+                    write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
+                if args.mode == "real_dinov3_backbone":
+                    result = verify_dinov3_backbone(args.paths, args.gpu)
+                elif args.mode == "real_litept_backbone":
+                    result = verify_litept_backbone(args.paths, args.gpu)
+                else:
+                    result = run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu, args.named_condition)
+            if output:
+                result["lab_git"] = git_state(Path(__file__).resolve().parents[1])
+                write_json(output / "summary.json", result)
+                write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
             print(json.dumps(result, indent=2))
+        except BaseException as error:
+            if output:
+                write_json(output / "status.json", {"status": "failed", "ended_at": timestamp(), "error": str(error)})
+            raise
 
 
 if __name__ == "__main__":

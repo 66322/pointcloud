@@ -95,6 +95,46 @@ def stage(run, changes):
         return {"revision": revision["id"], "settings": settings, "eligible_jobs": len(eligible)}
 
 
+def loader_budget(observed):
+    """Divide a host snapshot between two jobs and reserve a controller and CPU diagnostic."""
+    io = next((line for line in (observed.get("io_pressure") or "").splitlines()
+               if line.startswith("some ")), "")
+    pressure = re.search(r"avg10=([0-9.]+)", io)
+    return {
+        "cores": observed["cpu_budget"], "controller_threads": 1, "cpu_diagnostic_slots": 1,
+        "gpu_main_threads": 2, "worker_threads": 1,
+        "memory_available_bytes": observed.get("memory", {}).get("conservative_available_bytes"),
+        "shm_free_bytes": (observed.get("shm") or {}).get("free"),
+        "io_pressure_avg10_pct": float(pressure[1]) if pressure else None,
+        "data_storage": observed.get("storage", {}),
+    }
+
+
+def limit_loader(workers, prefetch, batch, budget):
+    """Reserve bounded in-flight NumPy batches, leaving half of available RAM to other work."""
+    mib = 1024**2
+    core_limit = max(0, (int(budget["cores"]) - budget["controller_threads"]
+                         - budget["cpu_diagnostic_slots"] - budget["gpu_main_threads"]) // 2)
+    limits = {"shared_cpu": core_limit}
+    memory = budget["memory_available_bytes"]
+    if memory is not None:
+        # Planning estimate, recorded alongside worker allocations. Actual peaks require profiling.
+        limits["host_memory"] = memory // (4 * mib * (192 + prefetch * batch * 24))
+    shm = budget["shm_free_bytes"]
+    if shm is not None:
+        # NumPy pipe transport does not use tensor shared storage. Allow room for process IPC.
+        limits["shared_memory_ipc"] = shm // (2 * mib)
+    if (budget["io_pressure_avg10_pct"] or 0) >= 10:
+        limits["io_pressure"] = 4
+    applied = min(workers, *limits.values())
+    return applied, limits, [key for key, limit in limits.items() if limit == applied < workers]
+
+
+def cpu_slots(job):
+    settings = job.get("resources", {}).get("settings", {})
+    return 1 + settings.get("workers", 0) + settings.get("io_workers", 0) + bool(settings.get("prefetch_frames"))
+
+
 def effective_command(job, run, command, profile=None, *, shared_cpu=None):
     """Freeze exact input files before dispatching. A resumed job keeps those paths."""
     saved = job.get("resources")
@@ -102,9 +142,14 @@ def effective_command(job, run, command, profile=None, *, shared_cpu=None):
         for key, flag in (("protocol_file", "--protocol"), ("paths_file", "--paths")):
             if saved.get(key):
                 command[command.index(flag) + 1] = saved[key]
-        io_workers = saved.get("settings", {}).get("io_workers")
-        if io_workers is not None and "--io-workers" not in command:
-            command.extend(("--io-workers", str(io_workers)))
+        for key in ("io_workers", "prefetch_frames"):
+            value = saved.get("settings", {}).get(key)
+            flag = "--" + key.replace("_", "-")
+            if value is not None:
+                if flag in command:
+                    command[command.index(flag) + 1] = str(value)
+                else:
+                    command.extend((flag, str(value)))
         return command
     train = "pointcloud_lab.train" in command
     evaluate = "pointcloud_lab.evaluate" in command and job.get("condition") != "stf_val"
@@ -118,13 +163,48 @@ def effective_command(job, run, command, profile=None, *, shared_cpu=None):
     effective = {}
     if train:
         effective.update(workers=protocol["workers"], prefetch_factor=protocol["prefetch_factor"])
+    launch_request = profile.get("settings", {}) if profile and job["id"] in profile["eligible_job_ids"] else {}
+    requested, limits, reductions = {}, {}, []
     if cache_allowed:
         effective[cache_key] = paths.get(cache_key)
     baseline = dict(effective)
     if profile and job["id"] in profile["eligible_job_ids"] and never_started(job):
         effective.update({k: v for k, v in profile["settings"].items() if k in effective})
     revision = profile["id"] if effective != baseline else None
-    if shared_cpu is not None and (train or evaluate):
+    if train:
+        requested = {key: {"value": effective[key],
+                           "source": ("launch_override" if profile and profile.get("id") == "launch"
+                                      else "resource_revision") if key in launch_request and never_started(job)
+                           else "protocol_default"} for key in ("workers", "prefetch_factor")}
+    phase5 = isinstance(shared_cpu, dict)
+    if phase5 and train:
+        workers, limits, reductions = limit_loader(effective["workers"], effective["prefetch_factor"],
+                                                  protocol["batch_size"], shared_cpu)
+        if reductions:
+            effective["workers"] = workers
+            revision = (revision + "-" if revision else "") + "shared-budget"
+    if phase5 and evaluate:
+        # The eval input pipeline uses a separate prefetch thread in addition to raw I/O threads.
+        capacity = max(0, (int(shared_cpu["cores"]) - 4) // 2)
+        prefetch_frames = int(option(command, "--prefetch-frames") or 1)
+        effective["prefetch_frames"] = int(capacity > 0) * prefetch_frames
+        effective["io_workers"] = min(2, max(0, capacity - int(effective["prefetch_frames"] > 0)))
+        if (shared_cpu["io_pressure_avg10_pct"] or 0) >= 10 and effective["io_workers"]:
+            effective["io_workers"] = 0
+            reductions.append("io_pressure")
+        if capacity < 3:
+            reductions.append("shared_cpu")
+        memory = shared_cpu["memory_available_bytes"]
+        if memory is not None and memory < 2 * 1024**3 and (effective["io_workers"] or effective["prefetch_frames"]):
+            effective.update(io_workers=0, prefetch_frames=0)
+            reductions.append("host_memory")
+        for key in ("io_workers", "prefetch_frames"):
+            flag = "--" + key.replace("_", "-")
+            if flag in command:
+                command[command.index(flag) + 1] = str(effective[key])
+            else:
+                command.extend((flag, str(effective[key])))
+    if shared_cpu is not None and not phase5 and (train or evaluate):
         # Reserve one controller/CPU slot plus the two main GPU processes.
         # Worker count can be zero on a tightly constrained host.
         per_gpu = max(0, (int(shared_cpu) - 3) // 2)
@@ -152,12 +232,18 @@ def effective_command(job, run, command, profile=None, *, shared_cpu=None):
     job["resources"] = {"revision": revision, "recorded_at": timestamp(), "settings": effective,
                         "protocol_file": protocol_file, "paths_file": paths_file}
     if shared_cpu is not None:
-        job["resources"]["observed_shared_cpu_budget"] = shared_cpu
+        job["resources"]["observed_shared_cpu_budget"] = shared_cpu["cores"] if phase5 else shared_cpu
+    if phase5:
+        job["resources"].update(shared_budget=shared_cpu, requested=requested, worker_limits=limits,
+                                reduction_reasons=reductions, main_processes=1)
+        if train and not effective["workers"]:
+            job["resources"]["reduction_reasons"].append("prefetch_inapplicable_without_workers")
     if train:
         job["resources"]["settings"].update(
             batch_size=protocol["batch_size"], seed=protocol["seed"], pin_memory=True,
             persistent_workers=bool(effective["workers"]), transport="numpy",
             prefetch_factor_effective=effective["prefetch_factor"] if effective["workers"] else None,
+            worker_threads=1 if effective["workers"] else 0, non_blocking=True,
         )
     return command
 

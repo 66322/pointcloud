@@ -99,6 +99,18 @@ def configure(cfg, root, color_root, mode, limit):
             hook["strict"] = True
 
 
+def native_training_loader(trainer, cfg, torch, build_dataset, collate):
+    """Keep the upstream loader for normal operation and fix its zero-worker mode."""
+    if cfg.num_worker_per_gpu:
+        return trainer()
+    from functools import partial
+
+    return torch.utils.data.DataLoader(
+        build_dataset(cfg.data.train), batch_size=cfg.batch_size_per_gpu, shuffle=True,
+        num_workers=0, collate_fn=partial(collate, mix_prob=cfg.mix_prob), pin_memory=True, drop_last=True,
+    )
+
+
 def run(args, root, color_root, source, output):
     from pointcept.engines.defaults import default_config_parser, default_setup
     from pointcept.utils.env import set_seed
@@ -120,9 +132,26 @@ def run(args, root, color_root, source, output):
         set_seed(SEED)
     cfg.dump(str(output / "config.py"))
     if training:
-        from pointcept.engines.train import TRAINERS
+        import torch
+        from pointcept.datasets import build_dataset, point_collate_fn
+        from pointcept.engines.train import Trainer
 
-        trainer = TRAINERS.build(dict(type=cfg.train.type, cfg=cfg))
+        if cfg.train.type != "DefaultTrainer":
+            raise ValueError("Native single-GPU adapter requires the pinned default trainer")
+
+        class NativeTrainer(Trainer):
+            def build_train_loader(self):
+                return native_training_loader(super().build_train_loader, self.cfg, torch,
+                                              build_dataset, point_collate_fn)
+
+        trainer = NativeTrainer(cfg)
+        loader = trainer.train_loader
+        write_json(output / "loader.json", {
+            "num_workers": loader.num_workers, "requested_workers": args.workers,
+            "prefetch_factor": loader.prefetch_factor, "persistent_workers": loader.persistent_workers,
+            "pin_memory": loader.pin_memory, "non_blocking": True, "batch_size": loader.batch_size,
+            "transport": "upstream_tensor", "source": "native_pointcept_single_gpu",
+        })
         trainer.train()
         weight = output / "model/model_last.pth"
         if not weight.is_file():
@@ -181,6 +210,8 @@ def main():
             raise ValueError(f"Native benchmark requires a clean, pinned DITR checkout at {UPSTREAM}")
         prior = args.after.resolve(strict=True)
         validate_server_output(prior)
+        if args.out.resolve().is_relative_to(prior):
+            raise ValueError("Native benchmark output must be outside the prior run")
     output = fresh_dir(args.out)
     started = perf_counter()
     try:
@@ -204,8 +235,8 @@ def main():
             result.update(experiment="EXP-HET-P2-SK", action=args.action, mode=args.mode, seed=SEED,
                           execution=lab, upstream=upstream if gpu else None, weight=str(args.weight) if args.weight else None,
                           physical_gpu=args.gpu, wall_seconds=perf_counter() - started)
-            write_json(output / "summary.json", result)
-            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+        write_json(output / "summary.json", result)
+        write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
     except BaseException as error:
         write_json(output / "status.json", {"status": "failed", "ended_at": timestamp(), "error": str(error)})
         raise

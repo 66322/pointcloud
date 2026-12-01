@@ -229,11 +229,13 @@ class PastFrameReader:
     Pairing uses acquisition metadata before augmentation. The model receives
     invariant point distances, intensities and age, and never mutates state.
     """
-    def __init__(self, dataset, path=None, cached=None, full_infos=None, *, read_images=False):
+    def __init__(self, dataset, path=None, cached=None, full_infos=None, *, read_images=False, point_history=True):
         from .common import read_json
+        from .raw_cache import spawn_safe_reader
 
         self.dataset = dataset
-        self.reader = cached if cached is not None else partial(type(dataset).get_data, dataset)
+        self.reader = spawn_safe_reader(dataset, cached if cached is not None else dataset.get_data)
+        self.point_history = point_history
         self.by_sample = {info["token"]: info for info in (dataset.data_list if full_infos is None else full_infos)}
         samples = read_json(path or resolve_raw(dataset.data_root, "v1.0-trainval/sample.json"))
         self.metadata = {sample["token"]: sample for sample in samples}
@@ -248,12 +250,12 @@ class PastFrameReader:
         previous = previous_in_scene(current, self.by_sample, self.metadata)
         xyz = raw["coord"]
         history = np.zeros((len(xyz), 5), dtype=np.float32)
-        if previous is not None:
+        if self.point_history and previous is not None and 0 < current["timestamp"] - previous["timestamp"] < 1.5:
             path = resolve_raw(self.dataset.data_root, previous["lidar_path"])
             old = np.memmap(path, dtype=np.float32, mode="r").reshape(-1, 5)
             past = previous_coordinates(old[:, :3], previous, current)
             age = current["timestamp"] - previous["timestamp"]
-            if len(old) and 0 < age < 1.5:
+            if len(old):
                 distance, row = cKDTree(past).query(xyz, distance_upper_bound=1.5)
                 valid = np.isfinite(distance)
                 history[valid, 0] = 1
