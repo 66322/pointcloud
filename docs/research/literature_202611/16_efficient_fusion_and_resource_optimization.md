@@ -2,30 +2,50 @@
 
 > **文档定位与核心纪律**：
 > 1. 本文档专门面向《融合视觉与激光点云信息的协同语义分割方法研究》开展 **2024–2026 年网络计算效率与资源受限优化专项调研**，直面 `DINOv2 (ViT-L/g) × 6 相机 + PTv3 (46.1M)` 在实际训练与部署中的吞吐、显存与扩展性瓶颈。
-> 2. **严格区分“学术网络/算子效率创新”与“工程 DataLoader/缓存调度优化”**：后者已在项目既有 [RESOURCE_EXPERIMENT_RUNBOOK.md](../../RESOURCE_EXPERIMENT_RUNBOOK.md) 与训练管道中推进（如 Workers 4 $\rightarrow$ 16 + Prefetch 2 + 解码缓存），本文重点剖析**模型结构、稀疏算子、Token 预算分配、特征上采样复杂度、超点并行与时序状态压缩**层面的方法级创新。
-> 3. **零杜撰与缺项透明原则**：所有指标均逐项核对自 `arXiv HTML5` 正文表格或官方公开会议论文页面；**原文未披露之指标一律明确标注 `未报告（论文未披露）`，严禁凭经验估算 FLOPs、Latency 或 VRAM；不同 GPU（H100 / A100 / A6000 / A5000 / A40 / RTX 4090 / RTX 3090 / RTX 2080Ti / Jetson AGX Orin）与是否使用 TTA 之数字绝不混表直比。**
+> 2. **五类优化与效率维度严禁混同**：必须严格区分 ① **一般工程与系统资源优化**（DataLoader workers、prefetch、decoded cache、pinned memory 等）、② **模型训练效率**（微调参数比、反向显存、梯度步骤倍率、`seconds_per_step`）、③ **单帧推理效率**（无 TTA、`batch=1` 端到端模型算力耗时、Params/FLOPs/Peak VRAM）、④ **连续帧流式推理效率**（跨帧因果缓存复用与恒定隐状态内存）、⑤ **网络/算子算法创新**（轻量 3D 主干、稀疏边界阻断、条件计算门控等）。
+> 3. **五类“覆盖率 / 占用率 / 收益比”概念严禁混同**：绝不把点云低相机覆盖率直接等价为“图像里也存在同比例无用像素或冗余 Token”。
+> 4. **跨任务迁移边界与零杜撰原则**：所有指标均逐项核对自 `arXiv HTML5` 正文表格或官方公开会议论文页面；**原论文的目标检测（`NDS` / `mAP` / `mFP`）、VLM 预填充（Prefill）加速与室内点云吞吐，均只能作为机制启发或待验证假设，绝不可直接作为 DITR 室外逐点语义分割的预期结果**；未披露指标一律标注 `未报告（论文未披露）`，不同 GPU 与 TTA 配置绝不混表直比。
 
 ---
 
-## 一、 项目现行效率基准诊断：工程调优与网络冗余划界
+## 一、 项目现行效率与覆盖基准诊断（对齐代码库与实测状态）
 
-### 1.1 已有实测系统基准（工程层，非网络创新）
+### 1.1 五维效率分层账本：工程调优、已有剖析钩子与真实瓶颈
 
-根据项目既有记录 [RESOURCE_EXPERIMENT_RUNBOOK.md](../../RESOURCE_EXPERIMENT_RUNBOOK.md)（L8–15, L95）及 [HANDOFF.md](../../HANDOFF.md)，当前 `DITR (PT-v3m1 + 冻结 DINOv2-L)` 在 `Batch=6`、`seed=20261101` 单卡短训中呈现两层明确现象：
-1. **I/O 与 DataLoader 工程瓶颈可被系统调优消除**：
-   - `Workers=4` 时单步约 `0.60 s/step`，阻塞取数达 `120–200 ms`；提升至 `Workers=16, Prefetch=2` 后单步降至 `0.4865 s/step`（阻塞取数降为 `0.29 ms`），GPU 利用率中位数提升至 `~84%`，单卡峰值显存达 **`~20,229 MiB`**。此类优化属于系统工程吞吐调度（连同 `decoded_train` 缓存、pinned memory、非阻塞传输），不属于论文核心模型创新。
-2. **模型级算力瓶颈与现有“零路伪跳过”缺陷**：
-   - **盲目整图高代价前向**：即便 SemanticSTF 仅 **`7.91%`** 原始点落入相机、SemanticKITTI 第一帧 `08/000000` 仅 **`16.18%`** 点有图像投影（[EXP-HET-D1](../../../records/experiments/het_d1_semanticstf_val_20261201/README.md)、[EXP-HET-P2-SK](../../../records/experiments/het_p2_sk_native_frame08_20261201/README.md)），视觉分支仍对全部像素均摊全量 ViT 自注意力计算。
-   - **零相机测试尚无真实部署收益**：如 [RESOURCE_EXPERIMENT_RUNBOOK.md](../../RESOURCE_EXPERIMENT_RUNBOOK.md) L95 明确指出，当前零路评测（`0-cam`）**仅在融合端口屏蔽视觉特征证据，仍完整读取图像并执行 DINOv2 前向编码**，因此**不能据此声称实现零相机轻量化推理时延**。
-   - **3D 骨干参数与显存瓶颈**：现行 `PT-v3m1`（`46.1M`）中约 **67%** 可训练参数集中于卷积位置编码 `xCPE`，且前两级高分辨体素注意力拉高显存与单遍推理延迟，使其高度依赖耗时 TTA（去 TTA 掉点显著）。
+根据 [RESOURCE_EXPERIMENT_RUNBOOK.md](../../RESOURCE_EXPERIMENT_RUNBOOK.md)、[HANDOFF.md](../../HANDOFF.md) 及 `pointcloud_lab/` 现行代码（[training_setup.py](../../../pointcloud_lab/training_setup.py)、[train.py](../../../pointcloud_lab/train.py)、[throughput.py](../../../pointcloud_lab/throughput.py)、[evaluate.py](../../../pointcloud_lab/evaluate.py)、[resource_monitor.py](../../../pointcloud_lab/resource_monitor.py)），必须按五个正交维度拆解现状：
+
+1. **一般工程与系统资源优化（非网络/算法创新）**：
+   - 既有 DataLoader 调优实测（`DITR`, `Batch=6`, `seed=20261101`）：`Workers=4` 时单步约 `0.60 s/step`（阻塞取数 `120–200 ms`）；提至 `Workers=16, Prefetch=2` 后单步降至 `0.4865 s/step`（阻塞取数 `0.29 ms`），GPU 利用率中位数提升至 `~84%`，单卡峰值显存约 **`~20,229 MiB`**。此类调优（含 `decoded_train` 缓存、pinned memory、非阻塞 H2D 传输）由工程管线推进，已在 `throughput.py`（`measured_window` / `recorded_training` 读取 `trajectory.jsonl` 与 `train.log`）跟踪，**不计入论文网络创新**。
+2. **模型训练效率（代码库已自带部分剖析能力）**：
+   - `training_setup.ForwardPhaseProfile` 与 `train.py`（L239, L263–377）已内置第 `20` 至 `20 + profile_steps` 步的短窗口 `CUDA Event` 剖析，输出 `profile_h2d_ms_per_step`、`profile_model_stream_ms_per_step`、`profile_cuda_ms_per_step`、`profile_forward_modules_ms_per_step`（涵盖 `image_encoder`、`point_embedding`、`point_encoder`、`point_decoder`、`fusion_projection_{0..3}` 与 `lab_phase4`）、`samples_per_second`、`sampled_points_per_second` 及 `torch.cuda.max_memory_allocated()`。
+   - 工程上需明确：引入双向 SAM/多步前向（如 `M-SAM`、`DVT`/`LoRA`）会直接改变“模型训练效率”，而推理端模块必须同步汇报**训练期额外开销**。
+3. **单帧推理效率（当前评测存在“耗时口径盲区”与“0-cam 伪跳过”缺陷）**：
+   - 现行 [evaluate.py](../../../pointcloud_lab/evaluate.py)（L409–475）已记录 `peak_allocated_bytes`，但其耗时字段明确标注 `"End-to-end tester wall time, not isolated model latency"`，包含数据加载、碎片整理（TTA `fragment_list`）等总体墙上时间，**尚未独立拆出 `batch=1`、关闭 TTA 下的纯模型前向 `CUDA Event` 分模块耗时及 `Params / FLOPs (MACs)`**。
+   - **真假 `0-cam` 路径核实（基于 `phase4_multimodal.py` L218–253 与 `RESOURCE_EXPERIMENT_RUNBOOK.md` L95）**：仅 `b9_lidar_only` 与 `het_lidar_distill` 推理支路在模型侧将 `backbone.img_enc = nn.Identity()`、`proj_image_feat = nn.Identity()` 并跳过图像输入张量（`het_lidar_distill` 仅传 `coord/grid_coord/feat/offset`）；其余依赖 `image_mask` 置零或 `assign_image_feat` 屏蔽的基线/门控方案（即常规 `control` 跑 `0-cam`）**仍在 DataLoader 读取图像并执行完整的 DINOv2-L 前向编码**（DataLoader 若未按条件剔除读图还会产生额外 I/O 浪费），因此绝对不可把逻辑掩膜 `0-cam` 误当“真零图像计算延迟”。
+4. **连续帧流式推理效率（尚未建立按场景序贯基准）**：
+   - 如 `SpaceCache`（`B28`）通过跨帧体素哈希缓存复用 Stage 3+4、`LADY`（`B21.4`）以线性注意隐状态维持固定显存；此类收益严格依赖 **按连续帧时间序输入 + 可用自车里程计位姿**，对孤立帧（如 `SemanticSTF` 无时序连续流）不成立，且必须与单帧自身效率分别测评。
+5. **网络/算子算法创新（`PT-v3m1 46.1M` 与 6 路视觉计算）**：
+   - 当前 `PT-v3m1`（`46.1M`）约 **67%** 参数位于 `xCPE`，浅层高分辨体素自注意力主导单帧显存与计算，且高度依赖耗时 TTA。此外 **Phase 4 历史回执状态须客观陈述**：服务器历史曾返回 `695` 项完成（含 `208` 项训练与 `49` 项前置诊断），但与 `ab5e527` 静态全量展开（`797` 节点、`232` 训练、`43` 项 `D0/D2/D3/D4` 诊断）存在 `102 / 24` 口径差异，具体每项执行范围与原始产物仍在服务器核查 `queue.json` / `selection.json` / `reuse.json`，**不可写成全部尚未运行，亦不可直接认定全部已有有效结论**（见 [phase5_phase4_reuse_20261201.md](../../../records/analyses/phase5_phase4_reuse_20261201.md)）。
+
+### 1.2 严正厘清五类“覆盖率 / 占用率 / 收益比”概念（禁止概念偷换）
+
+在评估有限视觉覆盖与视觉编码冗余（如 `B26 / B29`）时，必须将以下五个物理与数学定义彻底隔离：
+
+| 指标概念 | 物理对象与分母 | 已核实项目数字与口径边界 | 常见科学误区纠偏（严禁混同） |
+|---|---|---|---|
+| **1. 点云几何覆盖率** (`Point Geometric Coverage`) | 分母为全 `360°` LiDAR 扫描点（分全原始点 / 有效标签点 / 共类点），衡量几何上至少落入一台相机成像平面且深度为正的点占比 | • nuScenes **`pilot100`（仅 100 帧）全原始点**盲区 **`44.45%`** / 可见 **`55.55%`**，多相机重叠 **`4.76%`**（**仅百帧几何参考，不代表 6,019 帧有效标签点口径**，旧 `23.06%/6.59%` 已作废）；<br>• **SemanticSTF 验证集 250 帧**：全原始点 **`7.91%`** / 原生有效标签点 **`8.80%`** / 九共同类 **`9.62%`**；<br>• **SemanticKITTI `08/000000`**：原始点 **`16.18%`** / 有效点 **`15.04%`** | **最大认知陷阱**：Point Coverage 低不代表图像本身无用！SemanticKITTI 只有 1 台前视相机（~`90°` HFOV），其余 `270°` 点云当然不在该相机视野内，但前视画面内部并不存在同比例的“无用像素”！ |
+| **2. 图像像素投影占用率** (`Image Pixel Projection Occupancy`) | 分母为某路或全部相机的 `2D` 总像素数（$V \times H \times W$），衡量有 LiDAR 投影落入的局部像素/邻域占比 | 尚待用 `het_coverage.py` 扩展实测（与激光线数/分辨率强相关：64 线 vs 32 线、以及相机朝向地面还是仰角天空差异极大） | 一张 2D 路面车辆图中，上方天空/远墙没有 LiDAR 落点，但车道/前车/行人表面几乎占满有效像素与语义上下文，绝不可把“84% 点云不在前方视锥”偷换为“前视图像 84% 像素无用” |
+| **3. 视觉 Token 投影占用率** (`Visual Token Projection Occupancy`) | 分母为 ViT patch 网格总 Token 数（如 `DINOv2 27×48 = 1296 / view`），衡量命中至少 1 个（或 $\ge k$ 个）有效 LiDAR 点的 Patch 占比 | [diagnostics_suite.py](../../../pointcloud_lab/diagnostics_suite.py) `visual_patch_diagnostics` 已实现 `active_patches / (V×h×w)` 统计接口（待服务器全量跑出） | Patch 粒度远粗于单像素：即便单图仅有 2,000 个稀疏 LiDAR 点，分散开来也可能占用 `40%–70%` 的 $14\times 14$ Token 格子；且未命中点云的邻近 Patch 仍参与全局自注意力上下文交互 |
+| **4. 遮挡过滤后的可靠对应比例** (`Post-Occlusion Reliable Correspondence`) | 剔除深度穿孔透射、外参错配（`SEA-RAFT α`）、图像强退化（`UP-Fuse U`）及高范数斑点/混合边缘 Patch 后的真实可信点占比 | `visual_patch_diagnostics` 已统计 `aliased_multi_class_patches` 与 `points_in_high_norm`；需结合 `EXP-D2/M2` 补齐遮挡与质量过滤前后分母差 | 几何投影成功 (`image_mask=True`) **绝不等于** 图像特征对当前点可靠可用 |
+| **5. 实际获得正向分割收益的点比例** (`True Positive-Gain Ratio`) | 与纯 3D 基线逐点配对，统计 `Pred_3D != GT ∧ Pred_Fusion == GT` 占比 `CR_rec`（同时监控反直觉退化率 `CR: Pred_3D == GT ∧ Pred_Fusion != GT`） | [diagnostics_suite.py](../../../pointcloud_lab/diagnostics_suite.py) `fusion_oracle_and_intervention_stats` 已定义对应函数，**尚无真实模型跑出配对数字** | “几何有图 $\neq$ 模型用了图像 $\neq$ 图像帮了忙”——真正获得净收益的点占比远小于几何投影覆盖率 |
 
 ---
 
 ## 二、 2024–2026 高效网络与资源优化分类文献体系及实测账本
 
-> **阅读深度与出处分级说明**：
-> - `P05`, `P06`, `P07`, `P15`, `P16`, `P22`, `P23`, `P30`, `P41` 沿用 [10_literature_index_and_coverage.md](./10_literature_index_and_coverage.md) 原编号，本文补充其**完整算力与硬件效率审计列**；
-> - 新增高效方法统一按 **`P62`–`P81`** 连续编号并在索引总表登记。
+> **阅读深度、出处分级与跨任务换算禁令**：
+> - `P05`, `P06`, `P07`, `P15`, `P16`, `P22`, `P23`, `P30`, `P41` 沿用 [10_literature_index_and_coverage.md](./10_literature_index_and_coverage.md) 原编号，本文补充其算力与硬件效率审计列；新增高效方法统一按 **`P62`–`P81`** 连续编号。
+> - **严格跨任务警戒**：下表中的 **检测 `NDS / mAP / mFP`、`VLM Prefill` 提速与室内 ScanNet 吞吐，仅作为原论文所属任务的实测记录**，**绝对不能直接当作 DITR 室外逐点语义分割的预期加速比或精度保证**；任何迁移至 DITR 的性能数字，未经过本项目同硬件 CUDA 实测前，均严格列为**待验证假设**。
 
 ### 2.1 子类 A1：高效 3D 点云骨干（去冗余 PE、线性序列 RNN/SSM 与自适应稀疏卷积）
 
@@ -48,9 +68,9 @@
 
 | 编号 & 论文 | 核心机制 | Params | FLOPs / MACs | 训练代价 | 推理延迟 / 吞吐 | 硬件与批次 | VRAM | 精度对比 | 同硬件/协议结论与对 DITR 启发 |
 |---|---|---|---|---|---|---|---|---|---|
-| **P66 SEPatch3D**<br>(CVPR 2026, `2604.14563`) | 空间感知补丁重构：**SPSS 尺度缩放 `(18,20)` + 信息熵重要性选择 (IPS) + 跨粒度融合 (CGFE)** | 基线 `316.62M` -> `+SPSS/IPS/CGFE`: **`328.13M`** (`+3.6%`) | 未单独列 FLOPs，以实测骨干与全网耗时为准 | 多阶段微调（沿用 StreamPETR ViT-L 协议） | **640×1600** 整网 `1309.9 -> 554.4 ms` (**-57.7%**), 骨干 `1222.4 -> 507.7 ms` (**-58.5%**); **320×800** `317.0 -> 194.3 ms` (**-38.7%**) | **单卡 RTX 3090**（全表同机实测） | 未报告（论文未披露） | nuScenes `640×1600`: NDS `62.7 -> 62.4`, mAP `55.8 -> 54.2`; Fast 版 **`62.7 -> 62.7` (-48.4% 延迟无损)** | **颠覆认知的诊断发现**：直接 Token 剪枝（如 Cropr r=0.5）虽省算力，却使背景硬负样本大量丢失导致 **`mFP` 从 `35.4%` 飙升至 `53.2%`**；改用“粗粒度大 Patch 保全局上下文 + 细粒度小 Patch 精刻高熵关键区”彻底避开误检塌方 |
-| **P67 ALGM**<br>(CVPR 2024, `2406.09936`) | **零新增参数**“先局部窗口聚合 (`CLAP` 第1层) $\rightarrow$ 中层全局二部图合并 (`GBM` 第5/7层)”（支持免训直接部署） | 零新增可训练参数（仅加阈值 `t`） | `Seg-L` ADE20K: `672 -> 438 GFLOPs` (**-34.8%**); Cityscapes: `1620 -> 1265 GFLOPs` | 无额外微调即有效（或按常规 SegViT 训练） | `Seg-L` ADE20K **`10 -> 16 im/s` (+60%)**; Cityscapes `6.2 -> 8.2 im/s`; **最高吞吐增益达 `+100%`** | **单卡 NVIDIA A100**（`bs=32`，50 iter 预热） | 未报告显存数（仅汇报 FLOPs 与吞吐） | `Seg-L`: ADE20K **`51.8 -> 52.7`** (`+0.9`), Cityscapes `79.1 -> 79.6` | **极其重要警示**：当 [SpaceCache (2026)](https://arxiv.org/abs/2610.21207) 把 `ALGM` 硬套进 `LitePT-B` 3D 点云时，**所有设定的精度均跌超 1 点而失效（Table 1 全虚线）**！证明 2D 连续纹理块合并与稀疏 3D 非结构点云不能简单互搬，**`ALGM` 仅适合加速 DITR 的 2D DINOv2 侧前向** |
-| **P68 MVPruner**<br>(ECCV 2026 录用, `2606.27660`) | 多视图两阶段动态剪枝：浅层按视角信息多样性分配预算，深层按交叉注意力相关性跨视角动态分配 | 零主干新参数（轻量化评分头，总推理模块仅 `~3.55ms` DRA 等） | 保留 10% Token 时 FLOPs 降至 **`12.7%–20.0%`** (DriveLM/DriveLMM-o1) | 免微调即插即用（基于训练好的 VLM） | Prefill 阶段提速 **`3.80×–4.97×`** (`DriveMM 1968 -> 395.6ms`)；总体 `1.38×–2.69×` | **未报告（正文指向补充材料）** | Peak Mem 略降 (`16.47 -> 15.93 GB`) | 保留 10% Token 仍保持原性能 **`98.0%` / `98.5%` / `94.5%`** | 证明**多视角自动驾驶相机不可均分 Token 剪枝预算**——不同朝向相机的语义复杂度和冗余率剧烈不均，应按视图信息熵动态分配计算量 |
+| **P66 SEPatch3D**<br>(CVPR 2026, `2604.14563`) | 空间感知补丁重构：**SPSS 尺度缩放 `(18,20)` + 信息熵重要性选择 (IPS) + 跨粒度融合 (CGFE)** | 基线 `316.62M` -> `+SPSS/IPS/CGFE`: **`328.13M`** (`+3.6%`) | 未单独列 FLOPs，以实测骨干与全网耗时为准 | 多阶段微调（沿用 StreamPETR ViT-L 协议） | **640×1600** 整网 `1309.9 -> 554.4 ms` (**-57.7%**), 骨干 `1222.4 -> 507.7 ms` (**-58.5%**); Fast 版 `-48.4%` (`320×800` faster `317.0 -> 194.3 ms`) | **单卡 RTX 3090**（全表同机实测） | 未报告（论文未披露） | **3D 目标检测（nuScenes `640×1600`）**：Fast 版 NDS `62.7 -> 62.7`，**mAP `55.8 -> 54.5` (`-1.3`)**；Faster 版 NDS `62.7 -> 62.4`, mAP `55.8 -> 54.2` | **跨任务启发（仅检测任务已证）**：直接 Token 剪枝（Cropr `r=0.5`）令检测 **`mFP` 飙升 (`35.4%->53.2%`)**；改用粗细分块保持检测 NDS。**注：检测 `mFP/NDS` 不直接等同于 DITR 逐点语义分割表现，须单变量验证** |
+| **P67 ALGM**<br>(CVPR 2024, `2406.09936`) | **零新增参数**“先局部窗口聚合 (`CLAP` 第1层) $\rightarrow$ 中层全局二部图合并 (`GBM` 第5/7层)”（支持免训直接部署） | 零新增可训练参数（仅加阈值 `t`） | `Seg-L` ADE20K: `672 -> 438 GFLOPs` (**-34.8%**); Cityscapes: `1620 -> 1265 GFLOPs` | 无额外微调即有效（或按常规 SegViT 训练） | `Seg-L` ADE20K **`10 -> 16 im/s` (+60%)**; Cityscapes `6.2 -> 8.2 im/s`; **最高吞吐增益达 `+100%`** | **单卡 NVIDIA A100**（`bs=32`，50 iter 预热） | 未报告显存数（仅汇报 FLOPs 与吞吐） | 2D 分割 `Seg-L`: ADE20K `51.8 -> 52.7` (`+0.9`), Cityscapes `79.1 -> 79.6` | **极其重要警示**：当 [SpaceCache (2026)](https://arxiv.org/abs/2610.21207) 把 `ALGM` 硬套进 `LitePT-B` 3D 点云时，**所有设定的精度均跌超 1 点而失效（Table 1 全虚线）**！证明 **`ALGM` 不可搬入 3D 点云，仅可作为 DITR 2D DINOv2 侧 Token 合并对照机制（尚待在 378×672 DINOv2 实测）** |
+| **P68 MVPruner**<br>(ECCV 2026 录用, `2606.27660`) | 多视图两阶段动态剪枝：浅层按视角信息多样性分配预算，深层按交叉注意力相关性跨视角动态分配 | 零主干新参数（轻量化评分头，总推理模块仅 `~3.55ms` DRA 等） | 保留 10% Token 时 FLOPs 降至 **`12.7%–20.0%`** (DriveLM/DriveLMM-o1) | 免微调即插即用（基于训练好的 VLM） | **VLM Prefill 阶段**提速 **`3.80×–4.97×`** (`DriveMM 1968 -> 395.6ms`)；VLM 生成总提速 `1.38×–2.69×` | **未报告（正文指向补充材料）** | Peak Mem 略降 (`16.47 -> 15.93 GB`) | **多视角 VLM 问答**：保留 10% Token 保持原 VQA 评分 **`98.0%` / `98.5%` / `94.5%`** | **跨任务界限警告**：VLM Prefill 提速与自回归问答保持率**绝不能直接换算为 DITR 密集逐点反投影视觉计算加速比**，仅启发“多相机视角预算应按视角信息复杂度/有效性动态分配，而非均匀切分” |
 | **P69 DAR-TR-PEFT**<br>(CVPR 2025, OpenAccess CVF + `github.com/AVC2-UESTC/DAR-TR-PEFT`) | 结合 PEFT 适配器解决像素级密集任务 Token 缩减引起的“注意力均质化” (`Diverse Attention Restorer`) | 未报告全参数细节（仅 CVF 摘要与片段核实） | `Ours-0.3/0.5/0.7`: `67.91 / 90.83 / 106.14 GFLOPs` | 仅局部 PEFT 更新 | 显著降低长序列推理延迟（无统一横向 ms 表于片段） | **未报告（未完整下载 CVF 全文 PDF）** | 未报告 | ADE20K 验证精度与效率帕累托前沿 | 提示如果对 DINOv2 引入 Token 压缩，必须监控多层注意力多样性塌缩问题 |
 
 ---
@@ -115,12 +135,12 @@
 | **10. 有效原因与机制** | 不丢失背景任何空间格点（只是在非关键区用大 Patch `20×20` 粗编码），关键目标区域保持高分辨且通过 CGFE 补偿分辨率鸿沟 | 先在浅层以 $O(N)$ 极低开销消除邻近同质冗余（如成片路面），大幅瘦身后进中间层再安全消除全局重复冗余 | 将“求语义边界”交给可学习的极小 3D 稀疏 CNN，用无分支全并行的 WCC 替换高开销图割迭代 | $\boldsymbol{\mu}(p)$ 在物理边缘指向质心内部不依赖特定编码器维度，峰度指标 $K(p)=\|z\|_\infty/\|z\|_2$ 直接压制高范数伪影点不致模糊边界 | 不需二次 Pairwise 注意矩阵，通过金字塔多格尺与中心自适应权直接匹配不同几何跨度目标 | 符合“浅层视内冗余特征平滑、深层视角使命分化”客观规律，避免盲目对重要前视或关键区域等比例误删 |
 | **11. 数据集** | nuScenes, Argoverse 2 | ADE20K, Cityscapes, COCO-Stuff, Pascal-Context | S3DIS, KITTI-360, DALES, Building-79M | Pascal VOC, COCO, ADE20K, Cityscapes, NYUv2 | ScanNet v2, ScanNet200, S3DIS, nuScenes, SemanticKITTI | DriveLMM-o1, DriveLM, MAPLM |
 | **12. 基线模型** | StreamPETR (ViT-B/L), ToC3D, SparseBEV, DETR3D, Sparse4Dv2 | Segmenter (Seg-B/L), ToMe, ATS, EViT | SPT, SPNet, PTv3, MinkowskiNet, KPConv, PointNeXt | FeatUp, LoftUp, JAFAR, AnyUp, NAF | PTv2, OctFormer, SphereFormer, MinkowskiNet, SparseUNet | FastV, SparseVLM, DART, DivPrune, Prune2Drive |
-| **13. 量化提升** | `640×1600`: `-57.7%` 延迟 (`1309.9->554.4ms`), NDS `62.7->62.4`; Fast `-48.4%` **零掉点** | Seg-L ADE20K: `438 vs 672 GFLOPs`, `10->16 im/s`, mIoU `51.8->52.7` | S3DIS 全网吞吐 **`1.7M pt/s`** (`72×` 快于 PTv3), `0.39M`, 6-fold `76.1%` | 相比 AnyUp: FLOPs `328.5->265.1G`, `5.5->17.8 FPS`, VRAM `6.0->1.7G`, VOC `83.85->85.08` | ScanNet `76.1%`, nuScenes `78.9%`, Sem.KITTI `70.6%` (`213ms / 3.6G`) | 保留 10% Token 提速 `3.80×–4.97×`, 精保率 `94.5%–98.5%` |
+| **13. 量化提升** | `640×1600`: `-57.7%` 延迟 (`1309.9->554.4ms`), NDS `62.7->62.4` / mAP `55.8->54.2`; Fast `-48.4%` **NDS 62.7 持平、mAP `55.8->54.5`**（目标检测） | Seg-L ADE20K: `438 vs 672 GFLOPs`, `10->16 im/s`, mIoU `51.8->52.7` | S3DIS 全网吞吐 `1.7M pt/s` (`0.39M`, 6-fold `76.1%`; 属超点架构重设与非同类骨干对标) | 相比 AnyUp (A6000): FLOPs `328.5->265.1G`, `5.5->17.8 FPS`, VRAM `6.0->1.7G`, VOC `83.85->85.08` | ScanNet `76.1%`, nuScenes `78.9%`, Sem.KITTI `70.6%` (`213ms / 3.6G`) | VLM Prefill: 保留 10% Token 提速 `3.80×–4.97×`, 问答精保 `94.5%–98.5%` |
 | **14. 核心消融依据** | Tab 4/6/7: 单用 SPSS 仅 `58.8` NDS，加 CGFE 回升至 `60.4`，联合 IPS 达 `60.3`；Cropr 丢 token 令 mFP `35.4->53.2%` | Tab 消融：先 CLAP 后 GBM 显著优于反序或单阶段；无微调仍可提速且近无损 | Tab III: 学边嵌入 (`69.6`, `1.7M pt/s`) 优于手工特征 (`69.5`) 且极快于 CPU PCP (`67.8`, `0.3M pt/s`) | Tab 4: 把 DiveUp `COM` 监督加给 `JAFAR/NAF` 可稳定各自再涨 `+0.79 / +0.63` VOC | Tab 5–8: `ARConv` (`76.1`) > 金字塔池化 (`75.0`) > MSA (`73.5`)；Depthwise > Grouped | Tab 5/6: 两阶段总裁剪开销合计耗时占比较主干极低，且显著跑赢 Prune2Drive |
-| **15. 仍存局限** | 粗细 patch 边界需要网格重对齐模块 (`CGFE`)；暂仅在目标检测而非逐点反投影融合验证 | SpaceCache 实验证明将其直接搬去处理稀疏 3D 点云时精度崩溃 | 仍需一定点密度建邻接图，极稀疏单扫描边界下学习嵌入会受点间距跳变制约 | 在原生已自带密集对齐（如 DINOv3）上绝对增益空间小于 DINOv2/SigLIP | 金字塔网格尺度集合靠经验人工选定，极远零星孤立点不如全局注意力 | 文本依赖引导策略用于纯分割时需替换为点云/视锥引导查询 |
-| **16. 与 DITR / 本项目关系** | **高价值启发**：可用 **LiDAR 投影占用分布图**取代信息熵充当天然“细 Patch 选择器”，非投影背景用大 Patch，投影聚焦区保留细 Patch | 严厉提示**不可把 2D token 合并乱搬到 3D 点云**，只可用于 2D DINOv2 特征侧加速测试 | 极强兼顾**方向三盲区传播 + 超低显存高效引擎**：`0.25GB` 单帧且边嵌入自带阻断防溢出 | 对现行 `b1_anyup_official` 构成强有力**精度-效率双优平替对照**，且峰度 $K(p)$ 直接助力 `B2` 去伪影 | 证明纯稀疏自适应卷积在低显存与无需注意上界上有实力对标重 Transformer | 直接支撑 DITR 多路相机 **按点云覆盖度/图像质量动态分配视觉算力预算** |
-| **17. 对应 B1–B25 状态** | 新增建议：**`B26` (投影引导非均匀视觉编码)**；尚无代码/配置 | 关联 **`B1/B26`** 视觉侧加速对照；未接代码 | 新增建议：**`B27` (GPU 学习边超点传播)**；未接代码 | 直接升级补入 **`B1.5`**（现 `B1` 已接 `AnyUp/UPLiFT/JAFAR/LoftUp` CPU mock） | 对应 **`B7` / `B8`** 高效卷积对比基线；未接 | 直接支撑 **`B26`** 与 `B15/B23` 多路资源分配 |
-| **18. 需补实验** | 需建 `EXP-EFF-2` 在 DITR 上测 6 相机“大背景+小投影ROI”加速实测 | 需验证 2D DINOv2 内 `CLAP` 对点反投影边缘 IoU 影响 | 需建 `EXP-EFF-3` 验其在 nuScenes/KITTI 的轻量超点传播增益 | 需建 `EXP-P1-ImgUp` 补充 `DiveUp` 对标 `UPLiFT/AnyUp` | 可作为纯 3D 低成本对比组纳入独立基准 | 需测不同覆盖率视角（前视 vs 后视）不均衡算力预算实验 |
+| **15. 仍存局限** | 粗细 patch 对 DINOv2 固定 Patch Embedding/位置编码具适配门槛；原文仅验证检测任务而非逐点语义反投影 | SpaceCache 实验证明将其直接搬去处理稀疏 3D 点云时精度崩溃 | 仍需一定点密度建邻接图，极稀疏单扫描边界下学习嵌入会受点间距跳变制约 | 在原生已自带密集对齐（如 DINOv3）上绝对增益空间小于 DINOv2/SigLIP | 金字塔网格尺度集合靠经验人工选定，极远零星孤立点不如全局注意力 | 文本依赖引导策略用于纯分割时需替换为点云/视锥引导查询 |
+| **16. 与 DITR / 本项目关系** | **机制启发与待验假设**：需以 `投影占用+边界` 替代信息熵，且先检验硬剪 Token 是否在密集分割同样引发边界误报上升 | 严厉提示**不可把 2D token 合并乱搬到 3D 点云**，只可用于 2D DINOv2 特征侧加速对照 | 极强兼顾**方向三盲区传播 + 超轻量构图**：需通过 `PTv3` vs `LitePT` × `有/无传播` `2×2` 试验剥离骨干与传播净收益 | 直接合入既有 **`B1 / EXP-B-UP-S14`** (`b1_s14_upsamplers_2ep` / `b1_b4_image_2ep`) 与 `AnyUp/UPLiFT/JAFAR` 同台测试 | 证明纯稀疏自适应卷积在低显存与无需注意上界上有实力对标重 Transformer | 仅启发 DITR 多路相机 **按视角覆盖度/图像质量动态分配视觉算力预算** |
+| **17. 对应 B1–B25 状态** | 对应新增 **`B26` (投影引导非均匀视觉编码)**；尚无代码/配置 | 关联 **`B1/B26`** 视觉侧加速对照；未接代码 | 对应新增 **`B27` (GPU 学习边超点传播)**；未接代码 | **并入 `B1.5` (`B1` 族群)**（现有 `AnyUp/UPLiFT/JAFAR/LoftUp` 已接入 `official_upsamplers.py` 与 `b1_s14_upsamplers_2ep.json`） | 对应 **`B7` / `B8`** 高效卷积对比基线；未接 | 关联 **`B26` / `B29`** 多路动态路由 |
+| **18. 需补实验** | **`EXP-EFF-2`** 单变量拆解硬删除、局部合并、粗细编码与投影区域选择 | **`EXP-EFF-2`** 测试 2D DINOv2 内 `CLAP` 单变量加速比与边缘 IoU | **`EXP-EFF-5`** (`2×2` 严格剥离 `PTv3` vs `LitePT` × 有/无超点传播) | **并入 `B1 / EXP-B-UP-S14`** 同配置补入 `B1.5 DiveUp`（取消独立重复赛马实验） | 可作为纯 3D 低成本对比组纳入独立基准 | 纳入 **`EXP-EFF-2`** 按视角动态预算开关实验 |
 
 ### 表 3.2 动态多模态路由、超长距稀疏融合与时序内存复用（`P63, P64, P73–P75, P79–P80`）
 
@@ -147,44 +167,127 @@
 
 ---
 
-## 四、 核心科学问题回答：面向 DITR 有限覆盖与低成本部署的机制抉择
+## 四、 `B26`、`B28`、`B29` 机制深度剖析与核心科学辩析
 
-### 4.1 Q-E1：多视角全图视觉编码 vs 按投影 RoI / 双粒度选择编码
-1. **不能直接丢弃无投影区域的图像 Token**：`SEPatch3D` (`P66` Table 7/9) 用强实验数据证伪了朴素裁剪（如 `Cropr r=0.5` 直接丢弃半数视觉 token 后，因周围道路/建筑硬负样本与上下文丢失，误报率 **`mFP` 从 `35.4%` 暴涨至 `53.2%`**）。
-2. **可行的高效替代机制 —— 投影引导双尺度补丁调度（Projection-Guided SPSS）**：
-   - 将多相机原始输入按 `LiDAR 投影覆盖掩码` 切分为两类网格：**有密集点云投影前景/边界区块**保持标准高频小 Patch（如 $14\times 14$）或结合 `UPLiFT/DiveUp` 上采样恢复边缘；**无任何 3D 点落入的大片天空、遥远空白墙面或低熵平坦背景区**在送入 ViT 前合并为更粗粒度大 Patch（如 $20\times 20$ 或 `ALGM` 式浅层局域合块），最后仅对含点云投影区通过轻量化 `CGFE` 对齐采样。
-   - **预期效果与条件**：既不破坏 DINOv2 全局自注意力所需的背景负样本拓扑，又能依据 SemanticKITTI (`~84%` 非投影像素/点稀疏) 或 nuScenes 高空/远景冗余削减 **35%–50%** 视觉前向 Token 数量（参考 `SEPatch3D` `-38.7%` 至 `-57.7%` 整网加速边界）。
+> 为彻底消除“只谈模块名称与跨任务收益、不写可证伪机理”的问题，下面严格按 **11 项机制要素** 逐一深度拆解效率/路由侧新增候选 `B26 / B28 / B29`（`B27 / B30 / B31` 见 [17](./17_deep_mechanisms_propagation_and_open_problems.md) 第四节）。**任何未在 DITR 室外逐点分割上实测的效果均明确归入“待验证假设”。**
 
-### 4.2 Q-E2：基于覆盖率、特征不确定度或单模置信度的动态计算分配
-1. **单视角/单帧整路级别开关（Coarse Gating, `DynMM` + `MVPruner` 启发）**：
-   - 若某台相机在 `UP-Fuse U(u,v)` / 退化监控下整路极端夜间过暗/过曝无效，或全帧只有纯雷达能可靠覆盖大块平滑结构（如 SemanticKITTI 后方 85% 无人点，仅前视 1 路工作），直接把冗余相机从批处理队列硬门控短路 (`gate_cam=0`)，物理跳过对应视角的 DINOv2 前向与 `UPLiFT` 超分，实现真计算节省而非仅融合层掩膜置零。
-2. **逐点级难度驱动精调计算（Fine Difficulty Routing, `DynaFusion` 概念参考 + `MSCR`）**：
-   - 仅让纯点云分支初步解码不确定度高（如点特征熵高或处于小目标/前景边缘带 `BFANet` 边界分高）的 **Top-$p\%$ 稀疏点** 进入高开销的多候选偏移采样与深层交叉融合，而对几何已极其确凿的路面/建筑内部点直接由纯 3D 残差直通，既省计算又杜绝无益图像干扰污染（与方向五“高画质≠高增益”完美共振）。
+### 4.1 四类视觉 Token 稀疏机制辨析与 `B26`（投影引导的粗细视觉编码）深度 11 问
 
-### 4.3 Q-E3：多相机特征复用、`SpaceCache` 时序加速与动态鬼影边界
-1. **单帧多相机重叠区复用**：`VIEW-MEAN` 已证后视覆写劣于多视图等权均值；在特征编码阶段，若引入多相机的统一 2D 适配器/上采样器，**所有 6 路相机应共享同一组轻量上采样权重（如 `UPLiFT` 单模块多相机并行 batch 推理）**，避免按相机独立实例化大头。
-2. **跨帧时序稀疏复用安全准则（`SpaceCache P79` 实证定调）**：
-   - **绝不复用底层细粒度 Stage 0–1 特征**（`SpaceCache Table 3b`：Stage 1 缓存虽仅省 `2.1% FLOPs` 却令 Waymo `mIoU` 跌近 `1.9` 分），**严格仅缓存高层 Stage 3–4**（Stage 3+4 命中率高达 `48%–51%`、单项削减 `-41.1%` 编码器 FLOPs 且精度跌落 $<0.3$ 分）。
-   - **静态稳态与动态驱逐双保险**：必须联合 **年龄上限 (`L=4~8 帧`) + 上帧语义信心阈值 (`θ=0.85`)** 驱逐动态车辆/行人缓存条目，否则动态类 IoU 会下降 `1.8–5.3` 分。
+#### 先厘清四类极易混淆的视觉侧加速机制（绝不可混为一谈）
 
-### 4.4 Q-E4：GPU 超点分区 (`EZ-SP`) vs 序列化注意 (`LitePT`) vs 线性 SSM (`CloudMamba/LION/VoxelMamba`)
-1. **参数效率极致（极端轻量边缘端）**：**`EZ-SP` (`0.39M`, `<2MB`, `0.25GB VRAM`)** 凭借学习型边界稀疏卷积 + GPU WCC 并行合并，实现了 `1.7M pt/s` 实时流吞吐，最适合低端机载或超省显存场景，但极端稀疏远距单线小目标受限于能否有效构边成超点。
-2. **精度-延迟综合最优（自动驾驶通用主干）**：**`LitePT-S` (`12.7M`, `21ms`, `2.0GB VRAM`, nuScenes `82.2`)** 通过将浅层重注意转为稀疏卷积 (`C-C-C`) 并用零参数 `PointROPE` 消灭 `xCPE` 参数臃肿，无副作用打赢所有同级别 `46M` 以上骨架，是换代 3D 主干第一推荐。
-3. **长程序列化 SSM (`LION`/`Voxel Mamba`/`CloudMamba`) 与线性注意 (`LADY`) 的算子警惕**：虽然理论复杂度全为线性 $O(N)$，但 `LION` 论文明确坦承其因果串行扫描在单卡墙上推理速度常落后于充分融合 CUDA 核的局部 FlashAttention；若要引入线性序列引擎处理跨窗盲区传播或长时流，优先选用经 `Flash Linear Attention` 优化并证实恒定 `187ms` 吞吐的 `LADY (RWKV-7)` 路线，或 `1MB` 块级可微快权重 `PoinTTT (LaCT)`。
+| 机制类别 | 代表方法 | 对未投影/低熵区处理 | DINOv2 `patch_embed` 兼容方式 | 对全局自注意力上下文影响 | 边缘分辨率保持度 |
+|---|---|---|---|---|---|
+| **① 无投影 Token 硬删除** (`Hard Deletion`) | 类似 `Cropr` / 朴素 RoI 剪枝 | 按投影掩码直接从序列中剔除未命中 Token | 原生 `14×14` 卷积提特征后按二值掩码切片丢弃，保留对应 `pos_embed` 子集 | **高风险**：大幅破坏空间拓扑连贯性与背景硬负样本参照（`SEPatch3D` 在检测上实测 `mFP 35.4% -> 53.2%`；在逐点分割上需验证是否加剧前景假阳性） | 保留区维持 `1/14`，被误判未落点边缘彻底无视觉支撑 |
+| **② 局部 Token 合并** (`Local Token Merging`) | `ALGM CLAP`（第 1 层窗合并）+ 可选中层 `GBM` | 不丢弃空间位置，将纹理均匀邻近 Token 平均合并为代表 Token 并记 unmerge 索引 | 完全使用原生 `14×14` `patch_embed` 与 `pos_embed`，合并发生在 Transformer 第 1 层内部 | 保留完整背景拓扑压缩表示，仅压缩同质天空/空白路面冗余 | 需在末级 unmerge 回 `h×w` 网格供 `grid_sample` 采样，合并区内部粒度变粗 |
+| **③ 粗细混合补丁编码** (`Coarse-Fine Encoding`) | 借鉴 `SEPatch3D` (`SPSS + IPS/CGFE`) | 无点云投影平坦区用大尺度粗块保留全局骨架；有投影关键前景/边缘区保留细颗粒编码 | **核心难点**：冻结 DINOv2 `patch_embed` 核固定为 `14×14`，粗块需通过重采样/自适应缩放或权重插值映射，且须重插 `pos_embed` | 最稳妥地保留全局背景低频参考，避免背景真空导致注意分布坍塌 | 通过 `CGFE` 对齐回 `h×w` 后局部保留精细度，但**粗细接缝边界**存在潜在混叠跳变 |
+| **④ 投影引导局部区域裁剪编码** (`Projection-Guided RoI`) | 仅裁剪含点云投影包围盒 / 高熵子图送 ViT | 完全切出不含点云的大片区域（如 SemanticSTF 空旷大雪地/远天）独立送入编码 | 子图按 $14$ 整数倍对齐裁剪，原图对应坐标索引截取（或重插）局部 `pos_embed` | **切断远距全局视角关系**，仅保留 RoI 内局部上下文，语义消歧能力可能下降 | 子图内部完整保持，但包围盒外零像素特征且多小框导致 batch 对齐困难 |
 
-### 4.5 Q-E5：真纯雷达推理基准修正建议（解决现行 `0-cam` 伪跳过问题）
-- 针对 [RESOURCE_EXPERIMENT_RUNBOOK.md](../../RESOURCE_EXPERIMENT_RUNBOOK.md) L95 指出的问题，后续必须将 **`0-cam 逻辑屏蔽评测`** 与 **`0-cam 真跳过视觉 I/O 与 DINOv2 前向的部署延迟实测`** 彻底拆开；同时建立 `2DPASS/IPFP`（零推理视觉分支，0 图像算力）与 **按需稀疏视觉激活系统 (`LitePT + UPLiFT-FAST + 硬短路路由`)** 在完全一致的 **单卡 GPU（无 TTA、batch=1）** 下的端到端 ms 时延与峰值 MiB 显存实测对比表。
+#### `B26` 机制 11 项完整剖析
+1. **提出了什么问题**：多路高分辨图像经 DINOv2-L（`378×672 × 6` 路）全量密集自注意力编码与 `1024` 维上采样开销极大，而在有限相机或远天场景下（注意：**需严格区分点云覆盖率与视觉 Token 投影占用率，不能因 KITTI 仅 `16.18%` 点入画面就假设图片也有 `84%` 无用像素**），部分背景平滑像素确实缺少细粒度区分需求。
+2. **为什么现有 `B1–B25` 不能充分解决**：`B1–B5`（`AnyUp`/`UPLiFT`/`SINDER`/`FiT3D`/`DINOv3`）默认对 6 相机全空间格点无差别执行全套 ViT 与超分计算，未引入视觉侧 Token 空间非均匀计算调度。
+3. **核心技术原理（含 DINOv2 底层结构审查）**：
+   - **固定 `Patch Embedding` 处理**：DINOv2 `patch_embed.proj` 为 `Conv2d(3, 1024, kernel_size=14, stride=14)`，不支持原生混合尺度卷积核。在粗细路径下若保留冻结 DINOv2 权重，必须二选一：① *无修改权重法*：先对整图按原生 $14\times 14$ 提取浅层 `patch_embed` 后，对无投影平滑区域做 Token 均值聚合（类似 `ALGM` 第 1 层聚合，仅占极小算力，零权重破坏），高覆盖/边界核心区保留原始 $14\times 14$ Token 进后续深层；② *自适应重插法*：对背景粗分块区域降采样像素至统一 $14\times 14$ 输入卷积，但会导致浅层频率特性变化，需轻微调适配器。
+   - **位置编码 (`pos_embed`) 对齐**：DINOv2 使用可学习空间栅格 `pos_embed`，执行空间局部聚合、RoI 裁剪或变粒度拼接前，必须通过坐标对应切片或二维双三次插值（`interpolate_pos_encoding`）维持 Token 的准确 2D 几何相对位置，防止自注意力丧失“地面在下、天空在上”的空间先验。
+   - **粗细特征对齐 (`CGFE`) 与全局上下文/边界精度**：合并后的 Token 经 ViT 深层后，按反向 unmerge/双线性对齐还原至统一高密网格 `(V, C, h, w)`，再交由既有 `assign_image_feat` 采样。特别注意：**若被裁剪截断的目标轮廓恰好落在“无投影粗块”与“有投影细块”交界带，粗块插值会加剧 $14\times 14$ Patch 边缘混叠**，因此投影核心掩码必须向外适当膨胀（如 $1$ 个 Patch）保护物体边缘。
+4. **输入、处理过程与输出**：输入多视图 RGB $\mathbf{I}_{V\times 3\times H\times W}$ 及由 LiDAR 投影得到的有效占位图 $\mathbf{M}^{\text{tok}}_{V\times h\times w}$（及可选点边界热图）$\rightarrow$ 按选定单变量策略生成紧凑 Token 序列 $\mathbf{T}_{N'\times C}$ 与对应对齐索引/位置编码 $\rightarrow$ 送入 DINOv2 Transformer 块计算 $\rightarrow$ 还原回对齐网格 $\mathbf{F}_{V\times C\times h\times w}$ 输出给投影采样模块。
+5. **与现有 `B1–B25` 区别**：`B1–B5` 聚焦固定密集视觉特征质量提升（分辨率、伪影、频域、LoRA），`B26` 专注于**视觉编码序列内部的空间计算预算分配**；两者在计算图阶段上正交但共享 `get_image_feat` 接口。
+6. **参考论文实际证明了什么**：`SEPatch3D` (`P66`) 证明在 **ViT-L `640×1600` 多视角 3D 目标检测**上，硬删 Token（`Cropr`）会损害背景参考引发 `mFP 35.4% -> 53.2%`，而双粒度粗细重构能在检测上保住 `NDS 62.7`（但 **`Fast` 版 mAP 仍从 `55.8` 降至 `54.5`**）；`ALGM` (`P67`) 证明 `CLAP+GBM` 能在 **2D Seg-L (ADE20K/Cityscapes)** 上降 FLOPs `34.8%` 且小幅涨 mIoU；`MVPruner` (`P68`) 证明多视角 VLM 不同相机存在明显信息量分化。
+7. **哪些效果仍然是待验证假设**：① **能否实质性大幅削减 DITR 视觉前向 Token 数量并转化为实测毫秒级加速比，严格列为待验证假设（前期跨任务估算的高缩减幅度并无本项目实测支撑）**——DITR 输入为 `378×672` DINOv2-L（单路仅 `1296` Token），且在 FlashAttention/TensorCore 上非规则变长序列的切分、gather/unmerge 开销极可能抵消 FLOPs 理论降幅；② “硬删无投影 Token 是否同样导致逐点语义分割前沿边缘/远景误报上升”尚未被分割实验证实。
+8. **具体实现难点**：变长度异构视觉 batch 在 6 路相机间若每路保留 Token 数 $N'_v$ 不同，需要 `nested tensor`、变长 `cu_seqlens` FlashAttention 或固定补齐填充 `padding mask`，否则反向退化为各相机分别跑 `bs=1` 导致时延反升。
+9. **公平对照**：在同权重初始化、相同 `PT-v3m1`、同 `seed=20261101` 与固定 `378×672` 下，按 `EXP-EFF-2` 严格单变量对比：`全图完整编码 (control)` vs `无投影 Token 硬删` vs `2D 浅层局部合并 (ALGM-CLAP)` vs `投影引导粗细编码` vs `投影 RoI 选择编码`。
+10. **失败条件**：① `Token 投影占用率`本身很高时（如 64 线密扫且路面/近墙铺满全画面），可合并/粗化比例极低，重排/unmerge 额外耗时超过计算收益；② 粗细切换点落在远距 `pedestrian/traffic_cone` 旁边，造成 1–2 个关键 Patch 语义混叠失真；③ 只剩零星稀疏点时包围盒投影选择会误删重要周围场景上下文。
+11. **所需数据与外部依赖**：除现行单帧标定矩阵与点云-像素投影掩码（`point_validity` / `image_mask`）外无额外外部数据依赖；若启用可学习重对齐 (`CGFE`)，需少步微调 `proj_image_feat` 与轻量对齐头。
 
 ---
 
-## 五、 效率专项实验提案（`EXP-EFF-1` 至 `EXP-EFF-5`）与 Codex 交接边界
+### 4.2 `B28`（因果空间特征缓存）机制 11 项完整剖析
 
-> **职责边界**：本文档仅规划实验设计、对比自变量与评估指标协议；**严禁在调研分支直接修改 `pointcloud_lab/` 或 `configs/`**，待审定后移交工程分支逐项落地配置。
+1. **提出了什么问题**：多帧连续自动驾驶场景中，静态路面、路缘石、大型建筑与停靠物体占据大量体积且跨帧外观语义变化极小，逐帧从头跑 `46.1M PTv3` 全尺度体素块造成流式推理高算力冗余。
+2. **为什么现有 `B1–B25` 不能充分解决**：`B21/B22`（`temporal_memory.py`: `ema_memory`、`temporal_attn`、`lact_4d_memory`）旨在通过读写历史记忆来**改善精度/抗掉帧**，并没有从算子层面跳过静态体素块前向以换取流式加速；而 `2D Token Merging`（如 `ALGM` / `GitMerge3D`）经 `SpaceCache` 实测搬入 3D 时因不规则 gather 开销精度暴跌且往往负加速。
+3. **核心技术原理（四类缓存严格区分）**：
+   - **严分四种缓存层次**：① *原始数据缓存*（如工程级 `decoded_train` 点/图缓存，仅省磁盘解码，非模型创新）；② *2D 视觉特征缓存*（跨帧重投影上帧 DINO/上采样特征至本帧新坐标，受相机运动与畸变/遮挡剧变限制）；③ **3D 点云中间特征缓存（`B28 SpaceCache` 核心）**：对连续帧经过自车位姿变换 $\mathbf{T}_{t-1}^t$ 对齐到同一全球量化网格的高层稀疏体素（如 Stage 3+4）进行空间哈希查表，命中且满足准入条件的体素跳过当前帧块前向计算，直接复用前帧高层语义体素特征再与当前未命中/低置信前沿体素融合；④ *历史语义记忆*（`B21/B22 LaCT / LADY RWKV-7 / Cutie` 指针，更新隐式权重或压缩状态，不直接免算骨干特征提取）。
+   - **严格因果约束与三大退化防线**：① 绝对禁止使用任何未来帧 $t+1$；② 缓存阶段严格限定于语义抽象度较高的 **深层体素（如 Stage 3+4）**，绝不缓存在几何细节极其敏感的浅层（`SpaceCache` 在 `LitePT-B` 上证实缓存 Stage 0/1 会掉近 `2 pt`）；③ **四维动态失效治理**：
+     - **动态目标**：高速车/人穿过固定全局体素会引发“静态位置复用旧动态前景特征”（鬼影拖尾），需引入上帧动态类别先验（预测属 `car/pedestrian/bicycle/motorcycle` 等前景类强制缩短 TTL 至 $L=1$ 或禁止缓存复用）；
+     - **定位偏差**：自车位姿噪声 $\Delta\mathbf{T}$ 随跨帧步数累加导致体素错格（跨越物体边沿）；
+     - **缓存年龄 (`TTL`)**：无论特征多稳，超过年龄阈值 $L_{\max}$（如 `4–8` 帧）强制到期驱逐重算，截断位姿误差与长期漂移累积；
+     - **特征失效**：光照急剧变化（驶入隧道/阴影突发）、或视觉侧新暴露物体边界导致局部特征分布过时，由 **预测置信门 ($\max p \ge \theta$) 与新进视觉观测标识** 联合触发实时失效刷新。
+4. **输入、处理过程与输出**：输入当前帧点云 $\mathbf{P}_t$、历史位姿变换矩阵 $\mathbf{T}_{t-1}^t$、以及历史帧在全局量化体素索引上的缓存字典 $\mathcal{C}_{t-1}=\{(\text{key}: \text{hash}(v_x,v_y,v_z), \text{val}: (\mathbf{f}, \text{age}, c_{\text{conf}}, y_{\text{dyn}}))\}$ $\rightarrow$ **Mask Gate**（匹配命中且 `age <= L_max`、`c_conf >= theta` 且非动态实例、且无新相机暴露边界突变）$\rightarrow$ 未命中体素送入深层稀疏卷积/注意计算，**Reuse Gate** 直接回填命中体素特征 $\rightarrow$ **Commit Gate** 更新缓存写回并剔除过期键 $\rightarrow$ 输出当前帧分割特征与日志。
+5. **与现有 `B1–B25` 区别**：`B21/B22` 是为了跨时间窗融合更多视觉/时空线索（提升 `mIoU_inv` 或黑屏稳健性），`B28` 核心目标是 **保持精度尽量不掉前提下，减少连续帧深层 3D 重复计算**（与 `B21.4 LADY` 可对比或叠加）。
+6. **参考论文实际证明了什么**：`SpaceCache` (`P79`) 证明在 **Waymo / nuScenes 纯点云 `LitePT-B` 与 `Utonia` 连续流**上，免重训仅缓 Stage 3+4 可获得 `1.31×–1.65×` 实测推理加速且保持静态类 `ΔSta=0.0`，但动态点若不加置信驱逐会掉 `-1.8 ~ -5.3`。
+7. **哪些效果仍然是待验证假设**：① **`SpaceCache` 从“纯点云 `LitePT-B`”迁移到“DITR 四级多模态视觉注入 `PT-v3m1`”时，若可见区图像本身发生光照/动态遮挡变化，直接复用前帧含图像融合的高层特征是否安全、实际跳算比能达多少**，完全未知；② **`ΔStatic / ΔDynamic` 在带 6 相机同步输入 DITR 上的真实权衡与速度收益**，必须在 nuScenes 连续 `val` 序列实测。
+8. **具体实现难点**：`PT-v3m1` 采用 Hilbert/Z-order 序列化和下采样池化，在解码器 `SerializedUnpooling` 与带跨窗口注意力之间局部跳过体素计算会打乱 `point.offset` 与序列化邻域索引；工程上需谨慎决定缓存粒度是**整块体素注意力阶段前后的特征矩阵**还是基于重构的子集索引重写，避免额外 scatter/reindex 耗时反超节省。
+9. **公平对照**：按连续 `scene_token` 时间序回放 nuScenes `val` 序列（禁止跨 scene 缓存污染）：① 无缓存逐帧完整模型；② 仅缓存 `Stage 3+4`；③ 错缓 `Stage 0+1`（负对照）；④ 仅固定年龄驱逐；⑤ 加置信阈值驱逐；⑥ 再叠加动态类别强制刷新/禁缓。
+10. **失败条件**：① 数据集无连续时间帧与准确自车位姿（**如 `SemanticSTF` 独立随机帧场景彻底不可用**）；② 高密度动态交叉路口（大量运动目标触发高频驱逐）；③ 自车高速剧烈转弯或位姿估计严重漂移。
+11. **所需数据与外部依赖**：必须依赖按时间戳严格因果排序的 `sample_token -> prev` 序列元数据、`ego_pose` 齐次变换矩阵（与 `B21/B22` 共用 `view_coverage.py / ordered_memory` 管线），无需外部新增预训练权重。
 
-| 实验代号 | 对应方案编号 | 核心验证问题与竞争对照设置 | 必测效率指标（同卡同 batch=1 无 TTA） | 必测精度指标 | 预计改动量 |
-|---|---|---|---|---|---|
-| **`EXP-EFF-1`** |基线纠偏 + `P16`/`P06`/`P70`| **全链路真实算力拆解与真 0-cam Profiling**：用 CUDA Events 分解现行 `DITR` 单帧耗时 (`图像I/O` / `DINOv2` / `上采样` / `PTv3编码` / `四级融合解码`)；对比真跳过读图+DINOv2 的真 `0-cam` 延迟 vs 现有假屏蔽 `0-cam` | 单卡推理 Latency (ms)、Peak VRAM (MiB)、模块百分比耗时占比 | Clean 6-cam vs True 0-cam `mIoU` | 极低（纯 inference profiler 脚本，零训练） |
-| **`EXP-EFF-2`** | `B26` (Projection-SPSS) + `B29` (动态路由) | **视觉端加速边界验证**：对比 ① 原图 6 路 `DINOv2` 全送；② 基于 LiDAR 覆盖的粗/细双尺度裁剪或浅层 `ALGM` 局部合并；③ 退化/空白视图硬短路开关 (`gate=0`) | 6-cam 视觉分支 Latency (ms)、Token 削减率 (%)、峰值显存 | `mIoU_vis`, 小目标 IoU (`ped/bike/cone`), `mFP`（防虚警飙升） | 中（仅改视觉前处理与批组装包装） |
-| **`EXP-EFF-3`** | `B1.2` (`UPLiFT-FAST`) vs `B1.5` (`DiveUp`) vs `B1.1` (`AnyUp-v2`) | **保流形特征超分同卡精准赛马**：在 nuScenes 6 相机与 SemanticKITTI 1 相机稀疏点云反投影下同卡测速，验证究竟 `UPLiFT-FAST` 还是 `DiveUp` 兼顾最低延迟与边缘 IoU | 单帧视觉超分耗时 (ms)、Forward/Backward 显存峰值 (MiB) | 边界带 `bIoU`、`mIoU_vis`、小目标 IoU | 低（模块已于前期接入研究生态） |
-| **`EXP-EFF-4`** | `B28` (`SpaceCache`) + `B21` | **因果流缓存加速验证**：在 `PTv3/LitePT` Stage 3 & Stage 4 加零训练 `SpaceCache`（`Mask+Reuse+Commit`, 置信驱逐 $\theta=0.85$），测静态保真与动态安全 | 平均帧加速比 (`Speedup`)、平均跳算 GFLOPs/体素占比 | 全量 mIoU、分拆 `ΔStatic` vs `ΔDynamic` | 中（需序列化按连续场景 sequence 顺序评测） |
-| **`EXP-EFF-5`** | `B8.1` (`LitePT-S`) vs `B27` (`EZ-SP` 超点传播头) | **极轻量化 3D 骨架/传播头基准（独立重训）**：对比 `PT-v3m1 (46.1M)` vs `LitePT-S (12.7M)` vs `+EZ-SP (0.39M 边嵌入超点扩散头)` 精度-显存-实时前沿 | 参数量 (M)、无 TTA 单遍 Latency (ms)、Peak VRAM (GiB) | Clean `mIoU`、`mIoU_vis / mIoU_inv`、SemanticSTF 跨域 `mIoU` | 高（独立重训队列，严格隔离兼容实验组） |
+---
+
+### 4.3 `B29`（动态计算门控）机制 11 项完整剖析
+
+1. **提出了什么问题**：面对跨数据集、不同可见覆盖率（SemanticSTF `7.91%` vs KITTI `16.18%` vs nuScenes）和复杂光照变化，静态系统对所有相机视图与所有点云无条件执行完整高成本图像读取 + ViT 编码 + 超分 + 四级融合，既浪费推理算力，又会在恶劣/全冗余区放大视觉噪声干扰（“高画质 $\neq$ 高收益” + `0-cam 伪跳过` 问题）。
+2. **为什么现有 `B1–B25` 不能充分解决**：
+   - `phase4_hooks.py` 与 `phase4_multimodal.py` 核实结果显示：现行 `b15_*`（如 `b15_upfuse_drift`、`b15_dynamic_evidential`）及 `control (0-cam)` 等软门控方法，**仅仅把融合残差权重或 `image_feat` 乘零（权重=0），DataLoader 仍然读取 JPEG、GPU 仍然执行 `backbone.img_enc` (`DINOv2-L`) 前向与上采样**；仅 `b9_lidar_only` 与 `het_lidar_distill` 推理端物理置换为 `nn.Identity()`（全静默）。系统尚未建立**条件化、样本自适应的“真计算路径跳过”机制**。
+3. **核心技术原理（严格区分“权重=0”与“真正跳过计算”）**：
+   - **权重置零 (`Weight Zeroing`, 非真加速)**：仅令融合加法分支 $\gamma \cdot \mathbf{F}_{\text{img}} \to 0$。可防负面特征干扰分割结果，但 `img_enc`、上采样及大部分交叉投影张量计算均已发生，推理延迟与峰值显存 **几乎零下降**。
+   - **两级真正跳过计算路径 (`True Compute-Path Skipping`)**：
+     1. *视图/帧级粗短路（I/O 与编码真跳过）*：依据相机接入状态掩膜 `active_camera_mask`、先验视角覆盖统计或极轻量前置帧间缩略退化快检（若触发整路 `EMM`/严重暗污关停条件），在输入模型前或 `get_image_feat` 入口**直接剔除无效视角进入 batch（或全路空缺时绕开 `DataLoader` 读图与 `backbone.img_enc`、`upsampler` 调用）**，仅令点云主干独立完赛；
+     2. *点/体素级细路由（融合算子稀疏跳过）*：由纯 3D 预备/主分支（`Sequential IB` 后备路径）先产出逐点分类不确定度 $H(\hat{y}^{\text{3D}}_p)$ 与空间边界标识，仅对“具备有效可见图像对应 且 3D 预测高熵模糊”的 **Top-$p\%$ 难样本子集** 提取索引调用高耗多候选采样 `ProposalFusion` / 交互解码，对 3D 已极度笃定且无冲突收益的大片平坦路面点完全跳过交叉融合算子核。
+4. **输入、处理过程与输出**：输入点云 $\mathbf{P}$、活跃相机列表及待选图像（条件加载）$\rightarrow$ ① 相机状态/质量粗网关判定哪些视图送入编码；② 仅选定视角经 H2D 与 `DINOv2-L` + 上采样；③ 点云主干产生基础特征与点不确定度分值；④ 仅对筛选子集索引执行图像投影插值与融合残差更新；⑤ 输出融合 logits、各路真实跳过统计率与实际耗用延时。
+5. **与现有 `B1–B25` 区别**：`B15/B18/B25` 主要关注特征可靠性权重与纯 3D 下限安全（属表达层）；`B29` 在其安全网关基础上增加 **前置路径开关与算子条件索引调度（属计算图执行层）**。
+6. **参考论文实际证明了什么**：`DynMM` (`P73`) 在 **RGB-D `NYU-Dv2`** 上证明 Gumbel 条件跳过深度分支可削减 `21.1%–55.1%` 理论 MAdds 而近乎无损；`DynaFusion` (`P96`, 仅摘要核实) 在点云语义融合概念上提出按体素熵筛选 Top-$p\%$ 难样走双视角注意；本项目 `b9_lidar_only` 已验证静态移除 `img_enc` 接口在工程上可行。
+7. **哪些效果仍然是待验证假设**：① 动态点/体素路由按条件索引分流时，额外的条件判断、`nonzero`/`scatter` 索引收集以及非连续内存访存开销，在现代 GPU（尤其是多级 CUDA kernel 下）是否真能产生高于全量向量化运算的端到端毫秒加速，尚属**待验证假设**；② 若前置图质量检测本身仍需加载原图并跑局部卷积，**必须在 `EXP-EFF-1/2` 下精算其自身开销并验证“真跳过（含不读图 vs 仅跳 `img_enc`）”相对于整套全开的实际端到端毫秒盈亏**！
+8. **具体实现难点**：① `PyTorch` 多视角张量常假定 `V=6` 固定形状，按帧内不同活跃相机数跳过视图会打破固定 `B×6` batch 维度，需展平有效相机视图索引 `(sum_V_active, 3, H, W)` 编码后再按偏移还原；② 在训练阶段使用硬阈值跳过可能使门控梯度断开，需要 `Gumbel-Softmax / Straight-Through Estimator` 或联合 `B25` 纯 3D 辅助损失稳住路由训练。
+9. **公平对照**：必须拆出三条直接对照：`control`（全开 6 路）vs `权重置零软门控`（测纯精度屏蔽效果，验证算力无降）vs `B29 真计算路径跳过`（先测仅跳 `img_enc` + `proj_image_feat` 计算，再测连同跳过无效相机 DataLoader 读图与 H2D），在同一张 GPU、固定 `batch=1` 无 TTA 下汇报毫秒时延。
+10. **失败条件**：① 低质检测延迟自身过大；② 每帧活跃相机频繁在 `{4,5,6}` 间抖动导致 `cuDNN`/显存缓存反复重分配拖慢吞吐；③ 阈值设定过高错把本需视觉拯救的远距小目标当作“3D 已饱和”跳过融合。
+11. **所需数据与外部依赖**：依赖纯 3D 辅助头输出与每帧相机状态掩膜；若需连带优化读图 I/O，需要 DataLoader 支持按条件掩膜延迟读图（lazy camera decoding）或分相机按需加载接口。
+
+### 4.4 `B28` vs 线性状态记忆及 `LitePT` vs `SSM` 实测警戒结论
+
+1. **序列 SSM 算子效率警醒 (`LION P63` & `CloudMamba P22`)**：虽理论上 `Mamba/SSM` 对 $N$ 个点呈线性复杂度 $O(N)$，但 `LION` 原文 Limitations 明确指出因果序列化扫描的 GPU 并行度受限，端到端推理墙上耗时往往不如充分融合 CUDA 核的局部窗口 FlashAttention；因此任何线性序列路线必须用同机实测 `batch=1` 墙上毫秒定音，而非单看理论 FLOPs（`LADY P80` 借助 `Flash Linear Attention` 核实现 Jetson Orin 恒定 `187ms` 可作参照，属规划控制框架需适配迁移）。
+2. **`0-cam` 真实部署加速衡量底线**：真纯雷达（`b9_lidar_only` / `2DPASS` / `IPFP`）与按需跳过视觉系统（`B29 + B26`）必须在完全一致的硬件、单帧 `batch=1`、关闭 TTA 条件下同时记录端到端毫秒时延与峰值 MiB 显存，严禁将融合层 `mask=0` 冒充零图像开销。
+
+---
+
+## 五、 效率与传播专项实验修订规划（`EXP-EFF` 去重修订版 + 正式指标体系）
+
+> **去重与职责边界铁律**：
+> 1. **与 Codex 已有系统严格去重**：不重复开发已实现的训练 `CUDA Event` 剖面与吞吐解析脚本；**`EXP-EFF-3`（保流形上采样同台对比）直接并入既有 `B1 / EXP-B-UP-S14` (`b1_s14_upsamplers_2ep.json` & `b1_b4_image_2ep.json`)，仅向该既有队列补充注册 `B1.5 DiveUp`**。
+> 2. **单变量与物理隔离**：每个待比对子机制独立成组，禁止将多个效率策略捆绑为单个“黑箱改进”实验；**`LitePT-S (12.7M)` 与 `PT-v3m1 (46.1M)` 权重生态严格不兼容，必须按 `2×2` 正交矩阵与旧兼容支路分开汇报**。
+> 3. **工程界限**：本文仅定实验协议与指标口径，严禁在调研分支直接修改 `pointcloud_lab/` 或 `configs/`。
+
+### 5.1 修订后的 `EXP-EFF` 实验矩阵（`EXP-EFF-1, 2, 4, 5`；原 `EFF-3` 已并入 `B1`）
+
+| 实验编号 | 状态与去重关系 | 严格单变量对照臂（独立运行，不捆绑） | 核心验证问题与评测协议（同一单卡、固定 `batch=1`、无 TTA、统一 `seed=20261101`） |
+|---|---|---|---|
+| **`EXP-EFF-1`** | **复用已有剖析钩子并补齐推理拆解缺口**<br>直接调用 `training_setup.ForwardPhaseProfile`、`train.py` (`profile_steps`)、`throughput.py`、`resource_monitor.py`（保持零 Torch 依赖）与 `evaluate.py --profile` (`peak_allocated_bytes`)；**仅补充目前缺失的 `batch=1` 无 TTA 单帧推理阶段拆解与理论复杂度核算** | ① `DITR control`（完整 6 路融合）；<br>② 逻辑屏蔽 `0-cam`（`control + image_mask=0`，验证仍在读图与执行 `DINOv2`）；<br>③ 仅模型跳过 `img_enc`（`b9_lidar_only` 路径，但 DataLoader 仍读图像或空占位）；<br>④ 完全跳过图像读图、H2D 与视觉网络计算（真物理纯雷达部署基线） | 拆解 `DataLoader/I/O`、`H2D`、`img_enc (DINOv2)`、`upsampler`、`PTv3 embedding/enc/dec` 与 `4×proj_image_feat` 各段毫秒耗时占比，汇总 `Params`（总/可训）、`FLOPs/MACs`、单帧推理延迟 `Latency (ms)` 与 `Peak VRAM (MiB)` |
+| **`EXP-EFF-2`** | **新增（独立拆解 `B26` 与 `B29` 各个子机制）**<br>同一 `DINOv2-L + PT-v3m1` 底座、同 2 轮/10 轮配方、`378×672` 输入 | **视觉侧 `B26` 五组严格独立对比**：<br>① 全图 6 路完整编码（基线）；<br>② 无投影点图像块**硬删除** (`b26_hard_drop`)；<br>③ **2D 浅层局部合并** (`b26_local_merge`, 类似 `ALGM CLAP`)；<br>④ **投影引导粗细编码** (`b26_coarse_fine`, 含位置编码对齐与重对齐融合)；<br>⑤ **投影引导局部区域裁剪选择** (`b26_proj_roi`)；<br>**条件跳过 `B29` 两组对比**：<br>⑥ **融合权重置零对照组** (`b29_weight_zero`, 精度屏蔽对照)；<br>⑦ **真跳过计算路径组** (`b29_true_skip`, 物理跳过无覆盖/低质路图像读取、编码或算子) | 验证 Token 真实缩减率对 `DINOv2` 与端到端延迟、`Peak VRAM`、`FLOPs`、`mIoU_vis`、小目标 IoU 与前景误报率的影响；**检验“权重=0”与“真跳过路径”的耗时/显存剪刀差** |
+| ~~`EXP-EFF-3`~~ | **【已并入既有 `B1 / EXP-B-UP-S14`】**<br>不另建重复上采样测试！既有 `configs/training/b_suite/b1_s14_upsamplers_2ep.json` 与 `b1_b4_image_2ep.json` 已覆盖 `AnyUp` / `UPLiFT` / `JAFAR` / `LoftUp` (`S/14` 与 `L/14`) | 仅向既有 `b1_s14_upsamplers_2ep` 与 `b1_b4_image_2ep` **新增并入单一臂 `b1_diveup` (`B1.5`)**（保留 `AnyUp/UPLiFT/JAFAR/LoftUp/Bilinear` 现有基线不重跑浪费算力） | 在完全一致的 `B1` 训练/评测条件及 CUDA 剖面参数下，直接同台输出 `B1.5 DiveUp` 的 `mIoU_vis`、小目标 IoU、物体边界错误率及单帧显存/延迟差值 |
+| **`EXP-EFF-4`** | **新增（按连续场景序列测评 `B28` 因果空间缓存）**<br>依托 `ordered_memory / view_coverage` 按时间序遍历 nuScenes `val` scenes | 严格拆开以下独立消融对比：<br>① **无缓存**逐帧完整模型推理（序列基线）；<br>② **分阶段缓存**：仅缓 `Stage 3+4` vs 错缓 `Stage 0/1`（负对照）；<br>③ 仅启用 **固定年龄驱逐** (`age <= L_max`)；<br>④ 叠加 **预测置信度驱逐** ($\max p \ge \theta$)；<br>⑤ 叠加 **动态目标保护**（动态类高优先/每帧必重算） | 连续流端到端加速比 `Speedup`、实际跳算体素/FLOPs 占比、全量 `mIoU`、严格拆分的 **静态类 `ΔStatic` vs 动态类 `ΔDynamic`**（重点观察动态车辆/行人是否因缓存过期掉点） |
+| **`EXP-EFF-5`** | **新增（`2×2` 严格剥离 `B8.1 LitePT` 与 `B27 超点传播`）**<br>在既有 `configs/training/b_suite/b8_cross_backbones_50ep.json`（含 `b8_cross_ptv3_dinov2`, `b8_cross_litept_dinov2`）基础上对齐扩展独立重训对照 | **必须同时跑齐四格 `2×2` 实验**（完全统一重训轮次、学习率与单末端融合配置）：<br>① **原版 `PT-v3m1`（无超点传播）**（对应/对齐 `b8_cross_ptv3_dinov2`）；<br>② **单独 `LitePT`（无超点传播）**（对应/对齐 `b8_cross_litept_dinov2`）；<br>③ **原版 `PT-v3m1` + `B27 超点传播`**（剥离出超点传播对 `PTv3` 自身净增益）；<br>④ **`LitePT` + `B27 超点传播`**（验证超点传播在轻量化线性骨干上的叠加或交互效应） | **绝不把 `LitePT` 的轻量收益误归功于 `B27`！** 分别记录四格的 `Params`、`FLOPs`、无 TTA 单帧 Latency/VRAM、整体 `mIoU`、**固定口 `mIoU_vis` vs `mIoU_inv`**、物体边界错误率与错误传播率 |
+
+### 5.2 核心效率与安全性指标严格口径定义（含公式、分母与适用范围）
+
+> 精确指标汇总定义同步锚定于 [17_deep_mechanisms_propagation_and_open_problems.md](./17_deep_mechanisms_propagation_and_open_problems.md) 第 5.3 节；本节给出效率类核心指标之强制计算范围：
+
+- **整体 `mIoU` / 固定可见域 `mIoU_vis` / 固定不可见域 `mIoU_inv` / 逐类 `IoU`**：
+  - 严格复用 [metrics.py](../../../pointcloud_lab/metrics.py) 与 [het_coverage.py](../../../pointcloud_lab/het_coverage.py) `fixed_strata`：对全数据集累计 Confusion Matrix $\mathbf{C}\in\mathbb{Z}^{K\times K}$（忽略 `target == -1` 原始无效标签），$\mathrm{IoU}_c = \frac{C_{cc}}{\sum_j C_{cj} + \sum_i C_{ic} - C_{cc}}$，$\mathrm{mIoU} = \frac{1}{K}\sum_{c=1}^{K}\mathrm{IoU}_c$（nuScenes $K=16$ 固定口；跨 `SemanticSTF` 为原生 $19$ 类或映射共同 $9$ 类并标明）。
+  - **重要统计口径规定**：跨条件或跨模型对比可见/盲区表现时，**必须额外锁定固定参考集合掩码**（如 `reference_full_visible` 全部 6 相机覆盖参考点 与 `reference_full_invisible` 对应参考盲区点，或 `reference_front_*`），不可只汇报随条件变化分母的 `condition_visible`，防止不同稀疏方法因掩码筛选改变了样本集合而造成假性精度对比。
+- **训练吞吐 (`Training Throughput`)**：沿用 [throughput.py](../../../pointcloud_lab/throughput.py) 排除前 20 步冷启动预热后的稳定滑动窗口：`samples/sec` $= B / \bar{t}_{\text{step}}$、`sampled_points/sec` $= \bar{N}_{\text{pts}} / \bar{t}_{\text{step}}$，分列含 I/O 全步壁钟耗时与 `ForwardPhaseProfile` 纯 CUDA 前反传耗时。
+- **单帧推理时延 (`Inference Latency`)**：必须在 `batch_size=1`、**关闭 TTA**、执行 $\ge 20$ 帧 CUDA 预热后，使用成对 `torch.cuda.Event(enable_timing=True)` + `torch.cuda.synchronize()` 统计有效步数中位数与均值（单位 ms），显式拆分：① `End-to-End`（含 DataLoader/H2D）；② `Model-Only Forward`（零 I/O）；③ 分组件占比（`img_enc` / `upsampler` / `point_enc_dec` / `fusion`）。
+- **显存峰值 (`Peak VRAM`)**：每组训练及推理独立调用 `torch.cuda.reset_peak_memory_stats()` 后，读取 `torch.cuda.max_memory_allocated()`（以精确字节转为 `MiB`，严格区分静态 `allocated` 与驱动缓存 `reserved`）。
+- **参数量 (`Params`) 与理论计算量 (`FLOPs / MACs`)**：分列总参数量与可训练参数量（单位 `M`，含 `img_enc` 与 `point` 各分部）；FLOPs 按标准输入规模（nuScenes `378×672 × 6 相机` + 典型帧点云体素/点数并实报均值样本点数）计乘加运算次（1 MAC = 2 FLOPs，表内固定标注单位是 MACs 还是 FLOPs），动态稀疏算子则同时报告实测帧均值活跃点数/体素数上的算力。
+
+---
+
+## 六、 工程交接清单（`B26` / `B28` / `B29` / `B1.5` 与 `EXP-EFF` 落地指引）
+
+> 下表为向工程分支交接 `B26 / B28 / B29`、`B1.5 DiveUp` 及 `EXP-EFF` 的具体施工边界，严格对齐现有 `pointcloud_lab/` 结构与单测体系。
+
+| 目标方案 / 实验 | 建议修改/接入目标位置 | 可复用的现有代码 | 需新增模块 / 函数 | 直接对照基线 | 最小单元测试建议 (`tests/`) | 正式评测条件 | 与 Phase 4 / Phase 5 既有任务去重 | 当前核心阻塞条件 |
+|---|---|---|---|---|---|---|---|---|
+| **`EXP-EFF-1`**<br>(全链路推理拆解 & 真 `0-cam`) | [evaluate.py](../../../pointcloud_lab/evaluate.py)<br>[training_setup.py](../../../pointcloud_lab/training_setup.py)<br>[phase4_multimodal.py](../../../pointcloud_lab/phase4_multimodal.py) | `ForwardPhaseProfile`、`throughput.py`、`resource_monitor.py`（保持零 Torch）、`evaluate.py --metrics-only / --camera-count` | 在 `evaluate.py` 新增 `--profile-single-frame` 统计 `batch=1` 无 TTA `CUDA Event` 分段耗时 + `torch.cuda.max_memory_allocated()`；补 `0-cam` 真实免读图 Dataset 开关与 Params/FLOPs 核计工具 | ① `control` 6 路；② `control` (`0-cam` 假跳过)；③ `b9_lidar_only` 跳过 `img_enc`；④ 免读图真纯 3D | `tests/test_eff_profiling.py`：mock 模型下验证分段事件累加键名与 `0-cam` 免读图数据集确实不读取图像张量 | nuScenes `val` 子集测速 + 全量 `6019` 帧精度核验（明确披露单卡 GPU 型号） | 不再重做 DataLoader tuning 与已有 `train.py` 训练期 `profile_steps` | 需在服务器实际单卡 CUDA 上运行（无 Torch/CUDA 环境无法出实测 ms） |
+| **`B1.5` (`DiveUp`)**<br>合并入 `B1 / UP-S14` | [official_upsamplers.py](../../../pointcloud_lab/official_upsamplers.py)<br>[phase4_methods.py](../../../pointcloud_lab/phase4_methods.py)<br>[b1_s14_upsamplers_2ep.json](../../../configs/training/b_suite/b1_s14_upsamplers_2ep.json) | `DinoV2Small` / `DINOv2-L`、`load_upsampler`、`upsample_grid`、`b1_anyup_official` / `b1_uplift_s14_official` hooks | 参考 `official_upsamplers.py` 新增 `diveup` 外部权重适配器（`COM` 局部质心核 + 峰度 $K(p)$ 去伪影过滤），注册 `b1_diveup_s14_official` / `b1_diveup` 并入既有 `b1_s14` / `b1_b4` 队列 | `b1_dinov2s_grid_2x`、`b1_uplift_s14_official`、`b1_jafar_s14_official`、`b1_anyup_official` | `tests/test_phase4_external.py` 扩展：CPU 模拟下 `DiveUp` 输出 shape、梯度反传至投影头及峰度过滤抑制高范数单点测试 | 同 `b1_s14_upsamplers_2ep` / `b1_b4_image_2ep` 协议（同 batch/ep/seed + `peak_allocated_bytes`） | **彻底取消独立 `EXP-EFF-3`**：100% 合并入 Phase 4 既有 `EXP-B-UP-S14` 与 `EXP-B-IMG` | 需固定克隆与下载 `Xiaoqiong-Liu/DiveUp` 官方源码及与 `S/14`/`L/14` 匹配权重 |
+| **`B26` & `EXP-EFF-2`**<br>(投影粗细视觉编码) | [image_branch.py](../../../pointcloud_lab/image_branch.py)<br>[phase4_hooks.py](../../../pointcloud_lab/phase4_hooks.py) | `_wrap_get_image_feat`、`visual_patch_diagnostics` (`diagnostics_suite.py`) | 新增 `ProjectionGuidedViTWrapper`：含 ① Patch 掩码映射；② 4 种独立模式 (`hard_drop`, `local_merge`, `coarse_fine`, `proj_roi`)；③ DINOv2 `interpolate_pos_encoding` 适配与网格复原 | `control` 全图编码 + 互相独立的 4 组 `B26` 单变量对照 | `tests/test_b26_visual_sparsity.py`：检验 `pos_embed` 尺寸插值前后等价性、Token 重建回 `(V,C,h,w)` 维度精确对应原投影像素、硬删除前后索引对齐 | nuScenes `2ep` 快速筛查 $\to$ `10ep`；分报 Token 削减率、视觉延迟、边界错误率与 `mIoU_vis` | 补充 `EXP-B-IMG`（此前 `B1–B4` 无 Token 空间稀疏裁剪或粗细重编码条目） | 非均匀粗细/变长序列需要适配 `xFormers`/FlashAttention 变长接口或验证 batch 打包不反慢 |
+| **`B28` & `EXP-EFF-4`**<br>(因果空间特征缓存) | [temporal_memory.py](../../../pointcloud_lab/temporal_memory.py)<br>[phase4_multimodal.py](../../../pointcloud_lab/phase4_multimodal.py) | `ego_motion_align`、`evaluate.py` `--ordered-memory-config`、既有按 scene 排序评估循环 | 新增 `CausalSpaceCacheManager`（全局量化坐标哈希表、`Mask/Reuse/Commit` 三门、年龄 TTL + 上帧置信 $\theta$ + 动态类剔除钩子），精确挂接在 `PTv3` Stage 3/4 | ① 无缓存序贯推理；② 仅 Stage 3+4；③ Stage 0/1 负对照；④ 无/有置信+动态保护对比 | `tests/test_b28_space_cache.py`：mock 连续两帧偏移场景，校验静态体素命中零误差复填、超 TTL 帧强制过期、动态前景掩码不被复用、scene 边界自动清空缓存防泄漏 | nuScenes 按 `scene_token` 严格因果序贯推理（禁止未来帧与跨 scene 污染），输出 `ΔStatic / ΔDynamic` 与 Speedup | 与 `EXP-B-TIME-ONLINE` / `B21` 共用连续帧评测流，但专注“免重算加速”而非“历史特征记忆增精” | ① **必须先确认可获取带连续时间戳与稳定 `ego_pose` 排序接口**；② 不可在无序单帧 `SemanticSTF` 运行；③ `PTv3` 序列化跳过体素重索引工程难度较高 |
+| **`B29` & `EXP-EFF-2`**<br>(动态计算门控) | [phase4_multimodal.py](../../../pointcloud_lab/phase4_multimodal.py)<br>[phase4_hooks.py](../../../pointcloud_lab/phase4_hooks.py)<br>[validity.py](../../../pointcloud_lab/validity.py) | `install_isolated_injection`、`point_validity`、`MSCRSynergyLoss`、`UPFuseDriftHead`、`b9_lidar_only` | ① 相机粗网关 `batch_active_view_forward`（按活跃相机下标压紧视图 batch 进 `img_enc`，跳过空视角）；② 困难度细融合路由器 `sparse_utility_route`（仅 Top-$p\%$ 高熵点执行 `assign_image_feat` 交叉融合）；③ DataLoader 条件跳过读图标记 | `control` 全量 vs **`b29_weight_zero` 仅乘零对比** vs **`b29_true_skip` 真跳过路径** | `tests/test_b29_dynamic_gating.py`：mock 统计当所有点 `gate=0` 或某路相机被关停时，`img_enc` 实际接收的视图数量减少且输出完全不受关闭视图像素值影响 | nuScenes clean + `SensorFailureBench` + SemanticSTF 低覆盖率单相机情景，同卡 `batch=1` 实测 ms 差 | 直接弥补既有 `B15/B18/B25` 只能乘零遮掩、不能真实省算力的工程缺口 | 动态活跃视图数量在不同 batch 间不一致，需避免频繁显存碎片或 CUDA graph/kernel 重复编译 |
+| **`B27` (`EZ-SP`) & `EXP-EFF-5`** | 见 [17](./17_deep_mechanisms_propagation_and_open_problems.md) 第 5.4 节详表（含 `LitePT` `2×2` 解耦设计） | 现有 `b8_cross_ptv3_dinov2` / `b8_cross_litept_dinov2` (`b8_cross_backbones_50ep.json`)、`point_backbones.py` (`load_litept`)、`BlindZonePropagator` | `Lazy/GPU Superpoint EdgeNet + WCC Graph Propagator` | `PTv3` vs `LitePT` × 有/无 `B27` **四格全矩阵** | `tests/test_b27_superpoint_prop.py`（边界边权置零不溢出测试） | `50ep` 同预算独立重训，严格与兼容权重组隔离 | 直接复用 `b8_cross_backbones_50ep` 中两个无传播基线 | **外部 `LitePT` 依赖 FlashAttention + `spconv` + `torch-scatter`；`EZ-SP` WCC 需自定义或引入 GPU 并行连通分量算子** |
