@@ -1,8 +1,8 @@
 # 新一轮深度文献调研总体规划与 16 项终局核心结论汇总
 
 > **所属专题**：`docs/research/autonomous_baseline_202612/`
-> **对应任务书要求**：第九章第 `1` 项（新一轮文献调研总体规划）& 第 `17` 项（研究结论汇总）& 第十章全部 **`16` 项核心问题逐条作答**
-> **基准仓库**：`https://github.com/66322/pointcloud.git` · 独立调研分支 `survey/autonomous-baseline-202612`（零改动核心训练代码，零干扰服务器 `Phase 4 (695)` 活动队列）
+> **对应任务书要求**：第九章第 `1` 项（新一轮文献调研总体规划）& 第 `17` 项（研究结论汇总）& 第十章全部 **`16` 项核心问题逐条作答**（**已按 2026-12-02 科研创新与方向筛选新规修订**）
+> **基准仓库**：`https://github.com/66322/pointcloud.git` · 修订分支 `survey/eval-rules-revision-202612`（继承 `a369567`，零改动核心训练代码，零干扰服务器 `Phase 4 (695)` 活动队列）
 
 ---
 
@@ -51,9 +51,9 @@
   3. **室外零遮挡剔除与零冲突防御**：`nuscenes.py / semantic_kitti.py` 不传 `depth` 参数导致前景穿透背景误贴（`PointGS`），且遇炫光暴雨与标定漂移没有任何风险仲裁（`CoRiM`）；
   4. **固定 $V$ 刚性维度**：无法动态跳过 `V=0`（伪运行）或支持同批混合分辨率。
 
-### Q7. 哪些设计是 DITR 原论文已经验证过的？
-> *严禁重复宣传以下工作为我方创新点：*
-- **已在 DITR v1/v2 原文中充分实证定案的设计**：① 对比了冻结 `IN21k ViT-L`, `AIMv2-L`, `SigLIP2-g`, `DINOv2-S/B/L/g` 以及新版 **`DINOv3-L`**（`v2 Tab. 6`）；② 对比了编码器前、两个编解码之间、全解码、最末解码、`After decoder` 与 `[cls]` token 注入位置（`Tab. 5`）；③ 验证了单数据集 vs 跨室内/跨室外独立 `BN` 联合蒸馏微调 (`D-DITR Tab. 3–4`) 及 ScanNet 1–100% 少量数据效益（`Tab. 7`）；④ 验证了室内 ScanNet200 上不可见点收益 `+5.2` vs 室外 SemanticKITTI `+0.2`（`Tab. 8`）以及 ScanNet 随机抽 6/10 视角对少视角的适应力 vs nuScenes 恒 6 路骤跌至 `37.5`（`Tab. 9`）；⑤ 室内采用了传感原生 depth 的 `20cm / 1–4m` 裁剪。
+### Q7. 哪些设计是 DITR 原论文已经验证过的？还留有哪些待重估和突破的空间？
+> *科学界定规则（2026-12-02 修订）：区分“DITR 原文在特定版本/未修 Bug/特定数据集上验证过的现象”与“修复实现限制或新条件下的竞争空间”，绝不以已有论文做过为由封锁后续改进或替代方案！*
+- **已在 DITR v1/v2 原文特定协议下测过的设计与仍存边界**：① 对比过冻结 `IN21k ViT-L`, `AIMv2-L`, `SigLIP2-g`, `DINOv2-S/B/L/g` 与 `DINOv3-L`（`v2 Tab. 6`），但**尚未测 `C-RADIOv4`、`INSID3` 消偏、高分辨率 `NAF/Sparse ViT-Up` 或配合 `B2–B4` PEFT 在 3D 稀疏下的对比**；② 对比过编码前/全解码/末解码/`[cls]` 注入位置（`Tab. 5`），但原实现含 `last_overwrite`、零初始化 `max`、解池化 `sparse_conv_feat` 滞后与缺遮挡检查——**修复上述实现限制及接入双向 `PT->Image` 引导后，`B9` 解耦注入位置仍有充足重审价值**；③ `D-DITR` 对比了室内联合与室外三集分库 `BN` 蒸馏（`Tab. 3–4`），但未列出单数据集 `SemanticKITTI` 结果、未克服单线性 `RankMe` 坍塌，且极低覆盖率下线性/MLP 蒸馏与稀疏在线融合的临界优劣仍待实测；④ 验证了 `ScanNet200 (+5.2)` vs `SemKITTI (+0.2)` 盲区差异（`Tab. 8`）及 `nuScenes 6->0` 骤跌（`Tab. 9`），这恰揭示了原架构在大盲区传播和缺失隔离上的核心改善空间。
 
 ### Q8. 哪些问题是 DITR 尚未充分解决的？
 - ① 室外稀疏雷达无遮挡深度缓冲致使的**前景穿透误采样**与体素中心代表点错配（`GTF+SPE`）；② 恶劣光影/雨雾退化及高跨模态分歧下的**冲突识别与正收益挖掘**（`CoRiM`）；③ 彻底消除“缺失训练必损干净全态性能”的**双态保底结构隔离**（`ConD + CBC-SLP + MCRM`）；④ 脱离固定相机数 $V$ 与硬件反射率 `intensity` 的**跨传感器/跨分辨率统一接口与 `0-cam` 物理免计算短路**；⑤ 室外大跨度固定盲区（`SemKITTI 81% / STF 91%`）有效的**跨空间长程语义-原型扩散机制**；⑥ 线性 `D-DITR` 引起的 **`RankMe` 秩坍塌**与离线/在线统一训练闭环；⑦ `no-TTA` 实时轻量化部署效率。
@@ -90,21 +90,22 @@
   2. **问题二（图像清晰度与帮助量不同 — `局部质量感知与真互补挖掘`）**：原有单标量门控 `gate` 两轮仅 `+0.01 pp`；**更优解**为引入 **`DA-FSS` 双专家/私有隔离（杜绝视觉梯度吞噬）+ `CoRiM-FW`（用 CVPR26 证明的“KL 分歧大处恰蕴含最高潜在融合增益”与 Frank-Wolfe 冲突风控，不仅过滤坏图、更能把冲突转化为精度）+ `DGFM` 差异门控**。
   3. **问题三（失去视觉证据后能否补回来 — `盲区与缺失全场景恢复`）**：原有混合 `camera_dropout` 损全态 `c_veh -4.00 pp`、源码假 `16×16 fast_weights` 负效；**更优解**为 **“7 类缺失因果细分” + `Plan C` 体系（`CleverDistiller 3-MLP+Occ` 内化强点底 + 反转 `ConD` 零初隔离主干 + `MCRM/AMD` 防惰性 + 瓶颈 `SPCNet(B30)` & `DAPL` 分箱原型补盲 + `MMA-LTS ECE` 校准 + `D3CTTA/GeoID` 无图自救）**，并视需要再接入动静隔离的 `SpaceCache` 因果时序补偿。
 
-### Q15. 哪些技术应该作为基础网络优化，哪些技术适合作为论文创新点？
-- **清晰的学术层次边界划分（防止把工程调包混充大论文学术创新！）**：
-  - **严格归类为“基础网络工程升级与公平对比基座优化”的技术**：
-    1. 修复 DITR 四处官方源码/接口 Bug（`last_overwrite -> mean/weight`、`zero-init max -> masked mean`、`unpool sparse_conv_feat` 刷新、补室外深度检查及去 Waymo 硬砍顶）；
-    2. 单纯直接替换最新冻结骨干 `DINOv3 / C-RADIOv4`、上采样器 `NAF` 及更换轻量化主干 `LitePT-S / VaViT-B`、`FastAdapter`；
-    3. 接入 `PieAug` 数据同步增广、`Causal Blinding` 去强度、以及无图/多数据集通用接口 `UnifiedSample` 包装。
-  - **适合沉淀为硕士论文核心科学创新点与独立方法章节的机制（具备问题发现、机理重组、公式重设计或理论界支撑！）**：
-    1. **创新一（架构与学习范式创新 — 解决模态失衡与缺失退化痛点）**：提出面向主模态恒定可用的 **“非坍塌内化 + 零损伤可控残差协同体系 (`PCOI-Net / Plan C` 核心机理)”**，以反转 `ConD` 零初始化控制副支、`CBC-SLP Shared/Private` 通道隔离及 `MCRM+AMD` 错点/边界激励打破缺失训练损伤正常性能的悖论，实现有图增效与 `V=0` 物理零算力稳健兜底；
-    2. **创新二（对应与质量博弈融合创新 — 解决对应错位、阴影渗漏与冲突误融）**：提出 **“3D 物理距控防泄漏稀疏亚像素查询 (`3D->2D->3D`) + 冲突风险驱动逐点权重求解 (`CoRiM-FW` + `GTF+SPE`)”**，免除 90% 无用像素密集超分浪费并在冲突高分歧区发掘真正的双向互补增益；
-    3. **创新三（室外极端大盲区语义迁延与异构适应创新 — 解决 SemKITTI/SemanticSTF 永久盲区）**：提出 **“边界保护型序列化超点扩散 + 三段距离分箱动态混合原型拒配机制”** 联合 `LayerNorm + 域分组` 跨传感器无反射率对齐，打破室外 `SemKITTI +0.2` 盲区固化极限并实现跨 32/64 线及恶劣极窄视场稳健泛化。
+### Q15. 如何从 15 个系统环节与 6 档贡献层次评估技术价值（破除“工程 vs 创新”机械二分）？
+- **2026-12-02 核心评价规则重构（遵循 [AGENTS.md](../../../AGENTS.md) 与 [08_ditr_audit §3](./08_ditr_audit_and_existing_expts.md)）**：
+  - **坚决反对两种片面极端**：既不可把“简单改换现成模块名/修补代码拼写错误”夸大成全新独立原创发明，**也绝对不得将所有针对 DITR 的局部优化（特征提取改造、多视角/遮挡对应改善、融合与解码位置解耦、非 `intensity` 几何表征、损失函数与抗缺训法）一律粗暴贬归为“单纯工程改进”**。
+  - **客观 6 档贡献层次框架（均标为 `潜在研究贡献` 待实证裁决）**：
+    1. *档 1（单纯复现已有实现）* 与 *代码 Bug 修复本身*：如修复 `last_overwrite / zero-max / stale sparse_conv_feat / 缺深度检测 / Waymo 裁顶`，修补行为本身不宣称为原创发现，但作为公平可信研究的前提；
+    2. *档 2（简单模块替换作强基线/剥离标尺）*：如 `B1/B5/B8` 直接接入 `NAF / DINOv3 / C-RADIOv4 / LitePT-S / VaViT-B` 建立同协议对照基准（同样是衡量净改进不可或缺的标尺）；
+    3. *档 3（针对性机制改造）*：如系统量化上述底层缺陷的多模态错误传播规律后提出置换不变 **`B23` 视角可靠性/一致性加权**、**距离自适应半径 $r(z)$ 遮挡剔除**、**`INSID3` 弱纹理正交消偏**、**去 `intensity` 几何先验 (`ring/PCA/FastAdapter`)**、**跨帧动静隔离 `SpaceCache`**；
+    4. *档 4（针对特定问题的新的解决方法）*：如将全图 2D `ViT-Up` 重构为 **3D 几何边界控制（`PT->Image` 双向门）下的稀疏亚像素查询**、为逐点点云设计 **概率校准前置 + `CoRiM-FW` / 对比 `QMF/PDF/Deep Evidential` 冲突风控**、去 `rgb` 改造超点结合均衡边界阻断 (`B30`) 与负原型间隔拒配 (`B31/B37`)；
+    5. *档 5（面向点云为主任务的新网络结构设计）*：如在 `Plan A/B/C/C-Fast` 中探索的 **点主支零损伤可短路控制旁路（反转 `ConD`）+ `CBC-SLP` 共享/私有正交解码隔离 + 双专家平行解耦交互 + 室外 BEV ViT 同构交叉**；
+    6. *档 6（新的训练、蒸馏或缺失适应机制）*：如探索 **`PieAug + PanDA AMD + Class-Balanced MCRM` 抗惰性无损全态训练**、**低覆盖 (`<15%`) 临界相变协同 vs `CleverDistiller+PSA/IPFP` 非坍塌蒸馏** 及条件驱动测试自修 (`D3CTTA / GeoID / TTT-KD`)。
+  - **不提前锁定最终论文创新点**：当前所有 `B1–B37`、`C01–C26` 与 `Plan A/B/C/C-Fast` 均按 **11 项独立评估维度**（见 [09_screening §2](./09_candidate_tech_screening_and_conflicts.md)）并行比较，一切最终有效性与创新贡献聚焦均须以 **Stage 1–7 真实受控实验数据** 裁决！
 
-### Q16. 后续最值得优先开展哪些实验？
-- 按照“**小代价快诊断 $\to$ 控变量清基线 $\to$ 逐块剥离验证 $\to$ 完整架构与跨域终局验收**”原则，当下立即可启动的 **前五大最高优先级 (`P0`) 实验任务** 为（不干扰 GPU 活动老队列，仅待 GPU 0/1 空闲槽）：
-  1. **`STAGE1-DIAG-01/02/03`（零训练 CPU/单卡小时级摸底）**：第一时间跑出 nuScenes 全量 6,019 帧真实有效类覆盖 & `3×3` 前景穿透率、SemKITTI 序列 08 完整覆盖、`DINOv3 INSID3` 位置偏置实测值；
-  2. **`STAGE1-DIAG-04`（`Plan A` Bug 修复 2 ep 快筛）**：定量核实修复 `zero-max` 截断与 `sparse_conv_feat` 不同步的即时净效应；
-  3. **`STAGE2-PT-01`（纯 3D `LitePT-S` vs `VaViT-B` vs `PTv3` 基准对决）**：尽快摸清实验室硬件（GPU 0/1）上新一代 3D 主干的真实 `no-TTA` 毫秒速度、显存与精度底牌，解放显存；
-  4. **`STAGE2-IMG-01/02` + `STAGE2-DATA-01` + `STAGE2-QUAL-01`（图像换代 / `Sparse ViT-Up` / `PieAug` / `CoRiM-FW` 单变量筛查）**：逐一实证核心组件各自单独引入究竟给谁带来多少可解释增益；
-  5. **`STAGE2-DIST-01` & `STAGE2-MISS-01`（`Plan C Stage A+B` 引擎验证）**：重点攻克 `CleverDistiller 3-MLP+Occ+PSA` 拉起纯点 `0-cam` 底座 + 反转 `ConD + AMD + MCRM` 证明“Clean 绝不降分而缺图暴涨”的决定性证据，之后全速拉满 Stage 4–6（含 **`nuScenes -> SemanticSTF`、`SemanticKITTI`、`Waymo`、`ScanNet++`**）收网定型！
+### Q16. 后续最值得优先开展哪些实验？（含恢复方向与新补遗研究方向）
+- 任何新增或恢复实验在编码或入队前均先明确 **“研究目的 + 并列竞争假设 + 直接对照（固定单种子 `20261101`）”**。遵循“小代价诊断 $\to$ 恢复与补全单变量对照 $\to$ 四架构并行赛马 $\to$ 跨域/低覆盖相变验收”推进（不碰 GPU 活动 `Phase 4 695` 队列）：
+  1. **`STAGE1-DIAG-01..04`（零训练统计与 Bug 传播量化）**：获取 nuScenes 全 `6,019` 帧双口径覆盖与前景穿透率、SemKITTI `08` 净覆盖、`DINOv3 INSID3` 偏置诊断，以及 `EXP-L1` 同权重下的解池化稀疏同步对比；
+  2. **`STAGE2-PT-01/02`（纯 3D 主干与去设备先验对比）**：实测 `PTv3` vs `LitePT-S` vs `VaViT-B (室外)`（区分 `Scratch / 同域蒸馏 / Utonia`），并增补 **`STAGE2-PT-02`** 剥离 `[xyz]`, `[xyz+intensity]`, `[xyz+归一化 ring/PCA/FastAdapter]` 对单域与跨传感的净效应；
+  3. **`STAGE2-IMG-01/02/03` & `STAGE2-VIEW-01`（恢复 `B1` 全套上采样 + `B2–B4` PEFT + `B23` 视角一致性）**：同 3D 底座并列比较 `B1` 全部作者上采样器（`AnyUp/UPLiFT/JAFAR/LoftUp/DiveUp`）vs `NAF` vs `Sparse ViT-Up (+PT->Image 3D 几何边界抑制)`；比较 `DINOv2 + B2/B3/B4` 与 `DINOv3+INSID3 / C-RADIOv4`；验证 **`B23` 入射角/跨视角一致性加权** 能否超越 `EXP-L1 mean (82.70)`；
+  4. **`STAGE2-CORR-01 / FUS-01 / QUAL-01`（恢复 10 ep `local_attention` & `gate` + `B9/15/17` 全家族PK）**：按 `EXPERIMENT_MATRIX` 约定补跑 `local_attention` (`10 ep` + `±4px`) 与 `gate` (`10 ep`)；重验修复后 `B9` 位置与 **`PT->Image` 双向协同**；Clean 与 Night/Rain 下并列 `gate(10ep) / QMF / PDF / Deep Evidential / DGFM / CoRiM-FW(原与校准增强版)`；
+  5. **`STAGE2-DIST-01 / MISS-01 / PROP-01` & `STAGE4–6`（含 `<15%` 覆盖相变曲线 `STAGE5-COV-CURVE`）**：保留线性 `D-DITR` 单库控制臂对比 `CleverDistiller 3-MLP+Occ+PSA` 与 `IPFP`，并界定 `SemKITTI/STF` 低视觉覆盖率下在线残差融 vs 离线蒸馏胜负拐点；检验 `ConD + AMD + Class-Balanced MCRM`；检验 `SPCNet / 无 RGB 改造 EZ-SP + B30 + DAPL/IGLOSS`；最后由 **`Plan A / B / C / C-Fast`** 四架构全 `50 ep` 并列决赛并按 `Stage 7` 三随机种子确证！

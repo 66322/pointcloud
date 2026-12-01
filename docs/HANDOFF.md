@@ -1,5 +1,12 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-02 科研创新评价与研究方向筛选规则修订 (`survey/eval-rules-revision-202612`)
+
+- **分支基线与零干扰承诺**：从合并基线 `a369567`（已包含 `origin/main` `7e6558e`、`origin/survey/autonomous-baseline-202612` `03e8cb0` 及 `STAGE1/2/4` 首批自主基线执行协议）派生活动调研分支 `survey/eval-rules-revision-202612`，**零改动 `pointcloud_lab/`、`configs/` 与服务器 `Phase 4 (695)` 活动队列**。
+- **评价体系修订**：更新 [AGENTS.md](../AGENTS.md)、[自主基线筛选与 11 维评价矩阵](research/autonomous_baseline_202612/09_candidate_tech_screening_and_conflicts.md)、[DITR 15 环节×6 档审查](research/autonomous_baseline_202612/08_ditr_audit_and_existing_expts.md)、[研究问题与方案分离总表](research/autonomous_baseline_202612/00_research_plan_and_synthesis.md)、[文献 8 问模板与对比矩阵](research/autonomous_baseline_202612/01_retrieval_progress_and_master_index.md) 及早期第 12/13/15/18/20 号调研评分口径。取消“非首次提出即降级”“已有相似论文即淘汰”“仅看原创等级定优先级”“两轮 `+0.01 pp` 即判无效”及“DITR 局部优化一概归纯工程”的过严限制；所有未充分实测方案统一标注为 **`潜在研究贡献`**，保留 `Plan A/B/C/C-Fast` 四架构并列竞赛资格与问题→多解法竞争链条。
+- **恢复研究方向与增补对照**：恢复并保留原编号：`B1` 全系上采样对照（`AnyUp/LoftUp/UPLiFT/JAFAR/DiveUp` 同条件对比）、`B15` 质量与证据融合竞争路线（`QMF/PDF/Deep Evidential` 与 `CoRiM/UP-Fuse` 并列）、`EXP-L1/B` 短训未分胜负项的 `10 ep` 控制组（`gate`、`local_attention`）、`D-DITR` 单库线性低覆盖蒸馏基线、`B2/B3/B4`（`SINDER`、`DVT`、`FiT3D`、`FreqFusion`）、`B9` 解耦注入位置对照及可针对性改造的跨领域转移路线；新增对应阶段直接对照协议已登记于 [分阶段实验总计划](research/autonomous_baseline_202612/11_phased_experiment_master_plan.md)。
+- **下一步**：继续等待服务器 `Phase 4 (695)` 历史队列回执；新执行前须先完成 `AGENTS.md` 规定的编码前“研究目的 + 竞争假设 + 直接对照”核查并维持单种子 `20261101` 与 GPU 0/1 纪律。
+
 ## 单模态调研与 UNI 检查
 
 - 已合入 `a0cafbe`，复核第 19、20 份文档。B32–B37 与以前的层级提取、池化、时序及原型候选统一映射。最新上传仍为 12 月 1 日 16:18:13 的冻结进度，Phase 4 继续原队列。 [新旧机制映射](EXPERIMENT_MATRIX.md#单模态机制和迁移对照)

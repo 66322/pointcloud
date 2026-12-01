@@ -14,9 +14,9 @@
 
 
 > **所属专题**：`docs/research/autonomous_baseline_202612/`
-> **对应任务书要求**：第八章全部细则（`8.1` 基础对照、`8.2` 14 项受控变量、`8.3` 20 项指标映射、`8.4` 1–7 分阶段及防预训练泄漏规范）& 第九章第 `14、15、16` 项（总体规划、分阶段规划及结果登记文件）
-> **硬件与进程安全铁律**：涉及服务器执行时，**仅允许使用 `GPU 0` 与 `GPU 1`**，严格禁止查看、操作或干扰其他 GPU 进程；**绝不覆盖或干扰正在运行的 `Phase 4 (695)` 活动队列**；所有训练前务必遵循**“先出方案规划再动新模型大代码”**次序。
-> **严格去重声明**：本规划全部采用全新阶段化编号 **`STAGE1-*` 至 `STAGE7-*`**（共 **`36` 项不重号实验**），严格避免与已有 `B0–B37` 或既有 `79` 个 `EXP-*` 编号（含 `EXP-L1/D0/D2/D3/D4/TIME-ONLINE/HET/EFF/UNI`）碰撞，并显式标出既有实验可直接复用锚点（绝不重复浪费算力）。
+> **对应任务书要求**：第八章全部细则（`8.1` 基础对照、`8.2` 14 项受控变量、`8.3` 20 项指标映射、`8.4` 1–7 分阶段及防预训练泄漏规范）& 第九章第 `14、15、16` 项（总体规划、分阶段规划及结果登记文件；**已按 2026-12-02 规则修订恢复竞争对照与补缺验证**）
+> **硬件与进程安全铁律**：涉及服务器执行时，**仅允许使用 `GPU 0` 与 `GPU 1`**，严格禁止查看、操作或干扰其他 GPU 进程；**绝不覆盖或干扰正在运行的 `Phase 4 (695)` 活动队列**；所有新实验在编码或入队前，**强制先明确“研究目的 + 并列可证伪竞争假设 + 直接对照（及唯一主要变化因素）”**，并初期固定单种子 **`20261101`**。
+> **严格去重与恢复声明**：本规划全部采用不碰撞阶段化编号 **`STAGE1-*` 至 `STAGE7-*`**（在原 `36` 项基础上按 2026-12-02 规则修订新增恢复 `STAGE2-IMG-03 / PT-02 / VIEW-01 / CORR-01 / STAGE5-COV-CURVE` 对照槽位），严格避免与已有 `B0–B37` 或既有 `79` 个 `EXP-*` 碰撞；同时**坚决复用既有确切实测锚点，但不因“2 ep 短训差异小”或“存在新论文”淘汰未经同协议 3D 检验的竞争方案**。
 
 ---
 
@@ -106,20 +106,24 @@
 
 ---
 
-### 阶段 2（Stage 2）：单变量候选方法筛选实验（独立检验谁真正有效！）
-> *策略：`10 ep` 控制公平统一预算下每次只撬动 **1 个变量**（种子 `20261101`）；已无效/重复者一律不排入（如跳过 `LoftUp/AnyUp/linear D-DITR/vanilla dropout`）！*
+### 阶段 2（Stage 2）：单变量候选方法筛选与竞争对照恢复实验（独立检验每一方法家族！）
+> *策略与编码前强制准入门槛（2026-12-02 修订）：① 初期统一固定单种子 **`20261101`** 与公平控制预算，每次只撬动 **1 个主要自变量**；② **每项实验在编码运行前必须具备表内所列“研究目的 + 并列竞争假设 + 直接对照”**；③ **严禁以“2 ep +0.01 pp”“2D 榜单或已有新论文”跳过未测竞争项**，完整恢复 `B1` (`AnyUp/UPLiFT/JAFAR/LoftUp/DiveUp`)、`B2–B4` (`SINDER/DVT/FiT3D/FreqFusion`)、`QMF/PDF/Evidential`、`gate/local_attention 10 ep` 及单库线性 `D-DITR` 公平控制，同时增补遗漏方向（`PT->Image` 引导、`B23` 视角一致性、非 `intensity` 通道先验）。*
 
-| 实验编号 | 关联主线/编号 | 对照组 vs 实验臂（仅改单一变量） | 核心评测指标 | 淘汰与晋级标准 |
-| :--- | :---: | :--- | :--- | :--- |
-| **`STAGE2-IMG-01`** | 主线一 / `B5` | 固定 `PTv3-Fixed`：对照 `DINOv2-L` (`EXP-L1`) vs **`DINOv3-L`** vs **`DINOv3-L+INSID3`** vs **`C-RADIOv4-SO400M`** | `mIoU_vis`, 小目标 IoU, 显存/FPS | 选出最优 1–2 个新一代 VFM 晋级阶段三（预期 `C-RADIOv4` 或 `DINOv3+消偏` 胜出）。 |
-| **`STAGE2-IMG-02`** | 主线一 / `B1, C22` | 固定骨干 `DINOv3-L`：对照 `int()`/`Bilinear` vs **`NAF (0.66M)`** vs **`Sparse ViT-Up (仅有效坐标)`** vs **`Sparse ViT-Up + 3D距衰减门(DFormerv2)`** | `bIoU`, `bicycle/cone` IoU, 6-cam 延时 `ms` | 实证稀疏查询是否既免除外观阴影泄漏又大幅快过整图上采样！ |
-| **`STAGE2-PT-01`** | 主线二 / `B8, C03` | 纯单模态点云 From-Scratch：对照 `PTv3` vs **`LitePT-S (12.7M, LN)`** vs **`LitePT-S + FastAdapter (L=100)`** vs **`VaViT-B (室外 no-TTA)`** | `no-TTA mIoU`, `TTA mIoU`, 参数/显存/`ms` | 实测确认 **`LitePT-S`** 与 **`VaViT-B`** 是否如 CVPR26/arXiv 报道地在同机上稳赢 `PTv3`！ |
-| **`STAGE2-DATA-01`** | 主线三四 / `C13` | 固定架构：对照 `原独立异步增强` vs **`+ IAL PieAug (跨模态同步扇区增强)`** | 全 `mIoU`, `mIoU_vis`, 边缘误判 | **强验证 ICML25 `PieAug +4.4` 迁移至 PTv3/LitePT 上的单步纯红利**！ |
-| **`STAGE2-FUS-01`** | 主线三 / `C23, B9` | 固定骨干：对照 `DITR 原解码相加` vs **`+ IAL GTF(全物理点汇聚)+SPE`** vs **`双专家隔离(stop-grad+PSA)`** vs **`(对比)无 stop-grad 强加编码层`** | `mIoU_vis`, `0-cam` 保留分, `35m+` | **验证全物理点对齐与双专家防梯度塑性坍塌的真收益**。 |
-| **`STAGE2-QUAL-01`** | 主线三 / `C08, B15` | 固定骨干：对照 `无门` vs `DGFM 差门` vs **`CoRiM-FW (4步矢量冲突求解)`**（并在 Night/Rain & 合成加噪子集上加测！） | Clean `mIoU`, **Night/Rain/Noise `mIoU`**, **`CR_rec`**, **`CR`** | 验证 **`CoRiM-FW`** 在冲突爆发区是否真如 CVPR26 实现额外跃升。 |
-| **`STAGE2-DIST-01`** | 主线五 / `C16, D-DITR` | 纯点云 `LitePT-S` 离线增强：对照 `Scratch` vs `D-DITR 线性蒸馏` vs **`CleverDistiller (3-MLP + 0.05 Occ) + PSA`** vs **`+ HAS-KD ASD`** | `0-cam` 纯点云 `mIoU`, `RankMe`, 小目标 IoU | 验证 `3-MLP + 0.05 占用 + PSA` 彻底打破线性蒸馏坍塌，**确立 Plan C Stage A 最强纯点底座**。 |
-| **`STAGE2-MISS-01`** | 主线五 / `C14,C15,C25` | 对比 `EXP-L1 dropout (-0.32)`：测 **`PanDA AMD`** vs **`MoBaNet MCRM (0 推理费用辅头)`** vs **`ConD 冻结底+零初控制 (Plan C)`** | **`ΔClean` (严禁跌出 0)**, **`3/1/0 路 mIoU`**, `c_veh` IoU, `CR` | 实证打破“抗缺模必损洁净精度”魔咒！ |
-| **`STAGE2-PROP-01`** | 主线二 / `B27,30,31` | 固定强基座 `LitePT-S`：单拆对照 `无传播` vs **`+0.24M SPCNet 超点(无边界门)`** vs **`+B30 边界阻断门`** vs **`+DAPL 3分箱距离原型 (含 τ_rej)`** | **固定真盲区 `mIoU_inv`**, 边界溢染错误率 `BR`, 缺席类误配率 | 以严谨 `2×2` 彻底弄清超点/边界/距离分箱原型的独立净增量（不混入主干优势）。 |
+| 实验编号 | 关联主线/编号 | 研究目的与并列竞争假设 | 对照组 vs 实验臂（仅改单一主要变量） | 核心评测指标 | 评价与筛选依据 |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| **`STAGE2-IMG-01`** | 主线一 / `B5` | **目的**：检验新一代多师/高分辨率 VFM 与正交坐标消偏对 3D 融合增益。<br>**竞争假设**：H1 `DINOv3+INSID3` 改善背景匹配；H2 `C-RADIOv4` 因融合 `SAM3/SigLIP2` 边缘胜出。 | 固定 `PTv3` 或 `LitePT-S`：对照 `DINOv2-L` (`EXP-L1`) vs `DINOv3-L` vs `DINOv3-L+INSID3` vs `C-RADIOv4-SO400M` | `mIoU_vis`, 小目标 IoU, 显存/FPS | 并列评估精度-速度-显存 Pareto，保留最优与代表对照组。 |
+| **`STAGE2-IMG-02`** | 主线一 / `B1, C22` | **目的**：在 3D 点云分割而非 2D 榜单上公平比较所有流形保持上采样与 3D 引导稀疏查询。<br>**竞争假设**：H1 联合微调下 `AnyUp/UPLiFT/JAFAR/LoftUp/DiveUp` 或 `NAF` 在 3D 有效点上各有优势；H2 `Sparse ViT-Up (+3D距门 & PT->Image 边界约束)` 既省背景计算又抑外观泄漏。 | 固定 VFM 与点主干：对照 `int()/Bilinear` vs **恢复 `B1` 全家族 (`AnyUp/UPLiFT/JAFAR/LoftUp/DiveUp` 沿 `EXP-B-UP-S14` 同口径)** vs `NAF (0.66M)` vs `Sparse ViT-Up` vs `Sparse ViT-Up + 3D距门 & PT->Image 引导` | `bIoU`, `bicycle/cone` IoU, 6-cam 延时 `ms` | 同协议下分别对比 S/14 与 L/14，验证各自 3D 净收益与开销。 |
+| **`STAGE2-IMG-03`** | **【恢复增补】**<br>主线一 / `B2–B4` | **目的**：检验 2D 特征微调/去噪 PEFT 能否缩小旧 `DINOv2` 与新 VFM 的差距，是否可协同提升 `DINOv3`。<br>**竞争假设**：H1 频域/几何 PEFT (`SINDER/DVT/FiT3D/FreqFusion/Rein`) 能有效补偿冻结视觉微调缺陷。 | 固定点主干：对照冻结 `DINOv2` vs `DINOv2 + (SINDER / DVT / FiT3D / FreqFusion / Rein)` vs `DINOv3(+INSID3)` | `mIoU_vis`, 参数/训练显存, 域适应表现 | 避免直接抛弃 `B2–B4` 改造路线，界定 PEFT vs 换壳真实性价比。 |
+| **`STAGE2-PT-01`** | 主线二 / `B8, C03` | **目的**：分清纯结构架构改进与重预训练权重的纯 3D 基座上限。<br>**竞争假设**：H1 `LitePT-S` 无 TTA 精度与显存全面优于 `PTv3`；H2 `VaViT-B` 在室外实现更低延时。 | 纯点云（`Scratch` 栏与 `外部预训` 栏严格分开）：`PTv3` vs `LitePT-S (12.7M, LN)` vs `LitePT-S + FastAdapter (L=100)` vs `VaViT-B (室外 no-TTA)` | `no-TTA mIoU`, `TTA mIoU`, 参数/显存/`ms` | 核实单卡实测 `no-TTA` Pareto 与显存释放空间（支撑兼容对比）。 |
+| **`STAGE2-PT-02`** | **【新补方向】**<br>主线二 / `B7, C18` | **目的**：检验在去除硬件耦合 `intensity` 后，缩放无关几何先验通道（`ring` 归一化俯仰角 + 局部 PCA / 亚体素补偿 `B33`）能否在单域不掉分且跨域暴涨。<br>**竞争假设**：H1 去 `intensity` 损单域但护跨传感；H2 加几何不变量与 `ring` 兼顾双域。 | 固定 `LitePT-S`：对照 `[xyz]` vs `[xyz+intensity]` vs `[xyz+norm_ring]` vs `[xyz+local_PCA/FastAdapter]` | `nuScenes mIoU`, `nuSc->SK/STF` 跨库 `mIoU`, 细结构 IoU | 验证硬件反射通道替代策略的纯几何上限（`0` 相机依赖）。 |
+| **`STAGE2-DATA-01`** | 主线三四 / `C13` | **目的**：测定跨模态极坐标同步切块增强能否迁移改善稀疏体素协同分割。<br>**竞争假设**：消除增强异步错位带来的边缘正增益。 | 固定架构：对照 `原独立异步增强` vs `+ IAL PieAug (跨模态同步扇区增强)` | 全 `mIoU`, `mIoU_vis`, 边缘误判 | 单步验证跨模态对齐保真红利。 |
+| **`STAGE2-VIEW-01`** | **【新补方向】**<br>主线一三 / `B23` | **目的**：超越简单视角均值 (`EXP-L1 mean 82.70`)，检验重叠视角区按物理视线与特征一致性加权是否进一步提分。<br>**竞争假设**：H1 视角等权均值已饱和；H2 按 `入射余弦角 + 局部点密度 + 跨视角特征一致性` 加权抑斜视/局部模糊视角更优。 | 复用 `EXP-L1 mean` 为直接控制：对照 `EXP-L1 B23.1 mean` vs `B23.2 几何入射角加权` vs `B23.3 跨视角余弦一致性动态加权` | `mIoU`, `Overlap ROI mIoU`, `CR` | 定量评估重迭相机区精细权重挖掘空间。 |
+| **`STAGE2-CORR-01`** | **【恢复增补】**<br>主线 A / `B12–14` | **目的**：履行 `EXPERIMENT_MATRIX` 预设 `10 ep` 承诺，剥离 `2 ep` 欠收敛误差，对比局部特征对应、偏移纠偏与尺度遮挡滤波。<br>**竞争假设**：H1 10 ep 后 `local_attention` 在有偏移时显效；H2 自适应半径 $r(z)$ 遮挡优于定窗 `3×3 Depth-Splat`。 | 固定对应底座：对照 `center_select (EXP-L1 10ep)` vs **恢复 `local_attention (10ep, 含 ±4px)`** vs `SE(3) B12` vs `定窗 3×3 Depth-Splat` vs **自适应半径 $r(z)$ Depth-Splat** | `Clean mIoU`, `±4px mIoU`, 穿透误贴率 | 严防因 `2 ep +0.01 pp` 永久错杀对应微结构机制。 |
+| **`STAGE2-FUS-01`** | **【恢复双向与B9】**<br>主线三 / `B9, B17, C23` | **目的**：在修复 DITR 4 大实现限制（`sparse_conv_feat` 等）后，重新比较注入位置、双向交互与双专家梯度隔离。<br>**竞争假设**：H1 解码末端或瓶颈仍各具优势；H2 `IAL GTF+SPE` + 双专家防塑性吞噬 + **双向 `PT->Image` 边界反哺**更优。 | 固定等容量底座：对照修复后 `DITR 原解码相加` vs **恢复 `B9` 编码/中粗/末位对照 (`EXP-B-FUSION-POS`)** vs `+ GTF+SPE` vs `+ 双专家隔离 (DA-FSS)` vs **`+ PT->Image 双向边界细化`** | `mIoU_vis`, `0-cam` 保留分, `35m+` | 解除有 Bug 历史 `Tab.5` 对注入位置的先验封锁，实证单项增量。 |
+| **`STAGE2-QUAL-01`** | **【恢复全质量家族】**<br>主线三 / `B15, C08, C09` | **目的**：首次在三维稀疏 LiDAR 点云（而非仅 2D 文献）正面对比标量门、经典多模态门与冲突风险求解家族。<br>**竞争假设**：H1 `10ep gate` / `QMF` / `PDF` / `Deep Evidential` 在充分训练有效；H2 `CoRiM-FW` 与 **校准前置 `Calibrated CoRiM-FW`** 在强冲突退化区胜出。 | 固定骨干：对照 `无门` vs **恢复 `gate (EXP-L1 10ep)`** vs **恢复 `B15 QMF` / `PDF` / `Deep Evidential (B15.2)`** vs `DGFM` vs `CoRiM-FW` vs **校准前置 `Calibrated CoRiM-FW`**（Clean + Night/Rain/加噪） | Clean `mIoU`, **Night/Rain/Noise `mIoU`**, **`CR_rec`**, **`CR`** | 坚决按 3D 实测结果而非纯 2D 论文排名做公平取舍。 |
+| **`STAGE2-DIST-01`** | **【恢复线性D-DITR】**<br>主线五 / `B19, C16, C24` | **目的**：在相同骨干（`LitePT-S` / `PTv3`）与相同单数据集（`nuScenes / SemKITTI / STF`）下评估纯点蒸馏家族。<br>**竞争假设**：H1 线性 `D-DITR` 是必要低覆盖基准；H2 `CleverDistiller (3-MLP+0.05 Occ)+PSA+ASD` 与 `IPFP` 缓解坍塌并推高长尾与盲区。 | 纯点云单库对照：`Scratch` vs **恢复单库线性 `D-DITR` (`CTRL-04`)** vs `CleverDistiller (3-MLP + 0.05 Occ) + PSA` vs `+ HAS-KD ASD` vs `IPFP` | `0-cam` 纯点云 `mIoU`, `RankMe`, 小目标 IoU | 建立完整 `D-DITR -> 3-MLP+Occ -> IPFP` 梯度证据链。 |
+| **`STAGE2-MISS-01`** | 主线五 / `B18, C14, C15, C25` | **目的**：在不损害正常全模态上限（对照 `EXP-L1 dropout -0.32 pp`）前提下检验抗缺失配方，并验证 `Class-Balanced MCRM` 改进。<br>**竞争假设**：H1 `PanDA AMD + Class-Balanced MCRM` 在单模型兼护 Clean 与缺图；H2 反转 `ConD` + 双师 `FSM` 实现全态无损。 | 对照 `EXP-L1 clean (82.58)` 与 `dropout (82.26)`：测 `PanDA AMD` vs `MoBaNet MCRM` vs **`Class-Balanced MCRM`** vs `ConD 冻结底+零初控制` vs `RobustSeg FSM` | **`ΔClean`**, **`3/1/0 路 mIoU`**, `c_veh/bicycle` IoU, `CR` | 严格对比单模型均衡收益与两阶段冻结隔离收益边界。 |
+| **`STAGE2-PROP-01`** | 主线二四 / `B27, B30, B31, B34, B37` | **目的**：同一强底座下彻底拆解区域/超点、边界阻断门、距离原型与对比一致性传播各元件的净贡献。<br>**竞争假设**：H1 `SPCNet` 与去 `rgb` 改造 `EZ-SP` 扩展盲区；H2 均衡 `B30` (`BFANet` 改) 防溢染但不误堵内部；H3 `B31/B37` 分箱与负边界原型降误配。 | 固定强基座 `LitePT-S / PTv3`：`无传播` vs `B6 KNN` vs `SPCNet 超点` vs **无 RGB 改造 `EZ-SP`** vs `+ B30 均衡边界门` vs `+ B31/B37 分箱+负原型 (含 τ_rej)` vs `B34 CBL/一致性对比` | **固定真盲区 `mIoU_inv`**, 内部/跨边界误差率, 缺席类误配率 | 通过严谨 `2×2` 解除骨干红利混杂，精确界定各传播器净效力。 |
 
 ---
 
@@ -140,7 +144,7 @@
 | **`STAGE4-BASE-01`** | **`CTRL-02` 纯点云上限锚** | 独立充分训满 50 ep 纯 `LitePT-S (+FastAdapter)` vs 纯 `VaViT-B` | 确立 2026 新一代不靠图像的 3D 单模态标杆。 |
 | **`STAGE4-BASE-02`** | **方案 A (`Plan A: DITR-Plus`)** | Bug 全修复 DITR 拓扑 + 阶段 2/3 优选 VFM/`NAF`/`LitePT-S`/`PieAug`（保持解码相加范式） | 确立“不革新总体结构、仅加强双支路+排错”的最强增强型 DITR 天花板。 |
 | **`STAGE4-BASE-03`** | **方案 B (`Plan B: D²EF`)** | 解耦双专家 + `Sparse ViT-Up (3D距衰减)` + `GTF+SPE` + `CoRiM-FW` + 瓶颈超点扩散 + `PieAug/AMD/MCRM` | 校验“完全重构双分支融合交互流”对 Plan A 在精细边界、全态精度与强视觉冲突下的净超越。 |
-| **`STAGE4-BASE-04`** | **方案 C (`Plan C: PCOI-Net`, 主推)** | Stage A 强铸点基座 + Stage B 冻结保护 + `ConD 0-Init` 控制视觉副支 + `CBC-SLP` + `CoRiM-FW` + 盲区原型与传播 + `MMA-LTS` | 验证是否实现 **全模态 $\ge$ Plan A/B 优水准 + 0-cam 零损伤零额外延迟完胜所有对照组！** |
+| **`STAGE4-BASE-04`** | **方案 C (`Plan C: PCOI-Net`)** | Stage A 强铸点基座 + Stage B 冻结保护 + `ConD 0-Init` 控制视觉副支 + `CBC-SLP` + 校准 `CoRiM-FW` + 盲区原型与传播 + `MMA-LTS` | 四架构公平同台对比，实证检验是否兼顾全模态不降、大盲区增效与 `0-cam` 无损零延迟（未测前标为`潜在研究贡献`）。 |
 | **`STAGE4-BASE-05`** | **方案 C-Fast (`Plan C-Fast`)** | 室外 `VaViT-B + 2D VFM` BEV-ViT 同构交叉融入 + `ConD` 零延迟短路 | 在纯室外驾驶榜单评测无 SparseConv 同构 ViT 融合的速度-精度极值前沿（对比 20ms 级表现）。 |
 
 ---
@@ -153,6 +157,7 @@
 | **`STAGE5-DS-SK`** | **`SemanticKITTI`** (`V=1`, 64 线, `19%` 可见 / `81%` 永久盲区) | 在单前视极大永久盲区上完整对比 `PTv3` / `LitePT-S` / `DITR-Plus` / `Plan B` / **`Plan C`**，严密拆分 **`mIoU_vis (19%)` vs `mIoU_inv (81%)`**！ |
 | **`STAGE5-DS-WOD`** | **`Waymo Open Dataset`** (`V=5` 无后视, `1920×1280` vs `886` 异分辨率, 64 线 TOP) | 测试无砍顶 Padding 对齐处理 vs DITR 暴力裁切前窗上部 (`SKIP_IM_ROWS=394`) 对交通牌/树/车后盲区的收益。 |
 | **`STAGE5-DS-SNPP`** | **`ScanNet200` + `ScanNet++ v2`** (极密集室内 + **DSLR 鱼眼 vs iPhone 视频双流**) | ① 对比室内 `ScanNet200` 不可见区传播；② **在 ScanNet++ 同一 0.9mm Faro 点云上切换不同品质相机输入，纯控制变量评估跨图像传感器适应性！**（严禁接入 `VaViT-Fast`！） |
+| **`STAGE5-COV-CURVE`** | **【新补覆盖相变】<br>`<15%` 极窄视野临界测试** (`nuScenes` 受控视野裁剪 5%/10%/15%/25%/55% + `SemKITTI/STF`) | 沿用 `HET-P1-C` 口径，比较同一底座下：**`独立纯 3D` vs `线性 D-DITR` vs `CleverDistiller/IPFP` vs `全点共享融合` vs `仅可见点无共享统计稀疏残差 (`C1` 隔离)`**，精确界定何覆盖阈值下在线融合净收益低于离线蒸馏或破坏 BN 统计！ |
 | **`STAGE5-MULTI-JOINT`** | **多数据集统一混合联合训 (`nuScenes + SemKITTI + Waymo (+ ScanNet200)`)** | ① 无领域标签 **`Point-MoE W_o`** ($\alpha=0$) vs 3 域分组 **`SNAP Norm`** + `PPT-LA` 语言原型头 vs 原始 `D-DITR` 独立 BN；② 核验 `Causal Blinding`（防 ScanNet 点 RGB 与去掉 `intensity` 影响）。 |
 | **`STAGE5-ZERO-STF`** | **跨传感器跨天气零样本测试 (`nuScenes -> SemanticSTF val 250 / test 500`, 9 共同类)** | ① **极关键 `MuDDoS` 控制验证**：对比 `保 intensity + BN (PTv3)` vs **`去 intensity + LN (LitePT-S) + 先蒸馏后冻干调头`** 在真实 32线->64线 + 环视->39.6°超窄雪雾跨越上的巨幅改善！ |
 

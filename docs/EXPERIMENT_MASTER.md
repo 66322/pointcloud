@@ -213,7 +213,8 @@ control/bilinear/local_attention三个两轮模型，各在resize后横向+4px�
 
 两机开发/服务器先git pull --ff-only；不force push。运行使用已保存代码快照，拉取文档不改变排队任务。大权重、预测、数据、大日志和凭据不提交。[同步约定](GITHUB_SYNC.md) · [描述性校核](../records/analyses/results_interpretation_20261102.md)
 
-## 9. 自主基线与 `STAGE1-*..STAGE7-*` 拓展规划衔接 (`2026-12-01`)
+## 9. 自主基线与 `STAGE1-*..STAGE7-*` 拓展规划衔接 (`2026-12-01` / `2026-12-02` 规则修订)
 
-- 为突破 DITR 固定解码结构限制、纳入 2025–2026 视觉/点云新一代主干（`LitePT / VaViT / C-RADIOv4 / ViT-Up`）及防失能融合机理（`ConD / RobustSeg / CoRiM / CleverDistiller / IAL`），已另立**不碰撞既有 `B0–B37` 与既有 `79` 个 `EXP-*`** 的分阶段体系：详见 [自主基线分阶段规划 (`STAGE1..7`)](research/autonomous_baseline_202612/11_phased_experiment_master_plan.md) 及 [DITR 25项审查与既有实验映射](research/autonomous_baseline_202612/08_ditr_audit_and_existing_expts.md)。
-- 既有 `Phase 4 EXP-L1 (control 82.58 / mean 82.70)` 等已完成结果作为历史对照锚点直接复用（绝不重复重跑）；所有新 GPU 实验严格限用 GPU 0 / GPU 1 并待现有队列终态确认后再按 Stage 顺序推进。
+- 为突破 DITR 固定解码结构限制、纳入 2025–2026 视觉/点云新一代主干（`LitePT / VaViT / C-RADIOv4 / ViT-Up`）及防失能融合机理（`ConD / RobustSeg / CoRiM / CleverDistiller / IAL`），已另立**不碰撞既有 `B0–B37` 与既有 `79` 个 `EXP-*`** 的分阶段体系：详见 [自主基线分阶段规划 (`STAGE1..7`)](research/autonomous_baseline_202612/11_phased_experiment_master_plan.md) 及 [DITR 25项审查与15环节评估](research/autonomous_baseline_202612/08_ditr_audit_and_existing_expts.md)。
+- **2026-12-02 评价规则与方向筛选修订**：严格按 [AGENTS.md](../AGENTS.md) 执行“问题与多方案分离 + 11 项独立维度评分 + 编码前‘研究目的/竞争假设/直接对照’门禁”。保留原编号并恢复被过早淘汰或降级的方向（`B1` 全套上采样 `AnyUp/LoftUp/UPLiFT/JAFAR/DiveUp`、`B15` `QMF/PDF/Deep Evidential`、`gate/local_attention` 十轮验证、`D-DITR` 线性蒸馏对照、`SINDER/DVT/FiT3D/FreqFusion`、`B9` 解耦注入位置及改造型跨领域方法），所有 `Plan A/B/C/C-Fast` 与候选机理均按 **`潜在研究贡献`** 并列接受同协议对照检验，绝不在实测前预判最终胜负或锁定唯一创新点。
+- 既有 `Phase 4 EXP-L1 (control 82.58 / mean 82.70)` 等已完成结果作为历史对照锚点直接复用（绝不重复重跑）；所有新 GPU 实验严格限用 GPU 0 / GPU 1 并待现有队列终态确认后再按 Stage 顺序推进，初期统一固定单种子 `20261101`。

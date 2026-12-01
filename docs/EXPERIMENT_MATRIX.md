@@ -286,7 +286,8 @@ valid_pool/both 的有限填充值修补尚待 CUDA 实测。
 
 ---
 
-## 2026-12-01 补充：自主网络基线 (`Plan A/B/C/C-Fast`) 与 `STAGE1..7` 拓展路线衔接
+## 2026-12-01 补充：自主网络基线 (`Plan A/B/C/C-Fast`) 与 `STAGE1..7` 拓展路线衔接（`2026-12-02` 反误删修订）
 
-- 面向 2025–2026 新网络范式重构与跨 8 大数据集（$V=0\dots N$）统一验证，已新增独立增补专题 **[docs/research/autonomous_baseline_202612/](research/autonomous_baseline_202612/README.md)**。
-- 其中 `C01–C26` 新增机制严格对接上述 `B0–B37` 与 `EXP-*`（见 [候选技术12维总表及冲突矩阵](research/autonomous_baseline_202612/09_candidate_tech_screening_and_conflicts.md)），后续全阶段测试使用不碰撞独立编号 **`STAGE1-*..STAGE7-*`**（见 [分阶段实验规划](research/autonomous_baseline_202612/11_phased_experiment_master_plan.md)），既往已完成或排队中节点保持原地不动。
+- 面向 2025–2026 新网络范式重构与跨 8 大数据集（$V=0\dots N$）统一验证，已新增独立增补专题 **[docs/research/autonomous_baseline_202612/](research/autonomous_baseline_202612/README.md)**，遵循 `a369567` 合入的 `首批自主基线执行协议` 保持 `Plan A/B/C/C-Fast` 四架构并列竞赛资格。
+- 其中 `C01–C26` 新增机制严格对接上述 `B0–B37` 与 `EXP-*`（见 [候选技术11维评价、反误删复查与冲突矩阵](research/autonomous_baseline_202612/09_candidate_tech_screening_and_conflicts.md)），后续全阶段测试使用不碰撞独立编号 **`STAGE1-*..STAGE7-*`**（见 [分阶段实验规划](research/autonomous_baseline_202612/11_phased_experiment_master_plan.md)），既往已完成或排队中节点保持原地不动。
+- **2026-12-02 恢复与保留原则**：严禁按“两轮短训 `gate/local_attention`（+0.01 pp）”“2D 榜单或存在新论文（`AnyUp/LoftUp`、`QMF/PDF/Deep Evidential`、`D-DITR`、`SINDER/DVT/FiT3D/FreqFusion`）”“属 DITR 局部优化”或“实现难度大”直接删除方案；上述方向按原有编号全部保留在 `EXP-* / STAGE*` 竞争对照组中，未获充分实测前均标为 **`潜在研究贡献`**。

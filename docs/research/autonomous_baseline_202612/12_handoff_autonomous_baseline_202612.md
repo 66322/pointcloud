@@ -1,7 +1,7 @@
 # 跨机研究交接文档：自主网络基线设计与 2025–2026 文献深化体系（`2026-12-01`）
 
 > **交接定位**：本文件为专题 `docs/research/autonomous_baseline_202612/` 的第 **18 项**核心成果，供后续在本机、另一台研究电脑或自动化执行终端无损无缝接续开展工程实现与 `GPU 0 / GPU 1` 实测。
-> **所属分支**：`survey/autonomous-baseline-202612`（基于已核实 `main` 基线提交 `7e6558e` 建立；严禁覆盖或篡改既有 `docs/research/literature_202611/`、`docs/research/sensor_heterogeneity_202611/`、任何配置、权重或活动服务器任务）。
+> **所属分支**：`survey/eval-rules-revision-202612`（继承 `a369567`，已含 `origin/main` `7e6558e`、`03e8cb0` 与 `STAGE1/2/4` 首批执行协议，并按 **2026-12-02 科研评价与筛选新规** 完成反误删复审；严禁覆盖既有科研事实或改动活动 `Phase 4 (695)` 服务器队列与核心训练代码）。
 
 ---
 
