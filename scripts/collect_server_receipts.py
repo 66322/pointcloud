@@ -166,7 +166,7 @@ def device_observation():
         return {"unavailable": "GPU 0/1 query failed"}
 
 
-def collect(run, inbox, now=None, *, gpu=False):
+def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20):
     run = Path(run).resolve(strict=True)
     inbox = Path(inbox).resolve(strict=True)
     if inbox.is_relative_to(run) or run.is_relative_to(inbox):
@@ -260,7 +260,21 @@ def collect(run, inbox, now=None, *, gpu=False):
     selection, _ = read_artifact(run / "selection.json", run)
     reuse, _ = read_artifact(run / "reuse.json", run)
     counts = dict(Counter(j["status"] for j in jobs))
+    storage = None
+    if disk:
+        from pointcloud_lab.artifact_storage import disk_delta, disk_snapshot
+
+        storage = disk_snapshot(run, jobs, warning_gib=disk_warning_gib)
+        for old in sorted(parent.glob("*/progress.json"), reverse=True):
+            if old.parent.name >= stamp or not inside_regular(old, parent):
+                continue
+            prior = read_json(old).get("disk_snapshot")
+            if isinstance(prior, dict) and prior.get("scope") == storage["scope"] and prior.get("eligible_for_delta"):
+                storage["net_since_previous_valid"] = disk_delta(prior, storage)
+                break
     unchanged = qpath.read_bytes() == initial
+    if storage is not None and not unchanged:
+        storage.update(eligible_for_delta=False, net_since_previous_valid=None)
     progress = {
         "schema": "server_receipt_v2", "run_id": run_id,
         "observed_at": now.isoformat(), "queue_updated_at": queue.get("updated_at"),
@@ -279,6 +293,7 @@ def collect(run, inbox, now=None, *, gpu=False):
         "running_training_windows": live_windows if unchanged else {},
         "running_training_batch_sizes": live_batch_sizes if unchanged else {},
         "device_observation": devices if unchanged else None,
+        **({"disk_snapshot": storage} if storage is not None else {}),
         "note": "Lightweight server observation, not a formal full-run export. Review before publishing.",
     }
     (dest / "progress.json").write_text(encode(progress), encoding="utf-8")
@@ -290,8 +305,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, type=Path)
     parser.add_argument("--gpu-observation", action="store_true", help="One device-only sample for physical GPUs 0 and 1")
+    parser.add_argument("--disk-snapshot", action="store_true", help="Opt in to a read-only artifact tree walk")
+    parser.add_argument("--disk-warning-gib", type=float, default=20)
     args = parser.parse_args()
-    dest = collect(args.run, ROOT / "records/server_uploads", gpu=args.gpu_observation)
+    if not math.isfinite(args.disk_warning_gib) or args.disk_warning_gib < 0:
+        parser.error("Disk warning threshold must be finite and nonnegative")
+    if args.disk_snapshot:
+        import sys
+
+        sys.path.insert(0, str(ROOT))
+    dest = collect(args.run, ROOT / "records/server_uploads", gpu=args.gpu_observation,
+                   disk=args.disk_snapshot, disk_warning_gib=args.disk_warning_gib)
     # stdout is exactly one repo-relative path, for shell command substitution.
     print(dest.relative_to(ROOT).as_posix())
 

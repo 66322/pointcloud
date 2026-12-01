@@ -198,17 +198,41 @@ def semanticstf_statistics(root):
             "camera_image_hw": hw, "groups": acc.result()}
 
 
-def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=False, prediction_dir=None):
+def propagation_transitions(before, after, target, mask):
+    """True-class and stable wrong-class changes after same-model propagation."""
+    a, b = before.argmax(1), after.argmax(1)
+    row = np.arange(len(target))
+    valid = mask & (target >= 0)
+    was, now = a == target, b == target
+    stable_wrong = valid & ~was & (a == b)
+    initial_wrong = valid & ~was
+    classes = len(CLASS_NAMES)
+
+    def by_class(selected, weights=None):
+        return np.bincount(target[selected], weights=None if weights is None else weights[selected],
+                           minlength=classes)
+
+    return np.stack((by_class(valid), by_class(initial_wrong), by_class(initial_wrong & now),
+                     by_class(valid & was & ~now), by_class(stable_wrong),
+                     by_class(initial_wrong & ~now & (a != b)),
+                     by_class(stable_wrong & (after[row, a] > before[row, a])),
+                     by_class(initial_wrong, after[row, target] - before[row, target])))
+
+
+def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=False, prediction_dir=None,
+                   pre_propagation=False):
     from .calibration import original_point_scores
 
     conditions = (*CONDITIONS, *HET_EXTRA_CONDITIONS) if condition == "point_only" else (condition,)
     tallies = {name: Coverage(CLASS_NAMES) for name in conditions}
     selected = defaultdict(Counter)
+    transitions = defaultdict(lambda: np.zeros((8, len(CLASS_NAMES))))
     rows = select_infos(load_infos(paths["info"]), tokens=tokens)
-    for row, score in zip_longest(rows, original_point_scores(tester)):
+    scorer = original_point_scores(tester, pre_propagation=True) if pre_propagation else original_point_scores(tester)
+    for row, score in zip_longest(rows, scorer):
         if row is None or score is None or str(row["lidar_token"]) != score[1]:
             raise ValueError("TTA output does not match the registered frame order")
-        _, token, probabilities, labels = score
+        _, token, probabilities, labels, *prior = score
         xyz, cameras, names, visible, target, front_crop, *extra = nuscenes_frame(
             paths, row, include_depth=propagation_strata,
         )
@@ -219,6 +243,13 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
             np.save(prediction_dir / f"{token}_pred.npy", pred.astype(np.uint8), allow_pickle=False)
         references = (propagation_masks(xyz, cameras, names, visible, target, extra[0])
                       if propagation_strata else fixed_strata(xyz, cameras, NUSCENES.front, visible, names))
+        if prior:
+            chosen = selected_views(names, condition, token)
+            _, strata = frame_masks(xyz, cameras, NUSCENES.front, visible, names, chosen, references=references,
+                                    front_crop=front_crop if condition == "front_center_50" else None)
+            before, after = prior[0].cpu().numpy(), probabilities.cpu().numpy()
+            for key in ("all", "reference_front_invisible", "condition_invisible"):
+                transitions[key] += propagation_transitions(before, after, target, strata[key])
         for name, acc in tallies.items():
             chosen = selected_views(names, name, token)
             selected[name].update(chosen)
@@ -233,6 +264,12 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
         result.update(actual_image_coverage_pct=0., reference_conditions=results)
     else:
         result.update(results[condition])
+    if transitions:
+        keys = ("support", "initial_wrong", "recovered", "degraded", "same_wrong", "changed_wrong",
+                "same_wrong_confidence_increased", "true_class_probability_delta_sum_on_initial_errors")
+        result["pre_post_propagation"] = {"classes": list(CLASS_NAMES),
+            "reference": "same decoded features before the propagation update, aggregated in original point order",
+            "groups": {group: dict(zip(keys, values.tolist())) for group, values in transitions.items()}}
     return result
 
 

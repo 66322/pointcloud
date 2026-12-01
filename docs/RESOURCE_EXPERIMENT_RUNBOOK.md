@@ -37,6 +37,26 @@ CUDA_VISIBLE_DEVICES=0,1 python -m pointcloud_lab.resource_monitor \
 
 原生 SemanticKITTI 的 Pointcept DataLoader 使用张量 IPC，额外按共享内存限制派发。保留每次执行的估算上限、降配原因及实际 worker、prefetch 与 batch。现有 Phase 4 的 16/2 与 batch 6 配置从回执读取。本次暂无实际稳态窗口或新增 GPU 利用率回执。[收集与审查](../records/server_uploads/README.md#一键收集推荐)
 
+### 存储快照与断点预览
+
+默认轻量收集保持原有读盘范围。排队 I/O 较低时按需启用 `--disk-snapshot`，反复使用同一同步检出保存相邻快照。Linux 报告去重后的常规文件逻辑字节、`st_blocks × 512` 分配字节、目录分配字节、分类和各评测输出构成。硬链只计一次，链接及异文件系统子树跳过。活跃目录是遍历时段观测，出现无法读取的条目、物理目录更换或队列变化时，该回执不参加净增长对比。独立记录挂载空间及相邻快照的目录净变化。
+
+容量预警默认保留 20 GiB，可用 `--disk-warning-gib` 调整。预测按冻结任务的实际类型和留存方式估算。每项 split 训练临时计最终权重 1.31 GiB 和恢复断点 1.66 GiB，普通密集评测计 1.8 GiB。全量 nuScenes 配对缓存采用原始点序 uint8，预测载荷估算为 208,978,400 bytes。未定价任务、已在写产物、临时峰值和回收范围需结合实际空间核查。用户提供的存储约数保存在原实验记录中。[历史观测](../records/experiments/phase4_full_20261130_r01/README.md#用户提供的服务器存储观测)
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_results_sync
+git pull --ff-only origin main
+run=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+receipt=$(CUDA_VISIBLE_DEVICES='' python scripts/collect_server_receipts.py --run "$run" --disk-snapshot)
+command du -sh "$receipt"
+mkdir -p audits
+out="audits/phase4_resume_$(date -u +%Y%m%d_%H%M%S).json"
+( set -o noclobber; CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.artifact_cleanup \
+    --run "$run" --resume-preview > "$out" )
+~~~
+
+恢复预览读取原队列、最终模型、归档评测、暂停史和项目已登记引用。活动或未完成的整批一律保护。暂停备份保留，等待独立确认其恢复用途和归档引用。预览输出及日志只保存在同步检出的审计目录。
+
 ## Phase 4 暂停后恢复训练吞吐
 
 历史维护记录。当前 Phase 5 接续对原 Phase 4 只进行审计和终态单项导出。以下方案仅在旧队列实际需要维护且得到独立授权时适用。先测一组 16 Workers、Prefetch 2，使用真实 Control、冻结队列的路径和训练协议、Batch 6、seed 20261101。默认预热 40 步，再计量 120 步。参考已有第 1,560 步记录与 11 月 1 日历史回执。[当前与历史证据对比](../records/analyses/phase4_loader_throughput_20261130.md)

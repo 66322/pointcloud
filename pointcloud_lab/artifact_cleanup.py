@@ -60,26 +60,72 @@ def child(root, relative):
 
 
 def inventory(root):
-    root = Path(root).resolve()
-    files, bytes_used, big, temporary, seen, aliases = 0, 0, [], [], {}, []
-    for file in root.rglob("*"):
-        if file.is_symlink() or not file.is_file() or file.resolve() != file:
+    from .artifact_storage import disk_snapshot
+
+    details = {"large": [], "temporary": [], "same_inode_aliases": []}
+    snapshot = disk_snapshot(root, details=details)
+    return {**snapshot["unique_regular_files"], **details, "disk_snapshot": snapshot}
+
+
+def preview_resume_retention(root, runs):
+    """Preview current and paused checkpoints without writing a policy or acquiring a lock."""
+    root, runs = Path(root).resolve(), Path(runs).resolve()
+    queue_path = child(root, "queue.json")
+    before = queue_path.read_bytes()
+    jobs = json.loads(before)["jobs"]
+    evidence = child(root, "evidence")
+    status = read_json(child(root, "status.json"))
+    terminal = (status["status"] in TERMINAL | {"completed_with_failures"}
+                and all(job["status"] in TERMINAL for job in jobs))
+    controller = optional_json(child(root, "controller.json"))
+    if terminal and controller and process_alive(controller["pid"], root):
+        terminal = False
+    references, unreadable = registered_references(runs, root)
+    policy_path = child(root, "retention_review.json")
+    decisions = validate_training_review(optional_json(policy_path) or {"schema": 1, "training": {}}, jobs)
+    _, training = training_dispositions(root, jobs, evidence, decisions["training"], references, unreadable)
+    reviews = []
+    for job in jobs:
+        if job.get("kind") != "train":
             continue
-        info = file.stat()
-        relative = file.relative_to(root).as_posix()
-        files += 1
-        bytes_used += info.st_size
-        if info.st_size >= 64 * 1024**2:
-            big.append({"file": relative, "bytes": info.st_size})
-        if file.suffix in DISPOSABLE["temporary"]:
-            temporary.append(relative)
-        inode = (info.st_dev, info.st_ino)
-        if info.st_nlink > 1:
-            if inode in seen:
-                aliases.append([seen[inode], relative])
-            seen[inode] = relative
-    return {"files": files, "logical_bytes": bytes_used, "large": big, "temporary": temporary,
-            "same_inode_aliases": aliases}
+        state = training[job["id"]]
+        resume = state.get("artifacts", {}).get("resume")
+        paths = [(resume["file"], resume["state"] == "candidate", resume["reason"])] if resume else []
+        for pause in job.get("performance_pauses", ()):
+            paused = pause.get("archived_output")
+            if not paused or not Path(paused).is_relative_to(root):
+                continue
+            archive = Path(paused).relative_to(root)
+            if archive.parts != ("resources", "pauses", pause.get("pause_id"), "outputs", job["id"]):
+                continue
+            # Historical optimizer state requires its own documented disposition. Final
+            # weights in an unsplit archive can also contain the only loadable model.
+            paths.append(((archive / "model" / TRAIN_FILES["resume"]).as_posix(), False,
+                          "historical pause: review recovery and archive dependencies explicitly"))
+            paths.append(((archive / "model" / TRAIN_FILES["weights"]).as_posix(), False,
+                          "historical pause: may hold recovery state or its only loadable weights"))
+        for relative, eligible, reason in paths:
+            try:
+                file = child(root, relative)
+            except ValueError:
+                reviews.append({"job": job["id"], "file": relative, "candidate": False, "reason": "linked path"})
+                continue
+            if not file.is_file():
+                continue
+            info = file.stat()
+            if info.st_nlink > 1 or unreadable or any(
+                    file == ref or ref in file.parents for ref in references):
+                eligible, reason = False, "shared inode, registered consumer or unreadable registry"
+            reviews.append({"job": job["id"], "file": relative, "logical_bytes": info.st_size,
+                            "allocated_bytes": info.st_blocks * 512 if hasattr(info, "st_blocks") else None,
+                            "candidate": terminal and eligible, "reason": reason})
+    stable = queue_path.read_bytes() == before and read_json(child(root, "status.json")) == status
+    if not stable:
+        for review in reviews:
+            review["candidate"] = False
+    return {"preview_only": True, "terminal_run": terminal, "queue_unchanged": stable,
+            "run_protection": "active or unfinished run" if not terminal else None, "checkpoints": reviews,
+            "unreadable_registry_count": len(unreadable)}
 
 
 def plan_cleanup(root, record, policy, *, controller_pid=None):
@@ -420,12 +466,27 @@ def main():
     parser.add_argument("--record", type=Path)
     parser.add_argument("--policy", type=Path)
     parser.add_argument("--review", type=Path, help="Review specific training jobs in a terminal Phase 4 run")
+    parser.add_argument("--disk-snapshot", action="store_true", help="Count actual allocation by artifact and evaluation")
+    parser.add_argument("--resume-preview", action="store_true", help="Inspect current and historical resume files read-only")
     parser.add_argument("--apply", action="store_true", help="Default is inventory and dry-run")
     args = parser.parse_args()
     root = args.run.resolve()
     runs = SERVER_RUNS.resolve()
     if root == runs or not root.is_relative_to(runs):
         parser.error("Only registered output runs under /home/jovyan/zzx/pointcloud/runs are eligible")
+    if args.disk_snapshot or args.resume_preview:
+        if args.apply or args.review or args.policy or args.record:
+            parser.error("Observation options cannot be combined with a cleanup policy")
+        result = {}
+        if args.disk_snapshot:
+            from .artifact_storage import disk_snapshot
+
+            jobs = read_json(child(root, "queue.json"))["jobs"]
+            result["disk_snapshot"] = disk_snapshot(root, jobs)
+        if args.resume_preview:
+            result["resume_preview"] = preview_resume_retention(root, runs)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
     if args.review and args.policy:
         parser.error("Specify a training review or an individual-file policy")
     if (bool(args.record) != bool(args.policy) and not args.review) or (args.apply and not (args.policy or args.review)):

@@ -82,6 +82,10 @@ PROPAGATION_METHODS = (
     "b27_grid_region", "b30_geo_soft", "b30_geo_hard", "b30_sem_aux_control",
     "b30_sem_soft", "b30_sem_hard", "b30_uncertainty",
     "b31_global", "b31_online", "b31_online_no_reject",
+    "b30_knn1", "b30_knn4", "b30_knn8", "b30_knn16",
+    "b30_k8_geo_soft", "b30_k8_geo_hard", "b30_k8_radius", "b30_k8_sem_aux",
+    "b30_k8_sem_soft", "b30_k8_sem_soft_aux", "b30_k8_sem_hard_aux",
+    "b31_online_top3", "b31_online_all", "b31_global_online", "b31_online_super", "b31_online_support1",
 )
 REGION_BACKBONES = ("b27_cross_ptv3_dinov2", "b27_cross_litept_dinov2")
 DIVEUP_METHODS = ("b1_diveup_s14_official", "b1_diveup_l14_official")

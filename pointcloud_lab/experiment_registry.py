@@ -333,8 +333,13 @@ for method in (*PROPAGATION_METHODS, *REGION_BACKBONES, *DIVEUP_METHODS):
         track, question, b_id = "F1", "同尺度的官方特征上采样", "B1.5"
         module = "official_upsamplers.py"
     else:
-        group = ("EXP-EFF-5" if method in REGION_BACKBONES else "EXP-P2-BoundaryProp" if method.startswith("b30_")
-                 else "EXP-P2-ProtoMatch" if method.startswith("b31_") else "EXP-P2-RegionProp")
+        if method.startswith("b30_k"):
+            group = "EXP-P2-BoundaryK"
+        elif method.startswith("b31_") and method not in {"b31_global", "b31_online", "b31_online_no_reject"}:
+            group = "EXP-P2-ProtoCandidates"
+        else:
+            group = ("EXP-EFF-5" if method in REGION_BACKBONES else "EXP-P2-BoundaryProp" if method.startswith("b30_")
+                     else "EXP-P2-ProtoMatch" if method.startswith("b31_") else "EXP-P2-RegionProp")
         track, question, b_id = "F2", "可见点向固定盲区的特征传播", method.split("_")[0].upper()
         module = "phase4_multimodal.py" if method in REGION_BACKBONES else "propagation.py"
     EXPERIMENT_REGISTRY[method] = {

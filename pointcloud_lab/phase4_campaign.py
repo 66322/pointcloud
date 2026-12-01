@@ -195,7 +195,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 original = item["id"]
                 streamed = item.get("condition") == "stf_val" or (
                     proposal and master.get("proposal_training") == "se3_calibration") or (
-                    not proposal and (stage.get("metrics_only") or item["phase"] in {"robust", "projection"}))
+                    not proposal and (stage.get("metrics_only") or item["phase"] in {"robust", "projection"}
+                                      or (suite.get("shared_cpu_budget") and not stage.get("requires_dense_predictions"))))
                 if key in signature:
                     job = signature[key]
                     group = stage_id + "/" + item["phase"]

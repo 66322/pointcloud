@@ -5,7 +5,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .point_branch import BlindZonePropagator, chunked_nearest_neighbor
+from .point_branch import BlindZonePropagator, chunked_nearest_neighbor, exact_neighbors
 from .sampling import point_validity
 from .phase4_multimodal import model_result
 
@@ -17,6 +17,26 @@ BOUNDARY_MODES = {
 PROTOTYPE_MODES = {
     "b31_global": "global", "b31_online": "online", "b31_online_no_reject": "online_no_reject",
 }
+
+BOUNDARY_K_MODES = {
+    **{f"b30_knn{k}": (k, "none", False) for k in (1, 4, 8, 16)},
+    "b30_k8_geo_soft": (8, "geo_soft", False),
+    "b30_k8_geo_hard": (8, "geo_hard", False),
+    "b30_k8_radius": (8, "radius", False),
+    "b30_k8_sem_aux": (8, "sem_control", True),
+    "b30_k8_sem_soft": (8, "sem_soft", False),
+    "b30_k8_sem_soft_aux": (8, "sem_soft", True),
+    "b30_k8_sem_hard_aux": (8, "sem_hard", True),
+}
+PROTOTYPE_CANDIDATES = {
+    "b31_online_top3": ("online", 3, 2, True),
+    "b31_online_all": ("online", None, 2, True),
+    "b31_global_online": ("hybrid", 1, 2, True),
+    "b31_online_super": ("super", 1, 2, True),
+    "b31_online_support1": ("online", 1, 1, True),
+}
+# Explicit project grouping in the nuScenes train-ID order. No cross-dataset transfer is implied.
+NUSCENES_SUPERCLASSES = (0, 1, 2, 2, 2, 1, 3, 0, 2, 2, 4, 4, 4, 5, 0, 5)
 
 
 class BoundaryPropagation(BlindZonePropagator):
@@ -119,6 +139,161 @@ class PrototypePropagation(nn.Module):
                 "fragments_with_blind_queries": int(frames)}
 
 
+class BoundaryKPropagation(BoundaryPropagation):
+    """Exact candidates and the same per-edge residual for every K and gate control."""
+
+    def __init__(self, channels, k, mode, auxiliary):
+        super().__init__(channels, mode)
+        self.k, self.auxiliary = k, auxiliary
+        self.totals = None
+
+    def forward(self, feat, xyz, visible, *, scores=None, labels=None):
+        if not visible.any() or visible.all():
+            return feat, None
+        distance, rows = exact_neighbors(xyz[~visible], xyz[visible], self.k)
+        source, target = feat[visible], feat[~visible]
+        radial = (xyz[~visible].float().norm(dim=1, keepdim=True)
+                  - xyz[visible].float().norm(dim=1)[rows]).abs()
+        train_labels = self.training and self.auxiliary and labels is not None
+        losses, valid_count = [], []
+        updates, nonempty = [], []
+        for start in range(0, len(target), 1024):
+            sl = slice(start, start + 1024)
+            src = source[rows[sl]]
+            dst = target[sl, None].expand_as(src)
+            dist, rad = distance[sl], radial[sl]
+            edge_gain = torch.ones_like(dist)
+            mode = self.boundary_mode
+            if mode in {"geo_soft", "geo_hard", "radius"}:
+                evidence = dist / 1.5 if mode == "radius" else torch.maximum(dist / 1.5, rad / .75)
+                edge_gain = (-evidence).exp() if mode == "geo_soft" else (evidence < 1).float()
+            elif mode.startswith("sem_"):
+                logits = self.edge(torch.cat(((dst - src).abs(), dist[..., None], rad[..., None]), -1))[..., 0]
+                if mode == "sem_soft":
+                    edge_gain = (-logits.float()).sigmoid()
+                elif mode == "sem_hard":
+                    edge_gain = (logits < 0).float()
+                if train_labels:
+                    a, b = labels[~visible][sl, None], labels[visible][rows[sl]]
+                    valid = (a >= 0) & (b >= 0)
+                    bce = F.binary_cross_entropy_with_logits(logits.float(), (a != b).float(), reduction="none")
+                    losses.append((bce * valid).sum())
+                    valid_count.append(valid.sum())
+            base = self.gate(torch.cat((dst, src, dist[..., None] / 10.), -1))
+            weight = (1 + dist).reciprocal()
+            weight = edge_gain * (weight / weight.sum(1, keepdim=True))
+            updates.append((self.proj(src).float() * base.float() * weight[..., None]).sum(1).to(feat.dtype))
+            if not self.training:
+                nonempty.append((edge_gain > 0).any(1).sum())
+        if nonempty:
+            stats = torch.stack((visible.new_tensor(len(target), dtype=torch.int64),
+                                 visible.new_tensor(rows.numel(), dtype=torch.int64),
+                                 torch.stack(nonempty).sum())).detach()
+            self.totals = stats if self.totals is None else self.totals + stats
+        out = feat.clone()
+        out[~visible] = target + torch.cat(updates)
+        auxiliary_loss = torch.stack(losses).sum() / torch.stack(valid_count).sum().clamp_min(1) if losses else None
+        return out, auxiliary_loss
+
+    def statistics(self):
+        if self.totals is None:
+            return None
+        blind, edges, supported = self.totals.cpu().tolist()
+        return {"requested_neighbors": self.k, "blind_queries": blind, "candidate_edges": edges,
+                "queries_with_nonzero_edge": supported, "queries_rejected_all_edges": blind - supported}
+
+
+class PrototypeCandidatePropagation(PrototypePropagation):
+    """Match candidates in the same frame, keeping support, class search and similarity separate."""
+
+    def __init__(self, channels, classes, mode, k, minimum, reject, *, superclasses=None, similarity=.25):
+        super().__init__(channels, classes, "global" if mode == "hybrid" else "online",
+                         minimum=minimum, similarity=similarity)
+        self.mode, self.k, self.reject = mode, k, reject
+        if mode == "super":
+            mapping = NUSCENES_SUPERCLASSES if superclasses is None else superclasses
+            if len(mapping) != classes or min(mapping) < 0:
+                raise ValueError("Superclass fallback requires a complete dataset-specific map")
+            self.register_buffer("superclasses", torch.as_tensor(mapping, dtype=torch.long))
+            self.super_count = max(mapping) + 1
+        self.by_class = None
+
+    def forward(self, feat, visible, scores):
+        if visible.all():
+            return feat
+        confidence, predicted = scores.detach().float().softmax(1).max(1)
+        blind = ~visible
+        has_visible = bool(visible.any())
+        if not has_visible and self.mode != "hybrid":
+            if not self.training:
+                zeros = torch.zeros(self.classes, device=feat.device, dtype=torch.long)
+                count = torch.bincount(predicted, minlength=self.classes)
+                self.record_candidates(count, count, zeros, zeros, count)
+            return feat
+        eligible = visible if self.training else visible & (confidence >= self.confidence)
+        classes = predicted[eligible]
+        count = torch.bincount(classes, minlength=self.classes)
+        supported = count >= self.minimum
+        sums = feat.new_zeros((self.classes, feat.shape[1]), dtype=torch.float32)
+        sums = sums.index_add(0, classes, feat[eligible].float())
+        online = sums / count.clamp_min(1)[:, None]
+        prototypes = online
+        if self.mode == "hybrid":
+            global_bank = self.prototypes.float()
+            prototypes = torch.where(supported[:, None], (global_bank + online) * .5, global_bank)
+        support = torch.ones_like(supported) if self.mode == "hybrid" else supported
+        initial = predicted[blind]
+        query = feat[blind].float()
+        # Normalize before the dot product and disable AMP so candidate ordering uses FP32 cosine.
+        with torch.autocast(device_type=feat.device.type, enabled=False):
+            cosine = F.normalize(query, dim=1) @ F.normalize(prototypes, dim=1).T
+        if self.k == 1:
+            candidates = initial[:, None]
+        elif self.k is None:
+            candidates = torch.arange(self.classes, device=feat.device).expand(len(initial), -1)
+        else:
+            candidates = scores[blind].detach().topk(min(self.classes, self.k), dim=1).indices
+        candidate_support = support[candidates]
+        sim, rank = cosine.gather(1, candidates).masked_fill(~candidate_support, -2).max(1)
+        picked = candidates.gather(1, rank[:, None])[:, 0]
+        have = candidate_support.any(1)
+        selected = prototypes[picked]
+        use_super = torch.zeros_like(have)
+        if self.mode == "super":
+            grouping = self.superclasses
+            group_count = count.new_zeros(self.super_count).index_add_(0, grouping, count)
+            grouped = sums.new_zeros((self.super_count, sums.shape[1])).index_add_(0, grouping, sums)
+            coarse = grouping[initial]
+            use_super = ~have & (group_count[coarse] >= self.minimum)
+            pooled = grouped[coarse] / group_count[coarse].clamp_min(1)[:, None]
+            selected = torch.where(use_super[:, None], pooled, selected)
+            sim = torch.where(use_super, F.cosine_similarity(query, pooled, 1), sim)
+        reliable = have | use_super
+        accept = reliable & ((sim >= self.similarity) if self.reject else True)
+        gain = (reliable * ((sim - self.similarity) * 8).sigmoid()
+                if self.training and self.reject else accept.float())
+        output = feat.clone()
+        output[blind] = feat[blind] + self.projection(selected.to(feat.dtype)) * gain[:, None].to(feat.dtype)
+        if not self.training:
+            def counts(mask):
+                return torch.bincount(initial[mask], minlength=self.classes)
+
+            total = torch.bincount(initial, minlength=self.classes)
+            self.record_candidates(total, counts(~supported[initial]), counts(accept), counts(accept & use_super),
+                                   torch.zeros_like(total) if has_visible else total)
+        return output
+
+    def record_candidates(self, queries, unsupported, accepted, coarse, no_source):
+        row = torch.stack((queries, unsupported, accepted, coarse, no_source)).detach()
+        self.by_class = row if self.by_class is None else self.by_class + row
+
+    def statistics(self):
+        if self.by_class is None:
+            return None
+        names = ("queries", "initial_class_absent", "accepted", "superclass_accepted", "no_visible_source")
+        return dict(zip(names, self.by_class.cpu().tolist()))
+
+
 class RegionPropagation(nn.Module):
     """Bounded geometric grid regions; aggregate only visible support in each cell."""
     def __init__(self, channels, cell_size=1.):
@@ -171,8 +346,12 @@ def install_decoder_propagation(model, api, method):
     channels, classes = model.seg_head.in_features, model.seg_head.out_features
     if method in BOUNDARY_MODES:
         module = BoundaryPropagation(channels, BOUNDARY_MODES[method])
+    elif method in BOUNDARY_K_MODES:
+        module = BoundaryKPropagation(channels, *BOUNDARY_K_MODES[method])
     elif method in PROTOTYPE_MODES:
         module = PrototypePropagation(channels, classes, PROTOTYPE_MODES[method])
+    elif method in PROTOTYPE_CANDIDATES:
+        module = PrototypeCandidatePropagation(channels, classes, *PROTOTYPE_CANDIDATES[method])
     else:
         module = RegionPropagation(channels)
     model.add_module("lab_phase4", module)
@@ -190,6 +369,8 @@ def install_decoder_propagation(model, api, method):
                                        data.get("unmix3d_offset", data["offset"]),
                                        classifier=self.seg_head, labels=labels)
         result = model_result(self, self.seg_head(feat), data if self.training else {})
+        if not self.training and data.get("lab_capture_pre_propagation", False):
+            result["pre_propagation_logits"] = self.seg_head(point.feat)
         if extra is not None:
             result["loss"] = result["loss"] + .1 * extra
         return result

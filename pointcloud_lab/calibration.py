@@ -8,7 +8,7 @@ from .common import fresh_dir, read_json, write_json
 from .metrics import confusion, scores
 
 
-def original_point_scores(tester, start=0):
+def original_point_scores(tester, start=0, *, pre_propagation=False):
     import torch
     from pointcept.datasets.utils import collate_fn
 
@@ -19,19 +19,30 @@ def original_point_scores(tester, start=0):
             frame = pack[0]
             name, labels = frame["name"], frame["segment"]
             probabilities = torch.zeros((len(labels), classes), device="cuda")
+            prior = torch.zeros_like(probabilities) if pre_propagation else None
             for fragment in frame["fragment_list"]:
                 data = {k: v.cuda(non_blocking=True) if isinstance(v, torch.Tensor) else v
                         for k, v in collate_fn([fragment]).items()}
-                logits = tester.model(data)["seg_logits"].float()
+                if pre_propagation:
+                    data["lab_capture_pre_propagation"] = True
+                result = tester.model(data)
+                logits = result["seg_logits"].float()
                 probabilities.index_add_(0, data["index"].long(), logits.softmax(-1))
+                if prior is not None:
+                    prior.index_add_(0, data["index"].long(), result["pre_propagation_logits"].float().softmax(-1))
             masses = probabilities.sum(-1, keepdim=True)
             if not masses.gt(0).all():
                 raise ValueError(f"Uncovered TTA points in {name}")
             probabilities = probabilities / masses
+            if prior is not None:
+                prior = prior / prior.sum(-1, keepdim=True)
             if "origin_segment" in frame:
                 probabilities = probabilities[frame["inverse"]]
                 labels = frame["origin_segment"]
-            yield ordinal, str(name), probabilities, np.asarray(labels, dtype=np.int64).reshape(-1)
+                if prior is not None:
+                    prior = prior[frame["inverse"]]
+            row = (ordinal, str(name), probabilities, np.asarray(labels, dtype=np.int64).reshape(-1))
+            yield (*row, prior) if pre_propagation else row
 
 
 def export_tta(tester, output, samples, condition, identity):

@@ -29,3 +29,16 @@
 | DiveUp | 已取得固定作者源码 `14710442dd9eeecd2dd37f933ca9a23674f0eb4f` 及发布 `model_25000steps.pth`，SHA256 `2e8eea1f5e8234d3733cae91ce5d7f553833fdd6b592dec276a7553ef49cddf4`。作者结构使用 662,528 参数，发布权重两次严格 CPU 加载通过。导入测试用禁止调用的 NATTEN 占位，未执行其算子。 | 核对真实 Torch/CUDA ABI、NATTEN 和 S/14 权重，跑 S/14/L/14 单帧以及分组正式验证。权重目录留本机或授权服务器。 [作者源码](https://github.com/Xiaoqiong-Liu/DiveUp/tree/14710442dd9eeecd2dd37f933ca9a23674f0eb4f) · [发布权重](https://github.com/Xiaoqiong-Liu/DiveUp/releases/tag/v1.0) · [NATTEN](https://natten.org/install/) |
 | EZ-SP | 核对作者实现及公开数据集的分区/分类权重。作者官方仓库已核对提交 `8519525674c1606efdbc98f52ea23aa671f7cbb6`，保持独立准备。 | 项目网格传播无需该资源。若选官方对照，取匹配权重并验证库内标签、点密度、运动与编译依赖。作者公开的 S3DIS、KITTI-360、DALES 权重不作为 nuScenes 既有结果。 [作者实现](https://github.com/drprojects/superpoint_transformer/tree/8519525674c1606efdbc98f52ea23aa671f7cbb6) · [论文](https://arxiv.org/abs/2512.00385) |
 | LitePT 与多数据集 | LitePT 沿用已登记的正式提交和接口。SemanticKITTI 首帧、SemanticSTF 250 帧沿用旧证据。 | 真 CUDA、spconv、FlashAttention、torch-scatter，以及匹配 B8 终态产物。按原手册继续完整 SemanticKITTI、SemanticSTF、Waymo 扩展。 [LitePT 作者代码](https://github.com/prs-eth/LitePT) · [下载与服务器命令](../../docs/PROPOSAL_RUNBOOK.md#phase-5-深化机制与部署效率) |
+## 本轮追加的独立机制试验
+
+新增组沿用 nuScenes 固定前视训练、同初始化、种子 20261101、相同点序和测试矩阵。两轮筛查与十轮复核分别展开。区域传播、B6 KNN、标准 DITR、独立 PTv3 和同覆盖蒸馏复用现有组及匹配权重。
+
+| 新组 | 独立因素与直接对照 | 可证伪观察 |
+|---|---|---|
+| EXP-P2-BoundaryK | K=1/4/8/16 的无边界门控同聚合。K=8 上分别比较几何软门、硬门及半径拒绝。K=8 的语义辅助单开、语义软门单开、辅助+软门、辅助+硬门分别对照。保留原 1-NN 和 B27 区域臂。 | 同 K 才归因于边界机制。按固定盲区、边界带及非边界对照计算误改与修正。报告每帧候选边数、耗时和峰值显存。 |
+| EXP-P2-ProtoCandidates | 同一在线库比较初始类、Top-3 类和全类别匹配，另比较全局、在线、全局+在线与独立超类回退。把支持度变化与关相似度阈值分开，使用同帧证据。 | 配对记录错→对、对→错、错→同一错误、错→另一错误。错误初始预测的真实类置信度变化另计。按真实类、缺席支持及无可见来源分层。 |
+| EXP-EFF-1 扩展 | 先用读图前的已知相机可用集合和投影几何确定候选，分别统计投影支持、矩形 ROI、RGB 读取、编码输入视图与融合执行。 | 使用原墙钟与 CUDA 调用计数。编码后画质门的收益从此后阶段计算，矩形 ROI 的面积估算和实测裁剪时延分别记录。 |
+
+联合路线暂按候选登记。有证据后采用同协议四臂，交互项为 `联合 − A − B + 基础`。独立纯点云和蒸馏以原始点序对齐比较。固定分层与可用视觉支持均来自几何或模型预测，真值仅用于训练监督与评测。
+
+本地回归 177 项，175 项通过，2 项依赖官方外部权重而跳过。16 个新处理在模拟 DITR 中均有参数更新及严格重载。B30 无门控组的 CPU 合成测试使用 8,192 点、64 通道、单 Torch 线程，预热后五次前向中位数在 K=1/4/8/16 分别为 17.85／35.29／54.86／102.11 ms。真实点数分布、设备传输和反向开销待实测。B31 的传播前后统计额外累积一个同点概率缓冲，部署开销由单独的无 TTA 路径计量。

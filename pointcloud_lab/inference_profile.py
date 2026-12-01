@@ -13,6 +13,7 @@ from .common import fresh_dir, read_json, timestamp, write_json
 
 MODES = ("fusion_full", "fusion_mask", "fusion_skip_encoder", "fusion_no_rgb", "ptv3", "distilled")
 PROJECTED_MODE = "fusion_projected_views"
+SKIP_FUSION_MODE = "fusion_skip_projection"
 POINT_RUNS = {"ptv3": "b9_lidar_only", "distilled": "het_lidar_distill"}
 NO_RGB = {"fusion_no_rgb", *POINT_RUNS}
 
@@ -21,6 +22,10 @@ def deploy_path(model, api, mode):
     """Keep the registered zero-observation fusion feature and decoder projections."""
     from .training_models import run_point_backbone
 
+    if mode == SKIP_FUSION_MODE:
+        from .diagnostics_suite import install_stagewise_injection
+
+        install_stagewise_injection(model, api, (False,) * 4)
     if mode == PROJECTED_MODE:
         extract = api.get_image_feat
 
@@ -106,25 +111,45 @@ class DeploymentDataset:
                 "fragment": dataset.post_transform(data)}
 
 
-def projection_occupancy(mask, coordinates, height, width, patch_size):
+def projection_occupancy(mask, coordinates, height, width, patch_size, *, image_sizes=None):
     """Count point, pixel and patch denominators separately on the prepared image grid."""
     import numpy as np
 
     views = mask.shape[1]
-    patch_height, patch_width = (height + patch_size - 1) // patch_size, (width + patch_size - 1) // patch_size
+    sizes = np.broadcast_to([height, width], (views, 2)) if image_sizes is None else np.asarray(image_sizes)
+    if not views and not sizes.size:
+        sizes = np.empty((0, 2), dtype=np.int64)
+    if (sizes.shape != (views, 2) or not np.issubdtype(sizes.dtype, np.integer)
+            or np.any(sizes <= 0) or patch_size <= 0
+            or coordinates.shape != (*mask.shape, 2)):
+        raise ValueError("Expected positive size and one coordinate pair per point and camera")
     supported = np.zeros_like(mask, dtype=bool)
-    pixels, patches = 0, 0
-    for view in range(views):
+    pixels = patches = full_pixels = full_slots = roi_slots = nonempty_views = 0
+    boxes = []
+    for view, (h, w) in enumerate(sizes):
+        ph, pw = (h + patch_size - 1) // patch_size, (w + patch_size - 1) // patch_size
+        full_pixels += h * w
+        full_slots += ph * pw
         xy = coordinates[:, view]
         x, y = xy.T
-        valid = mask[:, view] & (x >= 0) & (x < width) & (y >= 0) & (y < height)
+        valid = mask[:, view] & (x >= 0) & (x < w) & (y >= 0) & (y < h)
         supported[:, view] = valid
         xy = np.floor(xy[valid]).astype(np.int64)
-        pixels += len(np.unique(xy[:, 1] * width + xy[:, 0]))
-        patches += len(np.unique((xy[:, 1] // patch_size) * patch_width + xy[:, 0] // patch_size))
+        if not len(xy):
+            boxes.append(None)
+            continue
+        nonempty_views += 1
+        pixels += len(np.unique(xy[:, 1] * w + xy[:, 0]))
+        xy = xy // patch_size
+        patches += len(np.unique(xy[:, 1] * pw + xy[:, 0]))
+        x0, y0 = xy.min(0)
+        x1, y1 = xy.max(0) + 1
+        boxes.append([int(x0), int(y0), int(x1), int(y1)])
+        roi_slots += (x1 - x0) * (y1 - y0)
     return {"prepared_points": len(mask), "prepared_covered_points": int(supported.any(1).sum()),
-            "image_pixels": views * height * width, "occupied_pixels": pixels,
-            "image_patch_slots": views * patch_height * patch_width, "occupied_patches": patches}
+            "image_pixels": int(full_pixels), "occupied_pixels": pixels,
+            "image_patch_slots": int(full_slots), "occupied_patches": patches, "projection_nonempty_views": nonempty_views,
+            "roi_boxes_xyxy_patch": boxes, "roi_patch_slots_estimate": int(roi_slots)}
 
 
 def latency_summary(values):
@@ -159,6 +184,9 @@ def run_profile(tester, mode, warmup, repeats):
         calls["dino_forwards"] += 1
         calls["encoded_images"] += len(args[0])
 
+    def counted_projection(_module, _args):
+        calls["fusion_projection_calls"] += 1
+
     def timestamp_event():
         event = torch.cuda.Event(enable_timing=True)
         event.record()
@@ -192,8 +220,9 @@ def run_profile(tester, mode, warmup, repeats):
                  "gpu_forward_ms": h2d_end.elapsed_time(forward_end), "gpu_logits_ready_wall_ms": logits_ready,
                  "end_to_end_ms": elapsed}
         times.update(profile.sample())
-        expected = 0 if mode in NO_RGB else 6
-        expected_encoded = 6 if mode in {"fusion_full", "fusion_mask"} else 0
+        views = fragment["image"].shape[-4] if "image" in fragment else 0
+        expected = 0 if mode in NO_RGB else views
+        expected_encoded = views if mode in {"fusion_full", "fusion_mask", SKIP_FUSION_MODE} else 0
         occupancy = {"executed_patch_tokens": 0, "rgb_tensor_bytes": 0}
         if mode == PROJECTED_MODE:
             expected_encoded = int(fragment["image_mask"].any(0).sum())
@@ -207,17 +236,21 @@ def run_profile(tester, mode, warmup, repeats):
             )
             occupancy["rgb_tensor_bytes"] = image.numel() * image.element_size()
         if (calls["rgb_reads"] != expected or calls["encoded_images"] != expected_encoded
-                or ("image" in fragment) != bool(expected)
+                or (mode in NO_RGB and "image" in fragment)
+                or (mode == SKIP_FUSION_MODE and calls["fusion_projection_calls"])
                 or calls["dino_forwards"] != int(bool(expected_encoded))):
             raise RuntimeError(f"Measured RGB/encoder path differs from {mode}: {dict(calls)}")
         return ({"frame": digest["name"], **times, "rgb_reads": calls["rgb_reads"],
                  "dino_forwards": calls["dino_forwards"], "encoded_images": calls["encoded_images"],
+                 "fusion_projection_calls": calls["fusion_projection_calls"],
                  **occupancy},
                 (predicted, np.asarray(scan["labels"]).reshape(-1)), digest)
 
     dev = torch.device("cuda")
     profile = ForwardPhaseProfile(base)
     handle = base.backbone.img_enc.register_forward_pre_hook(counted_encoder)
+    projections = [module.proj_image_feat.register_forward_pre_hook(counted_projection)
+                   for module in base.backbone.modules() if hasattr(module, "proj_image_feat")]
     classes = tester.cfg.data.num_classes
     total = np.zeros((classes, classes), dtype=np.int64)
     digests = []
@@ -240,6 +273,8 @@ def run_profile(tester, mode, warmup, repeats):
             macs = counted_macs(base, tester, collate_fn)
     finally:
         handle.remove()
+        for projection in projections:
+            projection.remove()
         profile.close()
     groups = defaultdict(list)
     for row in measured:
@@ -291,7 +326,7 @@ def main():
     for name in ("paths", "tokens", "after", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--gpu", choices=("0", "1"), required=True)
-    parser.add_argument("--mode", choices=(*MODES, PROJECTED_MODE), action="append")
+    parser.add_argument("--mode", choices=(*MODES, PROJECTED_MODE, SKIP_FUSION_MODE), action="append")
     parser.add_argument("--ptv3-run", type=Path)
     parser.add_argument("--distilled-run", type=Path)
     parser.add_argument("--warmup", type=int, default=5)

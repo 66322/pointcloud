@@ -30,6 +30,7 @@ ADDITIONAL = {
     "EXP-HET-P1-B": "F1/F2/F3/A/M/T", "EXP-HET-P1-C": "F2/F3/M",
     "EXP-P2-BoundaryProp": "F2/F3/M/HET", "EXP-P2-ProtoMatch": "F2/M/HET",
     "EXP-P2-RegionProp": "F2/M/HET/EFF", "EXP-P3-LiteArch": "EFF",
+    "EXP-P2-BoundaryK": "F2/F3/M/HET", "EXP-P2-ProtoCandidates": "F2/M/HET",
 }
 STAGE_CANDIDATES = {"EXP-P2-BoundaryProp": [6, 24, 30], "EXP-P2-ProtoMatch": [6, 31],
                     "EXP-P2-RegionProp": [6, 27], "EXP-HET-P1-B": [1, 6, 9, 13, 18, 19, 21, 25],
@@ -196,7 +197,8 @@ def facts(job, record):
                                       ("frames", "peak_allocated_bytes", "wall_seconds_with_io_tta_logging", "pipeline")}
         result["metrics"] = {key: summary[key] for key in (
             "miou_pct", "macc_pct", "oa_pct", "per_class", "stratified", "comparison_stratified", "groups",
-            "comparison_minus_original_miou_pp", "metrics_by_camera_count", "counts", "reference_conditions")
+            "comparison_minus_original_miou_pp", "metrics_by_camera_count", "counts", "reference_conditions",
+            "pre_post_propagation", "boundary_propagation", "prototype_match")
                              if key in summary}
     return result
 
@@ -433,6 +435,7 @@ def build_index(root, inbox, run_id, phase, snapshot=None):
                              key: recent_training_window(windows, row[2].get("running_training_batch_sizes", {}).get(key))
                              for key, windows in (row[2].get("running_training_windows") or {}).items()},
                          "device_observation": row[2].get("device_observation"),
+                         "disk_snapshot": row[2].get("disk_snapshot"),
                          "active_gpu_jobs": active_gpu_jobs(row[3]),
                          "snapshot": row[1].relative_to(inbox).as_posix()} for row in source]}
 

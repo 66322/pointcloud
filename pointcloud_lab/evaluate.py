@@ -64,9 +64,10 @@ def main():
                         help="Save one byte per original point for a registered paired diagnostic")
     parser.add_argument("--allow-upstream-drift", action="store_true",
                         help="Compatibility option; upstream commit is now recorded, not gated")
-    from .inference_profile import MODES, NO_RGB, POINT_RUNS, PROJECTED_MODE
+    from .inference_profile import MODES, NO_RGB, POINT_RUNS, PROJECTED_MODE, SKIP_FUSION_MODE
 
-    parser.add_argument("--deployment-profile", choices=(*MODES, PROJECTED_MODE), help="Used by locked EXP-EFF-1 entry")
+    parser.add_argument("--deployment-profile", choices=(*MODES, PROJECTED_MODE, SKIP_FUSION_MODE),
+                        help="Used by locked EXP-EFF-1 entry")
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--repeats", type=int, default=1)
     args = parser.parse_args()
@@ -450,11 +451,14 @@ def main():
                 if prediction_dir is not None:
                     prediction_dir.mkdir()
                 result = stream_nuscenes(tester, paths, tokens, args.het_condition,
-                                         propagation_strata=args.propagation_strata, prediction_dir=prediction_dir)
+                                         propagation_strata=args.propagation_strata, prediction_dir=prediction_dir,
+                                         pre_propagation=bool(args.propagation_strata and trained
+                                                              and trained["method"].startswith("b31_")))
                 base = tester.model.module if hasattr(tester.model, "module") else tester.model
                 stats = getattr(getattr(base, "lab_phase4", None), "statistics", None)
                 if stats is not None:
-                    result["prototype_match"] = stats()
+                    result["boundary_propagation" if trained and trained["method"].startswith("b30_")
+                           else "prototype_match"] = stats()
             elif external:
                 from .proposal_metrics import stream_semanticstf
 

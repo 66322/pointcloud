@@ -160,6 +160,19 @@ echo "$!" > "runs/_launch/$run/pid"
 
 ## Phase 5 机制对照与逐项回执
 
+### 多邻居与多候选原型
+
+沿用固定前视训练与原测试矩阵。两轮用下列组，十轮加 `-10EP`。同批选择已有分组时自动复用严格匹配的 B6、DITR、原 1-NN/原型及 B27 对照。独立 PTv3 及同固定覆盖蒸馏见 P1-A/C，按训练预算、权重、点序和固定参考点重用，不把插入前的 DITR 解码分数视作独立纯 PTv3。
+
+~~~bash
+suite=configs/training/phase5_heterogeneous_suite.json
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-P2-BoundaryK --group EXP-P2-ProtoCandidates --preview
+~~~
+
+正式评测默认流式保留混淆矩阵和固定可见区分层。新 B31 增加同模型传播前后的按类错误变化与错误置信度统计，推理前向无真值标签和未来帧。确需两个已训练模型在原始点级做配对时，使用现有 `--archive-paired-predictions` 为指定候选与直接对照保留固定前视预测，并记录 CPU 配对分析依赖。 [原有预测归档和配对入口](#phase-5-深化机制与部署效率)
+
+EXP-EFF-1 可加 `--mode fusion_skip_projection`，仍读取 RGB 和编码图像，实际跳过四级融合投影。与 `fusion_mask`、`fusion_skip_encoder`、`fusion_no_rgb` 分别比较 RGB 读取、编码及投影调用。矩形网格 ROI 只量化投影预算，实际裁剪编码、像素坐标修正和 positional embeddings 配对列为后续实验。
+
 以下命令在 Phase 5 独立检出及已登记的 Conda 环境中执行。优先运行需要的独立机制及直接对照。队列支持 `--method b6_knn_prop`、`--method b19_unshared` 等单机制选择。P1-C 采用实际覆盖点比例输出 `coverage_curve.csv`。两轮、十轮各有独立组，默认队列仅包括 D0、D2，D1 回执按原协议复用。可按研究优先级分批选择，选择共同批次时自动合并匹配节点。
 
 ~~~bash
