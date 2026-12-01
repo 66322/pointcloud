@@ -1,6 +1,6 @@
 # 图像与点云融合语义分割：跨领域深度调研总览与导航（第六阶段单模态与跨领域拓展版）
 
-> **调研进度快照（截至 2026 年 12 月，已对齐最新 `origin/main` `95441d5`）**：
+> **调研进度快照（初稿基于 `95441d5`，Phase 5 实施状态见 [交接](../../HANDOFF.md)）**：
 > 在第一至第五阶段 **`98` 篇核心多模态/效率文献（`P01–P98`，`93` 全文 + `5` 摘要/DOI）** 及异构专题 **`50` 篇文献**之上，第六阶段新扩**二维视觉与三维点云单模态前沿 + 跨领域可迁移方法 `53` 篇（`P99–P151`，`52` 全文 + `1` DOI/摘要，累计主池 `151` 篇：`145` 全文 / `6` 非全文）**，并完成 **DITR/PTv3 全链路 `16` 环节源码剖析（实证上游已启用 `dinov2-reg4` 与 `SerializedPooling(image_feat, reduce="max")` 非对称零截断效应）**、六大跨领域迁移十问审核、与 `B1–B31` 严格去重的 **`B32–B37`** 候选项及 **`EXP-UNI-1..6`** 对照设计。
 
 ---
@@ -9,8 +9,8 @@
 
 | 文件名 | 主题归属 | 核心版本与重点内容 |
 |---|---|---|
-| **[19_unimodal_vision_and_pointcloud_research.md](./19_unimodal_vision_and_pointcloud_research.md)** | **🆕 第六阶段：二维视觉与三维点云单模态深度调研 + DITR/PTv3 `16` 环节源码剖析** | 新增 **`P99–P151`**（`52` 全文 + `1` DOI/摘要）；**2D 九大子领域（`§2.1–2.9`）+ 3D 九大子领域（`§3.1–3.9`，重点深化 `§3.4` 采样/体素/池化/反池化）**；面向初学者术语导读 + 18 列表格；**16 环节源码真实数据流剖析（含 `dinov2-reg4`、`GridSample` 与 `MaxPool` 截断漏洞）** |
-| **[20_cross_domain_transfer_and_new_research_problems.md](./20_cross_domain_transfer_and_new_research_problems.md)** | **🆕 第六阶段：跨领域方法十问迁移评估、`B32–B37` 去重库与验证实验设计** | **六大跨领域十问逐项评估 + 7 项拒绝强行迁移黑名单**；四条主线+三专项 **`Q11–Q16`** 新问题与**六档创新定级**；与 `B1–B31` 严格去重之 **`B32–B37`**；复用既有体系的 **`EXP-UNI-1..6`**（含 **2D vs 3D vs 融合**同预算净收益公平对比） |
+| **[19_unimodal_vision_and_pointcloud_research.md](./19_unimodal_vision_and_pointcloud_research.md)** | **🆕 第六阶段：二维视觉与三维点云单模态深度调研 + DITR/PTv3 `16` 环节源码剖析** | 新增 **`P99–P151`**（`52` 全文 + `1` DOI/摘要）；**2D 九大子领域（`§2.1–2.9`）+ 3D 九大子领域（`§3.1–3.9`，重点深化 `§3.4` 采样/体素/池化/反池化）**；面向初学者术语导读 + 18 列表格；**16 环节源码真实数据流剖析（含 `dinov2-reg4`、`GridSample` 与 `MaxPool` 混合输入的负通道截断）** |
+| **[20_cross_domain_transfer_and_new_research_problems.md](./20_cross_domain_transfer_and_new_research_problems.md)** | **🆕 第六阶段：跨领域方法十问迁移评估、`B32–B37` 去重库与验证实验设计** | **六大跨领域十问逐项评估 + 迁移限制与独立对照**；四条主线+三专项 **`Q11–Q16`** 新问题与**六档创新定级**；**`B32–B37`** 与已有子机制的映射；复用既有体系的 **`EXP-UNI-1..6`**（含 **2D vs 3D vs 融合**同预算净收益公平对比） |
 | **[18_four_track_innovation_and_empirical_synthesis.md](./18_four_track_innovation_and_empirical_synthesis.md)** | **第五阶段：四条主线深化、创新空间与最新实证综合分析** | 对齐 `phase4_full_20261130_r01` `57/695` 冻结回执；**四条主线**；**`B1–B31` 五档创新性分级 + 五组反“简单组合”对照**；`L1 10ep / D0(dec3) / D2 / D3 / D4 / TIME-ONLINE(EMA vs fast_weights)` 事实-归因-假设严格切分；**四数据集八维机制对比 + 4 条并列竞争路线** |
 | **[16_efficient_fusion_and_resource_optimization.md](./16_efficient_fusion_and_resource_optimization.md)** | **第四/五阶段：高效融合架构与源码八问迁移审计（2024–2026）** | **五类效率划分**与**五类覆盖/收益比严格区分**；8 维实测账本与跨任务界限；`B26/B28/B29` **11 项剖析** + §4.5 **`SEPatch3D / ALGM / DiveUp / DynMM / SpaceCache` 源码八问迁移审计**；修订 **`EXP-EFF-1,2,4,5`**（`EFF-3` 并入 `B1 / UP-S14`）及交接清单 |
 | **[17_deep_mechanisms_propagation_and_open_problems.md](./17_deep_mechanisms_propagation_and_open_problems.md)** | **第四/五阶段：八方向深化、传播机制与源码/PDF 八问迁移审计** | 对齐 `68ee126`（`57/695` 已上传回执 + `636` 待跑 + `f2da2df` 源码）；**11 类传播机制**；`B27/B30/B31` **11 项剖析** + §3.4 **`EZ-SP / BFANet / IGLOSS / NTN / IPFP` 源码与 CVPR 全文八问迁移审计**；`EXP-P2-BoundaryProp/ProtoMatch`、**10 项指标**与交接详表 |
