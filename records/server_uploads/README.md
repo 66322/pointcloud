@@ -13,9 +13,9 @@
 ## 目录约定
 
 ```text
-records/server_uploads/<run_id>/<YYYYMMDD_HHMMSS_UTC>/
+records/server_uploads/<run_id>/<YYYYMMDD_HHMMSS_microseconds_UTC>/
   progress.json                 # 观察时刻、各状态/类型计数
-  comparison.csv                # 轻量阶段比较（不含服务器绝对路径）
+  comparison.csv                # 旧回执或经审核的既有轻量比较表
   completed.json                # 可选：已完成任务摘要合并文件
   jobs/<job_id>.json            # 或拆分的小型摘要
   jobs/<job_id>/                # 或 export_record 终态单项证据包
@@ -37,10 +37,12 @@ run=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
 dest=$(CUDA_VISIBLE_DEVICES='' python scripts/collect_server_receipts.py --run "$run")
 echo "$dest"
 git status --short -- "$dest"
-du -sh "$dest"
+command du -sh "$dest"
 ```
 
-收集脚本记录观察时间、队列状态、冻结快照（如果存在）、阶段比较、终态单项轻量指标和依赖关系。历史相同单项直接引用先前上传文件，只有新增或变化的单项才写入新快照。大于 2 MB 的单个原始附件及复用的非本地输出不自动复制，缺项在单项回执中注明；如需完整证据，仍用现有正式导出工具。路径和常见凭据做初步脱敏，但公开仓库必须人工核查。脚本不调用 Git、不读完整日志、不读取 GPU、不上传权重，也不保证队列读取期间没有新完成任务（由 `queue_unchanged_during_read` 明示）。按下文审查后提交和正常推送。
+收集脚本以原子目录发布 V2 快照。历史相同单项引用已上传文件，终态单项有变化才新增。冻结选择、已记录的复用 ID、版本、训练预算、AMP、逐类和分层取自小型结构化产物。使用 `python -m pointcloud_lab.receipt_index --run-id phase4_full_20261130_r01` 生成历史状态、方向和经过协议匹配的差值。V1 快照仍可读。队列读取期间发生更新会标记 `queue_unchanged_during_read: false`，可在新时刻重读。
+
+训练轨迹只读尾部 64 KiB 的至多 12 条数值记录。失败只上传分类及退出码，逐帧评测列表保留顺序摘要。大于 2 MB、非本地复用或不安全的单项附件在回执标出原因。默认只用 CPU，添加 `--gpu-observation` 可取物理 GPU 0 和 1 的利用率及显存，不查询进程。单次 GPU 采样仅反映观察时刻。多次取样与对应的训练窗口对齐后才解释稳态与训练/评测竞争。代码和数据留在服务器，上传前按下文检查公开内容。
 
 ## 服务器同步命令（已有结果文件）
 

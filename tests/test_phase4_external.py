@@ -92,13 +92,18 @@ class ExternalArmsTest(unittest.TestCase):
                 pred = torch.tensor([3, 1 if i < 2 else 9, 1])
                 np.save(root / (name + "_pred.npy"), pred.numpy())
                 rows.append((i, name, torch.nn.functional.one_hot(pred, 16), np.asarray([3, 1, -1])))
-            cached = evaluate_predictions({"semanticstf_root": str(root)}, names, root, "stf_val")
-            with patch("pointcloud_lab.calibration.original_point_scores", return_value=iter(rows)):
+            cam = {"sensor2lidar_rotation": np.eye(3)}
+            geometry = lambda _, name, *_unused: (np.ones((3, 3)), np.array([1, 2, 0]), np.array([1, 0, 0], bool))
+            with (patch("pointcloud_lab.semanticstf.calibration", return_value=({"CAM_FRONT": cam}, (8, 8))),
+                  patch("pointcloud_lab.semanticstf.frame_geometry", side_effect=geometry),
+                  patch("pointcloud_lab.calibration.original_point_scores", return_value=iter(rows))):
+                cached = evaluate_predictions({"semanticstf_root": str(root)}, names, root, "stf_val")
                 streamed = stream_semanticstf(None, root, names)
             for metric in ("miou_pct", "macc_pct", "oa_pct", "per_class"):
                 self.assertEqual(streamed[metric], cached[metric])
             for kind in WEATHER:
                 self.assertEqual(streamed["groups"][kind]["miou_pct"], cached["groups"][kind]["miou_pct"])
+                self.assertEqual(streamed["groups"][f"{kind}/visible"], cached["groups"][f"{kind}/visible"])
             self.assertEqual(streamed["frames"], len(WEATHER))
 
     @unittest.skipUnless(os.environ.get("POINTCLOUD_S14_TEST_PATHS"), "Official S/14 resources are optional")

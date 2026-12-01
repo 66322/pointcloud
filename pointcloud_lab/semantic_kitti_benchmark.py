@@ -41,7 +41,7 @@ def validation_frames(root, color_root, limit):
     frames = sk.scans(root, "val")
     if limit is None:
         times = timestamps(frames[0], color_root)
-        if [int(scan.lidar.stem) for scan in frames] != list(range(len(times))):
+        if len(times) != sk.SPLIT_FRAMES["val"] or [int(scan.lidar.stem) for scan in frames] != list(range(len(times))):
             raise ValueError("Validation scans must cover every sequence-08 timestamp; use --limit for a smoke input")
     return frames[:limit]
 
@@ -111,18 +111,37 @@ def native_training_loader(trainer, cfg, torch, build_dataset, collate):
     )
 
 
+def native_worker_budget(requested, batch, observed):
+    from .queue_resources import limit_loader, loader_budget
+
+    budget = loader_budget(observed)
+    workers, limits, _ = limit_loader(requested, 2, batch, budget)
+    # Pointcept queues tensors through shared memory. Reserve half of free shm for other work.
+    free_shm = budget["shm_free_bytes"]
+    per_worker = 2 * (batch * 24 + 16) * 1024**2  # two prefetched batches, with per-frame and IPC headroom
+    limits["upstream_tensor_shm_estimate"] = free_shm // (2 * per_worker) if free_shm is not None else 0
+    workers = min(workers, limits["upstream_tensor_shm_estimate"])
+    return workers, {"limits": limits, "reasons": [k for k, v in limits.items() if v == workers < requested],
+                     "requested_workers": requested, "requested_prefetch_factor": 2, "per_worker_shm_estimate": per_worker}
+
+
 def run(args, root, color_root, source, output):
     from pointcept.engines.defaults import default_config_parser, default_setup
     from pointcept.utils.env import set_seed
 
     sk.register_dataset()
     training = args.action == "train"
+    workers, resource_policy = args.workers, {}
+    if training:
+        from .resource_monitor import inventory
+
+        workers, resource_policy = native_worker_budget(workers, args.batch_size, inventory(include_gpu=False))
     mode = "ptv3" if args.mode == "ptv3" else "ditr"
     config = source / "configs/semantic_kitti" / CONFIGS[mode]
     cfg = default_config_parser(str(config), {
         "save_path": str(output), "weight": str(args.weight) if args.weight else None,
         "seed": SEED, "epoch": args.epochs, "eval_epoch": args.epochs,
-        "batch_size": args.batch_size, "num_worker": args.workers, "wandb_project": None,
+        "batch_size": args.batch_size, "num_worker": workers, "wandb_project": None,
         "evaluate": False,
     })
     configure(cfg, root, color_root, args.mode, args.limit)
@@ -147,7 +166,7 @@ def run(args, root, color_root, source, output):
         trainer = NativeTrainer(cfg)
         loader = trainer.train_loader
         write_json(output / "loader.json", {
-            "num_workers": loader.num_workers, "requested_workers": args.workers,
+            **resource_policy, "num_workers": loader.num_workers,
             "prefetch_factor": loader.prefetch_factor, "persistent_workers": loader.persistent_workers,
             "pin_memory": loader.pin_memory, "non_blocking": True, "batch_size": loader.batch_size,
             "transport": "upstream_tensor", "source": "native_pointcept_single_gpu",
@@ -166,7 +185,7 @@ def run(args, root, color_root, source, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("inspect", "train", "evaluate"))
+    parser.add_argument("action", choices=("inventory", "inspect", "train", "evaluate"))
     parser.add_argument("--paths", default="configs/paths.local.json")
     parser.add_argument("--mode", choices=("ditr", "ptv3", "ditr_off"), default="ditr")
     parser.add_argument("--out", type=Path)
@@ -175,7 +194,8 @@ def main():
     parser.add_argument("--weight", type=Path)
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--batch-size", type=int, default=6)
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=16)
+    parser.add_argument("--split", choices=tuple(sk.SPLITS), action="append", help="Inventory specific official splits")
     parser.add_argument("--limit", type=int, help="Inspect/evaluate a real prefix for smoke tests")
     parser.add_argument("--preview", action="store_true")
     args = parser.parse_args()
@@ -183,7 +203,12 @@ def main():
         parser.error("Expected positive budget, optional positive limit and nonnegative workers")
     if args.action == "train" and (args.mode == "ditr_off" or args.limit is not None):
         parser.error("Train full native splits with DITR or independent PTv3")
-    if not args.preview and (args.out is None or (args.action != "inspect" and (not args.gpu or not args.after))):
+    gpu = args.action in {"train", "evaluate"}
+    if args.split and args.action != "inventory":
+        parser.error("--split applies only to inventory")
+    if args.limit is not None and args.action == "inventory":
+        parser.error("Inventory verifies complete official splits")
+    if not args.preview and (args.out is None or (gpu and (not args.gpu or not args.after))):
         parser.error("Outputs require --out, and GPU jobs additionally require --gpu and --after")
     if not args.preview and args.action == "evaluate" and not args.weight:
         parser.error("Evaluation requires a native matching checkpoint")
@@ -199,7 +224,10 @@ def main():
     root = sk.sequences(paths["semantickitti_root"])
     color = sk.sequences(paths["semantickitti_color_root"]) if paths.get("semantickitti_color_root") else None
     lab = git_state(Path(__file__).resolve().parents[1])
-    gpu = args.action != "inspect"
+    if Path("/home/jovyan/zzx").is_dir():
+        from .campaign import validate_server_output
+
+        validate_server_output(args.out)
     if gpu:
         from .campaign import gpu_idle, project_gpu_lock, validate_server_output, wait_for_prior
 
@@ -210,8 +238,14 @@ def main():
             raise ValueError(f"Native benchmark requires a clean, pinned DITR checkout at {UPSTREAM}")
         prior = args.after.resolve(strict=True)
         validate_server_output(prior)
-        if args.out.resolve().is_relative_to(prior):
+        if args.out.resolve().is_relative_to(prior) or prior.is_relative_to(args.out.resolve()):
             raise ValueError("Native benchmark output must be outside the prior run")
+        if args.limit is None:
+            required = ("train", "val") if args.action == "train" else ("val",)
+            layout = sk.layout_inventory(root, color, required,
+                                         require_rgb=args.action == "evaluate" or args.mode != "ptv3")
+            if not layout["ready"]:
+                raise ValueError("Incomplete SemanticKITTI data; run inventory with the required splits")
     output = fresh_dir(args.out)
     started = perf_counter()
     try:
@@ -230,8 +264,10 @@ def main():
                 sys.path.insert(0, str(source))
                 os.chdir(source)
                 result = run(args, root, color, source, output)
-            else:
+            elif args.action == "inspect":
                 result = inspect(root, color, args.limit)
+            else:
+                result = sk.layout_inventory(root, color, args.split or tuple(sk.SPLITS), require_rgb=args.mode != "ptv3")
             result.update(experiment="EXP-HET-P2-SK", action=args.action, mode=args.mode, seed=SEED,
                           execution=lab, upstream=upstream if gpu else None, weight=str(args.weight) if args.weight else None,
                           physical_gpu=args.gpu, wall_seconds=perf_counter() - started)

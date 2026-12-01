@@ -200,7 +200,9 @@ class Phase5Tests(unittest.TestCase):
             np.testing.assert_allclose(data["image_coord"][0, 0], [4, 2])
             self.assertFalse(sk.read_frame(scan, image_off=True)["image_mask"].any())
             self.assertNotIn("image", sk.read_frame(scan, with_images=False))
-            report = inspect(root, None, None)
+            with self.assertRaisesRegex(ValueError, "Validation scans"):
+                inspect(root, None, None)
+            report = inspect(root, None, 2)
             self.assertEqual(report["actual_previous_scan_gap_seconds_range"], [.095, .095])
             self.assertEqual(report["native_image_hw"], [(8, 12), (8, 13)])
 

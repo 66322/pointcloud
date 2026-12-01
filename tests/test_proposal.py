@@ -144,7 +144,11 @@ class ProposalInputs(unittest.TestCase):
             (root / "val/val.txt").write_text("frame,rain\n", encoding="utf-8")
             np.array([1, 1, 20, 2], dtype="<u4").tofile(root / "val/labels/frame.label")
             np.save(root / "frame_pred.npy", pred)
-            score = evaluate_predictions({"semanticstf_root": str(root)}, ["frame"], root, "stf_val")
+            cam = {"sensor2lidar_rotation": np.eye(3)}
+            geometry = (np.ones((4, 3)), np.array([1, 1, 20, 2]), np.array([1, 0, 0, 1], bool))
+            with (patch("pointcloud_lab.semanticstf.calibration", return_value=({"CAM_FRONT": cam}, (8, 8))),
+                  patch("pointcloud_lab.semanticstf.frame_geometry", return_value=geometry)):
+                score = evaluate_predictions({"semanticstf_root": str(root)}, ["frame"], root, "stf_val")
             self.assertEqual(score["groups"]["rain"]["frames"], 1)
             self.assertEqual(score["per_class"], row["per_class"])
 

@@ -17,9 +17,7 @@ from .sensor_profile import NUSCENES, SEMANTICSTF
 from .view_coverage import image_projections
 
 SEED = 20261101
-STF_CLASSES = ("car", "bicycle", "motorcycle", "truck", "other-vehicle", "person", "bicyclist",
-               "motorcyclist", "road", "parking", "sidewalk", "other-ground", "building", "fence",
-               "vegetation", "trunk", "terrain", "pole", "traffic-sign")
+STF_CLASSES = semanticstf.NATIVE_CLASSES
 
 
 def selected_views(names, condition, token, epoch=None):
@@ -191,14 +189,8 @@ def semanticstf_statistics(root):
     names, front = SEMANTICSTF.cameras, SEMANTICSTF.front
     acc = Coverage(STF_CLASSES)
     for token in tokens:
-        folder = Path(root) / "val"
-        xyz = SEMANTICSTF.read_points(folder / "velodyne" / f"{token}.bin")[:, :3]
-        raw = semanticstf.raw_labels(root, token)
-        with Image.open(folder / "images" / f"{token}.png") as image:
-            if image.size[::-1] != hw:
-                raise ValueError(f"{token}: image dimensions differ from rectified calibration")
-        _, visible = project(xyz, cameras[front], hw)
-        target = np.where((raw > 0) & (raw < 20), raw.astype(int) - 1, -1)
+        xyz, raw, visible = semanticstf.frame_geometry(root, token, cameras, hw)
+        target = semanticstf.train_labels(raw, "native19")
         acc.add(xyz, cameras, front, visible[:, None], names, names, target,
                 weather=weather[token], common=np.isin(raw, list(semanticstf.COMMON)))
     return {"frames": len(tokens), "weather_frames": dict(Counter(weather.values())),

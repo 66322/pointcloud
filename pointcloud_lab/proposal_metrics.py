@@ -1,5 +1,5 @@
 """Original-point scores, named routing strata and true-weather transfer evidence."""
-from collections import Counter
+from collections import Counter, defaultdict
 from itertools import zip_longest
 from pathlib import Path
 
@@ -11,7 +11,7 @@ from .proposal_data import camera_geometry, retained_indices, route_groups
 from . import semanticstf
 
 
-def describe(cm, classes):
+def describe(cm, classes, names=CLASS_NAMES):
     ids = np.asarray(classes)
     truth = cm.sum(1)[ids]
     correct = cm.diagonal()[ids]
@@ -23,31 +23,62 @@ def describe(cm, classes):
             "macc_pct": float(acc.mean()) if truth.sum() else None,
             "oa_pct": float(100. * correct.sum() / truth.sum()) if truth.sum() else None,
             "labelled_points": int(truth.sum()), "classes_with_union": int((union > 0).sum()),
-            "per_class": {CLASS_NAMES[c]: {"iou_pct": float(iou[k]) if union[k] else None,
+            "per_class": {names[c]: {"iou_pct": float(iou[k]) if union[k] else None,
                                           "accuracy_pct": float(acc[k]) if truth[k] else None,
                                           "support": int(truth[k]), "union": int(union[k])}
                           for k, c in enumerate(ids)}}
 
 
+def semanticstf_metrics(root, tokens, predictions, label_space, *, source):
+    """Score original points with fixed calibrated visibility and true weather."""
+    from .het_coverage import fixed_strata
+    from .sensor_profile import SEMANTICSTF
+
+    weather = semanticstf.manifest(root)
+    if (not tokens or len(set(tokens)) != len(tokens) or set(tokens) - weather.keys()
+            or label_space not in {"native19", "common9"}):
+        raise ValueError("Expected unique SemanticSTF val IDs and an explicit label space")
+    cameras, hw = semanticstf.calibration(root)
+    camera = SEMANTICSTF.front
+    names = semanticstf.NATIVE_CLASSES if label_space == "native19" else CLASS_NAMES
+    classes = range(len(names)) if label_space == "native19" else sorted(semanticstf.COMMON.values())
+    groups = defaultdict(lambda: np.zeros((len(names), len(names)), dtype=np.int64))
+    frame_counts, point_counts = Counter(), Counter()
+    for token, row in zip_longest(tokens, predictions):
+        if token is None or row is None or row[0] != token:
+            raise ValueError("SemanticSTF metrics require each requested frame in manifest order")
+        _, pred, original_target = row
+        xyz, raw, visible = semanticstf.frame_geometry(root, token, cameras, hw)
+        target = semanticstf.train_labels(raw, label_space)
+        if (original_target is not None and not np.array_equal(original_target, target)) or pred.shape != target.shape:
+            raise ValueError(f"{token}: SemanticSTF prediction/target must follow original point order and label space")
+        # Retain the entire nuScenes prediction dictionary so wrong predictions outside the nine contribute false negatives.
+        cm = confusion(pred, target, len(names))
+        strata = fixed_strata(xyz, cameras, camera, visible[:, None], SEMANTICSTF.cameras)
+        strata = {k: mask for k, mask in strata.items() if k.startswith(("range_", "azimuth_"))}
+        strata.update(visible=visible, invisible=~visible)
+        matrices = [("all", cm, len(target)), (weather[token], cm, len(target))]
+        for key, mask in strata.items():
+            segment = confusion(pred[mask], target[mask], len(names))
+            count = int(mask.sum())
+            matrices.extend(((key, segment, count), (f"{weather[token]}/{key}", segment, count)))
+        for key, segment, count in matrices:
+            groups[key] += segment
+            frame_counts[key] += 1
+            point_counts[key] += count
+    results = {key: dict(describe(cm, classes, names), frames=frame_counts[key], points=point_counts[key],
+                         confusion=cm.tolist()) for key, cm in groups.items()}
+    return {**results.pop("all"), "groups": results, "scope": f"SemanticSTF {label_space} val",
+            "weather_source": "SemanticSTF val manifest", "reference": "fixed rectified left-camera projection",
+            "history_used": False, "source": source}
+
+
 def stream_semanticstf(tester, root, tokens):
     from .calibration import original_point_scores
 
-    weather = semanticstf.manifest(root)
-    names, frame_counts = [], Counter()
-    groups = {name: np.zeros((16, 16), dtype=np.int64) for name in semanticstf.WEATHER}
-    for _, token, probabilities, labels in original_point_scores(tester):
-        kind = weather[token]
-        groups[kind] += confusion(probabilities.argmax(-1).cpu().numpy(), labels)
-        frame_counts[kind] += 1
-        names.append(token)
-    if names != tokens:
-        raise ValueError("SemanticSTF TTA metrics require each registered frame in order")
-    classes = sorted(semanticstf.COMMON.values())
-    total = sum(groups.values())
-    return {**describe(total, classes), "frames": len(names), "confusion": total.tolist(),
-            "groups": {name: dict(describe(cm, classes), frames=frame_counts[name], confusion=cm.tolist())
-                       for name, cm in groups.items()},
-            "scope": "SemanticSTF common9 val", "source": "streamed original-point TTA metrics"}
+    predictions = ((token, probabilities.argmax(-1).cpu().numpy(), labels)
+                   for _, token, probabilities, labels in original_point_scores(tester))
+    return semanticstf_metrics(root, tokens, predictions, "common9", source="streamed original-point TTA metrics")
 
 
 def stream_extrinsic_scores(tester, paths, tokens):
@@ -78,39 +109,45 @@ def stream_extrinsic_scores(tester, paths, tokens):
             "source": "streamed original-point TTA metrics"}
 
 
+def semanticstf_predictions(directory, tokens):
+    directory = Path(directory).resolve(strict=True)
+    for token in tokens:
+        if token in {"", ".", ".."} or Path(token).name != token or "\\" in token:
+            raise ValueError("Unsafe SemanticSTF frame identifier")
+        path = directory / (token + "_pred.npy")
+        if path.resolve() != path:
+            raise ValueError(f"Unsafe SemanticSTF prediction path: {path.name}")
+        yield token, np.load(path, allow_pickle=False), None
+
+
 def evaluate_predictions(paths, tokens, predictions, condition):
     from PIL import Image
-    external = condition == "stf_val"
-    classes = sorted(semanticstf.COMMON.values()) if external else range(16)
+    if condition == "stf_val":
+        return semanticstf_metrics(paths["semanticstf_root"], tokens,
+                                   semanticstf_predictions(predictions, tokens), "common9",
+                                   source="existing original-point predictions")
+    classes = range(16)
     sums, frame_counts = {}, Counter()
-    if external:
-        weather = semanticstf.manifest(paths["semanticstf_root"])
-        entries = [(token, None) for token in tokens]
-    else:
-        infos = select_infos(load_infos(paths["info"]), tokens=tokens)
-        entries = [(str(info["lidar_token"]), info) for info in infos]
+    infos = select_infos(load_infos(paths["info"]), tokens=tokens)
+    entries = [(str(info["lidar_token"]), info) for info in infos]
     for token, info in entries:
         pred = np.load(Path(predictions) / (token + "_pred.npy"), allow_pickle=False)
-        if external:
-            label = semanticstf.labels(paths["semanticstf_root"], token)
-            groups = {weather[token]: slice(None)}
-        else:
-            raw = paths["data_root"]
-            all_xyz = np.fromfile(resolve_raw(raw, info["lidar_path"]), np.float32).reshape(-1, 5)[:, :3]
-            raw_labels = np.fromfile(resolve_raw(raw, info["gt_segment_path"]), np.uint8)
-            if len(raw_labels) != len(all_xyz):
-                raise ValueError(f"Original point/label mismatch in {token}")
-            keep = retained_indices(all_xyz, token, condition)
-            xyz, label = all_xyz[keep], LEARNING_MAP[raw_labels[keep]]
-            first = next(iter(info["cams"].values()))
-            with Image.open(resolve_raw(raw, first["data_path"])) as im:
-                geom = camera_geometry(xyz, info["cams"], im.size[::-1], condition)
-            groups = route_groups(geom)
-            distance = np.linalg.norm(xyz, axis=1)
-            groups.update(range_lt20=distance < 20, range_20_40=(distance >= 20) & (distance < 40),
-                          range_ge40=distance >= 40)
-            if condition == "clean":
-                groups["sparse_support"] = retained_indices(xyz, token, "sparse")
+        raw = paths["data_root"]
+        all_xyz = np.fromfile(resolve_raw(raw, info["lidar_path"]), np.float32).reshape(-1, 5)[:, :3]
+        raw_labels = np.fromfile(resolve_raw(raw, info["gt_segment_path"]), np.uint8)
+        if len(raw_labels) != len(all_xyz):
+            raise ValueError(f"Original point/label mismatch in {token}")
+        keep = retained_indices(all_xyz, token, condition)
+        xyz, label = all_xyz[keep], LEARNING_MAP[raw_labels[keep]]
+        first = next(iter(info["cams"].values()))
+        with Image.open(resolve_raw(raw, first["data_path"])) as im:
+            geom = camera_geometry(xyz, info["cams"], im.size[::-1], condition)
+        groups = route_groups(geom)
+        distance = np.linalg.norm(xyz, axis=1)
+        groups.update(range_lt20=distance < 20, range_20_40=(distance >= 20) & (distance < 40),
+                      range_ge40=distance >= 40)
+        if condition == "clean":
+            groups["sparse_support"] = retained_indices(xyz, token, "sparse")
         if pred.shape != label.shape:
             raise ValueError(f"Prediction count differs from scored original points in {token}")
         for group, mask in {"all": slice(None), **groups}.items():
@@ -121,5 +158,5 @@ def evaluate_predictions(paths, tokens, predictions, condition):
             frame_counts[group] += 1
     result = {name: dict(describe(cm, classes), frames=frame_counts[name]) for name, cm in sums.items()}
     return {**result.pop("all"), "groups": result,
-            "scope": "SemanticSTF common9 val" if external else "nuScenes lidarseg16 val",
+            "scope": "nuScenes lidarseg16 val",
             "source": "original-point confusion counts; absent union contributes zero to fixed-class mIoU"}

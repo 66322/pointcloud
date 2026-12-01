@@ -31,6 +31,12 @@ CUDA_VISIBLE_DEVICES=0,1 python -m pointcloud_lab.resource_monitor \
 
 先核对 CPU/内存限制、`/dev/shm`、数据与缓存所在文件系统和 I/O 压力。结合已完成短训证据与双卡实际窗口决定是否改变 worker 或缓存。只为区分当前瓶颈运行必要的新配对。已结束的单项可以立即导出阶段、依赖和采样性能证据。[阶段性导出命令](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
 
+### 活动队列的轻量资源观测
+
+独立回执检出用 `python scripts/collect_server_receipts.py --run "$run" --gpu-observation` 只读物理 GPU 0 和 1，以及当前运行训练的少量数值轨迹。离线索引用同次启动的步数和累计时间差计算近期样本吞吐及 DataLoader 等待。按观测的作业种类标记同时训练、同时评测或训练/评测混跑。同一资源配置下用多次稳定观测比较，单个 GPU 样本和首次启动窗口各自保留。缺轨迹、有效 batch 或同次启动的计数时，窗口留空。
+
+原生 SemanticKITTI 的 Pointcept DataLoader 使用张量 IPC，额外按共享内存限制派发。保留每次执行的估算上限、降配原因及实际 worker、prefetch 与 batch。现有 Phase 4 的 16/2 与 batch 6 配置从回执读取。本次暂无实际稳态窗口或新增 GPU 利用率回执。[收集与审查](../records/server_uploads/README.md#一键收集推荐)
+
 ## Phase 4 暂停后恢复训练吞吐
 
 历史维护记录。当前 Phase 5 接续对原 Phase 4 只进行审计和终态单项导出。以下方案仅在旧队列实际需要维护且得到独立授权时适用。先测一组 16 Workers、Prefetch 2，使用真实 Control、冻结队列的路径和训练协议、Batch 6、seed 20261101。默认预热 40 步，再计量 120 步。参考已有第 1,560 步记录与 11 月 1 日历史回执。[当前与历史证据对比](../records/analyses/phase4_loader_throughput_20261130.md)

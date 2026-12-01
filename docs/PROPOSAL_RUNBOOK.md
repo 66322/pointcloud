@@ -43,6 +43,20 @@ record="records/experiments/$(basename "$prior")/server_export_$(date +%Y%m%d_%H
 CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.export_record --run "$prior" --job "$job" --record "$record"
 ~~~
 
+### 已有回执的离线检查
+
+在独立同步检出执行。索引选取最新一次队列读取期间未变化的结构化回执，保留所有观测的历史状态。使用 `--snapshot 20261201_081813_942693_UTC` 可固定分析到本次归档，使用 `--phase 5` 可分析后续 Phase 5 回执。索引的 `plan_difference` 写出具体 ID、差异、依赖及选择字段，`matched_deltas` 仅在权重血缘和配对协议可核对时输出百分点。静态独有节点的实际选择原因用服务器只读核查补齐。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_results_sync
+git pull --ff-only origin main
+mkdir -p audits
+out="audits/phase4_index_$(date -u +%Y%m%d_%H%M%S).json"
+( set -o noclobber; CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.receipt_index \
+    --run-id phase4_full_20261130_r01 > "$out" )
+command du -sh "$out"
+~~~
+
 ### CPU 几何覆盖和数据准备
 
 新结果写入独立目录。D1 已归档 250 帧，本地包或标定更新时才复算。D0 有已核对的 clean 预测时，选第二个启动块，汇总覆盖率与性能只读一遍完整验证。无缓存时选第一个，完成纯几何统计。确认 CPU、内存和数据盘有余量再启动。完整 nuScenes val 需要 6,019 帧、点云、标签、RGB 尺寸和标定。以下命令二选一。第一条经 CPU 独立队列写 `runs/<run>/jobs/EXP-HET-D0__coverage/summary.json`，第二条写 `runs/<run>/summary.json`。
@@ -77,14 +91,30 @@ HF_HOME="$model_root/hf_cache" hf download rwthvision/ditr --revision 054f3ed \
 
 | 后续数据 | 下载与评测准备 |
 |---|---|
-| SemanticSTF | 复用已解包的 250 帧 val、`val/val.txt`、左相机 RGB 和校正标定。几何统计按原生有效点和九共同类分别计算。扩展原生训练时沿用官方划分和原生映射。部署若缺 RGB 或标定，按帧配对原始 STF。[SemanticSTF 发布](https://github.com/xiaoaoran/SemanticSTF#dataset) · [原始 STF](https://github.com/princeton-computational-imaging/SeeingThroughFog) |
+| SemanticSTF | 本地训练、验证、测试分别有 1,326、250、500 套扫描、标签和左图。读取五字段点记录，使用真实 XYZ 和反射强度，第五字段未验证为原生 ring。从真实天气、固定可见/不可见、类别、距离和方位分层评分。原生 19 类独立计分，common9 接收 nuScenes 16 类预测，九类以外的预测保留为错误。已有原生分割数据适配，可接 19 类固定前视或独立纯点模型。实际训练配置、权重和 CUDA 待验证。[SemanticSTF 发布](https://github.com/xiaoaoran/SemanticSTF#dataset) · [原始 STF](https://github.com/princeton-computational-imaging/SeeingThroughFog) |
 | Waymo | 先申请 Perception 数据许可。固定版本后仅下载有语义标注的片段和必要 Parquet 表（LiDAR、语义、相机影像/投影、校准、pose）；依据对象清单统计容量。先复核 TOP LiDAR、return 和官方类别/忽略规则，独立记录保长宽比与裁顶的覆盖差。需维护独立 Waymo SDK 依赖。[官方数据与下载](https://waymo.com/open/) · [官方 3D 语义教程](https://github.com/waymo-research/waymo-open-dataset/blob/master/tutorial/tutorial_3d_semseg.ipynb) |
 | ScanNet200 | 先提交 ScanNet 数据协议。取官方 train/val 划分、带语义的网格、RGB-D、内参和帧位姿，按授权分批核算 `.sens` 与缓存空间。按官方 ScanNet200 类表、mesh 顶点和评测脚本核验，深度过滤后再测历史覆盖。DITR 公开权重可作为原生参照。[ScanNet 数据协议](https://www.scan-net.org/ScanNet/) · [ScanNet200 评测](https://github.com/ScanNet/ScanNet/tree/master/BenchmarkScripts/ScanNet200) · [DITR 权重](https://huggingface.co/rwthvision/ditr/tree/main/scannet200) |
 
 ~~~bash
 run=phase5_het_sk_inputs_20261201_r01
-CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.semantic_kitti_benchmark inspect \
-  --paths configs/paths.local.json --limit 1 --out "runs/$run"
+CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.semantic_kitti_benchmark inventory \
+  --paths configs/paths.local.json --out "runs/$run"
+python -c 'import json,sys; p=json.load(open(sys.argv[1])); print(p["ready"]); sys.exit(not p["ready"])' \
+  "runs/$run/summary.json"
+~~~
+
+清点验证官方 train/val/test 各 19,130 / 4,071 / 20,351 帧，检查标定与时间、连续帧名、RGB 存在和点云/标签文件字节数。尺寸及原始点标签值在评测时按帧读取。可用 `--split train --split val` 先核验训练所需数据。完整训练、正式验证会检查所需划分，原生官方首帧已有真实 CPU 回执。[首帧回执](../records/experiments/het_p2_sk_native_frame08_20261201/README.md)
+
+SemanticSTF 有现成模型预测时可只用 CPU 评价。每个官方验证 ID 对应一个 `<id>_pred.npy`，内容为原始点序的一维训练 ID。同行 `provenance.json` 标明 `dataset=SemanticSTF`、`split=val`、`point_order=raw_scan`、`label_space=native19` 或 `common9`、`model_id`、整数 `test_aug_count` 及官方顺序的 `frames` 数组。native19 预测为 0–18，common9 预测为 nuScenes 0–15。固定左相机几何、天气与有效标签计数源于官方文件，历史输入为空。
+
+~~~bash
+mkdir -p audits
+root=$(python -c 'import json; print(json.load(open("configs/paths.local.json"))["semanticstf_root"])')
+read -r -p '已核对的 SemanticSTF 预测目录绝对路径: ' predictions
+out="audits/semanticstf_native19_$(date -u +%Y%m%d_%H%M%S).json"
+( set -o noclobber; CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.semanticstf \
+    --root "$root" --predictions "$predictions" --provenance "$predictions/provenance.json" \
+    --label-space native19 > "$out" )
 ~~~
 
 ### 使用 GPU 0 和 1 的后续队列
@@ -115,7 +145,7 @@ CUDA_VISIBLE_DEVICES=0 nohup python -u -m pointcloud_lab.semantic_kitti_benchmar
 echo "$!" > "runs/_launch/$run/pid"
 ~~~
 
-独立训练示例以纯 PTv3 为例。选择 `--mode ditr` 和新 run ID 执行同预算融合对照。两轮初筛用 `--epochs 2`，保留充分训练的独立 run。
+独立训练示例以纯 PTv3 为例。选择 `--mode ditr` 和新 run ID 执行同预算固定前视融合对照。两臂的新训练都省略任务 checkpoint 参数，保留 DITR 原配方的冻结图像预训练。作者已训练 DITR 只作独立公开权重基准。两轮初筛用 `--epochs 2`，保留充分训练的独立 run。原生张量 DataLoader 以 16 workers、prefetch 2、batch 6 为请求，按实际 CPU、内存、I/O 和共享内存估算降配。
 
 ~~~bash
 run=phase5_het_sk_ptv3_20261201_r01

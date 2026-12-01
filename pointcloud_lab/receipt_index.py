@@ -1,0 +1,452 @@
+"""Index the existing experiment registry and verified lightweight receipts."""
+import argparse
+from collections import Counter, defaultdict
+from datetime import datetime
+import hashlib
+import json
+from pathlib import Path
+import re
+
+from .campaign import same_budget
+from .common import read_json
+from .experiment_registry import B_RESEARCH
+from .phase4_campaign import expand
+from .phase4_methods import DIRECT_CONTROLS
+from .throughput import measured_window
+
+ROOT = Path(__file__).resolve().parents[1]
+PLANS = ("phase4_b1_b25_suite", "phase5_heterogeneous_suite")
+TERMINAL = {"completed", "reused", "failed", "blocked"}
+DIAGNOSTICS = {"cpu_diag", "diag_eval", "gpu_diag"}
+RECEIPT_SCHEMAS = {"server_receipt_v1", "server_receipt_v2"}
+METHOD_ID = re.compile(r"^[bB](\d+)(?:_|$)")
+TASK_ID = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,179}")
+RESEARCH = {**B_RESEARCH, 26: ("F1/EFF", None), 27: ("F2/M/EFF", None),
+            28: ("T/EFF", None), 29: ("Q/M/EFF", None), 30: ("F2/M/HET", None),
+            31: ("F2/M/HET", None)}
+ADDITIONAL = {
+    "EXP-D0": "M/HET", "EXP-D2": "A/Q/M", "EXP-D3": "Q/M", "EXP-D4": "M/T/HET",
+    "EXP-L1": "HET", "EXP-B-WEATHER": "HET", "EXP-B-OVERLAP": "HET",
+    "EXP-HET-P1-B": "F1/F2/F3/A/M/T", "EXP-HET-P1-C": "F2/F3/M",
+    "EXP-P2-BoundaryProp": "F2/F3/M/HET", "EXP-P2-ProtoMatch": "F2/M/HET",
+    "EXP-P2-RegionProp": "F2/M/HET/EFF", "EXP-P3-LiteArch": "EFF",
+}
+STAGE_CANDIDATES = {"EXP-P2-BoundaryProp": [6, 24, 30], "EXP-P2-ProtoMatch": [6, 31],
+                    "EXP-P2-RegionProp": [6, 27], "EXP-HET-P1-B": [1, 6, 9, 13, 18, 19, 21, 25],
+                    "EXP-HET-P1-C": [6, 18, 19, 25], "EXP-EFF-1": [29], "EXP-EFF-2": [26],
+                    "EXP-EFF-4": [28]}
+DOCUMENTED = ("EXP-EFF-1", "EXP-EFF-2", "EXP-EFF-4", "EXP-HET-P2-SK", "EXP-HET-P2-OCC",
+              "EXP-HET-P2-WAYMO", "EXP-HET-P2-INDOOR", "EXP-HET-P3-XFER", "EXP-HET-P3-CAUSAL")
+HISTORICAL = {
+    "view_assignment_fullval_20261101_r02": ("F/F3/HET", "formal_evaluation", "historical multi-view assignment"),
+    "finetune_stage1_20261101_r02": ("F/F3/Q/M", "formal_evaluation", "two-epoch fusion and missing-image controls"),
+    "multi_route_20261101_r01": ("F/F3/A/Q/M", "formal_evaluation_and_failures", "ten-epoch and missing-image controls"),
+    "coverage_overlap_range_pilot100_20261101": ("F/F3/HET", "geometry_only_reusable", "label mapping correction applies"),
+    "het_d1_semanticstf_val_20261201": ("A/Q/HET", "local_real_cpu_geometry", "250 validation frames"),
+    "het_p2_sk_native_frame08_20261201": ("M/HET", "local_real_cpu_native_input", "one official validation frame"),
+}
+
+
+def candidate_ids(label):
+    numbers = set()
+    for first, last in re.findall(r"B(\d+)(?:\.\d+)?(?:-B(\d+))?", label):
+        numbers.update(range(int(first), int(last or first) + 1))
+    return numbers
+
+
+def directions(candidate_ids, stages):
+    labels = {line for number in candidate_ids for line in RESEARCH[number][0].split("/")}
+    for stage in stages:
+        stage = stage.removesuffix("-10EP")
+        labels.update(ADDITIONAL.get(stage, "").split("/"))
+        if stage.startswith("EXP-HET"):
+            labels.add("HET")
+        if stage.startswith("EXP-EFF"):
+            labels.add("EFF")
+        if stage.startswith(("EXP-HET-D2", "EXP-HET-P1-A", "EXP-HET-P2-SK", "EXP-HET-P2-OCC")):
+            labels.add("M")
+    if labels.intersection({"F1", "F2", "F3"}):
+        labels.add("F")
+    return sorted(labels - {""})
+
+
+def plan_index(root):
+    stages, jobs, pending = {}, {}, {}
+    for phase, name in enumerate(PLANS, 4):
+        spec = read_json(root / "configs/training" / (name + ".json"))
+        for stage in spec["stages"]:
+            key = stage["id"]
+            numbers = sorted(candidate_ids(stage.get("b_id", "")) |
+                             set(STAGE_CANDIDATES.get(key.removesuffix("-10EP"), ())))
+            stages[key] = {"phase": phase, "candidate_ids": numbers, "directions": directions(numbers, [key]),
+                           "tier": stage["tier"], "selected_by_default": stage.get("default", True)}
+        selected = () if phase == 4 else tuple(stage["id"] for stage in spec["stages"])
+        _, nodes, gaps = expand(spec, root, root / "runs/read_only_preview", selected)
+        jobs[phase] = unique_jobs(nodes)
+        pending[phase] = gaps
+    for key in DOCUMENTED:
+        numbers = STAGE_CANDIDATES.get(key, [])
+        stages[key] = {"phase": 5, "candidate_ids": numbers, "directions": directions(numbers, [key]),
+                       "tier": "documented_standalone_or_future", "selected_by_default": False}
+    return stages, jobs, pending
+
+
+def unique_jobs(jobs):
+    result = {}
+    for job in jobs:
+        key = job["id"]
+        if not TASK_ID.fullmatch(key) or key in result:
+            raise ValueError(f"Invalid or duplicate job ID: {key}")
+        result[key] = job
+    return result
+
+
+def snapshots(inbox, run_id):
+    if not TASK_ID.fullmatch(run_id):
+        raise ValueError("Invalid run ID")
+    base = inbox / run_id
+    if base.resolve() != base:
+        raise ValueError("Unsafe receipt directory")
+    receipts = []
+    for path in base.glob("*/progress.json"):
+        if path.resolve() != path:
+            raise ValueError(f"Unsafe snapshot path: {path.name}")
+        observed = read_json(path)
+        if observed["schema"] not in RECEIPT_SCHEMAS or observed["run_id"] != run_id:
+            raise ValueError(f"Invalid snapshot schema or run ID at {path.parent.name}")
+        jobs = unique_jobs(observed["jobs"])
+        if len(jobs) != observed["total_jobs"] or Counter(j["status"] for j in jobs.values()) != observed["status_counts"]:
+            raise ValueError(f"Job totals differ at {path.parent.name}")
+        at = datetime.fromisoformat(observed["observed_at"])
+        if at.utcoffset() is None:
+            raise ValueError("Snapshot timestamp must include a timezone")
+        receipts.append((at, path, observed, jobs))
+    return sorted(receipts)
+
+
+def load_terminal(inbox, receipt, jobs):
+    run_id = receipt["run_id"]
+    terminal = {}
+    for key, reference in receipt["terminal_evidence"].items():
+        parts = Path(reference).parts
+        if (len(parts) != 4 or parts[0] != run_id or parts[1] in {".", ".."}
+                or parts[2:] != ("jobs", key + ".json") or key not in jobs):
+            raise ValueError(f"Unsafe or unrelated evidence reference for {key}")
+        path = inbox.joinpath(*parts)
+        if path.resolve() != path or not path.is_file():
+            raise ValueError(f"Missing or unsafe evidence for {key}")
+        record = read_json(path)
+        expected = jobs[key]
+        if (record["run_id"], record["id"], record["kind"], record["status"]) != (
+                run_id, key, expected["kind"], expected["status"]) or expected["status"] not in TERMINAL:
+            raise ValueError(f"Evidence identity/status mismatch for {key}")
+        terminal[key] = record
+    return terminal
+
+
+def job_context(job, planned, item, stages):
+    groups = job.get("groups") or item.get("groups") or planned.get("groups") or [job["id"].split("__")[0]]
+    stage_ids = {g.split("/")[0] for g in groups}
+    method = METHOD_ID.match(job.get("method") or "")
+    # Named treatments get their own candidate direction, while shared controls keep all group links.
+    labels = {int(method[1])} if method and int(method[1]) in RESEARCH else set()
+    if not labels:
+        labels = {number for key in stage_ids for number in stages.get(key, {}).get("candidate_ids", ())}
+    return {"groups": groups, "group_source": ("frozen_receipt" if job.get("groups") or item.get("groups")
+                                               else "current_plan" if planned.get("groups") else "id_prefix"),
+            "candidate_ids": sorted(labels), "directions": directions(labels, stage_ids)}
+
+
+def artifact(record, key):
+    files = record.get("artifacts", {})
+    return files.get(key) or files.get("result/" + key) or {}
+
+
+def facts(job, record):
+    summary = artifact(record, "summary.json")
+    provenance = artifact(record, "provenance.json")
+    audit = artifact(record, "model_audit.json")
+    runtime = artifact(record, "runtime.json")
+    state = job["status"]
+    result = {"queue_status": state, "artifact_status": artifact(record, "status.json").get("status"),
+              "source_snapshot": (provenance.get("source_snapshot") or {}).get("source_git"),
+              "upstream_sha": (provenance.get("upstream_git") or {}).get("sha"),
+              "resources": record.get("resources"),
+              "failure_category": record.get("failure_category"), "exit_code": record.get("exit_code"),
+              "artifact_fields": sorted(record.get("artifacts", {})), "omitted": record.get("omitted", {})}
+    if job["kind"] == "train":
+        protocol = provenance.get("protocol") or artifact(record, "experiment.json").get("protocol", {})
+        result["budget"] = {key: protocol.get(key) for key in ("epochs", "batch_size", "seed", "workers", "prefetch_factor")}
+        result["actual"] = {key: summary.get(key) for key in (
+            "attempts", "optimizer_updates", "amp_skipped_steps", "peak_allocated_bytes", "wall_seconds_this_invocation")}
+        result["actual"].update({key: provenance.get(key) for key in ("steps_per_epoch", "train_frames_per_epoch",
+                                                                    "samples_used_per_epoch", "total_attempted_steps")})
+        result["training_tail_windows"] = record.get("training_tail_windows")
+        result["recent_training_window"] = recent_training_window(
+            result["training_tail_windows"] or [], result["budget"]["batch_size"])
+        result["training_completed"] = state == "completed" and result["artifact_status"] == "completed"
+    else:
+        result["evaluation_completed"] = (job["kind"] == "eval" and state == "completed"
+                                          and result["artifact_status"] == "completed" and score(record) is not None)
+        result["test_augmentation"] = {"single": provenance.get("single_augmentation"), "count": audit.get("test_aug_count")}
+        result["evaluation_condition"] = provenance.get("evaluation_condition")
+        result["ordered_frame_count"] = provenance.get("ordered_frame_count") or (
+            len(provenance["tokens"]) if isinstance(provenance.get("tokens"), list) else None)
+        result["resource_metrics"] = {key: runtime.get(key) for key in
+                                      ("frames", "peak_allocated_bytes", "wall_seconds_with_io_tta_logging", "pipeline")}
+        result["metrics"] = {key: summary[key] for key in (
+            "miou_pct", "macc_pct", "oa_pct", "per_class", "stratified", "comparison_stratified", "groups",
+            "comparison_minus_original_miou_pp", "metrics_by_camera_count", "counts", "reference_conditions")
+                             if key in summary}
+    return result
+
+
+def recent_training_window(rows, batch):
+    if type(batch) is not int or batch < 1:
+        return None
+    complete = [row for row in rows if all(k in row for k in ("step", "wall_seconds", "data_wait_seconds"))]
+    last_invocation = 0
+    for i, (before, after) in enumerate(zip(complete, complete[1:]), 1):
+        if (after["step"] <= before["step"] or after["wall_seconds"] < before["wall_seconds"]
+                or after["data_wait_seconds"] < before["data_wait_seconds"]):
+            last_invocation = i
+    rows = complete[last_invocation:]
+    return measured_window(rows, rows[0]["step"], rows[-1]["step"], batch) if len(rows) >= 3 else None
+
+
+def score(record):
+    value = artifact(record, "summary.json").get("miou_pct")
+    return value if type(value) in (int, float) and 0 <= value <= 100 else None
+
+
+def frame_digest(provenance):
+    if "ordered_frame_sha256" in provenance:
+        return provenance.get("ordered_frame_count"), provenance["ordered_frame_sha256"]
+    tokens = provenance.get("tokens")
+    if isinstance(tokens, list) and tokens and all(isinstance(token, str) for token in tokens):
+        encoded = json.dumps(tokens, separators=(",", ":"), ensure_ascii=False).encode()
+        return len(tokens), hashlib.sha256(encoded).hexdigest()
+    return None
+
+
+def frozen_git(provenance):
+    git = (provenance.get("source_snapshot") or {}).get("source_git") or {}
+    return (git["sha"], bool(git.get("dirty"))) if git.get("sha") else None
+
+
+def formal_context(job, records, run_id):
+    if job["status"] != "completed" or job["id"] not in records or len(job["dependencies"]) != 1:
+        return None, "formal score or exact training dependency unavailable"
+    record = records[job["id"]]
+    train_id = job["dependencies"][0]
+    training = records.get(train_id, {})
+    if (score(record) is None or artifact(record, "status.json").get("status") != "completed"
+            or training.get("kind") != "train" or training.get("status") != "completed"
+            or artifact(training, "status.json").get("status") != "completed"):
+        return None, "formal score or training completion unavailable"
+    ep, tp = artifact(record, "provenance.json"), artifact(training, "provenance.json")
+    paths = ep.get("paths") or {}
+    summary = artifact(training, "summary.json")
+    checkpoint = summary.get("checkpoint")
+    if (not isinstance(checkpoint, str) or checkpoint != paths.get("weight")
+            or not checkpoint.endswith(f"/{run_id}/jobs/{train_id}/model/model_last.pth")
+            or ep.get("training_experiment") != artifact(training, "experiment.json")
+            or training.get("method") != (record.get("het_model") or job.get("method"))):
+        return None, "checkpoint is not proven to belong to the declared training job"
+    protocol = tp.get("protocol") or {}
+    if not all(protocol.get(key) is not None for key in ("seed", "epochs", "batch_size")):
+        return None, "seed or training budget missing"
+    comparable = {"evaluation_paths": tuple(paths.get(key) for key in ("data_root", "info", "config")),
+                  "frames": frame_digest(ep), "single_augmentation": ep.get("single_augmentation"),
+                  "augmentations": artifact(record, "model_audit.json").get("test_aug_count"),
+                  "input": ep.get("evaluation_condition"),
+                  "injection": ep.get("injection_stages"), "counterfactual": ep.get("counterfactual"),
+                  "frozen_sha": frozen_git(ep),
+                  "upstream": (ep.get("upstream_git") or {}).get("sha"),
+                  "training_frozen_sha": frozen_git(tp),
+                  "training_upstream": (tp.get("upstream_git") or {}).get("sha"),
+                  "initialization": tuple(tp.get(key) for key in ("initial_checkpoint", "initial_weight_bytes",
+                                                                  "upstream_config_name")),
+                  "actual_budget": (tp.get("train_frames_per_epoch"), tp.get("samples_used_per_epoch"),
+                                    tp.get("steps_per_epoch"), summary.get("attempts")),
+                  "amp": tp.get("amp"), "augmentation_seed": tp.get("augmentation_seed")}
+    if any(value is None or (isinstance(value, tuple) and None in value)
+           for key, value in comparable.items() if key != "counterfactual"):
+        return None, "split, initialization, actual budget, TTA or version evidence missing"
+    if comparable["frozen_sha"] != comparable["training_frozen_sha"] or comparable["upstream"] != comparable["training_upstream"]:
+        return None, "evaluation and training version differ"
+    return (comparable, protocol), None
+
+
+def comparison_pairs(jobs, plan, contexts):
+    rows = defaultdict(set)
+    requests = []
+    for key, job in jobs.items():
+        if job["kind"] != "eval":
+            continue
+        proposed = plan.get(key, job)
+        for group in contexts[key]["groups"]:
+            contrast = proposed.get("het_comparisons", {}).get(group, {})
+            method = contrast.get("method", job["method"])
+            default = proposed.get("control_method")
+            control = contrast.get("control", DIRECT_CONTROLS.get(method, default))
+            rows[group, job["condition"], method].add(key)
+            if control and control != method and not (method == "point_only" and group.startswith("EXP-HET-P1-A")):
+                requests.append((key, group, control))
+    return [(key, group, control, sorted(rows[group, jobs[key]["condition"], control]))
+            for key, group, control in requests]
+
+
+def matched_budget(left, right, group, planned_candidate, planned_control):
+    if group in {"EXP-HET-P1-A", "EXP-HET-P1-A-10EP"}:
+        # In the P1-A ablation, train-view selection is the explicitly varied factor.
+        arms = [j.get("het_comparisons", {}).get(group, {}) for j in (planned_candidate, planned_control)]
+        if all(arm and arm.get("training_condition") == protocol.get("het_training")
+               for arm, protocol in zip(arms, (left, right))):
+            left = {k: v for k, v in left.items() if k != "het_training"}
+            right = {k: v for k, v in right.items() if k != "het_training"}
+    return same_budget(left, right)
+
+
+def compare(jobs, plan, contexts, records, run_id):
+    deltas, gaps = {}, []
+    for key, group, method, matches in comparison_pairs(jobs, plan, contexts):
+        if len(matches) != 1:
+            gaps.append({"job": key, "group": group, "control_method": method,
+                         "reason": "direct control missing or ambiguous", "candidates": matches})
+            continue
+        control = matches[0]
+        if jobs[key]["status"] != "completed":
+            continue
+        left, reason = formal_context(jobs[key], records, run_id)
+        if left is not None:
+            right, reason = formal_context(jobs[control], records, run_id)
+            if right is not None and (left[0] != right[0] or not matched_budget(
+                    left[1], right[1], group, plan.get(key, {}), plan.get(control, {}))):
+                reason = "different split, initialization, budget, TTA, input or version"
+            if reason is None:
+                left_summary = artifact(records[key], "summary.json")
+                right_summary = artifact(records[control], "summary.json")
+                a = left_summary.get("per_class", {})
+                b = right_summary.get("per_class", {})
+                classes = {name: round(a[name]["iou_pct"] - b[name]["iou_pct"], 4)
+                           for name in sorted(a.keys() & b.keys()) if a[name].get("id") == b[name].get("id")
+                           and all(type(entry.get("iou_pct")) in (int, float) for entry in (a[name], b[name]))}
+                pair = deltas.setdefault((key, control), {"job": key, "control": control, "groups": [],
+                                         "miou_pp": round(score(records[key]) - score(records[control]), 4),
+                                         "class_iou_pp": classes,
+                                         "paired_stratum_miou_pp": paired_strata(left_summary, right_summary)})
+                pair["groups"].append(group)
+        if reason:
+            gaps.append({"job": key, "group": group, "control_method": method, "control": control, "reason": reason})
+    return list(deltas.values()), gaps
+
+
+def paired_strata(left, right):
+    """Use verified same-condition groups that have recorded, agreeing valid support."""
+    observed = left.get("groups") or {}
+    reference = right.get("groups") or {}
+    result = {}
+    for key in sorted(observed.keys() & reference.keys()):
+        a, b = observed[key], reference[key]
+        support = [g.get("labelled_points", g.get("valid_points", {}).get("points")) for g in (a, b)]
+        sa, sb = (g.get("segmentation", g).get("miou_pct") for g in (a, b))
+        if support[0] == support[1] and type(support[0]) is int and support[0] > 0 and all(
+                type(value) in (int, float) and 0 <= value <= 100 for value in (sa, sb)):
+            result[key] = {"miou_pp": round(sa - sb, 4), "labelled_points": support[0]}
+    return result
+
+
+def plan_difference(frozen, current, pending, receipt):
+    shared = frozen.keys() & current.keys()
+    fields = ("kind", "method", "condition", "phase", "dependencies", "groups", "camera_count", "shift_x")
+    only = {key: {field: current[key].get(field) for field in fields} for key in sorted(current.keys() - frozen.keys())}
+    changed = {key: {field: [frozen[key][field], current[key].get(field)] for field in fields
+                     if field in frozen[key] and frozen[key][field] != current[key].get(field)} for key in sorted(shared)}
+    return {"static_total": len(current), "frozen_total": len(frozen), "shared": len(shared),
+            "current_only_by_kind": dict(Counter(job["kind"] for job in only.values())), "current_only": only,
+            "frozen_only": sorted(frozen.keys() - current.keys()),
+            "shared_id_definition_changes": {key: value for key, value in changed.items() if value},
+            "missing_dependencies": {key: missing for key, job in frozen.items()
+                                     if (missing := sorted(set(job["dependencies"]) - frozen.keys()))},
+            "completed_with_unfinished_dependencies": {
+                key: incomplete for key, job in frozen.items() if job["status"] in {"completed", "reused"}
+                and (incomplete := [d for d in job["dependencies"] if d in frozen
+                                    and frozen[d]["status"] not in {"completed", "reused"}])},
+            "static_non_nodes": pending, "frozen_selection": receipt.get("frozen_selection"),
+            "recorded_reuse": receipt.get("recorded_reuse"),
+            "queue_reused_ids": [j["id"] for j in frozen.values() if j["status"] == "reused"]}
+
+
+def active_gpu_jobs(jobs):
+    active = [{key: job.get(key) for key in ("id", "kind", "gpu")} for job in jobs.values()
+              if job["status"] == "running" and job["kind"] != "cpu_diag"]
+    by_kind = sorted({job["kind"] for job in active})
+    return {"jobs": active, "activity": "mixed" if len(by_kind) > 1 else (by_kind[0] if by_kind else None)}
+
+
+def build_index(root, inbox, run_id, phase, snapshot=None):
+    stages, planned, pending = plan_index(root)
+    source = snapshots(inbox, run_id)
+    if not source:
+        raise ValueError(f"No structured snapshots found for {run_id}")
+    stable = [entry for entry in source if entry[2].get("queue_unchanged_during_read") is True
+              and (snapshot is None or entry[1].parent.name == snapshot)]
+    if not stable:
+        raise ValueError("No stable snapshot available")
+    _, path, receipt, jobs = stable[-1]
+    records = load_terminal(inbox, receipt, jobs)
+    contexts = {key: job_context(job, planned[phase].get(key, {}), records.get(key, {}), stages)
+                for key, job in jobs.items()}
+    deltas, gaps = compare(jobs, planned[phase], contexts, records, run_id)
+    by_direction = {name: sorted(key for key, context in contexts.items() if name in context["directions"])
+                    for name in ("F", "F1", "F2", "F3", "A", "Q", "M", "T", "HET", "EFF")}
+    checks = {}
+    for number, nodes in planned.items():
+        all_contexts = {key: job_context(job, job, {}, stages) for key, job in nodes.items()}
+        missing_controls = [{"job": key, "group": group, "control_method": control, "candidates": matches}
+                            for key, group, control, matches in comparison_pairs(nodes, nodes, all_contexts)
+                            if len(matches) != 1]
+        checks[number] = {"by_kind": dict(Counter(j["kind"] for j in nodes.values())),
+                          "unresolved_direct_controls": missing_controls, "non_nodes": pending[number]}
+    return {"run_id": run_id, "selected_snapshot": path.relative_to(inbox).as_posix(),
+            "source_snapshot": receipt.get("source_snapshot"), "unique_jobs": len(jobs),
+            "by_kind": receipt["by_kind"], "research_candidates": {f"B{number}": directions([number], [])
+                                                                 for number in RESEARCH},
+            "stages": stages, "job_directions": by_direction, "planned_checks": checks,
+            "historical_evidence": {key: {"directions": group.split("/"), "evidence_type": evidence, "scope": scope,
+                                         "record": f"records/experiments/{key}/README.md"}
+                                    for key, (group, evidence, scope) in HISTORICAL.items()},
+            "jobs": {key: {**contexts[key], **facts(job, records.get(key, {})),
+                           "kind": job["kind"], "condition": job["condition"], "method": job["method"],
+                           "evidence": receipt["terminal_evidence"].get(key)} for key, job in jobs.items()},
+            "matched_deltas": deltas, "comparison_gaps": gaps,
+            "plan_difference": plan_difference(jobs, planned[phase], pending[phase], receipt),
+            "diagnostic_receipts": sorted(key for key, job in jobs.items() if job["kind"] in DIAGNOSTICS
+                                          and artifact(records.get(key, {}), "status.json").get("status") == "completed"
+                                          and artifact(records.get(key, {}), "summary.json")),
+            "history": [{"observed_at": row[2]["observed_at"], "status_counts": row[2]["status_counts"],
+                         "by_kind": row[2]["by_kind"], "stable": row[2].get("queue_unchanged_during_read"),
+                         "new_or_changed_terminal_receipts": row[2]["new_or_changed_terminal_receipts"],
+                         "running_training_windows": row[2].get("running_training_windows"),
+                         "recent_training_windows": {
+                             key: recent_training_window(windows, row[2].get("running_training_batch_sizes", {}).get(key))
+                             for key, windows in (row[2].get("running_training_windows") or {}).items()},
+                         "device_observation": row[2].get("device_observation"),
+                         "active_gpu_jobs": active_gpu_jobs(row[3]),
+                         "snapshot": row[1].relative_to(inbox).as_posix()} for row in source]}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--phase", choices=(4, 5), type=int, default=4)
+    parser.add_argument("--snapshot", help="Select a stable snapshot directory by name (default: latest)")
+    parser.add_argument("--inbox", type=Path, default=ROOT / "records/server_uploads")
+    args = parser.parse_args()
+    print(json.dumps(build_index(ROOT, args.inbox.resolve(strict=True), args.run_id, args.phase, args.snapshot),
+                     indent=2, ensure_ascii=True, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

@@ -10,6 +10,8 @@ from .geometry import project
 from .sensor_profile import SEMANTICKITTI
 
 SPLITS = {"train": (0, 1, 2, 3, 4, 5, 6, 7, 9, 10), "val": (8,), "test": tuple(range(11, 22))}
+SPLIT_FRAMES = {"train": 19130, "val": 4071, "test": 20351}
+LABELLED_SEQUENCE_FRAMES = (4541, 1101, 4661, 801, 271, 2761, 1101, 1101, 4071, 1591, 1201)
 CLASSES = ("car", "bicycle", "motorcycle", "truck", "other-vehicle", "person", "bicyclist",
            "motorcyclist", "road", "parking", "sidewalk", "other-ground", "building", "fence",
            "vegetation", "trunk", "terrain", "pole", "traffic-sign")
@@ -75,8 +77,8 @@ def calibration(path):
         key, _, values = line.partition(":")
         if key in {"P2", "Tr"}:
             rows[key] = np.asarray(values.split(), dtype=np.float64).reshape(3, 4)
-    if set(rows) != {"P2", "Tr"}:
-        raise ValueError(f"{path}: expected P2 and Tr calibration")
+    if set(rows) != {"P2", "Tr"} or not all(np.isfinite(matrix).all() for matrix in rows.values()):
+        raise ValueError(f"{path}: expected finite P2 and Tr calibration")
     proj, velo = rows["P2"], rows["Tr"]
     k, rotation = proj[:, :3], velo[:, :3]
     offset = velo[:, 3] + np.linalg.solve(k, proj[:, 3])
@@ -90,6 +92,72 @@ def sequence_times(path):
     if times.ndim != 1 or not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
         raise ValueError(f"{path}: expected strictly increasing frame times")
     return times
+
+
+def layout_inventory(root, color_root=None, splits=("train", "val", "test"), *, require_rgb=True):
+    """Check official stems and file sizes without reading any scans or decoding images."""
+    result = {}
+    for split in splits:
+        sequences_report = {}
+        for sequence in SPLITS[split]:
+            name = f"{sequence:02d}"
+            base = root / name
+            color = (color_root / name) if color_root is not None else base
+            issues, examples = {}, []
+
+            def issue(key, number=1, example=None):
+                issues[key] = issues.get(key, 0) + number
+                if example is not None and len(examples) < 8:
+                    examples.append({"issue": key, "frame": example})
+
+            sources = [(base / "calib.txt", calibration)] if require_rgb else []
+            times_path = base / "times.txt"
+            if not times_path.is_file():
+                times_path = color / "times.txt"
+            sources.append((times_path, sequence_times))
+            frames = None
+            for path, read in sources:
+                try:
+                    value = read(path)
+                    if read is sequence_times:
+                        frames = len(value)
+                except (OSError, ValueError, np.linalg.LinAlgError):
+                    issue("missing_or_invalid_" + path.name)
+            expected = LABELLED_SEQUENCE_FRAMES[sequence] if sequence <= 10 else frames
+            if expected is not None and frames != expected:
+                issue("timestamp_count_mismatch")
+            scans_by_name = {path.stem: path for path in (base / "velodyne").glob("*.bin") if path.is_file()}
+            labels_by_name = {path.stem: path for path in (base / "labels").glob("*.label") if path.is_file()}
+            images_by_name = ({path.stem: path for path in (color / "image_2").glob("*.png") if path.is_file()}
+                              if require_rgb else {})
+            names = {f"{i:06d}" for i in range(expected)} if expected is not None else set()
+            wanted = {"scan": scans_by_name}
+            if sequence <= 10:
+                wanted["label"] = labels_by_name
+            if require_rgb:
+                wanted["image"] = images_by_name
+            for modality, entries in wanted.items():
+                for key, diff in (("missing", names - entries.keys()), ("unexpected", entries.keys() - names)):
+                    if diff:
+                        issue(f"{key}_{modality}", len(diff), min(diff))
+            for stem in names & scans_by_name.keys():
+                bytes_scan = scans_by_name[stem].stat().st_size
+                if bytes_scan == 0 or bytes_scan % 16:
+                    issue("invalid_scan_size", example=stem)
+                if sequence <= 10 and stem in labels_by_name and labels_by_name[stem].stat().st_size * 4 != bytes_scan:
+                    issue("label_point_count_mismatch", example=stem)
+                if require_rgb and stem in images_by_name and images_by_name[stem].stat().st_size == 0:
+                    issue("empty_image", example=stem)
+            sequences_report[name] = {"times": frames, "expected_frames": expected,
+                                      "scans": len(scans_by_name), "labels": len(labels_by_name),
+                                      "left_images": len(images_by_name) if require_rgb else None,
+                                      "issues": issues, "examples": examples}
+        observed = sum(seq["times"] or 0 for seq in sequences_report.values())
+        result[split] = {"expected_frames": SPLIT_FRAMES[split], "observed_timestamps": observed,
+                         "ready": observed == SPLIT_FRAMES[split] and all(not seq["issues"] for seq in sequences_report.values()),
+                         "sequences": sequences_report}
+    return {"ready": all(item["ready"] for item in result.values()), "requires_left_rgb": require_rgb,
+            "splits": result}
 
 
 def read_frame(scan, *, color_root=None, with_images=True, image_off=False, labelled=True):
