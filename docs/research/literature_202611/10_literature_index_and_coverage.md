@@ -2,8 +2,8 @@
 
 > **本索引统计口径说明（100% 与摘要及全文阅读记录严格一致）**：
 > - 总计纳入核实文献 **98 篇（`P01`–`P98`）**（含二阶段 `P01–P61` + 四阶段效率与深化增补 `P62–P98`；与 [sensor_heterogeneity_202611](../sensor_heterogeneity_202611/02_论文检索范围与遍历记录.md) 专题 50 篇并行不重复复核），其中：
->   - **`87 篇`已完成 `arXiv HTML5` 全文精读（含正文公式、消融表格、实测硬件与开源代码对照）**；
->   - **`11 篇`为“仅读公开摘要 / CVF 公开主表 / DOI / OpenReview 核实”**（因受限于出版社付费墙、尚未挂出 `arXiv HTML5` 或仅开放主表片段，**严禁猜测未披露的内部公式与缺省硬件数据**）。
+>   - **`93 篇`已完成全文精读（`87` 篇 `arXiv HTML5` + `6` 篇 `CVPR OpenAccess` 完整 PDF：`P65, P69, P78, P94, P97, P98`，含正文公式、消融表格、实测硬件与开源代码对照）**；
+>   - **`5 篇`为“仅读公开摘要 / DOI / OpenReview 记录”**（`P31 UniMamba`、`P60 Sequential IB/SMSN` [OpenReview PDF 网关受限返回 134B 非 PDF 响应]、`P61 IncomSeg`、`P95 PatchFusion`、`P96 DynaFusion`；因受限于出版社付费墙或网关拦截，**严禁猜测未披露的内部公式与缺省硬件数据**）。
 > - **出版分级严格遵循四档客观事实**，不杜撰任何未经核实的 `CCF` 或 `中科院分区` 标签：
 >   1. **正式出版已获 DOI 期刊/会议**（含 CrossRef / 官方页面可验 DOI）；
 >   2. **顶会已录用 / 官方项目主页公布**（含 CVF/NeurIPS/ICML/ICLR/CoRL/ICRA/AAAI 等正式录用但本次未获 CrossRef 明确 DOI）；
@@ -109,11 +109,11 @@
 | **P62** | **OA-CNNs** | `F2` / 效率 | **正式/顶会已录用**: *CVPR 2024* (`arXiv:2403.14418`) | 精读 arXiv HTML5 全文 + 表格 | 无自注意稀疏 CNN（动态感受野+ARConv），RTX 3090 `213ms / 3.6G`, nuScenes `78.9` |
 | **P63** | **LION** | `F2` / 效率 | arXiv 2024 预印本 (`arXiv:2407.18232`, 项目主页公布) | 精读 arXiv HTML5 全文 + 表格 | 大分组线性 RNN (`4096`), WOD `1.4M / 58.5G`, 坦承因果扫描并行延迟仍逊于最优化窗口注意 |
 | **P64** | **Voxel Mamba** | `F2` / 效率 | arXiv 2024 预印本 (`arXiv:2406.10700`) | 精读 arXiv HTML5 全文 + 表格 | 无分组单序列 Hilbert 扫描 + DSB + IWP, A6000 显存 `3.7 GB`, Hilbert (`67.5`) > Z (`67.0`) |
-| **P65** | **CamPoint** | `F2` / 效率 | **顶会已录用**: *CVPR 2025* (CVF 公开对比表) | **仅读 CVF 公开摘要与效率对比表** | 虚拟相机线性 SSM，`10.58–16.06M / 20–28ms` (vs PTv3 `61–94ms`), ScanNetV2 `77.7%` |
-| **P66** | **SEPatch3D** | `F1` / 效率 | **顶会已录用**: *CVPR 2026* (`arXiv:2604.14563`) | 精读 arXiv HTML5 全文 + 表格 | 实证直接剪枝令 `mFP 35.4->53.2%`; SPSS 异构缩放+IPS 提速 `640×1600` **`-57.7%` (`554.4ms` on 3090)** |
-| **P67** | **ALGM** | `F1` / 效率 | **正式/顶会已录用**: *CVPR 2024* (`arXiv:2406.09936`) | 精读 arXiv HTML5 全文 + 表格 | 零新参 CLAP+GBM 2D 合并 (`A100` `-34.8%` FLOPs, `+60%` 吞吐); SpaceCache 证不可生搬进 3D |
+| **P65** | **CamPoint** | `F2` / 效率 | **顶会已录用**: *CVPR 2025* (CVF OpenAccess 全文, pp. 11822–11832) + `github.com/freekatz/CamPoint` | **精读 CVPR 2025 完整 PDF** | 单卡 RTX 4090 实测：S3DIS Area5 `83.3` / 6-fold `94.7` (`22ms / 3.70G / 7h`)、ScanNetV2 `77.7 val / 77.5 test` (`28ms / 1.80G / 44h`)；Sec. 6 明确承认在**动态场景中失效** |
+| **P66** | **SEPatch3D** | `F1` / 效率 | **顶会已录用**: *CVPR 2026* (`arXiv:2604.14563`) | 精读 arXiv HTML5 全文 + 表格 + 官方源码 | 实证直接剪枝令 `mFP 35.4->53.2%`; 源码核实 `SPSS` 基于时序参考点为整帧选单一 `ps=(18,20)`，经 `CGFE` 拼回单栅格（单帧 DITR 须重构选块条件） |
+| **P67** | **ALGM** | `F1` / 效率 | **正式/顶会已录用**: *CVPR 2024* (`arXiv:2406.09936`) | 精读 arXiv HTML5 全文 + 表格 + 官方源码 | 零新参 CLAP+GBM 2D 合并 (`A100` `-34.8%` FLOPs, `+60%` 吞吐); 源码核实 `sqrt(N)` 强方阵隐患（DITR `27×48=1296` 会误折为 `36×36`） |
 | **P68** | **MVPruner** | `F1` / 效率 | **顶会已录用**: *ECCV 2026* (`arXiv:2606.27660`) | 精读 arXiv HTML5 全文 + 表格 | 多视角动态预算分配，保留 10% Token 提速 `3.80×–4.97×`, 精保率 `94.5%–98.5%` |
-| **P69** | **DAR-TR-PEFT** | `F1` / 效率 | **顶会已录用**: *CVPR 2025* (`AVC2-UESTC/DAR-TR-PEFT`) | **仅读 CVF 公开摘要与指标片段** | Diverse Attention Restorer 防密集任务 Token 缩减后的注意力均质化塌缩 (`67.91–106.14 GFLOPs`) |
+| **P69** | **DAR-TR-PEFT** | `F1` / 效率 | **顶会已录用**: *CVPR 2025* (CVF OpenAccess 全文, pp. 14954–14964) + `github.com/AVC2-UESTC/DAR-TR-PEFT` | **精读 CVPR 2025 完整 PDF** | 单卡 RTX 4060 Ti (`DINOv2-B 518×518`)：`Total 87.86M / Trainable 2.57M (2.92%)`, `90.83–91.54 GFLOPs` (`k=0.5`), rank-48 `TC`, Eq.(9) `M⊙FFN(X)` 防偏置坍塌（Eq.(10) 含 `h=w=sqrt(p)` 方阵假设） |
 | **P70** | **DiveUp** | `F1` / 效率 | arXiv 2026 预印本 (`arXiv:2603.13571`) | 精读 arXiv HTML5 全文 + 表格 | 多 VFM COM 共识场 + 峰度 $K(p)$ 去伪影，A6000 `0.66M / 17.8 FPS / 1.7 GB` (`3.5×` 省于 AnyUp) |
 | **P71** | **EZ-SP** | `F2` / 传播 / 效率 | **顶会已录用**: *ICRA 2026* (`arXiv:2512.00385`) | 精读 arXiv HTML5 全文 + 表格 | `60k` 边嵌入 CNN + GPU WCC 合并，`0.39M / 1.7M pt/s / 0.25GB`, **`72×`** 快于 PTv3 且可阻断越界溢出 |
 | **P72** | **SPT** | `F2` / 传播 / 效率 | **正式/顶会已录用**: *ICCV 2023* (`arXiv:2306.08045`) | 精读 arXiv HTML5 全文 + 表格 | 层级超点图 Transformer (`0.21M`, 3h 训练), 依赖 CPU PCP 预分（为 `EZ-SP` 前代） |
@@ -122,7 +122,7 @@
 | **P75** | **LRS4Fusion** | `F2` / 远距 | arXiv 2025 预印本 (`arXiv:2508.13995`) | 精读 arXiv HTML5 全文 + 表格 | 稀疏点云直接交互+Vim MGU 深度补全至 `250m` (`64ms / 1.3GB`), 避开 $O(R^2)$ BEV 内存爆炸 |
 | **P76** | **UniSeg** | `F` 基线参照 | **正式/顶会已录用**: *ICCV 2023* (`arXiv:2309.05573`) | 精读 arXiv HTML5 全文 + 表格 | 体素+点+距离+RGB 四流融合 (`147.6M / 145ms`, 0.2× `28.8M / 84.6ms`), 重算力负面警示 |
 | **P77** | **2DPASS** | `M` / 效率 | **正式/顶会已录用**: *ECCV 2022* (`arXiv:2207.04397`) | 精读 arXiv HTML5 全文 + 表格 | MSFSKD 蒸馏全推理 0 相机，Tesla V100 `40–44 ms` (vs 多支路 `2374 ms`, `nuScenes 79.4%`) |
-| **P78** | **IPFP** | `M` / `A` / 效率 | **顶会已录用**: *CVPR 2026* (CVF & OpenReview 记录) | **仅读 CVF/OpenReview 公开机制摘要** | 训练期估深度将非对齐图像中心反投至统一 3D 空间供融，推理期完全关图执行纯 LiDAR 分割 |
+| **P78** | **IPFP** | `M` / `A` / 效率 | **顶会已录用**: *CVPR 2026* (CVF OpenAccess 全文, pp. 42049–42060) | **精读 CVPR 2026 完整 PDF** | 训练期深度反投非对齐图中心 (`+0.03M` 轻量 Conv, `N/N_p=5%`, nuScenes 随机 3 图 + Eq.8 异步补偿), 测时纯 LiDAR (`46.160M`)：RTX 4090 `bs=1` PTv3* SK `68.6->71.1±0.3`, nuScenes `80.3->81.4±0.2`, Waymo `71.2->72.4±0.1` (Tab 6 证重 2D 预训反逊轻量 Conv) |
 | **P79** | **SpaceCache** | `T` / 效率 | arXiv 2026 预印本 (`arXiv:2610.21207`) | 精读 arXiv HTML5 全文 + 表格 | 免训 Stage 3/4 空间哈希缓存 (`LitePT-B` Waymo `1.65×`), `ΔSta=0.0`, 验证不能缓浅层与须置信驱逐 |
 | **P80** | **LADY** | `T` / 效率 | **正式/期刊录用**: *IEEE RA-L 2025/2026* (`arXiv:2512.15038`) | 精读 arXiv HTML5 全文 + 表格 | RWKV-7 线性交叉注意，Jetson AGX Orin `N=10/30/50` 帧均恒定 **`187ms / 350–480MB`** |
 | **P81** | **MambaMOS** | `T` / 动态 | **正式/顶会已录用**: *ACM MM 2024* (`arXiv:2404.12794`) | 精读 arXiv HTML5 全文 + 表格 | 时间线索自举嵌入 `TCBE` + 运动感知 `MSSM`, Sem.KITTI-MOS val `82.3` (`F=10` OOM 显存警示) |
@@ -133,8 +133,8 @@
 
 | 编号 | 论文简称 | 主攻模块 / 分支 | 出版分类 & 精确出处 / 标识符 | 阅读深度 | 核心贡献与关键发现摘要 |
 |---|---|---|---|---|---|
-| **P82** | **BFANet** | `F2` / 传播阻断 | arXiv 2025 预印本 (`arXiv:2503.12539`) | 精读 arXiv HTML5 全文 + 表格 | 语义-边界分离 QKV + CUDA 实时边界伪标 `PBPLC (3.9×)`, 4090 无 TTA `60.7ms`, ScanNet200 `37.3 > PTv3 35.2` |
-| **P83** | **NTN** | `F2` / 天气域泛化 | **顶会已录用**: *CVPR 2025* (`arXiv:2503.15910`) | 精读 arXiv HTML5 全文 + 表格 | **超类特征绑定 + 激光束级蒸馏 `BFD`**: `SK->STF 38.9 (+2.6)`, `POSS->STF 46.2 (+7.9)`; 细粒类绑定反跌 `-0.2` |
+| **P82** | **BFANet** | `F2` / 传播阻断 | arXiv 2025 预印本 (`arXiv:2503.12539`) | 精读 arXiv HTML5 全文 + 表格 + 官方源码 | 语义-边界分离 QKV + CUDA `sem_margin.cu` (`3.9×`), 4090 无 TTA `60.7ms`, ScanNet200 `37.3`; **源码实审暴露 `BFANet_SegHeader K=1` Softmax 恒 1.0 退化与 `O(N^2)` CPU 拷贝边界核陷阱** |
+| **P83** | **NTN** | `F2` / 天气域泛化 | **顶会已录用**: *CVPR 2025* (`arXiv:2503.15910`) + `github.com/engineerJPark/NTN` | 精读 arXiv HTML5 全文 + 表格 + 官方源码 | **超类特征绑定 (`FB`) + 线束级蒸馏 (`BFD`)**：`SK->STF 38.9 (+2.6)`, `POSS->STF 46.2 (+7.9)`, nuScenes 真雨 `47.8->49.6`, nuScenes-C Things `40.7->53.1`；源码核实 `get_ringID` 强依赖扫描角回绕顺序 |
 | **P84** | **BALViT** | `F2` / 少标泛化 | **正式出版已获 DOI**: *IEEE IROS 2025*, `10.1109/IROS60139.2025.11247689` (`arXiv:2503.03299`) | 精读 arXiv HTML5 全文 + 表格 | 冻结 Cityscapes ViT 处理 RV + 并行 BEV 双向自适应，1% SemKITTI 达 `51.80` (远超 LoRA `46.27`) |
 | **P85** | **Mlpfseg** | `A` / 遮挡对齐 | arXiv 2025 预印本 (`arXiv:2510.06687`) | 精读 arXiv HTML5 全文 + 表格 | `TrafficScene` 光场+雷达基线；点像素重构 `PFFM` + 跨模深度差感知 `DDPM` 抑制遮挡混叠 |
 | **P86** | **3D-AVS** | `Q` / 弱光互补 | **顶会已录用**: *CVPR 2025* (`arXiv:2406.09126`) | 精读 arXiv HTML5 全文 + 表格 | 图像词表+雷达局部扇区 `SMAP`, nuScenes OV `36.2`, Fig. 5 证实夜间大雨下 LiDAR TPSS 反超图像 |
@@ -145,26 +145,26 @@
 | **P91** | **QMF** | `Q` / 动态理论 | **顶会已录用**: *ICML 2023* (`arXiv:2306.02050`) | 精读 arXiv HTML5 全文 + 理论公式 | Rademacher 复杂度证明权重须与单模损失负相关，加能量不确定度秩正则 $\mathcal{L}_{\text{reg}}$ |
 | **P92** | **PDF** | `Q` / 相对校准 | **顶会已录用**: *ICML 2024* (`arXiv:2406.04802`) | 精读 arXiv HTML5 全文 + 表格 | Co-Belief (`Mono+Holo Confidence`) + 分布均匀度相对校准 (`DU`), $\epsilon=10$ 高噪最优 |
 | **P93** | **SAL-4D** | `T` / 时序界限 | arXiv 2025 预印本 (`arXiv:2504.00848`) | 精读 arXiv HTML5 全文 + 表格 | SAM2+CLIP 4D 蒸馏：**证明语义4帧顶、追踪8帧顶、16帧反衰；`10% 不对齐 Mix` 反提动态 `IoU_th +5.7`** |
-| **P94** | **GeoID** | `T` / 损坏 TTT | **顶会已录用**: *CVPR 2026* (CVF 官方题目摘要核实) | **仅读 CVF 公开摘要核实** | 注入合成离群点做几何内点判别 (`GeoID`) + 双向不可靠点过滤 (`BiUPF`) 用于 SK-C/nuScenes-C TTT |
+| **P94** | **GeoID** | `T` / 损坏 TTT | **顶会已录用**: *CVPR 2026* (CVF OpenAccess 全文, pp. 24206–24216) + `github.com/hskim617/GeoID` | **精读 CVPR 2026 完整 PDF** | 几何内点判别 (`GeoID`) + 双向不可靠过滤 (`BiUPF`)；A6000 ~2 FPS (`stride=1`) / >12 FPS (`stride=30`), SK-C `42.33->46.96`, nuScenes-C `51.25->56.73`（Tab 4 证去 `BiUPF` 在 Cross Sensor 跌 `-2.7`） |
 | **P95** | **PatchFusion (ISPRS)** | `A` / `Q` 驾驶融 | **正式出版已获 DOI**: *ISPRS JPRS 2026*, `10.1016/j.isprsjprs.2026.09.008` | **仅读摘要/DOI与作者元数据核实** | 面向自动驾驶错位、遮挡与光照变换的弹性雷达-相机融合分割（付费正文未得） |
 | **P96** | **DynaFusion** | `Q` / 效率参照 | **正式发表摘要核实**: *IEEE Access 2025*, Vol.13, pp.213140–213150 | **仅读公开检索摘要与主数核实** | 体素熵难度 $\delta$ + 仅 Top-$p\%$ 难样本走双视角可变形融 + Top-$q\%$ 走 $k$-NN (`nuScenes test 82.4`, `SK 70.2`) |
-| **P97** | **SAG-GNN** | `A` / GNN | **顶会已录用**: *CVPR 2026* (CVF 官方摘要核实) | **仅读 CVF 公开摘要核实** | 紧凑语义概率分布输入 GNN 的无描述子 2D-3D 双向对齐匹配 |
-| **P98** | **MORE-STEM** | `T` / 4D 查询 | **顶会已录用**: *CVPR 2026* (CVF 官方摘要核实) | **仅读 CVF 公开摘要核实** | 基于长短期记忆召回与时空一致性的查询驱动 3D/4D 点云分割 |
+| **P97** | **SAG-GNN** | `A` / GNN | **顶会已录用**: *CVPR 2026* (CVF OpenAccess 全文, pp. 31410–31420) + `github.com/tinxu0203/SAG-GNN` | **精读 CVPR 2026 完整 PDF** | `ProxyCLIP` `l=16` 概率分布输入 `C×C` 通道 + `N×N` 空间双向对齐与 `Z=S^A(S^B)^T` 调制交叉注意（4×RTX 3090, MegaDepth `k=10` AUC `21.02/65.81/74.20 > A2-GNN 17.29/54.41/62.24`） |
+| **P98** | **MORE-STEM** | `T` / 4D 查询 | **顶会已录用**: *CVPR 2026* (CVF OpenAccess 全文, pp. 31462–31471) | **精读 CVPR 2026 完整 PDF** | 4×V100 32GB 冻结 `LLaMA2-7B` + 3 帧 `CFTVA` + `STEM` 状态空间 `h_t(v)` + `LTM/STM` `w_i^bias` 类平衡，SemKITTI val `74.6` (`0.19s/query, 28.9GB`) |
 
 ---
 
 ## 二、 期刊与顶会覆盖度统计矩阵（Search & Coverage Progress Matrix，更新至 98 篇）
 
-| 目标期刊 / 顶会 / 开源平台 | 关注检索主题领域 | 初步筛选数 | 纳入核心列表 | **已精读全文 (`arXiv HTML5`)** | **仅摘要 / CVF表 / DOI 核实** | 尚未阅读全文 / 后续待补清单 |
+| 目标期刊 / 顶会 / 开源平台 | 关注检索主题领域 | 初步筛选数 | 纳入核心列表 | **已精读全文 (`arXiv / CVF PDF`)** | **仅摘要 / DOI / OpenReview 核实** | 尚未阅读全文 / 后续待补清单 |
 |---|---|---|---|---|---|---|
-| **CVPR (2024–2026)** | `PTv3`, `LitePT`, `UPLiFT`, `SEPatch3D`, `ALGM`, `NTN`, `3D-AVS`, `LogoSP`, `OA-CNNs`, `CamPoint`, `IPFP`, `GeoID`, `DAR-TR-PEFT`, `SAG-GNN`, `MORE-STEM` 等 | 34+ | 21 | **15** (`P06,10,15,16,17,32,33,48,62,66,67,83,86,88` 及 `AlignMiF` 等) | **6** (`CamPoint`, `DAR-TR-PEFT`, `IPFP`, `GeoID`, `SAG-GNN`, `MORE-STEM`) | 待后续获取 CVF 6 篇完整 PDF 核对附录硬件与局部消融 |
+| **CVPR (2024–2026)** | `PTv3`, `LitePT`, `UPLiFT`, `SEPatch3D`, `ALGM`, `NTN`, `3D-AVS`, `LogoSP`, `OA-CNNs`, `CamPoint`, `IPFP`, `GeoID`, `DAR-TR-PEFT`, `SAG-GNN`, `MORE-STEM` 等 | 34+ | 21 | **21** (`15` arXiv HTML5 + **`6` CVPR OpenAccess PDF：`P65,69,78,94,97,98`**) | **0** | **无缺口（CVPR 21 篇全部取得全文并完成核心核查）** |
 | **ICCV / ECCV (2022–2026)** | `MetaBEV`, `SimMLM`, `LoftUp`, `ARL`, `FiT3D`, `SuperFlow`, `SEA-RAFT`, `SPT`, `SparseLIF`, `UniSeg`, `2DPASS`, `MVPruner` | 22 | 12 | **12** | **0** | 无缺口（全部精读完毕） |
-| **NeurIPS / ICML / ICLR (2023–2026)** | `JAFAR`, `Concerto`, `Utonia`, `AnyUp`, `MMPareto`, `UniMRSeg`, `M-SAM`, `IGLOSS`, `QMF`, `PDF`, `Sequential IB` | 21 | 11 | **10** | **1** (`P60 Sequential IB/SMSN`) | 待 OpenReview PDF 提取 `Sequential IB` 具体消融数值 |
+| **NeurIPS / ICML / ICLR (2023–2026)** | `JAFAR`, `Concerto`, `Utonia`, `AnyUp`, `MMPareto`, `UniMRSeg`, `M-SAM`, `IGLOSS`, `QMF`, `PDF`, `Sequential IB` | 21 | 11 | **10** | **1** (`P60 Sequential IB/SMSN`) | OpenReview PDF 网关拦截（返回 134B 非 PDF），待可用镜源下载全文核对消融 |
 | **3DV / CoRL / AAAI / ICRA / IROS / ACM MM / MICCAI (2024–2026)** | **`DITR` (3DV'26)**, **`CloudMamba` (AAAI'26)**, `EZ-SP` (ICRA'26), `BALViT` (IROS'25), `MambaMOS` (ACM MM'24), `PathFusion`, `BEVCalib`, `SemBridge`, `MST-KDNet`, `MMA-LTS`, `QUAM-SM` | 20 | 11 | **11** | **0** | 无缺口 |
 | **IEEE 期刊 (TPAMI / TIP / RA-L / TGRS / JSTARS / Access)** | `Rein++`, `FRNet`, `4D-CS`, `LADY`, `MURTreeFormer`, `UniMamba`, `DynaFusion` | 18 | 7 | **5** (`Rein++`, `FRNet`, `4D-CS`, `LADY`, `MURTreeFormer`) | **2** (`UniMamba`, `DynaFusion`) | 待 IEEE Xplore 全文下载核对模块细节与测速显卡 |
 | **InfoFusion / MedIA / ESWA / ISPRS JPRS (2025–2026)** | `Deep Evidential`, `AdaMM`, `IncomSeg`, `PatchFusion (ISPRS)` | 10 | 4 | **2** (`Deep Evidential`, `AdaMM`) | **2** (`IncomSeg`, `PatchFusion ISPRS`) | 待校内订阅库下载两篇付费正刊全文与表格 |
 | **技术报告 / 研讨会 / arXiv 2024–2026 前沿预印本** | `DINOv2/v3`, `DVT`, `SINDER`, `FreqFusion`, `DiveUp`, `SpaceCache`, `BFANet`, `PoinTTT`, `UP-Fuse`, `LION`, `Voxel Mamba`, `DynMM`, `LRS4Fusion`, `Mlpfseg`, `PointCSP`, `GAFusion`, `SAL-4D` 等 | 45+ | 32 | **32**（含 `CVPRW`: `SensorFailureBench`, `DynMM`） | **0** | 持续追踪其审稿正式录用状态与代码更新 |
-| **汇总 (Total Coverage)** | **覆盖 F / F1 / F2 / A / Q / M / T + 效率算力 8 大方向** | **170+** | **98** | **87（占 88.8%）** | **11（占 11.2%）** | 严格区分实测硬件、未披露项标记、与非全文受限文献 |
+| **汇总 (Total Coverage)** | **覆盖 F / F1 / F2 / A / Q / M / T + 效率算力 8 大方向** | **170+** | **98** | **93（占 94.9%）** | **5（占 5.1%）** | 严格区分实测硬件、未披露项标记、与 5 篇非全文受限文献 |
 
 ---
 
@@ -181,3 +181,4 @@
 | **C7** | 全目录 Stage 1 文件 | 大量文档内残留本机盘符绝对路径 `file-URI`（跨机失效） | **100% 重写并替换为干净仓库相对路径**（`./...`、`../../...`、`../../../pointcloud_lab/...`） |
 | **C8** | 四阶段动态元数据核对 | 原 `P14 DITR` / `P22 CloudMamba` 标为预印本；原 [02_论文检索范围与遍历记录](../sensor_heterogeneity_202611/02_论文检索范围与遍历记录.md) `IPFP` 仅限早期摘要 | 复核 `export.arxiv.org` 最新元数据更新 **`P14 DITR` 为 `3DV 2026` 录用**、**`P22 CloudMamba` 为 `AAAI 2026` 录用**；确认 **`P78 IPFP` 录用于 `CVPR 2026`** 并补实“深度反投非对齐图特征入 3D + 测时纯 3D 推理”机制（保留具体数值待读 PDF 标注） |
 | **C9** | 四阶段 arXiv 编号误匹配拦截 | 检索候选曾触及误配 arXiv 编号 `2502.12009`（实为社交媒体新闻领域论文）及 `LION / LRS4Fusion / Voxel Mamba` 尚无官方会注 | 抓取正文核验时第一时间**彻底剔除误编号 `2502.12009`**，严禁混入正文；且严格按 arXiv API 元数据将未挂会议注释之 `P63/P64/P75` 降标为 `arXiv 预印本` |
+| **C10** | 五阶段 CVPR PDF 补读与官方源码深入审计 | 原 11 篇受限非全文文献中含 6 篇 CVPR 2025/2026 缺实测硬件/消融；`B26–B31` 核心算法缺官方代码级张量形状与 Bug 风险核验 | 补齐 **`P65 CamPoint`, `P69 DAR-TR-PEFT`, `P78 IPFP`, `P94 GeoID`, `P97 SAG-GNN`, `P98 MORE-STEM`** 6 篇 CVPR OpenAccess 完整 PDF 全文精读（全文占比 **`87->93` 篇 (`94.9%`)**，仅剩 **`5` 篇 (`5.1%`)**：`P31, P60 [OpenReview 134B 非 PDF 拦截], P61, P95, P96`）；同步精读 **`EZ-SP, BFANet, IGLOSS, NTN, SEPatch3D, ALGM, SpaceCache, DynMM, DiveUp`** 官方开源代码，揭示 `ALGM` `sqrt(1296)=36` 隐式错折、`BFANet_SegHeader K=1` Softmax 退化、`SpaceCache float64+TF32 / bs=1`、`NTN get_ringID` 顺序敏感等实装工程陷阱（详见 [16](./16_efficient_fusion_and_resource_optimization.md) §4.5 与 [17](./17_deep_mechanisms_propagation_and_open_problems.md) §3.4） |
