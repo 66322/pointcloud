@@ -9,7 +9,7 @@ import sys
 import time
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
-from .phase4_methods import (DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
+from .phase4_methods import (AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, AUTONOMOUS_LITE, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
                              RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 from .training_protocol import METHODS, validate_protocol
 
@@ -119,6 +119,9 @@ def main():
         from .raw_cache import attach_raw_cache
         read_rgb = args.method not in POINT_ONLY_METHODS or distilling
         upstream = git_state(paths["ditr_root"])
+        if args.method == "autonomy_a_sync" and (upstream["sha"] != paths["expected_upstream_commit"]
+                                                 or upstream["dirty"]):
+            raise ValueError("A1 requires the clean registered DITR v1m1 source")
         cached = attach_raw_cache(dataset, paths.get("decoded_train_cache") if read_rgb else None,
                                   split="train", upstream=upstream)
         if protocol.get("proposal_inputs"):
@@ -196,6 +199,24 @@ def main():
             policy.dropped = resume_checkpoint.get("cameras_dropped", 0)
             del resume_checkpoint
         total_attempts = len(loader) * protocol["epochs"]
+        point_initialization = None
+        if args.method in FRESH_POINT_METHODS:
+            point_initialization = {"kind": "random", "seed": protocol["seed"],
+                                    "family": "litept_s" if args.method in AUTONOMOUS_LITE or "_litept_" in args.method
+                                    else "ptv3" if args.method in AUTONOMOUS_FUSED or args.method == "b9_fresh_lidar"
+                                    or "_ptv3_" in args.method else args.method}
+        if args.method in {"autonomy_c_transfer", "autonomy_c_frozen"}:
+            parent = Path(paths["autonomy_c0_pt_run"])
+            point_initialization = {"kind": "independent_c0_checkpoint", "run": parent.name,
+                                    "bytes": (parent / "model/model_last.pth").stat().st_size}
+        visual_initialization = None
+        if args.method in AUTONOMOUS_FUSED:
+            key = {"autonomy_dinov3_l": "dinov3_vitl16_weight", "autonomy_dinov2_g": "dinov2_vitg14_reg_weight"}.get(args.method, "weight")
+            visual = Path(paths[key])
+            visual_initialization = {"family": args.method if args.method in AUTONOMOUS_EXTERNAL_VISION else "dinov2_l",
+                                     "basename": visual.name, "bytes": visual.stat().st_size}
+            if args.method in AUTONOMOUS_EXTERNAL_VISION:
+                visual_initialization["source_commit"] = paths["dinov3_commit" if args.method.endswith("v3_l") else "dinov2_commit"]
         write_json(output / "provenance.json", {
             "method": args.method, "protocol": protocol, "created_at": timestamp(),
             "lab_git": git_state(Path(__file__).resolve().parents[1]),
@@ -206,6 +227,8 @@ def main():
             "torch": str(torch.__version__), "gpu_model": torch.cuda.get_device_name(0),
             "initial_checkpoint": None if args.method in FRESH_POINT_METHODS else paths["weight"],
             "physical_gpu": args.gpu,
+            **({"point_initialization": point_initialization} if point_initialization else {}),
+            **({"visual_initialization": visual_initialization} if visual_initialization else {}),
             "external_visual": ({"model": "dinov3_vitl16", "source_commit": paths["dinov3_commit"],
                                  "weight_name": Path(paths["dinov3_vitl16_weight"]).name}
                                 if args.method == "b5_dinov3_vitl16" else None),

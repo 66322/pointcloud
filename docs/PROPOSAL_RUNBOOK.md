@@ -160,6 +160,52 @@ echo "$!" > "runs/_launch/$run/pid"
 
 ## Phase 5 机制对照与逐项回执
 
+### 自主基础网络实验
+
+从独立 Phase 5 检出执行。`prior` 指当前实际使用 GPU 0/1 的前序项目批次。所有实际执行经相同项目锁，预览可在活动训练期间运行。开始正式队列前可选一次真实点云冒烟，已验证的源、权重和配置无需重复冒烟。A1 两个固定权重诊断从 `STAGE1-DIAG-04` 选择，匹配初始化微调用 `STAGE1-A-SYNC`。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_phase5
+git pull --ff-only origin main
+suite=configs/training/phase5_heterogeneous_suite.json
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+bash scripts/start_campaign.sh phase5_autonomy_20261202_r01 --plan "$suite" \
+  --group STAGE1-DIAG-04 --group STAGE1-A-SYNC --group STAGE2-PT-01 \
+  --group STAGE2-FUS-01 --group STAGE4-ARCH-MVP --preview
+bash scripts/start_campaign.sh phase5_autonomy_20261202_r01 --plan "$suite" \
+  --group STAGE1-DIAG-04 --group STAGE1-A-SYNC --group STAGE2-PT-01 \
+  --group STAGE2-FUS-01 --group STAGE4-ARCH-MVP --after "$prior"
+~~~
+
+`STAGE2-FUS-01` 为 B 的共享、单向、双向、梯度隔离和辅助监督。`STAGE4-ARCH-MVP` 追加 C 的点云监督、保护与缺失训练。C-Fast 使用官方 LitePT-S，先取得下文的 LitePT 算子兼容回执。`STAGE4-ARCH-TTA` 和 `STAGE5-ARCH-STF` 共用匹配的训练，分开无 TTA、TTA 和官方 STF 名单。`STAGE2-C-TRANSFER` 将 `autonomy_c0_pt_run` 指向完成的 `b9_fresh_lidar` 训练目录，初始化严格核对状态键、点云头及参数形状。
+
+~~~bash
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
+  --paths configs/paths.local.json --protocol configs/training/phase5_autonomous_training.json \
+  --method autonomy_c --named-condition clean --gpu 0 --after "$prior" \
+  --out "$PWD/runs/autonomy_c_smoke_20261202_r01"
+~~~
+
+`STAGE2-IMG-01` 保持 PTv3 与共同晚融头，实际加载 DINOv2-g 与 DINOv3-L。项目模型入口对原图仅在右下补齐 patch 边界，投影坐标不动，真实图像外点仍排除。DINOv2-L/g 默认 14、DINOv3-L 16。`STAGE2-IMG-02` 比较 2× 双线性整图、同坐标稀疏查询、相对点云量程门以及作者 NAF。相对量程组是几何代理，B13 的光学深度缓冲保留独立。审计保存实际视觉编码调用、有效投影对、特征载荷、采样 CUDA 事件、全量墙钟及分配显存。
+
+| 资源 | `configs/paths.local.json` 中所需字段与条件 |
+|---|---|
+| LitePT-S | `litept_repo`、`litept_commit`，沿用下文官方 `436d048…` 和 ABI 检查。现配置训练点云权重建议与 PTv3 同预算。作者分割权重需独立核对配置和键名后登记正式评测。 |
+| DINOv2-g/14 | `dinov2_repo`、`dinov2_commit`、`dinov2_vitg14_reg_weight`，官方注册架构 `dinov2_vitg14_reg`。已查代码接口的提交为 `7764ea0f912e53c92e82eb78a2a1631e92725fc8`。 [源代码与权重](https://github.com/facebookresearch/dinov2) |
+| DINOv3-L/16 | `dinov3_repo`、`dinov3_commit`、`dinov3_vitl16_weight`，复用现有权重授权和冒烟流程。 |
+| NAF | `naf_repo`、`naf_commit`、`naf_weight`，官方 `naf_release.pth`，已查源码 `37f2dfc180f2de53d98bd601109c0da0dd6b0f43`。需要当前 Torch/CUDA 兼容的 NATTEN。 [官方源码](https://github.com/valeoai/NAF/tree/37f2dfc180f2de53d98bd601109c0da0dd6b0f43) · [权重来源](https://github.com/valeoai/NAF/releases/tag/model) |
+| 待接入视觉与点云候选 | ViT-Up 作者发布的是 S/B 系列，需使用同一基础及 LoRA 权重比较，L 权重仍待取得。INSID3 需固定训练拟合图像划分与正交基协议。SigLIP 2 与 C-RADIOv4 需各自 RGB 归一化及非方形 token 网格适配。VaViT-B 需固定本地代码、分割权重、BEV 点序适配和算子自检。 [ViT-Up](https://github.com/krispinwandel/vit-up#pretrained-models) · [INSID3](https://github.com/visinf/INSID3) · [C-RADIOv4](https://github.com/NVlabs/RADIO) · [VaViT](https://github.com/valeoai/VaViT) |
+| 多数据集 | SemanticKITTI 原生 19 类，固定左图，复用已有真帧与完整目录检查。SemanticSTF 以原生天气和共同九类评测，沿用已有 250 帧证据。Waymo 使用独立数据及转换链路，需真实帧、多相机标定、原始点序及官方标签协议核验。通用网络输入沿用点属性和配置，不推造 ring。 |
+
+SemanticKITTI 自主臂的预览及实跑入口如下。`kitti_visual` 应指实际可读取、与原生 DINOv2-L 结构匹配的作者 DITR 权重。独立 PTv3 参考沿用 `--mode ptv3`，独立 LitePT-S 使用 `--treatment autonomy_lite_only`。已训自主权重用 `evaluate --treatment 对应方法 --weight 该运行的model/model_last.pth`，保留 `--after` 控制。真 CUDA 及真实数据结果均待回执。
+
+~~~bash
+python -m pointcloud_lab.semantic_kitti_benchmark train --treatment autonomy_c --epochs 2 --preview
+kitti_visual=/home/jovyan/zzx/pointcloud_repro/DITR/_weights/semantic_kitti/model_best_compat.pth
+python -m pointcloud_lab.semantic_kitti_benchmark train --treatment autonomy_c --epochs 2 \
+  --visual-weight "$kitti_visual" --gpu 0 --after "$prior" --out "$PWD/runs/autonomy_sk_c_20261202_r01"
+~~~
+
 ### 单模态迁移实验
 
 从独立 Phase 5 检出、已登记 Pointcept 环境和 GPU 0/1 执行。先以锁定上游的官方 DITR 权重测试固定前视池化，结果归类为权重保持的推理干预。两轮同初始化微调使用各自 UNI 组。比较图像、点云和融合结构单因素时可合选 UNI-1/2/3，控制组、兼容权重和正式评测由已有派发器去重。

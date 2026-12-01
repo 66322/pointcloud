@@ -9,7 +9,7 @@ import tempfile
 from types import SimpleNamespace
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
-from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
+from .phase4_methods import AUTONOMOUS_C, BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
 
 
@@ -439,6 +439,17 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         reloaded = build(False)
         load_full_state(reloaded, state)
         torch.testing.assert_close(predictions(reloaded, evidence, amp=amp), expected, rtol=1e-4, atol=1e-4)
+        if method in AUTONOMOUS_C:
+            calls = []
+            encoder = reloaded.backbone.img_enc.register_forward_pre_hook(lambda *_: calls.append(1))
+            missing = dict(evidence, image_mask=torch.zeros_like(evidence["image_mask"]),
+                           lab_capture_point_reference=True)
+            with torch.inference_mode(), torch.autocast("cuda", enabled=amp):
+                fallback = reloaded(missing)
+            encoder.remove()
+            if calls or not torch.equal(fallback["seg_logits"], fallback["point_reference_logits"]):
+                raise RuntimeError("C zero-image route must return the exact point head without encoding")
+            result["missing_image_route"] = {"encoder_calls": len(calls), "exact_point_logits": True}
         return dict(result, status="real_ditr_smoke_ok", method=method, upstream=upstream,
                     points=len(labels), labeled_points=int(valid.sum()), labeled_point_accuracy=correct,
                     amp=amp, strict_reload=True, physical_gpu=gpu,

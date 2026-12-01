@@ -8,10 +8,14 @@ from .common import fresh_dir, read_json, write_json
 from .metrics import confusion, scores
 
 
-def original_point_scores(tester, start=0, *, pre_propagation=False):
+def original_point_scores(tester, start=0, *, pre_propagation=False, point_reference=False):
     import torch
     from pointcept.datasets.utils import collate_fn
 
+    if pre_propagation and point_reference:
+        raise ValueError("Select one aligned point-logit reference")
+    reference_key = ("pre_propagation_logits" if pre_propagation else
+                     "point_reference_logits" if point_reference else None)
     classes = tester.cfg.data.num_classes
     tester.model.eval()
     with torch.inference_mode():
@@ -19,17 +23,19 @@ def original_point_scores(tester, start=0, *, pre_propagation=False):
             frame = pack[0]
             name, labels = frame["name"], frame["segment"]
             probabilities = torch.zeros((len(labels), classes), device="cuda")
-            prior = torch.zeros_like(probabilities) if pre_propagation else None
+            prior = torch.zeros_like(probabilities) if reference_key else None
             for fragment in frame["fragment_list"]:
                 data = {k: v.cuda(non_blocking=True) if isinstance(v, torch.Tensor) else v
                         for k, v in collate_fn([fragment]).items()}
                 if pre_propagation:
                     data["lab_capture_pre_propagation"] = True
+                if point_reference:
+                    data["lab_capture_point_reference"] = True
                 result = tester.model(data)
                 logits = result["seg_logits"].float()
                 probabilities.index_add_(0, data["index"].long(), logits.softmax(-1))
                 if prior is not None:
-                    prior.index_add_(0, data["index"].long(), result["pre_propagation_logits"].float().softmax(-1))
+                    prior.index_add_(0, data["index"].long(), result[reference_key].float().softmax(-1))
             masses = probabilities.sum(-1, keepdim=True)
             if not masses.gt(0).all():
                 raise ValueError(f"Uncovered TTA points in {name}")
@@ -42,7 +48,7 @@ def original_point_scores(tester, start=0, *, pre_propagation=False):
                 if prior is not None:
                     prior = prior[frame["inverse"]]
             row = (ordinal, str(name), probabilities, np.asarray(labels, dtype=np.int64).reshape(-1))
-            yield (*row, prior) if pre_propagation else row
+            yield (*row, prior) if reference_key else row
 
 
 def export_tta(tester, output, samples, condition, identity):

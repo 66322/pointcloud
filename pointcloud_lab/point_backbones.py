@@ -6,7 +6,7 @@ import sys
 from .common import git_state
 
 
-def load_litept(resources):
+def load_litept(resources, *, in_channels=None):
     try:
         checkout = Path(resources["litept_repo"]).resolve(strict=True)
         pin = resources["litept_commit"]
@@ -24,4 +24,4 @@ def load_litept(resources):
         sys.path.remove(str(checkout))
     if not Path(official.__file__).resolve().is_relative_to(checkout):
         raise ValueError("The imported LitePT module differs from the configured checkout")
-    return official.LitePT()
+    return official.LitePT() if in_channels is None else official.LitePT(in_channels=in_channels)

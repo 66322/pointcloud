@@ -1,5 +1,12 @@
 # 两台电脑的当前交接记录
 
+## 自主基线首批接续
+
+- 正常合入 `03e8cb0`。核对 PTv3 已知 Unpooling 同步问题、DITR Table 6、视觉 patch、LitePT 原测试协议及 CR/CR_rec 分母。历史 B 实验、UNI、HET、EFF 保留。 [审查](research/autonomous_baseline_202612/08_ditr_audit_and_existing_expts.md)
+- 新入口含 A1 单处理、B 双专家、C 可选 logits 残差、C-Fast 官方 LitePT-S 接口。自主组静态净增 137 节点，真实 GPU 尚无新回执。最后一次上传为北京时间 2026-12-01 16:18:13，完成 57/695、运行 2 项、待运行 636 项。 [原始上传](../records/server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/progress.json)
+- 本地回归 193 项，191 通过，官方点云和 S/14 权重相关的两项跳过。固定 DITR 源码测试通过，CPU 模拟的 LitePT 接口不代表作者 CUDA 算子测试。
+- 使用独立检出先预览 `STAGE1-DIAG-04` 和 `STAGE4-ARCH-MVP`，通过既有锁接续。核验实际 CUDA、严格恢复、同点 logits 和端到端耗时后再正式比较。C0 转移、官方视觉权重、LitePT 依赖和本地真数据资格在预览中登记。 [命令和资源](PROPOSAL_RUNBOOK.md#自主基础网络实验) · [矩阵](EXPERIMENT_MATRIX.md#自主基础网络竞争实验)
+
 ## 单模态调研与 UNI 检查
 
 - 已合入 `a0cafbe`，复核第 19、20 份文档。B32–B37 与以前的层级提取、池化、时序及原型候选统一映射。最新上传仍为 12 月 1 日 16:18:13 的冻结进度，Phase 4 继续原队列。 [新旧机制映射](EXPERIMENT_MATRIX.md#单模态机制和迁移对照)
@@ -223,9 +230,3 @@ PY
 - records/experiments/<run_id>/：reported_results.json、CSV、用户原始摘录、逐类JSON、带时间的进度快照。
 - records/analyses/：描述性解释、失败与恢复。
 - 每次交接同时更新本文件；公开GitHub仅放轻量证据。完整产物留服务器，凭据不进Git。同步步骤见[GITHUB_SYNC](GITHUB_SYNC.md)。
-
-## 2026-12-01 自主网络基线设计与 2025–2026 文献深化专项 (`survey/autonomous-baseline-202612`)
-
-- **零侵入研究档案目录**：[docs/research/autonomous_baseline_202612/README.md](research/autonomous_baseline_202612/README.md)（严格独立分支管理，零改动 `pointcloud_lab/`、`configs/`、权重或活动中的 `Phase 4 (695)` 服务器队列）。
-- **核心交付**：`P152–P200`（49 篇 2025–2026 前沿精读与初筛全表）、七条研究主线深度报告、DITR v1/v2 25 项源码审查（揭示 4 处上游/实现漏洞及既有实验映射）、12 类候选技术筛选与冲突矩阵、自主网络基线 **`Plan A (DITR-Plus)` / `Plan B (D²EF)` / `Plan C (PCOI-Net 图像可选统一主干)` / `Plan C-Fast`**（全 16 项规格），以及不碰撞既有一百余编号的 **`STAGE1-*..STAGE7-*`** 分阶段规划。
-- **专项续作接手入口**：[自主基线交接文档](research/autonomous_baseline_202612/12_handoff_autonomous_baseline_202612.md) & [16 项核心结论汇总](research/autonomous_baseline_202612/00_research_plan_and_synthesis.md)。

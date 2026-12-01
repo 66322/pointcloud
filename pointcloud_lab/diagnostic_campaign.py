@@ -56,6 +56,13 @@ def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None):
                 add(condition, "het_eval", "diag_eval", het_condition=condition)
                 jobs[-1]["method"] = condition
         return jobs
+    if stage == "STAGE1-DIAG-04":
+        for treatment in ("original", "synchronized"):
+            if method in {None, "synchronized", treatment}:
+                add(treatment, "het_eval", "diag_eval", het_condition="clean", sparse_unpooling=treatment,
+                    single_augmentation=True)
+                jobs[-1]["method"] = treatment
+        return jobs
     if stage == "EXP-UNI-2-WEIGHTS":
         from .phase4_methods import VISUAL_POOL_METHODS
 
@@ -129,6 +136,10 @@ def command(job, output, by_id):
                        "--out", str(here), "--metrics-only", "--het-condition", job["het_condition"]]
         if "pool_intervention" in job:
             cmd += ["--visual-pool-intervention", job["pool_intervention"], "--propagation-strata"]
+        if "sparse_unpooling" in job:
+            cmd += ["--sparse-unpooling", job["sparse_unpooling"], "--propagation-strata"]
+        if job.get("single_augmentation"):
+            cmd.append("--single-augmentation")
         return cmd
     if task == "view_coverage":
         return base + ["pointcloud_lab.view_coverage", "--paths", str(run_paths),

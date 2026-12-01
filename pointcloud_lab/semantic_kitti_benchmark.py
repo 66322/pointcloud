@@ -125,7 +125,33 @@ def native_worker_budget(requested, batch, observed):
                      "requested_workers": requested, "requested_prefetch_factor": 2, "per_worker_shm_estimate": per_worker}
 
 
-def run(args, root, color_root, source, output):
+AUTONOMOUS_TREATMENTS = ("autonomy_b_shared", "autonomy_b_bidirectional", "autonomy_c",
+                         "autonomy_c_fast", "autonomy_lite_only")
+
+
+def native_autonomous_model(cfg, paths, method, *, training, visual_weight=None):
+    import importlib
+
+    from pointcept.models import build_model
+    import timm
+
+    from .model_init import checkpoint_only_dino_init
+    from .training_models import install_treatment, load_full_state
+
+    api = importlib.import_module("pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
+    with checkpoint_only_dino_init(timm):
+        model = build_model(cfg.model)
+    resources = dict(paths)
+    if visual_weight:
+        resources["weight"] = str(visual_weight)
+    protocol = {"seed": SEED, "camera_dropout": .2}
+    install_treatment(model, api, method, protocol, resources=resources, reloading=not training)
+    if not training:
+        load_full_state(model, cfg.weight)
+    return model.cuda()
+
+
+def run(args, root, color_root, source, output, paths):
     from pointcept.engines.defaults import default_config_parser, default_setup
     from pointcept.utils.env import set_seed
 
@@ -145,6 +171,15 @@ def run(args, root, color_root, source, output):
         "evaluate": False,
     })
     configure(cfg, root, color_root, args.mode, args.limit)
+    display_mode = args.mode
+    if args.treatment:
+        from .phase4_data import configure_phase4_data
+
+        cfg.model.backbone.dinov2_frozen = False
+        for split in (cfg.data.train, cfg.data.val, cfg.data.test):
+            configure_phase4_data(split, {args.treatment})
+        if args.treatment == "autonomy_lite_only":
+            display_mode = "ptv3"
     cfg = default_setup(cfg)
     if training:
         # Full training is one pass per registered epoch under the pinned scheduler.
@@ -159,6 +194,12 @@ def run(args, root, color_root, source, output):
             raise ValueError("Native single-GPU adapter requires the pinned default trainer")
 
         class NativeTrainer(Trainer):
+            def build_model(self):
+                if not args.treatment:
+                    return super().build_model()
+                return native_autonomous_model(self.cfg, paths, args.treatment, training=True,
+                                               visual_weight=args.visual_weight)
+
             def build_train_loader(self):
                 return native_training_loader(super().build_train_loader, self.cfg, torch,
                                               build_dataset, point_collate_fn)
@@ -180,7 +221,8 @@ def run(args, root, color_root, source, output):
     from pointcept.engines.test import SemSegTester
 
     frames = validation_frames(root, color_root, args.limit)
-    return stream(SemSegTester(cfg=cfg), frames, color_root, args.mode)
+    model = native_autonomous_model(cfg, paths, args.treatment, training=False) if args.treatment else None
+    return stream(SemSegTester(cfg=cfg, model=model), frames, color_root, display_mode)
 
 
 def main():
@@ -192,6 +234,10 @@ def main():
     parser.add_argument("--gpu", choices=("0", "1"))
     parser.add_argument("--after", type=Path, help="Wait for the registered active GPU campaign to finish")
     parser.add_argument("--weight", type=Path)
+    parser.add_argument("--treatment", choices=AUTONOMOUS_TREATMENTS,
+                        help="Use a native 19-class autonomous baseline")
+    parser.add_argument("--visual-weight", type=Path,
+                        help="Registered compatible DITR checkpoint supplying only its DINOv2-L subtree")
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--batch-size", type=int, default=6)
     parser.add_argument("--workers", type=int, default=16)
@@ -204,6 +250,16 @@ def main():
     if args.action == "train" and (args.mode == "ditr_off" or args.limit is not None):
         parser.error("Train full native splits with DITR or independent PTv3")
     gpu = args.action in {"train", "evaluate"}
+    if args.treatment and (not gpu or args.mode != "ditr"):
+        parser.error("Autonomous treatments use the native DITR dataset/config container")
+    if args.treatment and args.action == "train" and (args.weight or
+            (not args.preview and args.treatment != "autonomy_lite_only" and not args.visual_weight)):
+        parser.error("Fresh autonomous training uses --visual-weight for fused arms and no --weight")
+    if args.visual_weight and (not args.treatment or args.action != "train"
+                               or args.treatment == "autonomy_lite_only"):
+        parser.error("--visual-weight supplies a fused native training arm")
+    if args.visual_weight:
+        args.visual_weight = args.visual_weight.resolve(strict=True)
     if args.split and args.action != "inventory":
         parser.error("--split applies only to inventory")
     if args.limit is not None and args.action == "inventory":
@@ -216,7 +272,8 @@ def main():
         args.weight = args.weight.resolve(strict=True)
     if args.preview:
         print(json.dumps({"action": args.action, "mode": args.mode, "seed": SEED, "upstream_commit": UPSTREAM,
-                          "config": CONFIGS["ptv3" if args.mode == "ptv3" else "ditr"], "epochs": args.epochs,
+                          "config": CONFIGS["ptv3" if args.mode == "ptv3" else "ditr"], "treatment": args.treatment,
+                          "epochs": args.epochs,
                           "batch_size": args.batch_size, "workers": args.workers,
                           "splits": sk.SPLITS, "classes": sk.CLASSES, "limit": args.limit}, indent=2))
         return
@@ -243,7 +300,8 @@ def main():
         if args.limit is None:
             required = ("train", "val") if args.action == "train" else ("val",)
             layout = sk.layout_inventory(root, color, required,
-                                         require_rgb=args.action == "evaluate" or args.mode != "ptv3")
+                                         require_rgb=args.action == "evaluate" or (
+                                             args.mode != "ptv3" and args.treatment != "autonomy_lite_only"))
             if not layout["ready"]:
                 raise ValueError("Incomplete SemanticKITTI data; run inventory with the required splits")
     output = fresh_dir(args.out)
@@ -263,12 +321,13 @@ def main():
                 os.environ["TORCHINDUCTOR_CACHE_DIR"] = str(output / "compile_cache")
                 sys.path.insert(0, str(source))
                 os.chdir(source)
-                result = run(args, root, color, source, output)
+                result = run(args, root, color, source, output, paths)
             elif args.action == "inspect":
                 result = inspect(root, color, args.limit)
             else:
                 result = sk.layout_inventory(root, color, args.split or tuple(sk.SPLITS), require_rgb=args.mode != "ptv3")
-            result.update(experiment="EXP-HET-P2-SK", action=args.action, mode=args.mode, seed=SEED,
+            result.update(experiment="EXP-HET-P2-SK", action=args.action, mode=args.mode, treatment=args.treatment,
+                          visual_weight=args.visual_weight.name if args.visual_weight else None, seed=SEED,
                           execution=lab, upstream=upstream if gpu else None, weight=str(args.weight) if args.weight else None,
                           physical_gpu=args.gpu, wall_seconds=perf_counter() - started)
         write_json(output / "summary.json", result)

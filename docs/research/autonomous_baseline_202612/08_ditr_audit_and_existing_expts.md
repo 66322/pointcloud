@@ -1,5 +1,15 @@
 # 主线六专题报告与工程审计：DITR v1/v2 架构 25 项全口径审查及既有实验映射
 
+## 合入复核的证据分类
+
+| 观察 | 类型 | 本轮处理 |
+|---|---|---|
+| 反池化稀疏与普通特征不同步 | PTv3 已知上游 Bug | 单因素 A1，比较固定权重和微调 |
+| 原始顺序覆盖与论文多视角平均的记述 | 论文、运行配置与实现差异 | 复用 B23、EXP-L1 和重叠分层 |
+| max 聚合、缺失填零、室外不加可选遮挡筛选 | 实现设计选择及可分析边界 | 复用 B25、B33、B13，比较当前数据影响 |
+| 缺失训练的类别下降、位置偏置与吞吐 | 观察与待验证解释 | 同协议评测，梯度和性能使用直接计量 |
+
+
 > **所属专题**：`docs/research/autonomous_baseline_202612/`
 > **对应任务书要求**：第四章主线六（全部 **25 项设计维度 × 每项逐一回答 8 问**）& 第九章第 `10、11` 项（DITR 官方代码审查报告 + 既有实验/B 编号/新方法完整对应关系）
 > **核查证据基准**：
@@ -13,10 +23,10 @@
 ## 一、DITR 25 项核心架构与源码实现逐条审查（每项严格回答 8 问）
 
 ### 1. 数据读取与数据预处理
-1. **原作者为何采用该设计**：直接复用 Pointcept `DefaultDataset` 框架与离线索引 `.pkl`（`nuscenes_infos_10sweeps_*.pkl` / 路径替换），按单样本 `get_data(idx)` 动态读盘解码原始图像和 `.bin` 点云，避免预处理保存庞大解压张量占用数 TB 磁盘（[nuscenes.py L31–113](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/nuscenes.py#L31-L113)）。
+1. **原作者为何采用该设计**：直接复用 Pointcept `DefaultDataset` 框架与离线索引 `.pkl`（`nuscenes_infos_10sweeps_*.pkl` / 路径替换），按单样本 `get_data(idx)` 动态读盘解码原始图像和 `.bin` 点云，避免预处理保存庞大解压张量占用数 TB 磁盘（[nuscenes.py L31–113](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/nuscenes.py#L31-L113)）。
 2. **原论文是否验证替代方案**：仅对比了室内 ScanNet200 预抽样 `6` 帧 vs `10` 帧及 `eq.dist.` 等距 vs `random` 抽帧（`Tab. 9`）；室外未验证时序历史流或多视角同步增强。
 3. **原论文消融说明了什么**：`Tab. 9` 证明室内采用时空等距抽样 `10` 帧可带来更大覆盖率并超越随机抽帧（`41.2 vs 40.5`）；而室外始终假设“当前关键帧所有物理相机必在位且同步可用”（`v2` Sec.4.2）。
-4. **存在哪些理论/代码/实测局限**：① **隐蔽硬件耦合**：`nuscenes.py L109` 直接 `np.stack(images, axis=0)`，**强制要求同一帧所有相机高宽严格一致且总数为固定常量**；② **未读取历史图像**：索引命名叫 `10sweeps` 但 `L64–67` 仅读关键帧点云并忽略 sweeps 影像；③ **数据增强跨模态错配风险**：在独立图像与点云增强路径下仅用 torchvision `BoundingBoxes` 边界盒传递坐标（[utils.py L114–129](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/utils.py#L114-L129)），无法执行精确扇区跨模态成对置换，且 `assign_image_feat` L60 注释自认存在缩放越界凑合修补（`temporary fix... out of bounds due to rounding`）。
+4. **存在哪些理论/代码/实测局限**：① **隐蔽硬件耦合**：`nuscenes.py L109` 直接 `np.stack(images, axis=0)`，**强制要求同一帧所有相机高宽严格一致且总数为固定常量**；② **未读取历史图像**：索引命名叫 `10sweeps` 但 `L64–67` 仅读关键帧点云并忽略 sweeps 影像；③ **数据增强跨模态错配风险**：在独立图像与点云增强路径下仅用 torchvision `BoundingBoxes` 边界盒传递坐标（[utils.py L114–129](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/utils.py#L114-L129)），无法执行精确扇区跨模态成对置换，且 `assign_image_feat` L60 注释自认存在缩放越界凑合修补（`temporary fix... out of bounds due to rounding`）。
 5. **触发条件**：异构相机分辨率/数量数据集（Waymo `1280 vs 886`、ScanNet++ 双相机）、相机硬件缺帧场景、剧烈跨模态增强设置。
 6. **2025–2026 新解法**：`P168 IAL PieAug` 同步极坐标切片对换增强（单步提升 `+4.4 mIoU`）；`P161 Utonia` `Granularity Rescale` 与 `Causal Modality Blinding`；本文主线四提出的 `UnifiedSample` 变长度 `images` 列表契约。
 7. **处置裁决**：**保留骨架 + 替换数据契约与同步增强**（保留 `unmix3d_offset` 兼容，重写 `np.stack` 为支持 $V=0\dots N$ 与异构高宽的 Ragged 契约，引入 `PieAug` 对照）。
@@ -26,9 +36,9 @@
 
 ### 2. 图像输入及图像分辨率设置
 1. **原作者为何采用该设计**：由于 DINOv2 在 `518×518`（约 `37×37 ≈ 1369` 个 `14×14` patch）分辨率下完成高分自监督预训练，作者将各类数据集图像保持长宽比缩放使 Patch 数接近训练规模：nuScenes `378×672` (`27×48 = 1,296` tokens)、Waymo `308×672`、SemanticKITTI `378×1246`（因极宽长宽比刻意保住纵向 27 patch 而放宽总体 tokens，见 `v2 Appendix A`）、ScanNet `420×560`、S3DIS `518×518`。
-2. **原论文是否验证替代方案**：仅在 Waymo 代码层为适配 `np.stack` 把前三路 `1920×1280` 粗暴上端裁切掉 `394` 行（`SKIP_IM_ROWS = 1280 - 886`，[waymo.py L90–94](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/waymo.py#L90-L94)）再统一压至 `308×672`；未对更高输入分辨率（如 `518×924`）或去裁切编码作系统消融。
+2. **原论文是否验证替代方案**：仅在 Waymo 代码层为适配 `np.stack` 把前三路 `1920×1280` 粗暴上端裁切掉 `394` 行（`SKIP_IM_ROWS = 1280 - 886`，[waymo.py L90–94](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/waymo.py#L90-L94)）再统一压至 `308×672`；未对更高输入分辨率（如 `518×924`）或去裁切编码作系统消融。
 3. **原论文消融说明了什么**：未设专门的图像分辨率消融表。
-4. **存在哪些局限**：① **Waymo 暴力砍顶丢语义**：直接裁掉前相机上方 30.8% 视野，极易砍掉悬臂红绿灯、指路牌与高大树木顶部（[waymo.py L91](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/waymo.py#L91)）；② `378×672` 经过 `patch=14` 下采样仅剩 `27×48` 极低特征分辨率，远景宽不足 14px 的交通锥/行人/自行车特征严重被背景摊混；③ **强依赖等高宽 `np.stack` 批堆叠**，无法处理 ScanNet++ 同帧混合 33MP/手机流。
+4. **存在哪些局限**：① **Waymo 暴力砍顶丢语义**：直接裁掉前相机上方 30.8% 视野，极易砍掉悬臂红绿灯、指路牌与高大树木顶部（[waymo.py L91](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/waymo.py#L91)）；② `378×672` 经过 `patch=14` 下采样仅剩 `27×48` 极低特征分辨率，远景宽不足 14px 的交通锥/行人/自行车特征严重被背景摊混；③ **强依赖等高宽 `np.stack` 批堆叠**，无法处理 ScanNet++ 同帧混合 33MP/手机流。
 5. **触发条件**：nuScenes 远距/微小目标（`35m+`, `bicycle/traffic_cone`）、Waymo 前上空结构、SemanticSTF 超窄 `39.6°` 焦距画面。
 6. **2025–2026 新解法**：`P153 C-RADIOv4` 支持随机多分辨率 + `ViTDet` 局部窗口推理不爆显存；`P154 NAF`（`0.66M / 18 FPS`）与 `P155 ViT-Up`（稀疏亚像素坐标查询）绕开整图强行放大再丢弃空白像素的冗余。
 7. **处置裁决**：**替换** Waymo 硬裁切与固定长宽矩形堆叠；对原分辨率基线保留 `378×672` 作公平对照锚点，同时升级支持保留纵横比 Padding 掩码 + 稀疏高分辨查询（`Plan B/C`）。
@@ -37,7 +47,7 @@
 ---
 
 ### 3. 点云输入及点云属性设置
-1. **原作者为何采用该设计**：完整沿用 PTv3 默认体素化（室外 `5 cm`、室内 `2 cm` 网格采样留单点 `GridSample`）与各数据集传统属性输入：nuScenes 用 `[x, y, z, intensity/255]`（直接丢弃第 5 维 `ring_index`！[nuscenes.py L68–70](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/nuscenes.py#L68-L70)），SemanticKITTI 用 `[x, y, z, intensity]`（`[0,1]` 原始分布），室内 ScanNet/S3DIS 输入 `[x, y, z, RGB, normal]`。
+1. **原作者为何采用该设计**：完整沿用 PTv3 默认体素化（室外 `5 cm`、室内 `2 cm` 网格采样留单点 `GridSample`）与各数据集传统属性输入：nuScenes 用 `[x, y, z, intensity/255]`（直接丢弃第 5 维 `ring_index`！[nuscenes.py L68–70](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/nuscenes.py#L68-L70)），SemanticKITTI 用 `[x, y, z, intensity]`（`[0,1]` 原始分布），室内 ScanNet/S3DIS 输入 `[x, y, z, RGB, normal]`。
 2. **原论文是否验证替代方案**：仅在 `D-DITR` 跨多数据集无监督预训练阶段保留了多源分别映射和各自独立 `BN`；未验证 `intensity` 去除、室内顶点 RGB 遮盲、以及激光线号 `ring_index` 保持的效果。
 3. **原论文消融说明了什么**：未在正文中消融点云输入属性或 `GridSample` 失真对不同数据集迁移的影响。
 4. **存在哪些局限**：① **`intensity` 传感器陷阱**：`P177 MuDDoS (BMVC 2025)` 已定论在不同品牌 LiDAR（如 nuScenes 32 线 vs SemKITTI 64 线 vs SemanticSTF）之间，未经物理标定的 `intensity` 是直接破坏跨雷达泛化的毒药；② **室内顶点 RGB 偷懒风险**：`P161 Utonia (ICML 2026)` 证实默认自带强顶点 RGB 会诱使模型忽略真实几何结构与外部相机特征；③ **丢弃 `ring_index`**：失去同激光扫描环水平几何相邻性线索；④ **单点体素留存截断**：体素降采样直接抛弃同格内其他物理点，在稀疏融合环节诱发对应错位（`P168 IAL`）。
@@ -49,14 +59,14 @@
 ---
 
 ### 4. 图像骨干网络
-1. **原作者为何采用该设计**：选用冻结的 `DINOv2-Reg4`（ViT-S/B/L/g，室外默认 `ViT-g`、室内默认 `ViT-L`），通过无监督海量互联网图像自蒸馏为三维稀少标注点云注入最强语义先验。
+1. DITR 采用冻结视觉编码。论文主表、Table 6 和项目固定的 `semseg-ptv3_dino-L` 权重有各自协议。本项目 DINOv2-L 控制采用带 register 的 ViT-L/14。
 2. **原论文是否验证替代方案**：**是（`v2 Table 6`，不可重新声称为新发现！）**——官方已系统实测对比了 `IN21k ViT-L` (`38.2 / 80.2`)、`AIMv2 ViT-L` (`39.1 / 82.8`)、`SigLIP 2 ViT-g` (`38.1 / 83.6`)、`DINOv2-S/B/L/g` (`40.8/84.2` 最高室外 nuScenes) 以及 **`DINOv3 ViT-L`**（ScanNet200 最高 `42.3`，nuScenes `83.9`）。
-3. **原论文消融说明了什么**：① 通用密集自监督 VFM 远超有监督分类骨干 IN21k（IN21k 在 nuScenes 上甚至劣于纯 PTv3 `80.2 < 80.4`）；② 室内 10 视角下 ViT-L 与 ViT-g 持平而选 ViT-L 省显存；③ **`DINOv3-L` 已在 DITR v2 中被官方证实在同框架内可直接替代 DINOv2**（`+1.1` 室内 / `+0.8` 室外同规模 `L`）。
+3. Table 6 在作者协议中比较 DINOv2-S/B/L/g、DINOv3-L、SigLIP 2 等。室内与室外最佳骨干有别。更换骨干是基础优化与竞争对照。 [DITR Table 6](https://arxiv.org/html/2503.18944v2#S4.T6)
 4. **存在哪些局限**：① 未测试 **2026 多教师凝聚型新 VFM（如 `P153 C-RADIOv4` = SigLIP2 + DINOv3 + SAM3）**；② **`P157 INSID3 (CVPR 2026)`** 首次揭露 DINOv3 虽然线性分高，却带有极其严重的**绝对网格位置偏置**（弱纹理区强绑定画面坐标），未经正交消偏时在做跨视角和盲区原型对应反而逊色；③ **`P158 GeoLoRA (CVPR 2026)`** 指出 DINOv3 在三维遮挡物体上左右手性混淆高达 ~30%。
 5. **触发条件**：当需要向无图盲区传递类原型（依赖语义纯洁度而非像素坐标位置）、处理复杂对称物体及精细物体分割边界（需结合 SAM 级边界）时。
 6. **2025–2026 新解法**：① **`P153 C-RADIOv4-SO400M/H`**（集齐开放概念+密集对应+SAM3 清晰边界）；② **`P157 INSID3` 免训练噪声 SVD 正交消偏投影**修复 DINOv3 位置偏置；③ **`P158` 测地对比微调**方向启发。
 7. **处置裁决**：**保留 `DINOv2-L` 作历史基准锚点**，升级 **`DINOv3-L (+ INSID3 消偏开关)`** 与 **`C-RADIOv4-SO400M`** 作 Plan A/B/C 的新一代双标准 VFM 对照。
-8. **对照验证实验**：在统一 `LitePT-S / PTv3` 下受控对比 `DINOv2-L` vs `DINOv3-L` vs `DINOv3-L + INSID3消偏` vs `C-RADIOv4-SO400M`。
+8. 固定点云主干、融合位置及真实图像画布。DINOv2-L/g 的 patch 为 14，DINOv3-L 为 16。补边后维持原图投影坐标和真实有效范围，patch 网格取 H/patch × W/patch。层级输出和 register 必须按各作者接口提取。 [DINOv2](https://github.com/facebookresearch/dinov2/blob/main/MODEL_CARD.md) · [DINOv3](https://github.com/facebookresearch/dinov3/blob/main/MODEL_CARD.md)
 
 ---
 
@@ -66,14 +76,14 @@
 3. **原论文消融说明了什么**：证明单纯加大纯点云自监督 `Sonata`（3 倍参数 + 海量 3D 数据）仍落后于 `DITR` 融图方案，说明视觉先验极其有效。
 4. **存在哪些局限**：① **严重参数冗余与延迟**：`P159 LitePT (CVPR 2026)` 实证 PTv3 高达 **`67%`** 参数浪费在每个 Attention 块前面重迭冗余的 `xCPE` 稀疏 3×3×3 卷积上，致使 `46.1M / 4.1GB / 51 ms`，严重挤占了多模态系统留给高清图像与大 Batch 的显存资源；② **全 `BN1d` 结构反跨域**：`P177 MuDDoS` 证明全局静态 BN 统计极其畏惧跨雷达迁移与混入零填充空白特征；③ **序列化切块与下采样损失**：`GridSample` 与固定空间填充曲线丢弃细粒度边界并难以向外传递跨块语义（`P165`, `P166`, `P164`）。
 5. **触发条件**：受限于多视角高清图像显存（如双卡 RTX 4090 / A100 训练 `batch >= 6`）、需要纯点云高保底精度（盲区/掉相机）、跨传感器（32线->64线）部署时。
-6. **2025–2026 新解法**：① **`P159 LitePT-S`**（`C-C-C-A-A + PointROPE` 仅 **`12.7M / 2.0GB / 21ms`**，From-Scratch nuScenes `82.2 > PTv3 80.4`、Waymo `73.1 > PTv3 71.3`）；② **`P160 VaViT-B`**（室外纯 ViT 无 SpConv，**`17 ms`** 达 `81.3 no-TTA`）；③ **`P165 FastAdapter`** 锚点修复 `GridSample` 下采样丢失。
+6. 将 LitePT-S 与 PTv3 作为受控主干比较，保留同预算独立纯点云与晚融合对照。作者 `12.7M`、`21 ms` 和 `2.0 GB` 来自 ScanNet 的 Table 2（单 RTX 4090，训练 AMP 开、推理 AMP 关，论文提供优化 CUDA PointROPE）。项目 H800、nuScenes 端到端性能待测。 [LitePT](https://openaccess.thecvf.com/content/CVPR2026/html/Yue_LitePT_Lighter_Yet_Stronger_Point_Transformer_CVPR_2026_paper.html)
 7. **处置裁决**：**保留 `PTv3` 作历史可比锚点（Plan A）**；**自主新架构 Plan B/C 全面替换为 `LitePT-S`（全场景通吃主干）+ `VaViT-B`（室外极速纯 ViT 对照轨）**（严守与 `Utonia/Concerto` 大预训练权重的严格隔离）。
 8. **对照验证实验**：独立从零训练公平比试 `PTv3` vs `LitePT-S` vs `VaViT-B`（纯点云及加同款图像注入，严格报 `no-TTA mIoU`, 参数量, 显存, ms 延迟）。
 
 ---
 
 ### 6. 图像特征提取层级
-1. **原作者为何采用该设计**：仅调用 `self.vit(images)` 取出 DINOv2 **最末一层** Patch 输出（`feat_map: B, CAM, C, H/14, W/14`，外加可选末层 `cls_token` 探索；[dinov2.py L34–43](../../../../ditr_f66d1da_cpu_contract/pointcept/models/point_transformer_v3/dinov2.py#L34-L43)），代码极端简洁且只需传回单一矩阵。
+1. **原作者为何采用该设计**：仅调用 `self.vit(images)` 取出 DINOv2 **最末一层** Patch 输出（`feat_map: B, CAM, C, H/14, W/14`，外加可选末层 `cls_token` 探索；[dinov2.py L34–43](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/models/point_transformer_v3/dinov2.py#L34-L43)），代码极端简洁且只需传回单一矩阵。
 2. **原论文是否验证替代方案**：**是（仅验证了末层 `[cls]` token 加码与否）**——`v2 Tab. 5` 实测把 `[cls]` 塞进 PTv3 自注意力时仅获得微弱室内助益而室外无提升（nuScenes `79.4 < PTv3 79.9`）；**但是原论文完全未对比抽取 ViT 浅、中、深多中间层（Intermediate Blocks）特征金字塔！**
 3. **原论文消融说明了什么**：单纯全局无空间结构的 `[cls]` token 无法替代具备局部坐标关系的特征，且它错误以为将末层特征空间下采样就模拟了多尺度金字塔。
 4. **存在哪些局限**：① **高层语义单层缺失浅中层细节**：ViT 末层聚焦全局语义类别聚簇，高频物质表面切分边界与几何局部部件已大幅平滑损失；② 正如 **`P155 ViT-Up`**（抽取第 `2,4,6,8,10,12` 层状态）与 **`P186 GeoDINO`、`P185 MoBaNet`** 共同揭示，仅靠末层既失边界、又无法过滤单用最后层放大的 DINOv3 空间坐标偏置（`P157`）。
@@ -85,7 +95,7 @@
 ---
 
 ### 7. 图像特征冻结及训练方式
-1. **原作者为何采用该设计**：默认完全冻结视觉模型 `FrozenDINOv2`（设为非 `nn.Module` 且 `@torch.no_grad()` + `vit.eval()`，见 [dinov2.py L55–77](../../../../ditr_f66d1da_cpu_contract/pointcept/models/point_transformer_v3/dinov2.py#L55-L77)），不保存重复权重并极大幅缩减微调显存，防止在较小 3D 训练集上丢失 VFM 的开放语义通用性。
+1. **原作者为何采用该设计**：默认完全冻结视觉模型 `FrozenDINOv2`（设为非 `nn.Module` 且 `@torch.no_grad()` + `vit.eval()`，见 [dinov2.py L55–77](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/models/point_transformer_v3/dinov2.py#L55-L77)），不保存重复权重并极大幅缩减微调显存，防止在较小 3D 训练集上丢失 VFM 的开放语义通用性。
 2. **原论文是否验证替代方案**：原论文正文未对比解冻微调或加 PEFT（LoRA/Adapter）与完全冻结的效果差异。
 3. **原论文消融说明了什么**：证明仅保持完全冻结、不消耗额外 2D 人工标注即可在室内外跨多基准带来稳定且大幅（`+4.3 ~ +7.1`）跃迁。
 4. **存在哪些局限**：① 完全不调整冻结输出在遇到**夜间低光、雨雪散射**以及 **3D 左右对称误判**（`P158`）时毫无自我适应力；② 同时 **`P186 GeoDINO (IEEE TGRS 2026)`** 也反过来给出铁证：**绝对不能盲目全模型微调 VFM (`Full FT`)**，因为全调在跨域上会严重过拟合源域外观甚至跌破纯冻结（`53.25 < 58.13`）——而极轻量几何偏置微调 **`PEFT (6.82M)`** 则大幅领先 (`73.67`)；③ 此外 **`P185 MoBaNet` / `P200 MM-DINO`** 亦警示：加 `31M+` 重型不可控适配器反而使缺失容错暴跌 `-17.95%`！
@@ -97,7 +107,7 @@
 ---
 
 ### 8. 图像与点云的投影关系
-1. **原作者为何采用该设计**：采用标准离线/即时标定矩阵将 3D 坐标 $p_i$ 转换到第 $k$ 个相机针孔坐标并除法归一化成像素浮点坐标 $(u_i^k, v_i^k)$（[utils.py L76–84](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/utils.py#L76-L84)）。
+1. **原作者为何采用该设计**：采用标准离线/即时标定矩阵将 3D 坐标 $p_i$ 转换到第 $k$ 个相机针孔坐标并除法归一化成像素浮点坐标 $(u_i^k, v_i^k)$（[utils.py L76–84](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/utils.py#L76-L84)）。
 2. **原论文是否验证替代方案**：仅对比了各数据集中固定针孔矩阵适配（ScanNet 用相机 6DoF 位姿、nuScenes 用 `sensor2lidar` 求逆、SemKITTI 仅用自拼 `velo2cam2` 近似，`waymo.py` 用预设预处理坐标）。
 3. **原论文消融说明了什么**：未在融合位置外验证投影误差、未在 SemKITTI 验证 `R0_rect` 与双目投影差异。
 4. **存在哪些局限**：① **极度死板假设严格精确针孔与零动态时间偏移**：一旦遭遇颠簸外参微小漂移 (`±1–2°`)、高速移动车辆导致 LiDAR 扫描扇区与相机曝光时间差（[05_track4](./05_track4_dataset_sensor_adaptation.md) Causal #6/#7）或鱼眼广角非针孔模型（KITTI-360 / ScanNet++ 未去畸变流），单一硬投影点坐标立即脱靶；② `semantic_kitti.py L73–74` 直接做简化平移加法近似（若原始文件未经 `R0_rect` 预旋转必须严防轴系微差）；③ 仅靠点中心反投影，未覆盖**体素所有真实物理点及尺度感差异**（`P168 IAL` 已证）。
@@ -109,7 +119,7 @@
 ---
 
 ### 9. 图像可见性判定
-1. **原作者为何采用该设计**：`points2image` 判定规则极其直白：仅要求 `z > 0` 且像素点落入图宽边界 `0 <= u < W, 0 <= v < H`（[utils.py L79–92](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/utils.py#L79-L92)），对室内额外带入传感器原始 `depth` 做 `1m–4m` 距限与 `20cm` 差值裁剪。
+1. **原作者为何采用该设计**：`points2image` 判定规则极其直白：仅要求 `z > 0` 且像素点落入图宽边界 `0 <= u < W, 0 <= v < H`（[utils.py L79–92](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/utils.py#L79-L92)），对室内额外带入传感器原始 `depth` 做 `1m–4m` 距限与 `20cm` 差值裁剪。
 2. **原论文是否验证替代方案**：仅在 `Table 8` 与 `Table 9` 按“是否可见于至少一台相机（% Vis）”分拆统计效果（证实 ScanNet200 不可见亦增 `+5.2` 而 SemanticKITTI 不可见仅 `+0.2`），未验证“边缘半裁切低可信度”、“局部斜视极小角度”或室外点云自生成局部遮挡可见性判定。
 3. **原论文消融说明了什么**：`Tab. 8–9` 本身揭露了 DITR 对盲区特征泛化的严重领域鸿沟（室外几乎无法向不可见长盲区有效泛化），并证实缺图时 `nuScenes` 从 `83.1 -> 37.5`。
 4. **存在哪些局限**：① **二值硬边界切分**：像素刚好踩在 `0` 或 `W-1` 极边缘畸变大边沿时视同完全高清可信；② **未追踪并保留相机编号与重叠数量元数据**：后续在 `assign_image_feat` 中被循环单选吞噬掉“该点到底被 1 台还是 2 台以上相机看到、距离画像中心多近、是否靠近边界”等关键可信线索。
@@ -121,7 +131,7 @@
 ---
 
 ### 10. 遮挡处理
-1. **原作者为何采用该设计**：室内 RGB-D 数据集（ScanNet）拥有传感原生稠密深度图，故作者在 `Appendix A` 与 `utils.py L101–109` 中对比点深度与原生图深度差剔除了 `> 20cm` 遮挡点；**而在室外 `nuScenes / Waymo / SemanticKITTI` 中，[nuscenes.py L103–105](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/nuscenes.py#L103-L105) 与 [semantic_kitti.py L115](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/semantic_kitti.py#L115) 根本没有传入 `depth` 参数（默认 `None`），等同于室外** **`100%` 零遮挡剔除！**
+1. **原作者为何采用该设计**：室内 RGB-D 数据集（ScanNet）拥有传感原生稠密深度图，故作者在 `Appendix A` 与 `utils.py L101–109` 中对比点深度与原生图深度差剔除了 `> 20cm` 遮挡点；**而在室外 `nuScenes / Waymo / SemanticKITTI` 中，[nuscenes.py L103–105](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/nuscenes.py#L103-L105) 与 [semantic_kitti.py L115](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/semantic_kitti.py#L115) 根本没有传入 `depth` 参数（默认 `None`），等同于室外** **`100%` 零遮挡剔除！**
 2. **原论文是否验证替代方案**：室外版本彻底未实施、亦未在消融中对比任何遮挡过滤方案。
 3. **原论文消融说明了什么**：`v2 Appendix A` 显示作者在室内是高度意识到“遮挡误注入”危机的（特地加上 20cm 检查与 `1–4m` 限定），只是因为室外 LiDAR 无现成原生逐像素密深度图而在代码中直接略过了！
 4. **存在哪些局限**：**严重的“前景穿透（Bleed-through Occlusion Contamination）”真实源码缺陷**！正如 **`P193 PointGS (2026) Fig. 1`** 直观揭示且本项目 `B13` 立项诊断的：由于 32 线/64 线激光在车辆栅栏、树干或行人之间点距极大，原本被前车挡住的背景墙/远处电线杆点会顺着几何射线毫不阻拦地穿过稀疏点隙直接打到前景汽车图像里，把大客车的颜色特征贴到后方背景路面上！更糟的是由于雷达和相机存在几十厘米安装位置基线差（Parallax），近距遮挡边缘极其严重。
@@ -133,19 +143,19 @@
 ---
 
 ### 11. 多视角图像特征选择
-1. **原作者为何采用该设计**：**论文正文（`Sec. 3.1`）与官方实际代码（`utils.py`）存在显著图文不符 Bug！** 论文中声称在多相机重复落入区采用 **“随机挑选一个视角（random selection）”** 并宣称随机单选在消融中打败了多视角聚合；然而实际官方源码 [utils.py L56–71](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/utils.py#L56-L71) 采用的却是一个固定顺序循环 **`for j, image_feat_ij in enumerate(image_feat_i): point_image_feat_i[image_mask_ij] = ...`**——**即无论视角质量优劣、畸变多严重，永远由遍历排在最后的相机单方面强行硬覆盖先前相机的特征！（Deterministic Last-Camera Overwrite）**。
+1. 检查论文 §3.1 与固定实现。实际 `utils.py` 按相机顺序覆盖，最后一个有效相机决定点特征。论文描述的相机选择协议与该固定路径分别记录。
 2. **原论文是否验证替代方案**：原论文正文曾顺带一句提及“aggregating from multiple 2D feature maps resulted in inferior performance compared to random selection”，但未公布对应对照表与聚合形式细节；而本项目在 **`EXP-L1`（ten-epoch full 6,019 val）实测推翻**——仅仅把末尾覆盖改成有效多视图均值 **`mean`**，十轮全验证集即稳定比 `control` **`+0.12 pp`**（`82.70% vs 82.58%`，且高价值重型大目标 `construction_vehicle +0.64, trailer +0.45, truck +0.30 pp`）！
 3. **原论文消融说明了什么**：直接启发说明粗糙无区分的均值（可能把靠边畸变极差的像素和正中心高清清晰像素按 1:1 混坏了）不如精选优质视角；但随意末尾单覆盖一样破坏顺序无关性并受遍历序列偏置控制！
 4. **存在哪些局限**：① 代码与论文描述冲突且破坏相机排列不变性（换个相机读取顺序模型预测会变！）；② 硬单选在扫描室内 ScanNet 等多视角高度重叠 scene 上会浪费 90% 优秀侧视角，或倒霉选到全遮挡坏角度（`P187 HAS-KD IOF` 正反证精选高质量视角能拔高教师 `+0.7`）。
 5. **触发条件**：nuScenes 重叠交界带 (`pilot100 ~4.76%`)、Waymo `5.4°` 重叠缘、ScanNet/ScanNet++ 多帧高重复投影区。
 6. **2025–2026 新解法**：**置信度加权集合汇聚（Quality/Geometry-Weighted Set Pooling）**：综合像素距相机边缘距离 $d_{\text{edge}}$、射线正对角度余弦、局部深度一致与冲突风险分数 `CoRiM` 自动给予中心清晰正视视角高权，取代“顺序瞎覆盖”。
-7. **处置裁决**：**彻底废弃并修复**源码的顺序循环硬覆盖 Bug！保持 `mean` 作基础锚点对照（继承 `EXP-L1` 胜绩），在 Plan B/C 中升级为 **置换不变几何-质量加权集合聚合**（自然兼容从 $V=1$ 到 $V=10+$ 任意多视图重叠）。
+7. 复用 B23 与 EXP-L1 比较顺序覆盖、均值以及深度或质量加权。将重叠与非重叠原点分组后再分析。
 8. **对照验证实验**：在叠加 `D0` 相机重叠带重点分层与 ScanNet 多视角子集下，公平对比 `last_overwrite (control)` vs `mean` vs `center_quality_weighted`。
 
 ---
 
 ### 12. 图像特征采样
-1. **原作者为何采用该设计**：直接对降采样 `1/14` 的粗糙特征图用 **`image_coord_ij[:, 1].int(), image_coord_ij[:, 0].int()` 做整数向下取整索引（最近格截断 Sampling）**（[utils.py L69–71](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/utils.py#L69-L71)），连双线性插值都没用。
+1. **原作者为何采用该设计**：直接对降采样 `1/14` 的粗糙特征图用 **`image_coord_ij[:, 1].int(), image_coord_ij[:, 0].int()` 做整数向下取整索引（最近格截断 Sampling）**（[utils.py L69–71](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/utils.py#L69-L71)），连双线性插值都没用。
 2. **原论文是否验证替代方案**：正文 `Sec. 3.1` 宣称对比过双线性插值且实证直接整除最近 Patch 优于对粗糙图做 Bilinear（注：本仓库两轮早期微测 `bilinear` 反比最近邻略高 `+0.16 pp`，十轮下仍待严谨对齐）。
 3. **原论文消融说明了什么**：直观揭示**直接对低分 `1/14` VFM 图强做愚蠢的双线性插值并不能发明出丢失的高频边界**——甚至可能把前后物体的两块极高方差深层 Patch 向量在空气间隙里“线性杂交出一个四不像”！
 4. **存在哪些局限**：**但这并不等于 `int()` 粗格子采样是对的！** ① 一个 `14×14` patch 在 30–50m 外对应一整张宽几十厘米的空间网兜，最近邻整除令细长交通杆/行人边缘呈现严重锯齿块错分；② 为什么直接 Bilinear 效果也不够好？因为 **`P154 NAF`** 和 **`P155 ViT-Up`** 在 2026 年精准回答了这个两难——真想要亚像素连续精采，必须靠**高分辨率原生 RGB 浅层局部引导核 + ViT 多中间层非均匀坐标查询隐式解码**，而不是傻傻对末层格子插值！
@@ -157,7 +167,7 @@
 ---
 
 ### 13. 不可见点的特征表示
-1. **原作者为何采用该设计**：在 `assign_image_feat` L50–54 ([utils.py L50-L54](../../../../ditr_f66d1da_cpu_contract/pointcept/models/point_transformer_v3/utils.py#L50-L54)) 中，只要点未落在任何视野，要么设为全局单一可学向量 `missing_feature_embedding`，要么**干脆填为全 `0` 向量 (`new_zeros(N_i, C)`)**，**随后直接与有图点混合送入同一套 `Linear + BatchNorm1d + GELU` 变换！**
+1. **原作者为何采用该设计**：在 `assign_image_feat` L50–54 ([utils.py L50-L54](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/models/point_transformer_v3/utils.py#L50-L54)) 中，只要点未落在任何视野，要么设为全局单一可学向量 `missing_feature_embedding`，要么**干脆填为全 `0` 向量 (`new_zeros(N_i, C)`)**，**随后直接与有图点混合送入同一套 `Linear + BatchNorm1d + GELU` 变换！**
 2. **原论文是否验证替代方案**：代码预留了 `missing_feature_embedding` 接口参数，默认甚至常直接使用全 0；官方正文未给出“显式可见掩码隔离”或“共享-私有分支拆分”的对比结果。
 3. **原论文消融说明了什么**：`Tab. 8` 间接暴露残酷现实——当室外大量点处于恒定不可见域（如 SemanticKITTI 高达 `81.1%` 不可见点），混着全 0 特征经过相同层往外推，最终对不可见点仅仅提升了 `+0.2 pp`（`68.1 -> 68.3`）；而本项目 **`EXP-D0`**（同权重干预）揭示在 6->0 全黑掉线时 `inv` 同样狂崩 `-27.23 pp`，表明网络主通道已依赖并被图像零/缺失分布强行同化！
 4. **存在哪些局限**：① **破坏性污染 `BN1d` 运行统计与激发截断**：全 0 特征向量经带偏置的 `Linear -> BN1d -> GELU` 绝对不是 0，而变成一个到处乱跑的常偏移噪声，并且与正常视觉点一起进入批归一化直接扯歪批次均值与方差（`B25` 与 `P177 MuDDoS` 已反复确认这一点，仓库 `valid_pool/both` 曾更曝出 CUDA `Non-finite loss` 历史异常！）；② **违背 `P182 CBC-SLP` 定理 1**：可见点具备强图像纹理而不可见点无图信息，强拉共用统一相加入口既伤有图上限也伤无图下限。
@@ -169,24 +179,24 @@
 ---
 
 ### 14. 图像特征多尺度池化
-1. **原作者为何采用该设计**：见 [point_transformer_v3m1_image.py L136–139](../../../../ditr_f66d1da_cpu_contract/pointcept/models/point_transformer_v3/point_transformer_v3m1_image.py#L136-L139) 与代码审查结果：提取出点级单层视觉向量 `X^2D` 后，伴随点云编码器每次空间网格池化，**调用基于 0 初始化索引的 `reduce="max"`（最大汇聚）同步降采样构造所谓多级图像金字塔特征 $\{X_l^{\text{2D}}\}$**。
+1. DITR 将点上视觉向量随空间层次做逐通道 max。缺失视觉通常填零。
 2. **原论文是否验证替代方案**：仅在论文里顺带选用 max pooling 适配 PTv3 `GridPooling` 的结构镜像（并未将 `max` vs `mean` vs `attention pool` 列作重点消融表对比）。
 3. **原论文消融说明了什么**：`Tab. 5` 显示在最深和各层全部接入这些下采样图像金字塔能显著比单一末层在室内涨分（ScanNet200 `41.2 vs 40.1`）。
-4. **存在哪些局限**：**源码存在极隐蔽的三重真实 Bug / 数学缺陷！**
-   - **Bug 1（负值特征直接惨遭 0 截断：`reduce="max"` Zero-Init Clamp）**：DINOv2 原始连续激活通道值天然有正有负！而当一个体素格子或者缺失填零的点混在一起做 `0`-initialized max-reduce 时，只要某个维度全部投影点恰为负数，经过与 `0`（或无图点 0 向量）取 max 会硬生生被强行斩断清零为 **`0.0`**，直接把 DINO 特征空间里半壁负半轴语义分布摧毁（见本仓库既有源码审查 `B33` 揭示与合成张量实证！）；
-   - **Bug 2（无图零向量拉低均值/强污染）**：若用普通 mean 而未剔除不可见零向量，会随体素内几个无图点把有图特征强行稀释变小；
-   - **Bug 3（高范数异常点 `max` 统治整个体素）**：DINOv2 若偶有某高范数伪影（或某几个错误前景穿透噪点），max-pool 会把这唯一一根有毒像素信号放大成代表整个 3D 粗体素的统治特征！
-5. **触发条件**：越往深层 coarse 体素走越严重（如 `dec3/dec2` 体素边长高达数分米甚至米级，内部同时包含有图与无图、正景与负背景混合点）。
+4. 待检验机制与源码行为分列。
+   - 混合有图和无图点时，零填充值会截断全负的有效通道。全有效组的普通 max 与掩码 max 应一致。
+   - 普通均值会受到无图点填充值和数量影响。该行为只适用于明确选用普通均值的实验组。
+   - max 可能由高响应点主导。高范数、标签混杂与实际错误需要独立统计。
+5. 同协议检查全有效、全无效、部分可见与多级支持数。
 6. **2025–2026 新解法**：**仅对有效且未遮挡通过点 (`mask == 1`) 执行掩码均值池化（Masked Mean）或信任权加权汇总（`P168 IAL GTF` 全物理点平均 + `SPE` 尺度嵌入）**，并在通道初始化中使用 `-inf` 规避负数截断后再将无任何有效覆盖点块的权重置掩蔽 `0`。
-7. **处置裁决**：**立即修复并用 `Masked Mean / 信任加权汇总` 替换掉破坏负通道的 0 初始化 `max-pool`**（`B33` 重点验证项！）。
-8. **对照验证实验**：在全同参数下仅替换该行汇聚代码 (`B33.1`: `原 zero-init max` vs `-inf max` vs `naive mean` vs `valid-masked mean` vs `可信度加权`)，对比 `dec3/dec2` 深层特征质量与整体 mIoU。
+7. 复用 B25/B33 与 `EXP-UNI-2-WEIGHTS`，聚合本身保持权重形状。
+8. 固定权重干预与相同初始化微调分别登记。
 
 ---
 
 ### 15. 点云编码器
 1. **原作者为何采用该设计**：维持完全原始 PTv3 编码器架构（Stages 0–4 五级网格池化 + 序列化窗口注意力 + `xCPE`），核心考量在于**完全兼容纯点云预训练 weights，无需修改编码器输入接口**（参见本仓库主线三对 DITR 原文设计动机分析）。
 2. **原论文是否验证替代方案**：**是（`v2 Tab. 5` 验证了“Before 3D encoder”极早融合与“Between two 3D enc-dec”方案）**——在 PTv3 之前就塞图 (`MVPNet/DVA` 法) 结果劣于 DITR 解码注入（ScanNet200 `40.1 < 41.2`，nuScenes `82.3 < 83.1`），由此作者放弃修改编码器内部，全面锁死编码器零图运行！
-3. **原论文消融说明了什么**：`Tab. 5` 确实说明了**粗暴在首层点输入前直接把图像向量往未保护的 PTv3 编码器里一加，反倒比不上在解码端分阶段加入**（这恰好被 `P169 DA-FSS (2026)` 揭开的 VLM 语义梯度主导破坏早期几何学习完美解释！）。
+3. DITR Table 5 比较不同注入层。梯度主导和点云可塑性是另外的假设，需要测量可训练参数梯度和独立分支表现。
 4. **存在哪些局限**：① **因保护编码器而导致的“编码感官全盲”**：由于整个编码器 stages 0–4 从头到尾根本看不见一个视觉线索，当点云在远距（如 45m 外仅 3–4 个孤立散点）物理几何已经分不清是公交车、卡车还是建筑物立面时，PTv3 编码压缩阶段就已经早早把这些点的局部上下文糊进背景体素特征里，等到解码末期再补救注图已经迟了一半！② PTv3 编码器 `xCPE` 过重且使用 `BN1d` 不利于跨传感器（`LitePT`、`MuDDoS` 已破局）。
 5. **触发条件**：远距离极稀疏目标（DITR Appendix C Fig.11 可见典型远距误判）、跨雷达线数泛化、需要编码层全球共享上下文传播至盲区时。
 6. **2025–2026 新解法**：① **`P159 LitePT-S`** 替换冗余的 PTv3 编码器（`12.7M / 2.0GB`，保留 `C-C-C-A-A` 前几何后全局）；② **在不破坏纯几何可塑性前提下打通编码器融合瓶颈**：路线一为 **`Plan B` 双专家解耦**（编码期保留纯粹纯 3D 几何专家分支不被篡改 + 并联中深层多模态语义专家 via `stop-grad`，规避了 DITR Tab.5 直接混入首层掉分的灾难！）；路线二为 **`P170 IPFP`**（把少量过滤 5% 视觉精粹点作为物理点拼进空间共享主干并随丢弃训练，KITTI `+2.5`！）；路线三为 **`Plan C`**（先用蒸馏锻造独立强点云编码器并在中后阶段零初始化注入控制融合残差）。
@@ -199,11 +209,11 @@
 1. **原作者为何采用该设计**：对称复用 PTv3 四级 `Unpooling + BlockSequence` 解码阶段（从最粗 `dec3` 到最细 `dec0`），逐级上采样并与编码器跳过连接特征及同尺度投影图像向量相加（`v2 Eq. (1)`）。
 2. **原论文是否验证替代方案**：仅对比了全部解码层都加 vs 仅最后一级解码块 vs 解码输出后才融合（`v2 Tab. 5`）。
 3. **原论文消融说明了什么**：`Tab. 5` 证明全解码四级全注入比仅末端解码块在室内 ScanNet200 高 `+1.1 pp` (`41.2 vs 40.1`)、室外 nuScenes 高 `+0.6 pp` (`83.1 vs 82.5`)；同时本项目 **`EXP-D0`**（`24` 帧同权重拆层干预）进一步定量揭露出：**`unpools[0] = dec3` 最粗级独自承担了全网绝大部分视觉传播底座**（单保留 0 级即可稳住 `74.07%`、`inv -0.48 pp`，而唯独删掉 `dec3` 即 `drop0` 导致 `inv` 猛跌 `-26.29 pp`、总分跌至 `69.62%`；相比之下移除更细层 `drop2/drop3` 仅降到 `80.39%/80.42%`）。
-4. **存在哪些局限**：① **严重依赖 `Unpooling` 顺次放大而不保护高频亚体素细节**（见 **`B33.2`**）；② **重要源码 Bug**：在 [point_transformer_v3m1_image.py L182–194](../../../../ditr_f66d1da_cpu_contract/pointcept/models/point_transformer_v3/point_transformer_v3m1_image.py#L182-L194) 实现的 `Unpooling` 修复图像相加后，**完全未刷新 `parent.sparse_conv_feat` 稀疏卷积张量缓冲指针**，导致每个解码 Stage 开头的稀疏卷积位置编码 `xCPE` 直接读进并反复混合“来自编码器的未加图像特征的过期 Skip Tensor”！
+4. **已知上游实现问题**。PTv3 v1m1 反池化更新 `parent.feat` 时未同步 `parent.sparse_conv_feat`。维护者于 2025-04-15 确认 v1m2 已修复，v1m1 保留以兼容预训练。DITR 固定代码的附加视觉残差也经过这条反池化路径，下一层 CPE 可能读取旧稀疏特征。 [PointTransformerV3 #149](https://github.com/Pointcept/PointTransformerV3/issues/149)
 5. **触发条件**：全层级解码特征重构阶段、细微边界物体以及跨体素池化/反池化恢复节点。
-6. **2025–2026 新解法**：① 用 **`LitePT`**（已去除冗余且惹祸的逐层 `xCPE`，并在浅解码层用简洁干净 SparseConv）自然免疫上述 `sparse_conv_feat` 指针不同步 Bug；② 配合 **`P165 FastAdapter`** 与 **`P164 SPCNet`** `0.24M` 序列化超点交互刷新解码传播；③ 解码多层之间建立语义残差与深度辅助校验（参考 **`B32` `D-FINE / OverLoCK`** 与 **`P185 MoBaNet`** 难样本辅助头）。
-7. **处置裁决**：Plan A 须**率先修复 `sparse_conv_feat` 不同步 Bug** 验证真实上限；Plan B/C 转向 `LitePT-S` 清晰解码流 + 轻超点/连续几何残差旁路。
-8. **对照验证实验**：Plan A 单独对照 `原含 Bug DITR Unpooling` vs `刷新 sparse_conv_feat 修复版`，评估浅层解码边缘收敛效率与精度变化。
+6. 核查原下采样索引和稀疏坐标，比较 CPE 读取值与该路径梯度。LitePT、更深语义残差和传播各为独立候选。
+7. 仅 A1 在反池化后同步稀疏张量。A0 保留原行为。
+8. `STAGE1-DIAG-04` 严格加载原权重。`STAGE1-A-SYNC` 匹配初始化和微调。充分训练根据同协议独立登记。
 
 ---
 
@@ -271,10 +281,10 @@
 1. **原作者为何采用该设计**：完全沿用 PTv3 调度——AdamW 优化器 + `OneCycleLR`（最高 lr 室外 `2e-3`/50ep/batch=12/4% 峰值，室内 `6e-3`/800ep/batch=12/5% 峰值），全程一阶段联合端到端微调所有可用相机图像全程恒常在位（nuScenes 始终 6 图全开！ScanNet200 随机抽 10 图故天然具备一定缺图抗性，见 `Tab. 9` 文本解释）。
 2. **原论文是否验证替代方案**：**是（`v2 Appendix B Tab. 9` 验证了用 6 图还是 10 图随机抽样训练对室内鲁棒性的影响）**，但**室外 nuScenes 训练期间完全没有采用任何相机丢弃、局部图像质量遮挡或阶段解耦训练！**
 3. **原论文消融说明了什么**：`Tab. 9` 亲自给出了最好反差对比：ScanNet 因为每次训练随机抓 `6` 或 `10` 张不同视角图，“被动”地练出了优雅的抗少视图降级曲线（10->1 图从 `41.2 -> 35.7` 仅掉 `-5.5`）；而 nuScenes 因为“每次死塞全部 6 路完美图像”，遇 1 路/0 路瞬间断崖惨崩（`83.1 -> 50.9 -> 37.5`, `-45.6`！）。
-4. **存在哪些局限**：① 传统在单阶段全模态直接强加 `camera_dropout` 已经在本仓库 **`Phase 4 EXP-L1`（十轮全验证集）实测证明会产生明显全模态洁净精度代价**（`82.26% < control 82.58%`，且 `c_veh` 骤跌 `-4.00 pp`！）；② 混训下各支路收敛速度严重不均（VFM 特征瞬间好收敛而 3D 骨架缓慢摸索引发可塑性衰减 `DA-FSS`）；③ 极长训练或跨领域迁移时若同时微调骨干和头易丧失泛化 (`P177 MuDDoS`)。
+4. 历史 `EXP-L1` 的十轮 clean 结果为 `camera_dropout 82.26%`、`control 82.58%`，工程车 IoU 差 `−4.00 pp`。这些是同预算结果观察。梯度方向、尺度及训练轨迹需直接观测，冻结 DINO 参数不接收训练梯度。
 5. **触发条件**：几乎所有部署场景（部分掉图、跨天气退化、长训多域整合、极速收敛）。
 6. **2025–2026 新解法**：① **`P180 ConD`（锁定满血主分支 + 零初始化控制侧微调）** 与 **`P181 RobustSeg`（全师 + 抗缺师双师选择 `FSM` 单学生）**，彻底废除一阶段粗暴 Dropout 妥协；② **`P184 PanDA AMD`** 非对称边/实例遮挡替代漫无目的全局擦图；③ **`P177 MuDDoS`** 两阶段先蒸馏冻主干再微调分类头（`+15 mIoU`）；④ **`P187 HAS-KD ASD`** 免费类最优快照合流。
-7. **处置裁决**：**彻底摒弃“全程 6 路恒定 + 单阶段暴力随机丢图”旧范式**，Plan B/C 转向 **解耦分阶段训练（`Stage A 强点云蒸馏锻造 -> Stage B 冻结/保护 + 零初始化可选条件融合 + AMD + MCRM -> Stage C 可选双师蒸馏收口`）**！
+7. 保留完整相机及随机缺失训练对照。冻结、残差和辅助监督分别设臂。
 8. **对照验证实验**：同一网络结构对比 `单阶段恒 6 路` vs `一阶段 camera_dropout` vs `PanDA AMD + MCRM` vs `ConD 两阶段冻结控制`。
 
 ---
@@ -285,14 +295,14 @@
 3. **原论文消融说明了什么**：`v2` 正文实测单 H100 上（ScanNet200 10 视角 ViT-L）单景延迟由 PTv3 `41 ms -> 76 ms`，显存从 `1.4 -> 5.6 GiB`；而室外 `PTv3` `no-TTA` 其实早已暴跌不少（`LitePT/VaViT` 均揭示 PTv3 非常依赖耗时 TTA 撑起 `80.4` 分数，单遍无 TTA 仅 `78.3~78.9`）。
 4. **存在哪些局限**：① **毫无“推理期无图零延迟短路”机制**：哪怕测试集某台相机黑屏，或者遇到本库既有代码里软门控 `weight=0`，图像 I/O 与沉重 DINOv2 ViT 前向照常全速空转浪费全部时间（`B29` 物理跳过问题！）；② **缺失条件下概率置信度 `ECE` 灾难恶化**（`EXP-D3` 实测 `0/1/3` 路 `ECE` 高达 `7.47% / 5.67% / 5.18%`，极易输出盲目高置信假错判危及实车安全）；③ **面对未见暴雨雪/传感器损坏无法在线自纠**。
 5. **触发条件**：车端低延迟单遍无 TTA 实测、$V=0$ 或部分坏相机推理、恶劣未见测试环境、安全关键自信校准。
-6. **2025–2026 新解法**：① **`Plan C` 物理短路（`V_avail == 0` 自动彻底 bypass 2D 骨干及融合网，直通 `LitePT-S 21ms / VaViT 17ms` 纯 3D 高速线）+ `B29` 视图/块动态短路跳过**；② **`EXP-D3` 已证有效的 `MMA-LTS`（缺失感知局部温度场校准）** 事后零重训压低 `ECE` (`7.47->1.38`)；③ Stage 6 引入无反传 **`P191 D3CTTA`** 与几何 **`P190 GeoID`** / **`P192 TTT-KD`** 在线自修接口。
+6. C 的无图路径可跳过视觉编码和融合修正。实际调用与速度单独测量。EXP-D3 的校准结果限于原观测协议。
 7. **处置裁决**：**全面确立双态评价体系（强制同时报告 `single-pass no-TTA 延迟/mIoU` 与常规 `TTA`），并构建物理可短路 + ECE 校准推理流！**
 8. **对照验证实验**：测量并报告真实 GPU 0/1 上 `batch=1 no-TTA` 端到端毫秒延时（拆解 IO / 2D VFM / 上采样 / 3D Backbone）、`0/1/3/6` 路真实功耗加速比以及 `MMA-LTS ECE` 曲线。
 
 ---
 
 ### 24. 不同数据集适应方式
-1. **原作者为何采用该设计**：为不同数据集各自独立写死完全不同的 Loader 补丁与硬代码（例如 [waymo.py L85–97](../../../../ditr_f66d1da_cpu_contract/pointcept/datasets/waymo.py#L85-L97) 专裁高、`nuscenes.py` 全靠 `np.stack` 固死 6 视角、`semantic_kitti.py` 专连字符串 `.replace("velodyne", "image_2")`），并在 `D-DITR` 中采取“**为每一个独立数据集单开一套专用 BatchNorm 层**”的笨重策略（[ditr_v1_v2_diff.txt L82–84](...)）。同时完全未考虑无标跨域（nuScenes -> SemanticSTF）及混合变焦/双相机系统（PandaSet / ScanNet++）。
+1. **原作者为何采用该设计**：为不同数据集各自独立写死完全不同的 Loader 补丁与硬代码（例如 [waymo.py L85–97](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/waymo.py#L85-L97) 专裁高、`nuscenes.py` 全靠 `np.stack` 固死 6 视角、`semantic_kitti.py` 专连字符串 `.replace("velodyne", "image_2")`），并在 `D-DITR` 中采取“**为每一个独立数据集单开一套专用 BatchNorm 层**”的笨重策略（[ditr_v1_v2_diff.txt L82–84](...)）。同时完全未考虑无标跨域（nuScenes -> SemanticSTF）及混合变焦/双相机系统（PandaSet / ScanNet++）。
 2. **原论文是否验证替代方案**：仅对比了单数据集训练 vs 全 3 室外或全 2 室内联合蒸馏微调 (`D-DITR Tab. 3–4`)；**原论文从未实现一套统一的跨异构相机数量+跨点云密度联合可微网络，也未评测“在 6 相机训练集上训练然后零训练跨库测试在单/少相机极端天气集”的表现！**
 3. **原论文消融说明了什么**：`D-DITR Tab. 4` 显示多库蒸馏仅在 SemanticKITTI 等弱视觉数据集上有小幅反哺 (`69.8`)，nuScenes 上反而比单库略降 (`80.7 vs 80.9`) —— 说明靠硬配每集一套独立 `BN` + 粗糙线性投影难以真正在多源联合训练上产生 1+1>2 协同。
 4. **存在哪些局限**：① 每新增一个数据集就得重改 Loader 张量维度和硬写特殊适配规范；② `np.stack` 无法容纳同批多异构高宽与可变视角数；③ 无领域标签测试时无法选中该切哪个特定数据集专属 BN (`Point-MoE P176` 核心批判！)。
@@ -309,8 +319,8 @@
 3. **原论文消融说明了什么**：`v2` 论文公开了沉重代价：`PTv3 + DINOv2-L`（10 视角）单 H100 推理耗时翻倍 near **+85% (`41ms -> 76ms`)**、单景推理峰值显存膨胀 **`4.0×` (`1.4 -> 5.6 GiB`)**；同时**作者特意对比强调：哪怕只用最袖珍的 `DINOv2 ViT-S`（含 3D 总模型加起来仅 Sonata 一半体积），依然跑赢纯点云大模型 Sonata (`82.8 > 81.7`)！**（证明轻巧 2D 先验完全能打赢参数巨无霸纯点云模型！）。
 4. **存在哪些局限**：① **仓库当前 GPU 约束与真实服务器实测压力**：本项目 `Phase 4 EXP-L1` 在 `batch=6` 下已占用高达 **`17.39–17.40 GiB` allocated VRAM**，全 6,019 帧带 TTA 评测均值端到端高达 `~0.51–0.55 s/frame`（~1 小时一轮评测、6.6 小时训十轮）；一旦再叠加高清图像输入 (`518×924`) 或特征上采样器（`AnyUp/DiveUp`）很容易触及单卡 `24 GB`（RTX 3090/4090）OOM 上限！② `PTv3` `67%` 冗余 `xCPE`（`LitePT`）与全图 `2D` 浪费计算在 90%+ 空白背景区域（`ViT-Up` / `NAF`）。
 5. **触发条件**：所有消费级/工作站显存卡（GPU 0/1 预算内）、高视角/高清辨率输入（Waymo 5 路 1920 级 / nuScenes 6 路）、多数据集大 Batch 并行训练以及面向实车的实时部署。
-6. **2025–2026 新解法**：① 点云端替换为 **`LitePT-S` (`12.7M / 2.0GB / 21ms`, 省 >72% 参数与一半显存)** 或室外专用 **`VaViT-B` (`17ms`, 无 SpConv)**；② 视觉上采样弃用沉重全图 `AnyUp` (`5 FPS`)，采用极速 **`NAF` (`0.66M / 18 FPS`)** 或 **仅算有效投影点查询 `Sparse ViT-Up`**；③ 通过 **`B29` 视图/难度物理硬跳过** 与 **`SpaceCache P28/B28` Stage 3+4 因果重索引缓存**削减时序冗余。
-7. **处置裁决**：**用量化 Pareto 前沿（mIoU vs Latency ms vs VRAM GiB vs Params）全面取代“只看唯一 mIoU”评估标准**；释放出 `LitePT-S` 节约出的 >2GB 显存和一半延迟来供高质量稀疏视觉特征与可信融合发挥！
+6. 竞争方案包括 LitePT-S、VaViT、视觉稀疏查询和实际计算跳过。记录模型、原始数据、CUDA 依赖与端到端计时窗口。
+7. 以匹配协议记录精度、训练和推理耗时、峰值显存与参数量，分别比较图像和点云的调用开销。
 8. **对照验证实验**：每组候选方案（Plan A / B / C / C-Lite）全部严格实测并记录同机（GPU 0/1）下的 **Train Time/ep, Peak VRAM, Params (Total/Trainable), Single-Pass No-TTA Latency (ms), 0-cam Bypass Latency (ms)**。
 
 ---
@@ -320,7 +330,7 @@
 ### 2.1 本项目已有代码改进 vs 上游 DITR 源码审计总结
 经过核查仓库核心源码与实验工程记录（`pointcloud_lab/`, [phase4_full_20261130_r01](../../../records/experiments/phase4_full_20261130_r01/README.md)），目前项目已在 DITR 上游基础上自主补全了许多极其宝贵的探针与底层改造，但同时仍遗留结构性约束：
 1. **已有有效改进**：① 修复了重叠视角强制末路覆盖的问题（引入 `mean` 视角平均并在 10 轮 `EXP-L1` 全验证集取得 `82.70 > 82.58` 确定胜出）；② 已初步介入 `SemanticSTF` 250 帧 `val` 校验适配（[semanticstf.py](../../../pointcloud_lab/semanticstf.py)）与官方 `SemanticKITTI` 序列 08 首帧原生读取对齐检查（[het_p2_sk_native_frame08](../../../records/experiments/het_p2_sk_native_frame08_20261201/README.md)）；③ 建立了 `valid_pool/both` 修补逻辑以规避无图零向量引发的底层 NaN 与偏置，以及 `MMA-LTS` 验证缺失下校准 `ECE` 大幅降低（`EXP-D3`）。
-2. **尚未解决的结构性代码瓶颈**：① 主力训练配置仍绑定在 `PT-v3m1`（含 `46.1M` 参数、全 `BN1d` 与尚未同步 `sparse_conv_feat` 解码隐患）；② 多模态数据管线尚未全面解耦为支持任意 $V \in [0,N]$、异分辨率与 Z-buffer 遮挡剔除的通用格式；③ 尚未引入 2025–2026 级新主干（`LitePT-S / VaViT-B / C-RADIOv4`）、同步增广 `PieAug` 与防伤全态冻结控制路径（`ConD/MCRM`）。
+2. 源码、论文差异与设计选择按页首证据表登记。项目已有原生数据源适配，新增模型边界处理见统一架构协议。
 
 ### 2.2 既有 `Phase 4 (695)`、`Phase 5` 实验体系、`B0–B37` 与 2025–2026 新方法详细对应关系总表
 
@@ -328,14 +338,14 @@
 
 | 既有研究/实验编号 | 所属队列与最新实测状态 | 真实实测数字与关键发现 | 对应 2025–2026 新文献印证与修正解读 | 在新基线 (`Plan A/B/C`) 中的去向 |
 | :--- | :--- | :--- | :--- | :--- |
-| **`EXP-L1`** (`control / mean / dropout / whole_dropout`) | Phase 4 **已完成 10 ep 6,019 全量** (`half / uniform` GPU 0/1 运行中) | `control 82.58%`, **`mean 82.70% (+0.12)`** (`c_veh +0.64`), `camera_dropout 82.26% (-0.32, c_veh -4.00 pp)`, `whole_dropout 82.27% (-0.31, c_veh -3.34 pp)`。 | 印证 **`P169 DA-FSS`** (梯度主导惰性)、**`P180 ConD` & `P181 RobustSeg`** (暴力一阶段 dropout 必损正常态) 与 **`P185 MCRM`**！ | **不再重跑 `control / mean / 传统 dropout` 10 轮！** `82.58 / 82.70` 直接锚定 Plan A 历史上限；改以 `MCRM / AMD / ConD` 替代暴力 dropout！ |
+| **EXP-L1** | 已上传四组十轮 clean。half/uniform 在最后回执运行中 | control 82.58%、mean 82.70%、camera_dropout 82.26%、whole_dropout 82.27% | 记录各组类别变化，梯度主导待直接观测 | 复用符合原预算与测试协议的证据 |
 | **`EXP-D0`** (`no_vision` / 层级干预 / Patch 质量分层) | Phase 4 **已完成 (`24` 帧诊断子集)** | `80.71% -> 31.89% (-48.82 pp)` (`vis -49.54, inv -27.23`)；**`dec3` 几乎独撑 `inv`** (`only dec3 inv -0.48`, `drop0 inv -26.29`)；多标签 patch 负向转移 **`2.90% vs 0.98%`**。 | 揭露极粗 `dec3` 承担全局散布且全图依赖 `f^2D`；多标签粗糙 `14px` patch 边沿正对应 **`P154 NAF / P155 ViT-Up`** 要消除的高频模糊错配！ | 作为核心先验机理保留；提醒 Plan B/C 在最粗瓶颈层加高质传播与高分辨亚像素查询采样 (`ViT-Up/GTF`)！ |
 | **`EXP-D2`** (RGB 反事实擦除与纹移) | Phase 4 **已完成 (`24` 帧子集)** | 中心擦除 **`-25.19 pp`**（固定单视角点 `-27.38`, 多视角 `-2.04`, 不可见 `-0.78`）；类区域擦除 `-2.77 pp`。 | 实证语义对局部高中心视觉高度敏感，支撑 **`B11` 反事实纹理幻觉探针** 与 **`P182 CBC-SLP`** 保护纯 3D 主支路防止视觉一损全损。 | 升级为全阶段通用评估诊断探针（用于检查 Plan B/C 是否比 DITR 明显降低了纯纹移崩塌敏感度）。 |
 | **`EXP-D3`** (`MMA-LTS` 置信校准) | Phase 4 **已完成 (`8+8` 场景/24 帧)** | `Raw -> Missing-aware` 0/1/3/6 路 `ECE`: **`7.47->1.38 / 5.67->0.56 / 5.18->1.09 / 2.99->1.50`**, `NLL` 全线下跌。 | 与 **`P181 RobustSeg / P172 CoRiM`** 风险校准形成双保险。 | 保留 `MMA-LTS` 作零重训推理标准后置校验件，嵌入 **Plan C** 推理末尾阶段并扩展至全验证集。 |
 | **`EXP-D4` & `EXP-B-TIME-ONLINE`** (时序新增覆盖与 322 帧回放) | Phase 4 **已完成 (`6019` 帧 / `8 场景 322 帧`)** | `D4` 全点 `55.57%` (`triple_a 29.21%`)，上帧历史增补可达 **`72.47%`** (`持续掉 39.00%`)；`TIME-ONLINE`: `EMA` 1/3 路 **`+1.82 / +2.22 pp`** (`6` 路 `+0.31`)，但引入 `1066` 个动体误分；源码 `fast_weights (16x16标签转移矩阵)` `-0.025~-0.003 pp`。 | 印证 **`B21 / B22 / B28 SpaceCache`** 与 **`P187 HAS-KD IOF`**——证明静态区域特征缓存/时间记忆在半掉线极佳，但**必须隔离移动动体**，且伪 `16×16` 标签转移阵无效！ | 本项目重于空间结构基线建设：前 4 阶段锁定纯单帧强基线 (`Plan B/C`) 验证干净增益，后续阶段七按 **`B28 SpaceCache` (动静隔离) + 时序 `EMA`** 做干净增补对照！ |
 | **`EXP-HET-D1` & `EXP-HET-P2-SK`** | Phase 5 CPU 基线 **已完成** | SemanticSTF 250 帧覆盖：`全点 7.91% / 原生有效 8.80% / 九共同类 9.62%`；SemKITTI 序列 08 首帧原生核实：`16.18% / 15.04%`。 | 完全坐实 **`SemanticSTF` 超窄视场 + 恶劣退化 + 跨 32->64 线束** 是全集最严峻试金石。 | 零训练即直接纳入 **Stage 5 & Stage 6** 跨数据集零样本及适应核心压力测试靶场。 |
 | **`B1` (上采样 `AnyUp/UPLiFT/DiveUp`) & `B2–B4`** | 已有文献/部分实验定义 (`EXP-B-UP-*`) | 早期两轮探测提示双线性优于最近邻微弱 (`+0.16`)，高清显存吃紧。 | 2026 **`P154 NAF`** (`0.66M / 18 FPS`) 速度完胜 AnyUp (`5 FPS`)；**`P155 ViT-Up`** 揭露外观泄漏病根；**`P157 INSID3`** 与 **`P186 GeoDINO`** 揭露 DINOv3 位置偏置与冻结稳健度。 | 升级保留为 **Stage 2 图像分支赛马 (`NAF` vs `稀疏 ViT-Up + 3D距离门` vs `C-RADIOv4` vs `DINOv3+INSID3`)**，直接避免在慢速 `AnyUp/LoftUp` 上浪费算力！ |
-| **`B5` (换 `DINOv3`) & `B8` (`LitePT` 主干)** | 原拟后续规划 (`EXP-P3-LiteArch`) | 尚未开展 GPU 10/50 轮受控全训实测。 | `DITR v2 Tab.6` 已给出 `DINOv3-L 83.9`；`LitePT CVPR26` (`12.7M/21ms` nuSc `82.2`) 与 `VaViT` (`17ms` `81.3 no-TTA`) 在 2026 已成熟可取代 PTv3；`C-RADIOv4` 同步到位。 | 直接升格为 **Stage 2 & Stage 4 核心底座主战线**（先立牢更轻量迅捷的 `LitePT-S` / `VaViT-B` 独立底座）。 |
+| B5 / B8 / EFF-5 | 已有视觉与点云对照计划及代码 | 新增候选沿用依赖登记与匹配训练 | DITR Table 6 是作者结果。LitePT 公开效率保留 ScanNet / RTX 4090 / AMP 与 CUDA 口径 | 新增 `STAGE2-IMG-01` 和 `STAGE2-PT-01` 固定融合路径与比较预算 |
 | **`B6 / B7 / B27 / B30 / B31`** (`LaCT` / 超点 / 边界护 / 原型) | 已建探索方案 (`EXP-EFF-5`, `EXP-P2-*`) | 尚待 2×2 拆解实证是否正增益。 | **`P164 SPCNet`**（`+0.24M` 序列化超点护边界 `BR 84.23%`）、**`P191 DAPL`**（3 距离分箱原型防漂移）、**`P168 IAL PQG`** 与 **`P166 SADG`** 为这批机理提供了远超旧初稿的坚实数学载体！ | 聚焦精简：并入 **Stage 3（盲区传播与原型匹配独立对照）**，严格用 `2×2` 实验把骨干收益与传播/原型收益拆得一清二楚！ |
 | **`B10–B20 / B25 / B29`** (质量门、对应错位、缺失、短路) | 部分已建框架待测 (`EXP-EFF-1`, `EXP-B-QUALITY`) | 过往普通门控 `gate` 两轮仅 `+0.01 pp`；`valid_pool/both` 曾踩 `Non-finite`。 | **`P172 CoRiM`**（打破冲突必跌迷信，FW 极小化胜 `QMF/PDF`）、**`P173 DFormerv2`**、**`P168 GTF+SPE+PieAug`**、**`P180 ConD` / `P181 RobustSeg` / `P182 CBC-SLP` / `P185 MCRM`** 实现全面机理代际升级！ | 用 2026 顶会升级套件全面取代表现平庸的旧 `Scalar Gate` 与普通单 stage dropout，统一汇聚集成于 **Plan B & Plan C**！ |
 | **`B32–B37`** (第六阶段跨领域深层细化) | `EXP-UNI-1..6` 设计体系 | 待验证理论/机制对照臂。 | 与 **`P155 / P163 / P165 / P175 / P193 / P195 / P197`** 高度合流（例如 `B33` 池化零截断、`B35` 轻修复 vs `CoRiM` 降权、`B37` 层级与原型负间隔拒配）。 | 完美归入统一 `STAGE2–STAGE7` 阶段对应矩阵，复用既有实验口径而不另立冲突编号！ |

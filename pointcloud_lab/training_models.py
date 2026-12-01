@@ -5,7 +5,7 @@ import torch
 from torch import nn
 
 from .interventions import assign_variant
-from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS
+from .phase4_methods import AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, BACKBONE_METHODS, BLOCKED_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS
 from .sampling import LocalTokenAttention, assign_sampled, local_average, point_validity
 from .training_protocol import METHODS, PROPOSAL_METHODS
 from .validity import POOL_INTERVENTIONS, VISUAL_MEAN_METHODS, install_visual_pool
@@ -110,7 +110,12 @@ def install_treatment(model, image_module, method, protocol, *, extract=None, as
         from .image_branch import load_dinov3
 
         backbone.img_enc = load_dinov3(resources or {}, initialize=not reloading)
-    if method in BACKBONE_METHODS and method.endswith("_dinov2") and not reloading:
+    if method in AUTONOMOUS_EXTERNAL_VISION:
+        from .autonomous import load_vision_backbone
+
+        backbone.img_enc = load_vision_backbone(method, resources or {}, initialize=not reloading)
+    if ((method in AUTONOMOUS_FUSED and method not in AUTONOMOUS_EXTERNAL_VISION)
+            or (method in BACKBONE_METHODS and method.endswith("_dinov2"))) and not reloading:
         checkpoint = torch.load((resources or {})["weight"], map_location="cpu", weights_only=False)
         prefix = "backbone.img_enc."
         full = {name.removeprefix("module."): value for name, value in checkpoint["state_dict"].items()}

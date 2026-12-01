@@ -9,7 +9,7 @@ from types import MethodType
 from .common import fresh_dir, git_state, read_json, select_infos, timestamp, write_json
 from .eval_conditions import (HET_CONDITIONS, HET_EXTRA_CONDITIONS, UNIMODAL_DARK_CONDITIONS, condition_description,
                               local_occlusion_description, proposal_condition_description)
-from .phase4_methods import (DEPTH_METHODS, NAMED_ROUTE_METHODS, NATIVE_HOOK_METHODS, RING_METHODS,
+from .phase4_methods import (AUTONOMOUS_FUSED, DEPTH_METHODS, NAMED_ROUTE_METHODS, NATIVE_HOOK_METHODS, RING_METHODS,
                              TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS,
                              RESTORATION_METHODS, UNIMODAL_WEATHER_METHODS, VISUAL_POOL_METHODS)
 
@@ -62,6 +62,10 @@ def main():
                                                      *UNIMODAL_DARK_CONDITIONS, "point_only"))
     parser.add_argument("--visual-pool-intervention",
                         choices=("control", "valid_pool", "valid_mask", "valid_both", *VISUAL_POOL_METHODS))
+    parser.add_argument("--sparse-unpooling", choices=("original", "synchronized"),
+                        help="Paired strict official-checkpoint DITR decoder intervention")
+    parser.add_argument("--autonomous-profile", action="store_true",
+                        help="Measure the first 20 model forwards after five warmup forwards")
     parser.add_argument("--propagation-strata", action="store_true",
                         help="Add separate original-point semantic boundary and depth jump strata")
     parser.add_argument("--instance-strata", action="store_true",
@@ -79,7 +83,7 @@ def main():
     args = parser.parse_args()
     deploy = args.deployment_profile
     if (args.propagation_strata or args.instance_strata or args.archive_paired_predictions) and not args.het_condition:
-        parser.error("Paired propagation evidence uses the full-TTA named evaluation")
+        parser.error("Paired propagation evidence uses a named evaluation condition")
     if deploy and (not args.metrics_only or args.het_condition or args.proposal_condition
                    or args.io_workers or args.prefetch_frames or args.image_cache or args.feature_audit
                    or args.camera_count != 6 or args.pixel_shift_x or args.injection_stages != "all"
@@ -95,9 +99,9 @@ def main():
     if args.resume_temporal and args.ordered_memory_config is None:
         parser.error("Temporal resume requires the saved ordered memory protocol")
     if args.het_condition and (not args.metrics_only or args.camera_count != 6 or args.pixel_shift_x
-                               or args.single_augmentation or args.injection_stages != "all"
+                               or args.injection_stages != "all"
                                or args.counterfactual or args.proposal_condition or args.local_occlusion):
-        parser.error("Phase 5 requires streaming with its registered full-TTA input condition")
+        parser.error("Phase 5 requires streaming with its registered input condition")
     if args.metrics_only and ((not args.trained_run and not args.het_condition and not deploy) or args.ordered_memory_config
                               or args.reference_predictions or args.calibration_samples_per_frame is not None
                               or args.feature_audit):
@@ -131,6 +135,12 @@ def main():
         paths = dict(paths, weight=str(trained_root / "model/model_last.pth"))
         if experiment.get("assignment", "official") != "official":
             raise ValueError("Trained-run evaluation installs its own saved assignment treatment")
+    if args.sparse_unpooling and (trained or args.het_condition != "clean" or not args.metrics_only
+                                   or args.visual_pool_intervention):
+        raise ValueError("Sparse unpooling uses the official checkpoint and clean camera protocol")
+    if args.autonomous_profile and (not trained or not args.het_condition or not args.single_augmentation
+                                    or args.image_cache or not args.metrics_only):
+        raise ValueError("Autonomous timing uses trained weights, identity augmentation and no image cache")
     if args.visual_pool_intervention and (trained or args.het_condition != "only_front" or not args.metrics_only):
         raise ValueError("Same-weight pooling uses the untouched official checkpoint and fixed-front protocol")
     if args.het_condition in UNIMODAL_DARK_CONDITIONS:
@@ -153,7 +163,7 @@ def main():
         raise ValueError("nuScenes proposal metrics require its registered routing strata")
     if camera_calibration and external:
         raise ValueError("SE(3) compensation uses registered nuScenes calibration conditions")
-    native_weather = external and trained and trained["method"] in UNIMODAL_WEATHER_METHODS and args.metrics_only
+    native_weather = external and trained and trained["method"] in (*UNIMODAL_WEATHER_METHODS, *AUTONOMOUS_FUSED) and args.metrics_only
     if args.proposal_condition and not (proposal or native_weather):
         raise ValueError("Named proposal conditions require a proposal-trained checkpoint")
     if proposal:
@@ -184,8 +194,9 @@ def main():
                                  for k, v in (("camera_order", "normal"), ("dx", 0), ("dy", 0))):
         raise ValueError("Official assignment cannot silently apply an intervention")
     upstream = git_state(paths["ditr_root"])
-    if deploy and (upstream["sha"] != paths["expected_upstream_commit"] or upstream["dirty"]):
-        raise ValueError("EXP-EFF-1 requires the clean registered DITR checkout")
+    if (deploy or args.sparse_unpooling) and (
+            upstream["sha"] != paths["expected_upstream_commit"] or upstream["dirty"]):
+        raise ValueError("The fixed-weight intervention requires the clean registered DITR checkout")
     output = Path(args.out).resolve() if args.resume_temporal else fresh_dir(args.out)
     if args.resume_temporal and read_json(output / "status.json")["status"] != "running":
         raise ValueError("Only an interrupted ordered evaluation can be resumed")
@@ -268,6 +279,10 @@ def main():
                 with checkpoint_only_dino_init(timm):
                     if trained is None:
                         model = super().build_model()
+                        if args.sparse_unpooling == "synchronized":
+                            from .autonomous import install_sparse_unpool_sync
+
+                            install_sparse_unpool_sync(model.module if hasattr(model, "module") else model, original)
                         if args.visual_pool_intervention not in (None, "control"):
                             from .training_models import install_treatment
 
@@ -454,6 +469,8 @@ def main():
             "injection_stages": args.injection_stages,
             "single_augmentation": args.single_augmentation,
             **({"visual_pool_intervention": args.visual_pool_intervention} if args.visual_pool_intervention else {}),
+            **({"sparse_unpooling": args.sparse_unpooling} if args.sparse_unpooling else {}),
+            **({"autonomous_profile": True} if args.autonomous_profile else {}),
             "dense_prediction_cache": not args.metrics_only or args.archive_paired_predictions,
             "original_point_pred_cache": args.archive_paired_predictions,
             "propagation_strata": args.propagation_strata,
@@ -496,7 +513,14 @@ def main():
                 nonlocal dino_calls
                 dino_calls += 1
 
-            counter = encoder.register_forward_pre_hook(count_encoder) if args.het_condition in UNIMODAL_DARK_CONDITIONS else None
+            autonomous = bool(trained and trained["method"].startswith("autonomy_"))
+            timing = None
+            if args.autonomous_profile:
+                from .autonomous import AutonomousTiming
+
+                timing = AutonomousTiming(base)
+            counter = (encoder.register_forward_pre_hook(count_encoder)
+                       if autonomous or args.het_condition in UNIMODAL_DARK_CONDITIONS else None)
             if args.het_condition:
                 from .het_coverage import stream_nuscenes
 
@@ -506,6 +530,7 @@ def main():
                 result = stream_nuscenes(tester, paths, tokens, args.het_condition,
                                          propagation_strata=args.propagation_strata, prediction_dir=prediction_dir,
                                          instance_strata=args.instance_strata,
+                                         point_reference=bool(autonomous and hasattr(base, "lab_visual_audit")),
                                          pre_propagation=bool(args.propagation_strata and trained
                                                               and trained["method"].startswith(("b31_", "b37_"))))
                 base = tester.model.module if hasattr(tester.model, "module") else tester.model
@@ -528,7 +553,16 @@ def main():
             fusion = getattr(tester.model, "lab_fusion", None)
             if camera_calibration and fusion is not None:
                 result["fusion_diagnostics"] = fusion.diagnostics()
-            if counter is not None:
+            if autonomous:
+                result["dino_encoder_calls"] = dino_calls
+                if (visual := getattr(base, "lab_visual_audit", None)) is not None:
+                    count = visual["projection_pairs"]
+                    result["visual_queries"] = dict(visual, projection_pairs=int(count) if count is not None else 0)
+                if args.het_condition == "none" and hasattr(base, "lab_visual_audit") and dino_calls:
+                    raise RuntimeError("Missing-image architecture must reach its independent point path")
+                if counter is not None:
+                    counter.remove()
+            elif counter is not None:
                 import math
 
                 counter.remove()
@@ -548,7 +582,8 @@ def main():
             write_json(output / "runtime.json", {"wall_seconds": time.perf_counter() - started,
                                                   "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
                                                   "loader": tester.test_loader.stats(),
-                                                  "image_cache": image_cache.stats() if image_cache else None})
+                                                  "image_cache": image_cache.stats() if image_cache else None,
+                                                  **({"autonomous_timing": timing.summary()} if timing else {})})
             write_json(output / "summary.json", result)
             write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
             return

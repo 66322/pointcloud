@@ -102,8 +102,19 @@ RESTORATION_METHODS = ("b15_corrupt_control", "b15_upfuse_drift",
                        "b35_rgb_restore", "b35_feature_restore", "b35_depth_filter")
 UNIMODAL_WEATHER_METHODS = (*RESTORATION_METHODS, "control", "b32_visual_equal",
                             "b33_point_bypass", "b32_fdr")
+AUTONOMOUS_QUERY = ("autonomy_dense_query", "autonomy_sparse_query", "autonomy_geometric_query", "autonomy_naf")
+AUTONOMOUS_EXTERNAL_VISION = ("autonomy_dinov2_g", "autonomy_dinov3_l")
+AUTONOMOUS_SHARED = (*AUTONOMOUS_EXTERNAL_VISION, "autonomy_b_shared", "autonomy_late_lite")
+AUTONOMOUS_B = (*AUTONOMOUS_SHARED, "autonomy_b_oneway", "autonomy_b_bidirectional",
+                "autonomy_b_detach", "autonomy_b_aux")
+AUTONOMOUS_C = ("autonomy_c", "autonomy_c_aux", "autonomy_c_protected", "autonomy_c_fast",
+                "autonomy_c_transfer", "autonomy_c_frozen", "autonomy_c_missing")
+AUTONOMOUS_POINT = ("autonomy_lite_only",)
+AUTONOMOUS_LITE = ("autonomy_late_lite", "autonomy_lite_only", "autonomy_c_fast")
+AUTONOMOUS_FUSED = (*AUTONOMOUS_B, *AUTONOMOUS_C, *AUTONOMOUS_QUERY, "autonomy_a_fresh")
+AUTONOMOUS_METHODS = (*AUTONOMOUS_FUSED, *AUTONOMOUS_POINT, "autonomy_a_sync")
 PHASE5_METHODS = ("het_b19_shared_decoder", "het_lidar_distill", *PROPAGATION_METHODS,
-                  *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS)
+                  *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS, *AUTONOMOUS_METHODS)
 NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS
 
 # These historical IDs remain discoverable while the required inputs are developed.
@@ -124,13 +135,18 @@ TEMPORAL_METHODS = HISTORY_METHODS | PAST_IMAGE_METHODS
 
 DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter", "b2_spectral_qkv"})
 BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_")) | set(REGION_BACKBONES)
-POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", "het_lidar_distill", *POINT_PROBE_METHODS})
+POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", "het_lidar_distill", *POINT_PROBE_METHODS, *AUTONOMOUS_POINT})
 NAMED_ROUTE_METHODS = PAST_IMAGE_METHODS | {"b18_isolated_control", "b19_unshared", "het_b19_shared_decoder"}
-FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar", *POINT_PROBE_METHODS}) | BACKBONE_METHODS
+FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar", *POINT_PROBE_METHODS, *AUTONOMOUS_FUSED, *AUTONOMOUS_POINT}) | BACKBONE_METHODS
 SMALL_UPSAMPLER_CONTROL = "b1_dinov2s_grid_2x"
 SMALL_UPSAMPLER_SOURCES = {f"b1_{name}_s14_official": name for name in ("uplift", "jafar", "loftup")}
 SMALL_UPSAMPLING_METHODS = frozenset({SMALL_UPSAMPLER_CONTROL, *SMALL_UPSAMPLER_SOURCES, DIVEUP_METHODS[0]})
 EXTERNAL_METHODS = {
+    "autonomy_dinov2_g": ("dinov2_repo", "dinov2_commit", "dinov2_vitg14_reg_weight"),
+    "autonomy_dinov3_l": ("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
+    "autonomy_naf": ("naf_repo", "naf_commit", "naf_weight"),
+    **dict.fromkeys(AUTONOMOUS_LITE, ("litept_repo", "litept_commit")),
+    **dict.fromkeys(("autonomy_c_transfer", "autonomy_c_frozen"), ("autonomy_c0_pt_run",)),
     **{method: ("pointcept_ptv3_repo", "pointcept_ptv3_commit") +
        ((f"{preset}_weight",) if pretrained else ())
        for method, (preset, pretrained) in POINT_PROBE_METHODS.items()},

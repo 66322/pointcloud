@@ -76,17 +76,21 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 variants, missing = het_variants(stage, method, resources)
                 if missing:
                     pending[stage_id] = missing
+                if stage_id == "STAGE5-ARCH-STF" and missing.get("stf_val"):
+                    continue
                 batch, cohort, ids = het_training_jobs(
                     stage_id, spec, output, variants, named_nodes,
                     propagation_strata=stage.get("propagation_strata", False),
-                    instance_strata=stage_id == "EXP-UNI-3",
+                    instance_strata=stage_id == "EXP-UNI-3" or stage.get("instance_strata", False),
+                    single_augmentation=stage.get("single_augmentation", False),
+                    autonomous_profile=stage.get("autonomous_profile", False),
                 )
                 jobs.extend(batch)
                 protocols.update(cohort)
                 terminal[stage_id] = ids
                 continue
             if stage.get("task") in {"diagnostics", "view_coverage"}:
-                selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN", "EXP-UNI-2-WEIGHTS"}
+                selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN", "EXP-UNI-2-WEIGHTS", "STAGE1-DIAG-04"}
                 if (method and not selectable) or any(dep in pending for dep in deps):
                     pending[stage_id] = "独立诊断或前置依赖不可用"
                     continue
@@ -252,11 +256,24 @@ def het_variants(stage, method, paths):
             while chosen[0] in pairs and pairs[chosen[0]] not in chosen:
                 chosen.insert(0, pairs[chosen[0]])
         missing = {}
+        if paths is not None:
+            for name in chosen:
+                for key in EXTERNAL_METHODS.get(name, ()):
+                    if not paths.get(key) or (not key.endswith("_commit") and not (
+                            Path(paths[key]).is_absolute() and Path(paths[key]).exists())):
+                        missing[name] = f"缺少本地资源 {key}"
+                        break
+                if name not in missing and "autonomy_c0_pt_run" in EXTERNAL_METHODS.get(name, ()):
+                    run = Path(paths["autonomy_c0_pt_run"])
+                    if (campaign.optional_json(run / "status.json") or {}).get("status") != "completed" or (
+                            campaign.optional_json(run / "experiment.json") or {}).get("method") != "b9_fresh_lidar" or (
+                            not (run / "model/model_last.pth").is_file()):
+                        missing[name] = "需要终态独立 PTv3 训练和最终权重"
         if paths is not None and any(name in TEMPORAL_METHODS for name in chosen):
             source = Path(paths.get("nuscenes_samples") or
                           Path(paths.get("data_root", ".")) / "raw/v1.0-trainval/sample.json")
             if not source.is_file():
-                missing = {name: "需要真实 nuScenes sample.json" for name in chosen if name in TEMPORAL_METHODS}
+                missing.update({name: "需要真实 nuScenes sample.json" for name in chosen if name in TEMPORAL_METHODS})
         tests = tuple(stage.get("tests", HET_CONDITIONS))
         if "stf_val" in tests and paths is not None:
             from .semanticstf import validation_tokens
@@ -266,7 +283,12 @@ def het_variants(stage, method, paths):
             except (OSError, ValueError):
                 tests = tuple(condition for condition in tests if condition != "stf_val")
                 missing["stf_val"] = "SemanticSTF 验证名单或根目录未配置"
-        return [(name, name, "only_front",
+        for name in chosen:
+            control = pairs.get(name)
+            if control in missing and name not in missing:
+                missing[name] = f"直接对照 {control} 缺少资源"
+        return [(name, name, None if name in POINT_ONLY_METHODS else stage.get("training_condition", "only_front"),
+                 ("point_only",) if name in POINT_ONLY_METHODS else
                  (*tests, "uni_dark_skip") if stage["id"] == "EXP-UNI-4" and name == "b15_corrupt_control" else tests,
                  pairs.get(name, name)) for name in chosen if name not in missing], missing
     if matrix == "coverage":
@@ -290,7 +312,8 @@ def het_variants(stage, method, paths):
                                            ("point_only", None, ("point_only",)))], {}
 
 
-def het_training_jobs(stage, spec, output, variants, index, *, propagation_strata=False, instance_strata=False):
+def het_training_jobs(stage, spec, output, variants, index, *, propagation_strata=False, instance_strata=False,
+                      single_augmentation=False, autonomous_profile=False):
     from .training_protocol import validate_protocol
 
     if spec["seed"] != 20261101 or spec["methods"] != ["control", "b9_lidar_only"]:
@@ -321,13 +344,20 @@ def het_training_jobs(stage, spec, output, variants, index, *, propagation_strat
         ids.append(train)
         for name in conditions:
             job = f"{stage}__{arm}_{name}"
-            registered = index.get((key, name))
+            single = single_augmentation and name != "stf_val"
+            profile = autonomous_profile and name in {"clean", "point_only", "none"}
+            eval_key = (key, name, single, profile)
+            registered = index.get(eval_key)
             if registered is None:
                 registered = dict(fields, id=job, kind="eval", method=arm, control_method=control, het_model=method,
                                   groups=[stage],
                                   condition=name, het_condition=name, train_job=train, dependencies=[train],
                                   output=str(output / "jobs" / job), metrics_only=True, het_comparisons={})
-                index[key, name] = registered
+                if single:
+                    registered["single_augmentation"] = True
+                if profile:
+                    registered["autonomous_profile"] = True
+                index[eval_key] = registered
                 jobs.append(registered)
             elif stage not in registered["groups"]:
                 registered["groups"].append(stage)
@@ -358,6 +388,10 @@ def command(job, output, by_id, frames):
             args.append("--instance-strata")
         if job.get("archive_paired_predictions"):
             args.append("--archive-paired-predictions")
+        if job.get("single_augmentation"):
+            args.append("--single-augmentation")
+        if job.get("autonomous_profile"):
+            args += ["--autonomous-profile", "--no-image-cache"]
         return args
     if job["kind"] == "cpu_diag":
         return [sys.executable, "-u", "-m", "pointcloud_lab.view_coverage", "--paths", str(output / "paths.json"),
@@ -511,7 +545,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             comparable = {}
             for eval_job in desired:
                 for old_eval in prior_jobs:
-                    fields = (("kind", "het_condition") if "het_condition" in eval_job
+                    fields = (("kind", "het_condition", "single_augmentation", "autonomous_profile") if "het_condition" in eval_job
                               else ("kind", "method", "condition", "camera_count", "shift_x"))
                     if old_eval.get("train_job") != candidate["id"] or any(
                             old_eval.get(key) != eval_job.get(key) for key in fields):
@@ -539,6 +573,8 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                         if not required_tokens or paths.get("semanticstf_root") != old_paths.get("semanticstf_root"):
                             continue
                     if (metrics and prov and prov.get("tokens") == required_tokens
+                            and bool(prov.get("single_augmentation")) == bool(eval_job.get("single_augmentation"))
+                            and (not eval_job.get("autonomous_profile") or prov.get("autonomous_profile"))
                             and (not eval_job.get("propagation_strata") or prov.get("propagation_strata"))
                             and (not eval_job.get("instance_strata")
                                  or prov.get("instance_strata")
@@ -584,11 +620,13 @@ def reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens):
     from .het_coverage import condition_description as het_description
 
     reused = []
-    candidates = {job.get("het_condition"): job for job in prior_jobs if job.get("diagnostic") == "het_eval"}
+    fields = ("het_condition", "pool_intervention", "sparse_unpooling", "single_augmentation")
+    candidates = {tuple(job.get(field) for field in fields): job for job in prior_jobs
+                  if job.get("diagnostic") == "het_eval"}
     for job in jobs:
         if job["status"] != "pending" or job.get("diagnostic") != "het_eval":
             continue
-        candidate = candidates.get(job.get("het_condition"))
+        candidate = candidates.get(tuple(job.get(field) for field in fields))
         if not candidate:
             continue
         source = Path(candidate["output"]).resolve()
@@ -601,7 +639,10 @@ def reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens):
                 or prov.get("evaluation_condition") != het_description(job["het_condition"])
                 or prov.get("paths", {}).get("weight") != paths["weight"]
                 or prov.get("upstream_git", {}).get("sha") != paths.get("expected_upstream_commit")
-                or prov.get("single_augmentation") is not False or prov.get("training_experiment") is not None
+                or prov.get("single_augmentation") is not bool(job.get("single_augmentation"))
+                or prov.get("visual_pool_intervention") != job.get("pool_intervention")
+                or prov.get("sparse_unpooling") != job.get("sparse_unpooling")
+                or prov.get("training_experiment") is not None
                 or prov.get("injection_stages") != "all"
                 or metrics.get("frames") != len(tokens)
                 or not {"miou_pct", "macc_pct", "oa_pct"} <= metrics.keys()):

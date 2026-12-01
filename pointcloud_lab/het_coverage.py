@@ -224,7 +224,7 @@ def propagation_transitions(before, after, target, mask):
 
 
 def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=False, prediction_dir=None,
-                   pre_propagation=False, instance_strata=False):
+                   pre_propagation=False, instance_strata=False, point_reference=False):
     from .calibration import original_point_scores
 
     conditions = (*CONDITIONS, *HET_EXTRA_CONDITIONS) if condition == "point_only" else (condition,)
@@ -240,7 +240,8 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
             boxes, _ = instance_annotations(paths, {row["token"] for row in rows})
         except FileNotFoundError:
             missing_instances = True
-    scorer = original_point_scores(tester, pre_propagation=True) if pre_propagation else original_point_scores(tester)
+    scorer = (original_point_scores(tester, point_reference=True) if point_reference else
+              original_point_scores(tester, pre_propagation=True) if pre_propagation else original_point_scores(tester))
     for row, score in zip_longest(rows, scorer):
         if row is None or score is None or str(row["lidar_token"]) != score[1]:
             raise ValueError("TTA output does not match the registered frame order")
@@ -290,9 +291,16 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
     if transitions:
         keys = ("support", "initial_wrong", "recovered", "degraded", "same_wrong", "changed_wrong",
                 "same_wrong_confidence_increased", "true_class_probability_delta_sum_on_initial_errors")
-        result["pre_post_propagation"] = {"classes": list(CLASS_NAMES),
-            "reference": "same decoded features before the propagation update, aggregated in original point order",
-            "groups": {group: dict(zip(keys, values.tolist())) for group, values in transitions.items()}}
+        reference = ("same checkpoint point head, joined by original point index" if point_reference else
+                     "same decoded features before the propagation update, aggregated in original point order")
+        groups = {group: dict(zip(keys, values.tolist())) for group, values in transitions.items()}
+        if point_reference:
+            for row in groups.values():
+                count = sum(row["support"])
+                row.update(cr_pct=100 * sum(row["degraded"]) / count if count else None,
+                           cr_rec_pct=100 * sum(row["recovered"]) / count if count else None)
+        result["point_head_comparison" if point_reference else "pre_post_propagation"] = {
+            "classes": list(CLASS_NAMES), "reference": reference, "groups": groups}
     return result
 
 

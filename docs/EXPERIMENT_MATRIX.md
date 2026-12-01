@@ -1,5 +1,20 @@
 # 完整路线与实际执行矩阵
 
+## 自主基础网络竞争实验
+
+统一两轮初筛、种子 `20261101`、相同点集与训练样本协议。后续充分训练根据收敛和实际更新次数登记。Stage 3 的组合、Stage 4 的充分训练、Stage 5–7 的泛化和复核继续沿用本专项原有编号和现有回执体系。
+
+| 阶段 | 首批配置 | 证据与阻塞 |
+|---|---|---|
+| `STAGE1-DIAG-04`、`STAGE1-A-SYNC` | 官方原权重 A0/A1，以及同兼容权重微调 | 固定源码类体 CPU 测试验证 CPE 读入、梯度、逆索引和严格加载，实际稀疏 CUDA 与分割待测 |
+| `STAGE2-PT-01` | 独立纯 PTv3、纯 LitePT-S、原 DITR 拓扑、PTv3 晚融合、LitePT-S 晚融合 | 两个晚融合臂共享融合头定义，注明输出通道和注入位置。LitePT 需固定源码与 CUDA 依赖，官方分割权重评估单列 |
+| `STAGE2-IMG-01/02` | 固定 PTv3 和晚融合头比较冻结 DINOv2-L/g、DINOv3-L。另比较稠密 2× 与稀疏同坐标插值、几何约束及官方 NAF | DINOv2-g/L 与 DINOv3-L 各用本身 patch，右下补边保留有效画布。g/16/NAF 需真实权重；NAF 另需 NATTEN。INSID3、ViT-Up、SigLIP 2、C-RADIOv4 保留待适配 |
+| `STAGE2-FUS-01` | 同容量共享融合、单向、双向、双向跨专家梯度隔离，以及投影点 3D 标签辅助监督 | CPU 测试验证隔离前向不变及跨分支反向差异。GTF、SPE、CoRiM 和区域传播另行设臂 |
+| `STAGE4-ARCH-MVP/TTA`、`STAGE2-C-TRANSFER` | 对比随机点云初始化的 A/B/C/C-Fast。C 额外设辅助点云监督、梯度保护及缺失训练，并用同一独立 C0 权重比较冻结和联合 | 同权重零有效视觉 logits 与编码短路通过 CPU 验证。C0 冻结对照依赖完成的独立 PTv3 权重。充分训练和组合待实测证据 |
+| `STAGE5-ARCH-STF` | nuScenes A/B/C/C-Fast 权重按 STF 官方验证名单做真实天气验证，复用同权重训练 | 四个静态评测节点依赖 STF 数据。KITTI 增加原生 19 类 B/C/LitePT 训练评测入口。Waymo 复用上游样本字段，待原始数据和校验 |
+
+静态 Phase 5 从 **957 增至 1094**，净增 **23 训、112 评、2 诊断**。单选全部自主组为 138 个节点，合选既有组共用一个训练控制。自主组内部合并 12 个训练引用与 18 个评测引用（分别涉及 5、15 个唯一节点）。真实权重和数据在运行预览中核验。Phase 4 静态仍为 797，冻结仍按原 695 队列执行。 [命令](PROPOSAL_RUNBOOK.md#自主基础网络实验)
+
 ## 单模态机制和迁移对照
 
 | 研究号与分组 | 可运行增量与去重 | 仍待开展 |
@@ -283,10 +298,3 @@ valid_pool/both 的有限填充值修补尚待 CUDA 实测。
 | 比较 | 两轮/十轮、clean/缺相机/4px分别用对应control |
 
 最终需要少量候选的充分训练、必要消融和独立训练seed，以及适用的更多缺失子集/泛化验证。6019帧不是6019次独立训练重复。记录包括负结果、失败与重启，完整证据不能只保留最高分。
-
----
-
-## 2026-12-01 补充：自主网络基线 (`Plan A/B/C/C-Fast`) 与 `STAGE1..7` 拓展路线衔接
-
-- 面向 2025–2026 新网络范式重构与跨 8 大数据集（$V=0\dots N$）统一验证，已新增独立增补专题 **[docs/research/autonomous_baseline_202612/](research/autonomous_baseline_202612/README.md)**。
-- 其中 `C01–C26` 新增机制严格对接上述 `B0–B37` 与 `EXP-*`（见 [候选技术12维总表及冲突矩阵](research/autonomous_baseline_202612/09_candidate_tech_screening_and_conflicts.md)），后续全阶段测试使用不碰撞独立编号 **`STAGE1-*..STAGE7-*`**（见 [分阶段实验规划](research/autonomous_baseline_202612/11_phased_experiment_master_plan.md)），既往已完成或排队中节点保持原地不动。

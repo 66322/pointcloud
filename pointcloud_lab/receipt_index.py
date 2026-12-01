@@ -31,6 +31,10 @@ ADDITIONAL = {
     "EXP-HET-P1-B": "F1/F2/F3/A/M/T", "EXP-HET-P1-C": "F2/F3/M",
     "EXP-P2-BoundaryProp": "F2/F3/M/HET", "EXP-P2-ProtoMatch": "F2/M/HET",
     "EXP-P2-RegionProp": "F2/M/HET/EFF", "EXP-P3-LiteArch": "EFF",
+    "STAGE1-DIAG-04": "F2/F3", "STAGE1-A-SYNC": "F2/F3",
+    "STAGE2-IMG-01": "F1/EFF", "STAGE2-IMG-02": "F1/A/EFF", "STAGE2-PT-01": "F2/F3/EFF",
+    "STAGE2-FUS-01": "F3/Q", "STAGE2-C-TRANSFER": "F2/F3/M", "STAGE4-ARCH-MVP": "F2/F3/M/EFF",
+    "STAGE4-ARCH-TTA": "F2/F3/M/EFF", "STAGE5-ARCH-STF": "HET/Q/M",
     "EXP-P2-BoundaryK": "F2/F3/M/HET", "EXP-P2-ProtoCandidates": "F2/M/HET",
 }
 STAGE_CANDIDATES = {"EXP-P2-BoundaryProp": [6, 24, 30], "EXP-P2-ProtoMatch": [6, 31],
@@ -273,6 +277,10 @@ def formal_context(job, records, run_id):
                   "actual_budget": (tp.get("train_frames_per_epoch"), tp.get("samples_used_per_epoch"),
                                     tp.get("steps_per_epoch"), summary.get("attempts")),
                   "amp": tp.get("amp"), "augmentation_seed": tp.get("augmentation_seed")}
+    if tp.get("point_initialization") and tp.get("upstream_config_name"):
+        comparable["initialization"] = (tp["point_initialization"], tp["upstream_config_name"])
+        if tp.get("visual_initialization"):
+            comparable["visual_initialization"] = tp["visual_initialization"]
     if any(value is None or (isinstance(value, tuple) and None in value)
            for key, value in comparable.items() if key != "counterfactual"):
         return None, "split, initialization, actual budget, TTA or version evidence missing"
@@ -311,6 +319,19 @@ def matched_budget(left, right, group, planned_candidate, planned_control):
     return same_budget(left, right)
 
 
+def same_formal_context(left, right, group):
+    left, right = left.copy(), right.copy()
+    if group == "STAGE2-IMG-01" and all(context.get("visual_initialization") for context in (left, right)):
+        for context in (left, right):
+            context.pop("visual_initialization")
+    if group.startswith(("STAGE2-PT-01", "STAGE4-ARCH-", "STAGE5-ARCH-STF")):
+        for context in (left, right):
+            source, config = context["initialization"] if len(context["initialization"]) == 2 else (None, None)
+            if isinstance(source, dict) and source.get("kind") == "random":
+                context["initialization"] = (dict(source, family="registered varied point family"), config)
+    return left == right
+
+
 def compare(jobs, plan, contexts, records, run_id):
     deltas, gaps = {}, []
     for key, group, method, matches in comparison_pairs(jobs, plan, contexts):
@@ -324,7 +345,7 @@ def compare(jobs, plan, contexts, records, run_id):
         left, reason = formal_context(jobs[key], records, run_id)
         if left is not None:
             right, reason = formal_context(jobs[control], records, run_id)
-            if right is not None and (left[0] != right[0] or not matched_budget(
+            if right is not None and (not same_formal_context(left[0], right[0], group) or not matched_budget(
                     left[1], right[1], group, plan.get(key, {}), plan.get(control, {}))):
                 reason = "different split, initialization, budget, TTA, input or version"
             if reason is None:
