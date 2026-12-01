@@ -36,10 +36,7 @@ def assign_boxes(xyz, labels, boxes):
     return assigned, volumes
 
 
-def audit(paths, tokens):
-    info = load_infos(paths["info"])
-    infos = select_infos(info, tokens=tokens)
-    sample_tokens = {row["token"] for row in infos}
+def instance_annotations(paths, sample_tokens):
     default_samples = paths.get("nuscenes_samples") or resolve_raw(paths["data_root"], "v1.0-trainval/sample.json")
     annotation_root = Path(paths.get("nuscenes_annotation_root", Path(default_samples).parent))
     table = read_json(annotation_root / "category.json")
@@ -51,6 +48,17 @@ def audit(paths, tokens):
     for row in read_json(annotation_root / "sample_annotation.json"):
         if row["sample_token"] in sample_tokens and instances[row["instance_token"]] >= 0:
             by_sample[row["sample_token"]].append(dict(row, train_id=instances[row["instance_token"]]))
+    return by_sample, annotation_root
+
+
+def lidar_world_coordinates(frame, xyz):
+    world = np.linalg.inv(np.asarray(frame["ref_from_car"]) @ np.asarray(frame["car_from_global"]))
+    return xyz @ world[:3, :3].T + world[:3, 3]
+
+
+def audit(paths, tokens):
+    infos = select_infos(load_infos(paths["info"]), tokens=tokens)
+    by_sample, annotation_root = instance_annotations(paths, {row["token"] for row in infos})
     measurements, unique, confusions, covered = defaultdict(list), defaultdict(set), {}, defaultdict(int)
     reference = Path(paths["baseline_predictions"])
     for frame in infos:
@@ -62,8 +70,7 @@ def audit(paths, tokens):
         target = LEARNING_MAP[np.fromfile(resolve_raw(paths["data_root"], frame["gt_segment_path"]), np.uint8)]
         pred = np.load(reference / f"{token}_pred.npy", allow_pickle=False)
         confusion(pred, target)
-        world = np.linalg.inv(np.asarray(frame["ref_from_car"]) @ np.asarray(frame["car_from_global"]))
-        xyz = raw @ world[:3, :3].T + world[:3, 3]
+        xyz = lidar_world_coordinates(frame, raw)
         indices, volumes = assign_boxes(xyz, target, boxes)
         bins = np.searchsorted(VOLUME_LIMITS, volumes, side="right")
         matched = indices >= 0

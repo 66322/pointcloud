@@ -1,7 +1,18 @@
 """Granular per-experiment registry mapping B1-B25 sub-solutions to code, configs, records, and honest status."""
 
 from .phase4_methods import (BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS, POINT_PROBE_METHODS,
-                             SMALL_UPSAMPLING_METHODS, DIVEUP_METHODS, PROPAGATION_METHODS, REGION_BACKBONES)
+                             SMALL_UPSAMPLING_METHODS, DIVEUP_METHODS, PROPAGATION_METHODS, REGION_BACKBONES,
+                             UNIMODAL_METHODS, VISUAL_POOL_METHODS)
+
+UNIMODAL_REUSE = {
+    "B32": {"visual_mix": "B2", "injection_and_gate": "B9 + gate", "cross_modal_teacher": "B19"},
+    "B33": {"masked_max": "B25 valid_pool", "post_projection_mask": "B25 valid_both",
+            "fully_blind_bn_isolation": "B18 isolated_control"},
+    "B34": {"frequency": "B3", "depth": "B13", "weighted_boundary_ce": "B24"},
+    "B35": {"quality_downgrade": "B15", "execution_skip": "B29 / EXP-EFF-1"},
+    "B36": {"causal_history": "B21", "motion_reference": "B22", "feature_cache": "B28"},
+    "B37": {"visual_mix": "B2 / EXP-UNI-1", "top_k_all_hybrid_superclass": "B31"},
+}
 
 STATUS_ENUM = (
     "仅设计",
@@ -333,7 +344,9 @@ for method in (*PROPAGATION_METHODS, *REGION_BACKBONES, *DIVEUP_METHODS):
         track, question, b_id = "F1", "同尺度的官方特征上采样", "B1.5"
         module = "official_upsamplers.py"
     else:
-        if method.startswith("b30_k"):
+        if method.startswith("b37_"):
+            group = "EXP-UNI-6"
+        elif method.startswith("b30_k"):
             group = "EXP-P2-BoundaryK"
         elif method.startswith("b31_") and method not in {"b31_global", "b31_online", "b31_online_no_reject"}:
             group = "EXP-P2-ProtoCandidates"
@@ -348,6 +361,22 @@ for method in (*PROPAGATION_METHODS, *REGION_BACKBONES, *DIVEUP_METHODS):
         "module": f"pointcloud_lab/{module}", "config": "configs/training/phase5_heterogeneous_suite.json",
         "real_cuda_verified": False, "record": None,
         "blocked_by": ", ".join(EXTERNAL_METHODS.get(method, ())) or None,
+        "train_command": (f"python -m pointcloud_lab.campaign --plan configs/training/phase5_heterogeneous_suite.json"
+                          f" --group {group} --method {method} --preview"),
+    }
+
+
+for method in (*UNIMODAL_METHODS, *VISUAL_POOL_METHODS):
+    candidate = method.split("_")[0].upper()
+    group = {"B32": "EXP-UNI-1", "B33": "EXP-UNI-2", "B34": "EXP-UNI-2", "B35": "EXP-UNI-4"}[candidate]
+    module = ("validity.py" if method in VISUAL_POOL_METHODS else
+              "visual_restoration.py" if candidate == "B35" else "unimodal.py")
+    EXPERIMENT_REGISTRY[method] = {
+        "line": {"B32": "F1/F3", "B33": "F2/F3", "B34": "F2/A", "B35": "Q/F1"}[candidate],
+        "question": group, "b_id": candidate, "status": "独立训练配置已完成",
+        "nature": "项目单机制", "module": f"pointcloud_lab/{module}",
+        "config": "configs/training/phase5_heterogeneous_suite.json", "real_cuda_verified": False,
+        "record": None, "blocked_by": None,
         "train_command": (f"python -m pointcloud_lab.campaign --plan configs/training/phase5_heterogeneous_suite.json"
                           f" --group {group} --method {method} --preview"),
     }

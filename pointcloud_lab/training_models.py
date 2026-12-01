@@ -8,7 +8,7 @@ from .interventions import assign_variant
 from .phase4_methods import BACKBONE_METHODS, BLOCKED_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS
 from .sampling import LocalTokenAttention, assign_sampled, local_average, point_validity
 from .training_protocol import METHODS, PROPOSAL_METHODS
-from .validity import validity_pool_forward, validity_unpool_forward
+from .validity import POOL_INTERVENTIONS, VISUAL_MEAN_METHODS, install_visual_pool
 
 
 class FusionGate(nn.Module):
@@ -55,7 +55,7 @@ class AssignmentPolicy:
         self.calls = self.dropped = 0
 
     def __call__(self, data, features, patch, missing=None):
-        if self.method.startswith("valid_"):
+        if self.method.startswith("valid_") or self.method in VISUAL_MEAN_METHODS:
             data["lab_image_valid"] = point_validity(data, features, patch).any(-1)
         if self.method in {"center_select", "center_weighted", "bilinear", "local_attention"}:
             return assign_sampled(data, features, patch, missing, mode=self.method,
@@ -152,20 +152,8 @@ def install_treatment(model, image_module, method, protocol, *, extract=None, as
             torch.set_rng_state(torch.Generator().manual_seed(protocol["seed"] + 41).get_state())
             backbone.add_module("lab_local", LocalTokenAttention(
                 backbone.img_enc.output_channels, protocol["gate_hidden"]))
-    if method in {"valid_mask", "valid_pool", "valid_both"}:
-        pools = unpools = 0
-        for module in list(backbone.modules()):
-            if isinstance(module, image_module.SerializedPooling or ()):
-                module.lab_original_forward = module.forward
-                module.lab_mask_pool = method in {"valid_pool", "valid_both"}
-                module.forward = MethodType(validity_pool_forward, module)
-                pools += 1
-            elif isinstance(module, image_module.SerializedUnpooling):
-                if method in {"valid_mask", "valid_both"}:
-                    module.forward = MethodType(validity_unpool_forward, module)
-                unpools += 1
-        if (pools, unpools) != (4, 4):
-            raise ValueError(f"Expected four pooling/unpooling stages, found {pools}/{unpools}")
+    if method in POOL_INTERVENTIONS:
+        install_visual_pool(model, image_module, method)
     if method == "gate":
         # Initialize new CPU modules without changing the pretrained model's RNG stream.
         with torch.random.fork_rng(devices=[]):

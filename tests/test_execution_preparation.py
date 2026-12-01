@@ -20,7 +20,8 @@ class ExecutionPreparationTests(unittest.TestCase):
     def test_actual_uploaded_ids_and_equal_budget_deltas(self):
         result = build_index(ROOT, ROOT / "records/server_uploads", "phase4_full_20261130_r01", 4,
                              "20261201_081813_942693_UTC")
-        self.assertEqual(len(result["research_candidates"]), 31)
+        self.assertEqual(len(result["research_candidates"]), 37)
+        self.assertIn("B25", result["unimodal_reuse"]["B33"]["masked_max"])
         self.assertEqual(result["unique_jobs"], 695)
         current_only = result["plan_difference"]["current_only"]
         self.assertTrue(all(key not in result["jobs"] for key in current_only))

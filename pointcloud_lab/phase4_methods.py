@@ -86,11 +86,24 @@ PROPAGATION_METHODS = (
     "b30_k8_geo_soft", "b30_k8_geo_hard", "b30_k8_radius", "b30_k8_sem_aux",
     "b30_k8_sem_soft", "b30_k8_sem_soft_aux", "b30_k8_sem_hard_aux",
     "b31_online_top3", "b31_online_all", "b31_global_online", "b31_online_super", "b31_online_support1",
+    "b37_negative", "b37_distance", "b37_region", "b37_reliable_source",
 )
 REGION_BACKBONES = ("b27_cross_ptv3_dinov2", "b27_cross_litept_dinov2")
 DIVEUP_METHODS = ("b1_diveup_s14_official", "b1_diveup_l14_official")
+VISUAL_POOL_METHODS = ("b33_mean", "b33_masked_mean", "b33_support_mean")
+UNIMODAL_METHODS = (
+    "b32_visual_mid", "b32_visual_equal", "b32_scale_layer", "b32_static_mix", "b32_cond_layer",
+    "b32_fdr", "b32_deep_ce", "b32_self_kd", "b32_selective_kd",
+    "b33_point_bypass", "b33_subvoxel_bypass",
+    "b34_boundary_contrast", "b34_decoder_noise",
+    "b35_rgb_restore", "b35_feature_restore", "b35_depth_filter",
+)
+RESTORATION_METHODS = ("b15_corrupt_control", "b15_upfuse_drift",
+                       "b35_rgb_restore", "b35_feature_restore", "b35_depth_filter")
+UNIMODAL_WEATHER_METHODS = (*RESTORATION_METHODS, "control", "b32_visual_equal",
+                            "b33_point_bypass", "b32_fdr")
 PHASE5_METHODS = ("het_b19_shared_decoder", "het_lidar_distill", *PROPAGATION_METHODS,
-                  *REGION_BACKBONES, *DIVEUP_METHODS)
+                  *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS)
 NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS
 
 # These historical IDs remain discoverable while the required inputs are developed.

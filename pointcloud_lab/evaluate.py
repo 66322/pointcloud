@@ -7,10 +7,11 @@ from pathlib import Path
 from types import MethodType
 
 from .common import fresh_dir, git_state, read_json, select_infos, timestamp, write_json
-from .eval_conditions import (HET_CONDITIONS, HET_EXTRA_CONDITIONS, condition_description,
+from .eval_conditions import (HET_CONDITIONS, HET_EXTRA_CONDITIONS, UNIMODAL_DARK_CONDITIONS, condition_description,
                               local_occlusion_description, proposal_condition_description)
 from .phase4_methods import (DEPTH_METHODS, NAMED_ROUTE_METHODS, NATIVE_HOOK_METHODS, RING_METHODS,
-                             TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
+                             TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS,
+                             RESTORATION_METHODS, UNIMODAL_WEATHER_METHODS, VISUAL_POOL_METHODS)
 
 
 def build_nuscenes_validation_dataset(build_dataset, config, tokens, *, point_only=False, cache=None, upstream=None):
@@ -57,9 +58,14 @@ def main():
     parser.add_argument("--calibration-samples-per-frame", type=int,
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
-    parser.add_argument("--het-condition", choices=(*HET_CONDITIONS, *HET_EXTRA_CONDITIONS, "point_only"))
+    parser.add_argument("--het-condition", choices=(*HET_CONDITIONS, *HET_EXTRA_CONDITIONS,
+                                                     *UNIMODAL_DARK_CONDITIONS, "point_only"))
+    parser.add_argument("--visual-pool-intervention",
+                        choices=("control", "valid_pool", "valid_mask", "valid_both", *VISUAL_POOL_METHODS))
     parser.add_argument("--propagation-strata", action="store_true",
                         help="Add separate original-point semantic boundary and depth jump strata")
+    parser.add_argument("--instance-strata", action="store_true",
+                        help="Add the real annotated less-than-one-cubic-metre stratum")
     parser.add_argument("--archive-paired-predictions", action="store_true",
                         help="Save one byte per original point for a registered paired diagnostic")
     parser.add_argument("--allow-upstream-drift", action="store_true",
@@ -72,7 +78,7 @@ def main():
     parser.add_argument("--repeats", type=int, default=1)
     args = parser.parse_args()
     deploy = args.deployment_profile
-    if (args.propagation_strata or args.archive_paired_predictions) and not args.het_condition:
+    if (args.propagation_strata or args.instance_strata or args.archive_paired_predictions) and not args.het_condition:
         parser.error("Paired propagation evidence uses the full-TTA named evaluation")
     if deploy and (not args.metrics_only or args.het_condition or args.proposal_condition
                    or args.io_workers or args.prefetch_frames or args.image_cache or args.feature_audit
@@ -125,6 +131,13 @@ def main():
         paths = dict(paths, weight=str(trained_root / "model/model_last.pth"))
         if experiment.get("assignment", "official") != "official":
             raise ValueError("Trained-run evaluation installs its own saved assignment treatment")
+    if args.visual_pool_intervention and (trained or args.het_condition != "only_front" or not args.metrics_only):
+        raise ValueError("Same-weight pooling uses the untouched official checkpoint and fixed-front protocol")
+    if args.het_condition in UNIMODAL_DARK_CONDITIONS:
+        method = (trained or {}).get("method")
+        if method not in RESTORATION_METHODS or (
+                args.het_condition == "uni_dark_skip" and method != "b15_corrupt_control"):
+            raise ValueError("UNI-4 needs a matched completed restoration/control training")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
     camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
     phase4 = bool(trained and trained["method"] in NATIVE_HOOK_METHODS)
@@ -140,7 +153,8 @@ def main():
         raise ValueError("nuScenes proposal metrics require its registered routing strata")
     if camera_calibration and external:
         raise ValueError("SE(3) compensation uses registered nuScenes calibration conditions")
-    if args.proposal_condition and not proposal:
+    native_weather = external and trained and trained["method"] in UNIMODAL_WEATHER_METHODS and args.metrics_only
+    if args.proposal_condition and not (proposal or native_weather):
         raise ValueError("Named proposal conditions require a proposal-trained checkpoint")
     if proposal:
         from .proposal_data import CONDITIONS
@@ -254,6 +268,12 @@ def main():
                 with checkpoint_only_dino_init(timm):
                     if trained is None:
                         model = super().build_model()
+                        if args.visual_pool_intervention not in (None, "control"):
+                            from .training_models import install_treatment
+
+                            install_treatment(model, original, args.visual_pool_intervention,
+                                              {"seed": 20261101, "camera_dropout": .2}, extract=image_cache,
+                                              reloading=True)
                     else:
                         from pointcept.models import build_model
                         from .training_models import install_treatment, load_full_state
@@ -319,6 +339,27 @@ def main():
                     from .inference_profile import deploy_path
 
                     deploy_path(model.module if hasattr(model, "module") else model, original, deploy)
+                if args.het_condition in UNIMODAL_DARK_CONDITIONS:
+                    from .visual_restoration import darken_center, rgb_squared_error
+
+                    base = model.module if hasattr(model, "module") else model
+                    if args.het_condition == "uni_dark_skip":
+                        from .visual_restoration import install_dino_skip
+
+                        install_dino_skip(base, original)
+                    else:
+                        forward = base.forward
+                        encoder = backbone.img_enc
+
+                        def degraded(self, data):
+                            clean = data["image"]
+                            corrupt = darken_center(clean)
+                            error = rgb_squared_error(corrupt, clean).detach()
+                            previous, count = getattr(encoder, "lab_rgb_input_error", (0., 0))
+                            encoder.lab_rgb_input_error = (previous + error, count + 1)
+                            return forward(dict(data, image=corrupt, lab_synthetic_clean_rgb=clean))
+
+                        base.forward = MethodType(degraded, base)
                 backbone.img_enc.requires_grad_(False)
                 backbone.img_enc.eval()
                 params = list(backbone.img_enc.parameters())
@@ -331,6 +372,7 @@ def main():
                     "dino_training_flag": backbone.img_enc.training,
                     "cuda_visible_devices": os.environ["CUDA_VISIBLE_DEVICES"],
                     "test_aug_count": len(cfg.data.test.test_cfg.aug_transform),
+                    "parameters": sum(x.numel() for x in model.parameters()),
                 })
                 write_json(output / "model_audit.json", audit)
                 return model
@@ -388,7 +430,7 @@ def main():
                 )
                 return TimedFrameLoader(loader, image_cache, get_root_logger().info)
 
-        evidence_condition = (proposal_condition_description(condition) if proposal
+        evidence_condition = (proposal_condition_description(condition) if proposal or native_weather
                               else condition_description(args.camera_count, args.pixel_shift_x))
         if args.het_condition:
             from .het_coverage import condition_description as het_description
@@ -411,9 +453,11 @@ def main():
             "training_experiment": trained,
             "injection_stages": args.injection_stages,
             "single_augmentation": args.single_augmentation,
+            **({"visual_pool_intervention": args.visual_pool_intervention} if args.visual_pool_intervention else {}),
             "dense_prediction_cache": not args.metrics_only or args.archive_paired_predictions,
             "original_point_pred_cache": args.archive_paired_predictions,
             "propagation_strata": args.propagation_strata,
+            **({"instance_strata": True} if args.instance_strata else {}),
             "ordered_memory": memory_config,
             "feature_audit_no_vision": str(args.feature_audit) if args.feature_audit else None,
             "counterfactual": args.counterfactual,
@@ -444,6 +488,15 @@ def main():
             return
         if args.metrics_only:
             started = time.perf_counter()
+            base = tester.model.module if hasattr(tester.model, "module") else tester.model
+            encoder = base.backbone.img_enc
+            dino_calls = 0
+
+            def count_encoder(*_args):
+                nonlocal dino_calls
+                dino_calls += 1
+
+            counter = encoder.register_forward_pre_hook(count_encoder) if args.het_condition in UNIMODAL_DARK_CONDITIONS else None
             if args.het_condition:
                 from .het_coverage import stream_nuscenes
 
@@ -452,8 +505,9 @@ def main():
                     prediction_dir.mkdir()
                 result = stream_nuscenes(tester, paths, tokens, args.het_condition,
                                          propagation_strata=args.propagation_strata, prediction_dir=prediction_dir,
+                                         instance_strata=args.instance_strata,
                                          pre_propagation=bool(args.propagation_strata and trained
-                                                              and trained["method"].startswith("b31_")))
+                                                              and trained["method"].startswith(("b31_", "b37_"))))
                 base = tester.model.module if hasattr(tester.model, "module") else tester.model
                 stats = getattr(getattr(base, "lab_phase4", None), "statistics", None)
                 if stats is not None:
@@ -474,6 +528,23 @@ def main():
             fusion = getattr(tester.model, "lab_fusion", None)
             if camera_calibration and fusion is not None:
                 result["fusion_diagnostics"] = fusion.diagnostics()
+            if counter is not None:
+                import math
+
+                counter.remove()
+                if args.het_condition == "uni_dark_skip" and dino_calls != 0:
+                    raise RuntimeError("UNI-4 short circuit must execute zero DINO forwards")
+                restoration = {}
+                for key, attr in (("input", "lab_rgb_input_error"), ("restored", "lab_rgb_restored_error")):
+                    if (squares := getattr(encoder, attr, None)) is not None:
+                        error = float(squares[0]) / squares[1]
+                        restoration[key] = {"mse": error, "psnr_db": -10 * math.log10(error) if error else None,
+                                            "observations": squares[1]}
+                result["restoration_rgb_synthetic"] = restoration
+                result["dino_encoder_calls"] = dino_calls
+            if hasattr(encoder, "lab_layer_audit"):
+                audit["visual_layers_last_extraction"] = encoder.lab_layer_audit
+                write_json(output / "model_audit.json", audit)
             write_json(output / "runtime.json", {"wall_seconds": time.perf_counter() - started,
                                                   "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
                                                   "loader": tester.test_loader.stats(),

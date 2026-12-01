@@ -4,13 +4,37 @@ from torch import nn
 from torch.nn import functional as F
 from types import MethodType
 
+VISUAL_MEAN_METHODS = {
+    "b33_mean": "mean",
+    "b33_masked_mean": "masked_mean",
+    "b33_support_mean": "support_mean",
+}
+POOL_INTERVENTIONS = ("valid_pool", "valid_mask", "valid_both", *VISUAL_MEAN_METHODS)
+
+
+def visual_mean(features, inverse, size, support, mode):
+    """Keep the visual reduction separate from PTv3's original feature reduction."""
+    if mode == "mean":
+        weight = torch.ones_like(support)
+    elif mode == "masked_mean":
+        weight = (support > 0).to(support.dtype)
+    else:
+        weight = support
+    values = features.float().masked_fill(~(weight > 0)[:, None], 0)
+    totals = values.new_zeros(size, values.shape[1]).index_add_(0, inverse, values * weight[:, None])
+    count = weight.new_zeros(size).index_add_(0, inverse, weight)
+    return (totals / count.clamp_min(1)[:, None]).to(features.dtype)
+
 
 def validity_pool_forward(self, point):
     if "image_feat" not in point:
         return self.lab_original_forward(point)
     valid = point["lab_image_valid"]
     saved = point.image_feat
-    if self.lab_mask_pool:
+    visual_reduce = getattr(self, "lab_visual_reduce", None)
+    if visual_reduce is not None:
+        point.pop("image_feat")
+    elif self.lab_mask_pool:
         if self.reduce != "max":
             raise ValueError("Validity pooling adapter expects upstream max pooling")
         # Keep the CUDA reduction input finite, including entirely unobserved
@@ -22,12 +46,35 @@ def validity_pool_forward(self, point):
         # The traceable skip parent references this same object.
         point.image_feat = saved
     inverse = result["pooling_inverse"].long()
-    observed = torch.zeros(len(result.feat), device=valid.device, dtype=torch.int32)
-    observed.scatter_reduce_(0, inverse, valid.int(), reduce="amax", include_self=True)
+    if visual_reduce is not None:
+        support = point.get("lab_image_support", valid.long())
+        observed = support.new_zeros(len(result.feat)).index_add_(0, inverse, support)
+        result["lab_image_support"] = observed
+        result.image_feat = visual_mean(saved, inverse, len(result.feat), support, visual_reduce)
+    else:
+        observed = torch.zeros(len(result.feat), device=valid.device, dtype=torch.int32)
+        observed.scatter_reduce_(0, inverse, valid.int(), reduce="amax", include_self=True)
     result["lab_image_valid"] = observed.bool()
     if self.lab_mask_pool:
         result.image_feat = result.image_feat.masked_fill(~observed.bool()[:, None], 0)
     return result
+
+
+def install_visual_pool(model, api, method):
+    pools = unpools = 0
+    for layer in model.backbone.modules():
+        if isinstance(layer, api.SerializedPooling or ()):
+            layer.lab_original_forward = layer.forward
+            layer.lab_mask_pool = method in {"valid_pool", "valid_both"}
+            layer.lab_visual_reduce = VISUAL_MEAN_METHODS.get(method)
+            layer.forward = MethodType(validity_pool_forward, layer)
+            pools += 1
+        elif isinstance(layer, api.SerializedUnpooling):
+            if method in {"valid_mask", "valid_both"}:
+                layer.forward = MethodType(validity_unpool_forward, layer)
+            unpools += 1
+    if (pools, unpools) != (4, 4):
+        raise ValueError(f"Expected four pooling/unpooling stages, found {pools}/{unpools}")
 
 
 def validity_unpool_forward(self, point):

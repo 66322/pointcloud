@@ -390,14 +390,9 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
                                                 "stripe" if method == "b18_local_rgb_stripes" else "box",
                                                 remove_rgb=method != "b18_local_projected_mask")
         if self.training and method in DARKENED:
-            image = data["image"]
-            corrupt = image.clone()
-            h, w = image.shape[-2:]
-            region = corrupt[..., h // 4:3 * h // 4, w // 4:3 * w // 4]
-            # Upstream ImageNormalize uses ImageNet RGB mean/std.
-            black = image.new_tensor([-2.1179, -2.0357, -1.8044])[None, None, :, None, None]
-            region.mul_(.25).add_(.75 * black)
-            used_images = dict(data, image=corrupt)
+            from .visual_restoration import darken_center
+
+            used_images = dict(data, image=darken_center(data["image"]))
         maps, _, patch = api.get_image_feat(backbone.img_enc, used_images)
         if method in PARETO_PAIR:
             maps = modules["modality_image_encoder"](maps.flatten(0, 1)).reshape_as(maps)

@@ -56,6 +56,14 @@ def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None):
                 add(condition, "het_eval", "diag_eval", het_condition=condition)
                 jobs[-1]["method"] = condition
         return jobs
+    if stage == "EXP-UNI-2-WEIGHTS":
+        from .phase4_methods import VISUAL_POOL_METHODS
+
+        for treatment in ("control", "valid_pool", "valid_mask", "valid_both", *VISUAL_POOL_METHODS):
+            if method in {None, treatment}:
+                add(treatment, "het_eval", "diag_eval", het_condition="only_front",
+                    pool_intervention=treatment)
+        return jobs
     if stage == "EXP-D4":
         for outage in ("current-only", "persistent"):
             add(f"triple_a_{outage}", "view_coverage", "cpu_diag", outage=outage)
@@ -64,7 +72,7 @@ def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None):
         task = "instance_size" if stage == "EXP-B-INSTANCE-SIZE" else "overlap_gain"
         add(task, task, "cpu_diag")
         return jobs
-    if stage in {"EXP-B-TIME-ONLINE", "EXP-B-MOTION-EMA"}:
+    if stage in {"EXP-B-TIME-ONLINE", "EXP-B-MOTION-EMA", "EXP-UNI-5"}:
         split = add("order", "ordered_partition", "cpu_diag", diagnostic_config=config)
         for count in config["camera_counts"]:
             add(f"cam{count}", "ordered_memory", "gpu_diag", (split,), partition=split, camera_count=count)
@@ -115,10 +123,13 @@ def command(job, output, by_id):
         return base + ["pointcloud_lab.het_coverage", "--paths", str(run_paths),
                        "--dataset", job["dataset"], "--out", str(here)]
     if task == "het_eval":
-        return base + ["pointcloud_lab.evaluate", "--paths", str(run_paths),
+        cmd = base + ["pointcloud_lab.evaluate", "--paths", str(run_paths),
                        "--experiment", str(output / "code/configs/experiments/default_assignment.json"),
                        "--tokens", str(output / "tokens.json"), "--expected-frames", "6019", "--gpu", job["gpu"],
                        "--out", str(here), "--metrics-only", "--het-condition", job["het_condition"]]
+        if "pool_intervention" in job:
+            cmd += ["--visual-pool-intervention", job["pool_intervention"], "--propagation-strata"]
+        return cmd
     if task == "view_coverage":
         return base + ["pointcloud_lab.view_coverage", "--paths", str(run_paths),
                        "--tokens", str(output / "tokens.json"), "--condition", "triple_a",

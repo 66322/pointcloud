@@ -21,7 +21,7 @@ from .validity import install_isolated_injection
 from .image_branch import install_backbone_image_treatment
 
 from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, POINT_PROBE_METHODS, PTV3_CONFIG_METHODS,
-                             SMALL_UPSAMPLING_METHODS, PROPAGATION_METHODS)
+                             SMALL_UPSAMPLING_METHODS, PROPAGATION_METHODS, UNIMODAL_METHODS, VISUAL_POOL_METHODS)
 
 
 def _wrap_get_image_feat(image_module, transform_fn, scale=1):
@@ -44,6 +44,13 @@ def _wrap_get_image_feat(image_module, transform_fn, scale=1):
 def install_phase4_treatment(model, image_module, method, protocol, policy, resources=None, reloading=False,
                              teacher_training=False):
     """Attach Phase 4 module(s) onto real DITR `model` and hook `image_module` / `model.forward`."""
+    if method in VISUAL_POOL_METHODS:
+        return policy  # installed by the shared B25 validity adapter
+    if method in UNIMODAL_METHODS:
+        from .unimodal import install_unimodal
+
+        install_unimodal(model, image_module, method, policy)
+        return policy
     backbone = model.backbone
     img_c = backbone.img_enc.output_channels
     pt_c = model.seg_head.in_features

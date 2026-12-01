@@ -1,5 +1,8 @@
 # 专题调研六：二维视觉与三维点云前沿技术及 DITR/PTv3 全链路源码剖析
 
+> 合入复核：以下论文指标保留其原任务、数据、模型及硬件条件，源码段落描述行为及待检验影响。混合 Patch 与负转移的关联保留同批样本和分母。项目机制、耗时和资源估计以执行协议及实测回执为准。[执行设计](20_cross_domain_transfer_and_new_research_problems.md#代码合入前的执行设计)
+
+
 > **定位与基线对齐声明**：
 > 1. 本文档严格承接并拓展 [10_literature_index_and_coverage.md](./10_literature_index_and_coverage.md) 既有 **`98` 篇核心文献（`P01–P98`）** 与 [异构传感器专题 50 篇](../sensor_heterogeneity_202611/02_论文检索范围与遍历记录.md)，**零重复纳入 `P01–P98` 或异构 50 篇**，新增精读二维视觉、纯三维点云及跨领域方法 **`53` 篇（`P99–P151`）**，其中 **`52` 篇已完成 `arXiv HTML5` 正文全文精读**、`1` 篇（`P151 FTransUNet`）基于 IEEE TGRS DOI / 公开摘要与官方仓库核实。
 > 2. 代码数据流与实证严格对齐 GitHub 最新 `origin/main`（`95441d5`，含 [EXPERIMENT_MASTER.md](../../EXPERIMENT_MASTER.md)、[EXPERIMENT_MATRIX.md](../../EXPERIMENT_MATRIX.md) `phase4_full_20261130_r01` `57/695` 冻结回执、[BASELINE_AND_DATAFLOW.md](../../BASELINE_AND_DATAFLOW.md)）及上游源码 `ditr_f66d1da_cpu_contract` 与工程代码 [pointcloud_lab/](../../../pointcloud_lab/train.py)。
@@ -349,38 +352,38 @@
      ```
      当同一个粗体素（例如沿着相机视锥边沿、或体素较大在 `0.4m/0.8m` 时）同时包含**有图像点（特征向量 $\mathbf{x}_{\text{vis}} \in \mathbb{R}^{1024}$，正负通道各半）**和**无图像盲区点（上游 `utils.py` 默认用全零向量 $\mathbf{0}$ 填充）**时：
      $$\text{MaxPool}(\mathbf{x}_{\text{vis}}, \mathbf{0})_k = \max(x_{\text{vis},k}, 0)$$
-     这一行代码悄无声息造成了**双重物理畸变**：
-     ① **正值通道向盲区跨体素扩散，而全部负值通道被强行截断归零 (`ReLU` 式畸变截断)**！原本完整的 DINOv2-reg4 语义向量的余弦方向分布被直接扭曲砍半；
-     ② 在纯粹的盲区内部体素，池化后全为 `0`，而在半覆盖跨界体素内却出现“只剩非负通道半残图像特征”，使得深层特征空间极其混乱、且训练期全依赖 `BN1d` 的均值方差统计死记这套偏态。
+     零填充与可见特征共享通道级 max 时，若所有有效点在该通道均为负，聚合值可由负值变为零。
+     ① 通道级 max 可以从不同有效点各取一部分特征，粗节点结构允许可见证据通过解码进入部分不可见点。其语义作用需配对诊断。
+     ② 全无效体素的零输入经过带偏置和归一化的投影可产生非零残差。部分有效体素的行为、统计与错误率分开检验。
 
 4. **反池化/解码/上采样恢复能力深度对比（硬拷贝 vs 插值 vs 注意力 vs 双分支）与 DITR 源码实现**：
-   - 在 `point_transformer_v3m1_image.py`（L182–195）中，**`SerializedUnpooling.forward` 只做了最暴力的一步**：
+   - 在 `point_transformer_v3m1_image.py`（L182–195）中，**`SerializedUnpooling.forward` 沿父节点索引提升粗特征，并加入细层跳连与视觉投影**。
      ```python
      parent.feat = parent.feat + point.feat[inverse] + self.proj_image_feat(parent.image_feat)
      ```
      - **`point.feat[inverse]` 是零加权、零插值的直接一对多硬件广播硬拷贝（Piecewise-constant nearest copy）**：凡是共用同一个 coarse voxel 的所有 $0.05\text{m}$ 子点，从粗层拿回来的高级语意信号**百分百一模一样**！只能指望后面接 1~2 层 `Block`（3D 稀疏 `SubMConv3d` + `SerializedAttention`）慢慢去重新区分谁是自行车谁是草坪；
-     - **`self.proj_image_feat` 由 `Dropout1d -> Linear -> BatchNorm1d -> GELU` 构成**：即便是处于纯盲区的点（`parent.image_feat == 0`），**经过 `Linear.bias + BN1d.running_mean/bias -> GELU` 后也会输出一个固定的非零常数向量偏置**！模型顺便把这套“盲点专用 bias”当成纯点分支的一部分统计基线！
+     - 视觉投影为 Dropout1d、Linear、BatchNorm1d 与 GELU。零输入也可能因线性偏置和归一化的仿射/运行统计产生非零值。实际参数决定幅度。
    - **方法论横向对照**：
-     - **硬拷贝（DITR/PTv3 原生）**：最快最省内存，全靠后接 Transformer/SparseConv 擦屁股；小目标边界极易因“一拖多拷贝”形成方块马赛克拖影；
+     - **硬拷贝（DITR/PTv3 原生）**：无需额外邻域搜索，全靠后接 Transformer/SparseConv 擦屁股；小目标边界极易因“一拖多拷贝”形成方块马赛克拖影；
      - **三线性/反距离加权插值（PointNet++/PTv2 默认）**：平滑渐变比硬拷贝温和，但 `APES` 证明一旦采样点聚集在边缘就会跨边界插穿错误类别，且需要多做一轮 `kNN` 搜索；
-     - **Cross-Attention 动态还原（`APES` / `KPConvX`）**：允许子点用自身高频 `skip` 几何特征主动作为 Query 去选择性地吸收最匹配的粗层语义，天然屏蔽异物污染，但显存/耗时显著高于硬拷贝（适合仅在解码最后 $1\text{–}2$ 层启用或结合特征权重门控）；
+     - **Cross-Attention 动态还原（`APES` / `KPConvX`）**：允许子点用自身高频 `skip` 几何特征主动作为 Query 去选择性地吸收最匹配的粗层语义，有机会降低错误传播，但显存/耗时显著高于硬拷贝（适合仅在解码最后 $1\text{–}2$ 层启用或结合特征权重门控）；
      - **点-体素高分旁路直达（`SPVCNN`）**：全程不对高分辨率位置坐标做破坏性池化，直接用轻 `Point-MLP` 通道直通输出层抵消块状马赛克。
 
 5. **为什么不同层级解码输出表现如此悬殊？（结合 `EXP-D0` `dec3` 实验实证）**：
    - 依据 `EXP-D0`（`24` 帧诊断子集，见 [18](./18_four_track_innovation_and_empirical_synthesis.md) §3.2）：当关闭所有视觉仅留 `stage 0 = unpools[0] = dec3`（最粗 `0.8m` 层 `512->256`）时，`mIoU_inv` 几乎丝毫无损（`-0.48 pp`）；而**只删掉这一层 `drop0`** 哪怕后三层全开，`mIoU_inv` 直接崩盘 **`-26.29 pp`**；反之删掉最细两层 `drop2/drop3` (`dec1/dec0`)，总体仅降 `-0.29/-0.32 pp` 甚至微涨局部边界（`+0.21 pp`），代价集中于 **`35m+` 远距点 `-5.26 pp`**。
-   - **四维全链路因果解释**：
+   - **与诊断相容的机理假设**：
      1. *级联基线统治效应*：`dec3` 处在整个解码器流水线最上游，`unpools[0]` 产出的特征+`BN`偏置是后续 `dec2 -> dec1 -> dec0` 所有注意力块共同演化的起始输入流，抽掉 `dec3` 等于抽取全部下游特征依赖的偏置基准；
      2. *`0.8m` 跨视锥传播半径*：只有在 `0.8m` 最粗层，`PTv3` `patch=1024` 的单次窗口注意力才能横跨数十米把有图区域语义辐射到相邻大面积汽车顶部与路面盲区，而在 `0.05m` 细层注意力仅覆数米范围完全触及不到盲区；
      3. *混叠 vs 细粒度两难*：最细 `dec1/dec0` 在近景容易因 `14×14` ViT 块跨两类带来 `2.90%` 混叠误偏（所以删去反而近距边界微净），但在远距离仅有几颗孤零点的自行车/锥桶上，离开 `dec1/dec0` 直接逐点高维语义注入（或如果只在 `dec3` 做 `0.8m` `MaxPool`），远方小目标早就被路面淹没了！
 
 6. **从下采样、体素化、池化、反池化出发，如何同时提高“纯点云能力 + 多模态融合 + 盲区传播”？**
    - **纯点云增益**：在 `dec0/1` 加挂 `SPVCNN` 级连续亚体素 `Point-MLP` 旁路并配 `CBL` 多尺度子场景对比监督（不改变核心网络接口也能显著改善 `dec3` 丢细度问题）；在序列化排序增加 `SphereFormer` 径向切分轴（打通近密-远疏联系）；
-   - **多模态融合增益**：彻底废除 `SerializedPooling` 对 `image_feat` 粗暴的 `reduce="max"`（**直接替换为仅对 `valid_mask==1` 有效点求 `Masked MeanPool`**，或保留“最高可信视觉特征 + 未被 `max(.,0)` 截断的真实符号向量”），防止半盲粗体素内正负号截断与零特征泄露；同时解耦 `proj_image_feat` 对盲区点的常数 `BN` bias 注入（`valid_mask` 旁路隔离，已在 `B25` 部分推进）；
+   - **视觉聚合对照**：比较原 Max、B25 有效点 Max、普通 Mean、有效点 Mean 和按原始可见支持数加权的 Mean。对全盲区投影偏置另设隔离臂。
    - **盲区传播增益**：在 `SerializedUnpooling` 硬拷贝 `point.feat[inverse]` 的位置，参考 `APES`/`B30` 用子点高频几何边残差调节粗特征吸收权重（如边缘特征方差大或 `CBL/BFANet` 边界分高时抑制拷贝异物粗语义），防止粗体素把整块邻近地面硬贴到边缘行人点上！
 
 7. **哪些改进可直接兼容现有 `PT-v3m1` 权重，哪些必须独立重训？**
    - **直接/零成本兼容既有权重体系**：① 仅在评测与最后融合微调阶段，对 `GridSample` 测试多碎片合路或替换最末端 `64-d` 解码输出之后外挂 `SPVCNN/B30/B31` 轻量精化模块（零初始化残差，原权重无痛微调 `2–10 ep`）；② 零初始化残差旁路 `LaCT`/`CBL` 仅训练损失端（`CBL` 只改 Training Loss，甚至不改任何网络权重结构！）。
-   - **必须独立从头重训（严禁与旧权重混算混表）**：① 修改 `SerializedPooling(image_feat, reduce="max")` 为 `Masked MeanPool` 或去除 `proj_image_feat` 中的 `BN1d`（改变了整个编码器每一级特征的分布均值与方差，旧 `PTv3` 权重会即刻不匹配）；② 接入 `SphereFormer` 径向重排序列化轴或 `LitePT-S` (`PointROPE`+`LN`) 更换主干；③ 重改 `SerializedUnpooling` 为 Cross-Attention 上采样解码器。
+   - **同权重、微调和独立重训**：视觉聚合若保持模块和参数形状，可先严格加载同一权重测响应，再同初始化微调。只有新骨干或形状不兼容、或研究问题要求独立学习时安排匹配重训。
 
 ---
 
@@ -475,11 +478,11 @@
 | **3. 点云编码器各层级特征提取** | `ptv3m1_base.py` L80–281：四级编解码结构；`enable_flash=True` **强制断言关闭相对位置偏置 `enable_rpe=False`**；所有块前恒带繁重 `xCPE`（`spconv.SubMConv3d(kernel=3)` 占全网 `67%` 参数 `46.1M`）且全网使用 **`BatchNorm1d`** | ① 无连续相对几何偏置 `enable_rpe=False`，空间位置编码重度依赖脆弱的静态 `SubMConv3d` 叠加而失去显式相对方向几何感应；② `SubMConv3d` 无法跨出 `>3` 格空隙连接孤立点组；③ `BN1d` 把可见区加视觉分布与全盲区统计强耦合在一块，且与 2025 `LN` 生态（`LitePT/Sonata`）不兼容 | **[源码实证]**：`enable_rpe is False` 断言与 `BN1d` 耦合确认；`LitePT` 论文证去 `xCPE` 配 `PointROPE` 减参至 `12.7M` 且升单遍表现，**在当前多模态环境下增益待 `EXP-EFF-5` 检验** | • **`GeoTransformer (P148)` 距离-角不变编码 / `Swin3D (P125)` `cRSE` / `LitePT PointROPE`**：低成本重拾旋转/平移方向显式感知；<br>• **`HEDNet (P146)` 微型 `SED` 块**：替代沉重 `xCPE` 以稀疏嵌套微金字塔低费打通断路间隙 | 须明确划分 **“兼容旧权重微调（零残差旁路）” vs “换 `PointROPE/LN` 独立重训” (`EXP-EFF-5` / `EXP-P3-LiteArch`)**，禁止混跑对比 |
 | **4. 图像输入、预处理与增强对齐** | `transform.py` L1299–1411（`_ImageTransform` / `ImageRemove`）：图像缩放至 `378×672`，利用 Albumentations `KeypointParams(remove_invisible=False)` 同步变换 `image_coord`；当需移除相机时 `ImageRemove` L1397 **保留 `[:1]` 占位图并将 `image_mask[:]=False`** | ① `ImageRemove` 与后续零填充机制仍强迫下游流程分配无效图像缓存与跑完虚拟网络（无法物理释放显存算力）；② 对所有相机强制同比例压扁至 `378×672`，若迁入 Waymo 侧面宽横幅或 SemanticKITTI `1226×370` 将惨遭畸变甚至误裁红绿灯；③ 极低原分辨率使小目标彻底涂糊 | **[源码实证]**；**[已有实验 `EXP-EFF-1` 待出真跳过差]**；**[文献线索 `BiRefNet`/`SemanticKITTI` 协议]** | • **DataLoader 真懒加载跳过 (`B29`)**：活跃相机空集时零图像张量输入、不调用视觉编码器；<br>• **Resolution Bucketing / 等比例 `14` 倍补边**支持多数据异构宽高；<br>• 仅对投影边缘/高熵区保留高清原图裁块供轻量 `InRef (BiRefNet)` 参考 | 运行 **`EXP-EFF-1`** 严格分开测出 `ImageRemove`（读虚拟图+跑 DINO） vs 物理彻底关闭读图解码的时间差 |
 | **5. 视觉基础模型主干与层级输出** | `models/point_transformer_v3/dinov2.py` L17 & L62：**源码实证上游 DITR 调用 `vit_{model}_patch14_reg4_dinov2` (`reg4` 内置 4 寄存器 token)**，配 `dynamic_img_size=True` 与 `torch.compile`，**仅抽出最后单层输出特征** | ① 虽已有 `reg4` 解除了无寄存器旧版的 `434` 极端异常斑点（由 `EXP-D0` `max_patch_norm ~25.7–26.5` 交叉吻合实证），**但只抽取最后单层完全抛弃了浅/中层的高频边缘定位信息（`Probe3D` 与 `SegDINO v2` 已证多中间层对深度/细节极其重要）**；② 6 路并跑 `DINOv2-L`（`304M` 参数）耗时耗显存 | **[源码实证] + [`EXP-D0` 实测吻合 `norm 25.7–26.5`]**；**尚待实测**：DINO 多中间层在 nuScenes 稀疏点上的增点收益 vs 耗时增量 | • **`SegDINO v2 (P103)` `TPA` 伪金字塔重组**：免费从同一次 DINOv2-reg4 前向抽出第 `6/12/18/24` 中浅深四层特征（对应注入 `dec0..dec3`！），**几乎零附加计算复杂度却打破最后单层对 `dec0/1` 细边丢失**；<br>• 结合 **`DINOv3`（`B5`）** 或 **`AM-RADIO (P101)`** 同配比基准 | 对当前 `dinov2-reg4` 单独取第 6,12,18,24 层冻结特征在 `EXP-D0` 上做多层次对齐微调（`2ep` 快速筛查） |
-| **6. 图像特征后处理与上采样/对齐采样** | `models/point_transformer_v3/utils.py` L49–55：按 `image_coord / patch_size`（即 `/14`）直接调用 **`.int()` 整除截断查表（Nearest floor lookup）**，无任何图像边缘细化与上采样 | ① 丢弃了高达 `14×14` 像素级的亚区块精密坐标偏移！相邻两个处于汽车车轮和地面交界处的激光点可能投到同一个粗糙块，也可因跨越整除阈值瞬间跳向错误隔壁块（`EXP-D0` 混标签块负转移率 **`2.90%`** 为非混合补集 **`0.98%`** 近 `3` 倍！） | **[源码实证 + `EXP-D0` 混标签 2.90% 强相关]**；`AnyUp / UPLiFT / DiveUp` 实卡增益待 **`EXP-B-UP-S14`** 回执 | • 极低零成本先改 **连续双线性/亚像素插值**；<br>• 进阶对比 **`B1.1–1.5` (`AnyUp/UPLiFT/DiveUp`) + LiDAR 物理深度跳变键控**抑制光影虚假锐化；<br>• 融合 **`B26`（修复 `ALGM` 非方阵 `(27,48)` bug 后）** 在非重要光滑区减算力 | 在 **`EXP-B-UP-S14`** 同等分辨率网格与固定点集下汇报 `mIoU_vis`, `bicycle/pedestrian IoU` 与 6 路实际帧耗时/VRAM |
+| **6. 图像特征后处理与上采样/对齐采样** | `models/point_transformer_v3/utils.py` L49–55：按 `image_coord / patch_size`（即 `/14`）直接调用 **`.int()` 整除截断查表（Nearest floor lookup）**，无任何图像边缘细化与上采样 | ① 丢弃了高达 `14×14` 像素级的亚区块精密坐标偏移！相邻两个处于汽车车轮和地面交界处的激光点可能投到同一个粗糙块，也可因跨越整除阈值瞬间跳向错误隔壁块（`EXP-D0` 混标签块负转移率 **`2.90%`** 为非混合补集 **`0.98%`** 近 `3` 倍！） | **[源码实证 + `EXP-D0` 混标签 2.90% 观察]**；`AnyUp / UPLiFT / DiveUp` 实卡增益待 **`EXP-B-UP-S14`** 回执 | • 极低零成本先改 **连续双线性/亚像素插值**；<br>• 进阶对比 **`B1.1–1.5` (`AnyUp/UPLiFT/DiveUp`) + LiDAR 物理深度跳变键控**抑制光影虚假锐化；<br>• 融合 **`B26`（修复 `ALGM` 非方阵 `(27,48)` bug 后）** 在非重要光滑区减算力 | 在 **`EXP-B-UP-S14`** 同等分辨率网格与固定点集下汇报 `mIoU_vis`, `bicycle/pedestrian IoU` 与 6 路实际帧耗时/VRAM |
 | **7. 图像到点云的投影、视角筛选与遮挡判断** | `datasets/nuscenes.py` L98–103：**调用 `points2image(...)` 时根本没有传出 `depth` 和 `error_margin` 参数**，因此室外分支**零任何遮挡过滤**！仅判断是否落在像框内 | ① **严重透射穿孔误差（Occlusion Bleed-Through）**：32 线距离较宽，后方远墙与地面的激光射线极易穿过前方汽车/行人的间隙采走前方高彩 RGB 纹理；② 在外参存在实车 $0.5^\circ\text{–}3^\circ$ 振动或雷达-相机曝光异步时，僵化单像素投影立即落空指错 | **[源码实证：确未启用遮挡过滤]**；`EXP-D0` 已分出 `raw_occlusion_any` 统计子集，但 **`Depth-Splat`** 实训提分仍属待验证假设 | • **`Depth-Splat (B13.1)`**：随 32/64 线束物理角距动态放缩半径缓冲封堵间隙穿孔；<br>• 借 **`Depth Pro (P121) / Mlpfseg (P85)` 跨模深度残差 $|\Delta D|$** 对单帧极远稀疏前景进行物理遮挡交叉核实；<br>• **`SEA-RAFT (P36) α_p` 重尾弃权 + 轻量 `SE(3)`（`B12/14`）** | **`EXP-M2` (`Depth-Splat`)** 与 **`EXP-D1/P1-AlignUnc`**（在 `0.5m` 深度阶跃边带统计误判降幅 & 外参人工扰动衰退曲线） |
 | **8. 多视角重叠点的特征聚合** | `models/point_transformer_v3/utils.py` L61–73：`for j in range(num_cams)` 循环里直接对落在多相机边界公共区（`EXP-D4` 全量 `6,019` 帧实测 **`4.71%`** 点）进行**硬覆盖（`last-cam overwrite`）** | 抛弃了另一侧斜向视角的有效纹理，引入随机无意义的相机索引编排遍历顺序偏置（恰好后遍历到的暗光或逆光镜头无情盖死好视角镜头） | **[已有全量实测证]**：`EXP-L1` `10ep` **`mean 82.70% > control 82.58% (+0.12 pp)`**（且工程车 `+0.64`, 挂车 `+0.45`）；尚需 `EXP-B-OVERLAP` 在 `cam_multi` 子集精确证明差值全来自这 `4.71%` | • 最简稳固底座升级为 **`VIEW-MEAN` (`B23`)**；<br>• 进一步结合 **`UP-Fuse (1-U)` 局部视觉纯净度 × 视角边缘畸变惩罚（距图像边距离权重）** 作“有效多视角质量动态加权” | **`EXP-B-OVERLAP`（纯 CPU 利用现存 `last/first/mean` 缓存）** 拆解 `4.71%` 重叠点上的纯 IoU 差 |
 | **9. 无图像点的特征初始化与表示** | `models/point_transformer_v3/utils.py` L22–38：当 `missing_feature_embedding is None` 时，盲区/无投影点**全部硬初始化为全零 `torch.zeros((N, 1024))`** | 全零向量表面上看起来干净无毒，实则在进编码与解码层后会引爆两个串联漏洞：① 进入编码 `MaxPool` 与有图正负值混合截断；② 进入解码 `Linear -> BN1d -> GELU` 转变成非零常数偏移向量 | **[源码实证]**：全零初始进 `BN1d/Linear` 与 `EXP-D0` `no_vision 31.89%` 互相映照；**`valid_pool / valid_both` 修复是否除根仍待 CUDA `EXP-L1` 回执** | • 引入 **显式旁路掩码 `valid_mask`（`B25`）+ 可学习分离 `missing_token` / 非共享保护头（`AdaMM / Seq-IB`）**，确保盲区特征绝不穿过带视觉权重的 `Linear/BN` 统计层 | 验证 `valid_pool/valid_both` CUDA 稳定性并与 `AdaMM` 非共享解码双支路 (`EXP-P2-MissSafe`) 同台测 0/1/3/6 路帕累托曲线 |
-| **10. 视觉与点云融合位置、交互方式与池化传播机制** | `point_transformer_v3m1_image.py` L136–195：① **编码 `SerializedPooling` 用 `segment_csr(..., reduce="max")` 硬池化 `image_feat`**；② **解码各层用 `parent.feat + point.feat[inverse] + Linear-BN-GELU(parent.image_feat)` 直接硬加** | **【本次新发现重大隐蔽缺陷】**：<br>1. `MaxPool(x_vis, 0)` 将跨边界粗体素中 DINOv2 的**负值通道全部抹零截断**并让正值特征泄露给盲点！<br>2. 无选择权直接硬加 (`add`)，无法阻挡夜间糊斑、地影错纹与 `32` 线穿孔误特征；<br>3. 全量无区分多级硬加（尤其低层与高层同模式）解释为何 nuScenes 四级仅胜末级 `+0.6 pp`（DITR Table 5） | **[源码实证]**；**[已有事实]**：DITR Table 5 nuScenes `83.1 vs 82.5 (-0.6 pp)`；**尚待实证**：改换 `Masked MeanPool` + 门控残差究竟能提分多少 | • **架构端**：将 `image_feat` 池化改用 **`Masked MeanPool`（无图点不参与池化极值竞争！）**；<br>• **交互端**：从粗糙直接 `+` 升级为 **`DeFlow (P142)` GRU 门控渐进融合 / `OverLoCK (P108)` `dec3` 全局语义生成微调制核**；<br>• **监督端**：参考 **`MSCR` + `UP-Fuse + QMF/PDF`** 联合 3D 不确定度与 2D 质量驱动融合开关（`B15/B10`） | 先做单变量对比（独立重训）：原版 `MaxPool` vs 隔离 `Masked MeanPool`，并并行对比 `EXP-P2-Path`（四级 vs `dec3` 孤立重训 vs 中粗 `GAA` vs 末端） |
+| **10. 视觉池化与解码** | 原 PTv3 分别聚合点特征和视觉特征，解码按逆索引取回粗特征、加入跳连及视觉投影。 | 混合有效性时的负值截断、全盲投影偏置和部分可见粗节点关联。 | 源码与合成证据。性能影响待同权重与同初始化比较。 | B25 与 B33 分控制。 | 对照按页首执行设计。 |
 | **11. 点云解码器各层级特征恢复与传播** | `point_transformer_v3m1_image.py` L182–397：`dec` 反向 4 层 `dec3 (0.8m) -> dec2 -> dec1 -> dec0 (0.05m)`；每次反池化通过 `point.feat[inverse]` **一拖多暴力零权复制粗特征给全部子点** | ① **`dec3` 主宰过拟合依赖**（`EXP-D0` `drop0` 致全盲区崩溃 `-26.29 pp`）；② `point.feat[inverse]` 的马赛克拷贝跨越物理物体边界把大片地表/车身错印贴合边缘；③ `dec1/0` 缺乏高保真几何防冲刷约束 | **[已有诊断实证]**：`EXP-D0` `dec3 / drop0 / drop2/3` 精确数据；**独立重训归因待 `EXP-B-FUSION-POS` 验证** | • **`BFANet (P82) + CBL (P130)`**（修复 `K=1` 退化后在 `dec1/0` 对 `point.feat[inverse]` 施以**软语义-几何边门控**，高边沿分屏蔽跨物体拷贝）；<br>• **`B27/B31` 双轨协同**：局部用连通区域/超点边界护航传播，跨几十米孤立盲区走 **`GF-SAM/SSP` 自支持约束 + `NTN` 超类混成原型匹配与严格拒配门** | **`EXP-P2-BoundaryProp` + `EXP-P2-ProtoMatch` + `EXP-EFF-5 (2×2)`** 在固定前视/极窄视野（`SK / STF`）实测并汇报边界误差率与缺席类误配率 |
 | **12. 边界与小目标特征保持与恢复** | 目前**零专门机制**：仅依赖最后 `dec0 (0.05m)` 后 `64-d` 全局单线性头输出 logits；而 `EXP-B-INSTANCE-SIZE` 已实测小体积摩托 (`<1m^3` 仅 `53.07%` vs `1–4m^3` `95.61%`) 巨大同类别分化！ | 远方小目标在经过 4 级编码下采后丧失亚体素位置并被路面大面积掩埋；罕见小类（`c_veh`, `bicycle`）训练梯度在常规交叉熵下易受 `driveable_surface` 主导挤压（在 `EXP-L1 dropout` 下 `c_veh` 首当其冲跌 `-4.00 pp`） | **[已有实测]**：`EXP-B-INSTANCE-SIZE`（摩托同类别差 `42.5 pp`！）、`EXP-L1 c_veh -4.00 pp`；**增益待 `SPVCNN/CBL/CutMix` 验证** | • 末层加挂极轻 **`SPVConv (P128)` 无邻居点级连续坐标高分旁路**保留细杆与小目标精度；<br>• 借鉴 **`CBL (P130)` 多尺度子场景边界对比正则**；<br>• **`3PNet (P147)` 几何感知实例 `CutMix`** 与 **`OneFormer3D (P129)` 轻量实例中心辅助头** | 按同类别控制 **距离 (`0–15/15–35/35m+`) + 点数 + 体积** 三因子正交剖析误差降低净幅 |
 | **13. 分割头与概率校准输出** | `models/default.py`：`DefaultSegmentorV2` 仅挂载单个 `nn.Linear(in_channels, num_classes)` 映射输出，无缺失分支分离、无任何概率校准温度 | 在缺少相机或极端混合边界处（`EXP-D3` `0/1/3` 路）输出极端过度自信虚假概率（`ECE 5.18%–7.47%`），危害自动驾驶下游决策并妨碍“基于熵识别不确定度触发 `B29` 跳过/原型拒配”的闭环逻辑 | **[已有 `24` 帧子集实证]**：`EXP-D3` `MMALTSCalibrator` 将 `0/1/3` 路 `ECE` 剧降为 **`1.38/0.56/1.09%`**；全量留出 & `VDS` 马氏难度代理仍待测 | • 推广应用 **`MMALTSCalibrator (B20)`**（零重训、100% 保持原分类准确）；<br>• 对接 **`D-FINE (P135)`** `FDR` 分布精炼 + `GO-LSD`（见 `20_`），改造多层解码器头输出平滑可控不确定度分布与跨层精炼自蒸馏 | 扩充 `EXP-D3` 至全量 `6,019` 帧并加评风险-覆盖选择性曲线（Risk-Coverage AUC）与 `VDS` |

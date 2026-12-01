@@ -81,14 +81,14 @@ def mock_ditr():
             self.patch = nn.Conv2d(3, 16, 4, stride=4)
             self.blocks = nn.ModuleList(ToyViTBlock() for _ in range(2))
 
-        def forward_intermediates(self, image, **_):
+        def forward_intermediates(self, image, indices=None, **_):
             maps = self.patch(image)
             values = maps.flatten(2).transpose(1, 2)
             layers = []
             for block in self.blocks:
                 values = block(values)
                 layers.append(values.transpose(1, 2).reshape_as(maps))
-            return values, layers
+            return values, layers if indices is None else [layers[index] for index in indices]
 
     class ImageEncoder(nn.Module):
         output_channels, patch_size = 16, 4

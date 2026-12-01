@@ -10,7 +10,7 @@ from PIL import Image
 
 from . import semanticstf
 from .common import fresh_dir, git_state, load_infos, read_json, resolve_raw, select_infos, timestamp, write_json
-from .eval_conditions import HET_CONDITIONS as CONDITIONS, HET_EXTRA_CONDITIONS, MISSING, RING
+from .eval_conditions import HET_CONDITIONS as CONDITIONS, HET_EXTRA_CONDITIONS, MISSING, RING, UNIMODAL_DARK_CONDITIONS
 from .geometry import group_masks, project
 from .metrics import CLASS_NAMES, LEARNING_MAP, LABEL_MAPPING_VERSION, confusion, scores
 from .sensor_profile import NUSCENES, SEMANTICSTF
@@ -25,7 +25,7 @@ def selected_views(names, condition, token, epoch=None):
         return tuple(names)
     if condition == "random_one":
         return (random.Random(f"{SEED}:{epoch}:{token}").choice(sorted(names)),) if names else ()
-    if condition == "front_center_50":
+    if condition == "front_center_50" or condition in UNIMODAL_DARK_CONDITIONS:
         selected = ("CAM_FRONT",)
     elif condition == "front_three":
         selected = ("CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT")
@@ -108,11 +108,15 @@ class Coverage:
             if name in self.matrices:
                 cm = self.matrices[name]
                 metrics = scores(cm)
+                predicted = cm.sum(0)
+                class_precision = [float(100 * correct / count) if count else None
+                                   for correct, count in zip(cm.diagonal(), predicted)]
                 result[name]["segmentation"] = {"miou_pct": metrics["miou_fixed16_pct"] if cm.sum() else None,
                                                  "macc_pct": metrics["macc_fixed16_pct"] if cm.sum() else None,
                                                  "miou_present_pct": metrics["miou_present_pct"],
                                                  "oa_pct": metrics["oa_pct"], "confusion": cm.tolist(),
-                                                 "class_iou_pct": dict(zip(self.classes, metrics["iou_pct"]))}
+                                                 "class_iou_pct": dict(zip(self.classes, metrics["iou_pct"])),
+                                                 "class_precision_pct": dict(zip(self.classes, class_precision))}
         return result
 
 
@@ -220,7 +224,7 @@ def propagation_transitions(before, after, target, mask):
 
 
 def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=False, prediction_dir=None,
-                   pre_propagation=False):
+                   pre_propagation=False, instance_strata=False):
     from .calibration import original_point_scores
 
     conditions = (*CONDITIONS, *HET_EXTRA_CONDITIONS) if condition == "point_only" else (condition,)
@@ -228,6 +232,14 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
     selected = defaultdict(Counter)
     transitions = defaultdict(lambda: np.zeros((8, len(CLASS_NAMES))))
     rows = select_infos(load_infos(paths["info"]), tokens=tokens)
+    boxes, missing_instances = None, False
+    if instance_strata:
+        from .instance_audit import assign_boxes, instance_annotations, lidar_world_coordinates
+
+        try:
+            boxes, _ = instance_annotations(paths, {row["token"] for row in rows})
+        except FileNotFoundError:
+            missing_instances = True
     scorer = original_point_scores(tester, pre_propagation=True) if pre_propagation else original_point_scores(tester)
     for row, score in zip_longest(rows, scorer):
         if row is None or score is None or str(row["lidar_token"]) != score[1]:
@@ -243,6 +255,13 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
             np.save(prediction_dir / f"{token}_pred.npy", pred.astype(np.uint8), allow_pickle=False)
         references = (propagation_masks(xyz, cameras, names, visible, target, extra[0])
                       if propagation_strata else fixed_strata(xyz, cameras, NUSCENES.front, visible, names))
+        if boxes is not None:
+            small = np.zeros(len(xyz), dtype=bool)
+            if frame_boxes := boxes.get(row["token"]):
+                assigned, volumes = assign_boxes(lidar_world_coordinates(row, xyz), target, frame_boxes)
+                match = assigned >= 0
+                small[match] = volumes[assigned[match]] < 1.
+            references["small_instance_below_1m3"] = small
         if prior:
             chosen = selected_views(names, condition, token)
             _, strata = frame_masks(xyz, cameras, NUSCENES.front, visible, names, chosen, references=references,
@@ -264,6 +283,10 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
         result.update(actual_image_coverage_pct=0., reference_conditions=results)
     else:
         result.update(results[condition])
+        if condition == "uni_dark_skip":
+            result["actual_image_coverage_pct"] = 0.
+    if missing_instances:
+        result["instance_strata_unavailable"] = "official nuScenes annotation files missing"
     if transitions:
         keys = ("support", "initial_wrong", "recovered", "degraded", "same_wrong", "changed_wrong",
                 "same_wrong_confidence_increased", "true_class_probability_delta_sum_on_initial_errors")

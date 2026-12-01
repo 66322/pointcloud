@@ -9,7 +9,7 @@ import re
 
 from .campaign import same_budget
 from .common import read_json
-from .experiment_registry import B_RESEARCH
+from .experiment_registry import B_RESEARCH, UNIMODAL_REUSE
 from .phase4_campaign import expand
 from .phase4_methods import DIRECT_CONTROLS
 from .throughput import measured_window
@@ -23,7 +23,8 @@ METHOD_ID = re.compile(r"^[bB](\d+)(?:_|$)")
 TASK_ID = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,179}")
 RESEARCH = {**B_RESEARCH, 26: ("F1/EFF", None), 27: ("F2/M/EFF", None),
             28: ("T/EFF", None), 29: ("Q/M/EFF", None), 30: ("F2/M/HET", None),
-            31: ("F2/M/HET", None)}
+            31: ("F2/M/HET", None), 32: ("F1/F3", None), 33: ("F2/F3/M", None),
+            34: ("F2/A", None), 35: ("F1/Q/EFF", None), 36: ("T/M", None), 37: ("F1/F2/M", None)}
 ADDITIONAL = {
     "EXP-D0": "M/HET", "EXP-D2": "A/Q/M", "EXP-D3": "Q/M", "EXP-D4": "M/T/HET",
     "EXP-L1": "HET", "EXP-B-WEATHER": "HET", "EXP-B-OVERLAP": "HET",
@@ -416,6 +417,7 @@ def build_index(root, inbox, run_id, phase, snapshot=None):
             "by_kind": receipt["by_kind"], "research_candidates": {f"B{number}": directions([number], [])
                                                                  for number in RESEARCH},
             "stages": stages, "job_directions": by_direction, "planned_checks": checks,
+            "unimodal_reuse": UNIMODAL_REUSE,
             "historical_evidence": {key: {"directions": group.split("/"), "evidence_type": evidence, "scope": scope,
                                          "record": f"records/experiments/{key}/README.md"}
                                     for key, (group, evidence, scope) in HISTORICAL.items()},

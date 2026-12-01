@@ -35,6 +35,8 @@ PROTOTYPE_CANDIDATES = {
     "b31_online_super": ("super", 1, 2, True),
     "b31_online_support1": ("online", 1, 1, True),
 }
+PROTOTYPE_SOURCE_RULES = {"b37_negative": "negative", "b37_distance": "distance",
+                          "b37_region": "region", "b37_reliable_source": "reliable"}
 # Explicit project grouping in the nuScenes train-ID order. No cross-dataset transfer is implied.
 NUSCENES_SUPERCLASSES = (0, 1, 2, 2, 2, 1, 3, 0, 2, 2, 4, 4, 4, 5, 0, 5)
 
@@ -206,10 +208,12 @@ class BoundaryKPropagation(BoundaryPropagation):
 class PrototypeCandidatePropagation(PrototypePropagation):
     """Match candidates in the same frame, keeping support, class search and similarity separate."""
 
-    def __init__(self, channels, classes, mode, k, minimum, reject, *, superclasses=None, similarity=.25):
+    def __init__(self, channels, classes, mode, k, minimum, reject, *, superclasses=None, similarity=.25,
+                 source_rule=None):
         super().__init__(channels, classes, "global" if mode == "hybrid" else "online",
                          minimum=minimum, similarity=similarity)
         self.mode, self.k, self.reject = mode, k, reject
+        self.source_rule = source_rule
         if mode == "super":
             mapping = NUSCENES_SUPERCLASSES if superclasses is None else superclasses
             if len(mapping) != classes or min(mapping) < 0:
@@ -218,7 +222,7 @@ class PrototypeCandidatePropagation(PrototypePropagation):
             self.super_count = max(mapping) + 1
         self.by_class = None
 
-    def forward(self, feat, visible, scores):
+    def forward(self, feat, visible, scores, xyz=None):
         if visible.all():
             return feat
         confidence, predicted = scores.detach().float().softmax(1).max(1)
@@ -231,6 +235,11 @@ class PrototypeCandidatePropagation(PrototypePropagation):
                 self.record_candidates(count, count, zeros, zeros, count)
             return feat
         eligible = visible if self.training else visible & (confidence >= self.confidence)
+        if self.source_rule == "reliable":
+            ranks = scores.detach().float().softmax(1).topk(2, dim=1).values
+            margin = ranks[:, 0] - ranks[:, 1]
+            # Compare sources within the actual visible set for this frame.
+            eligible = eligible & (margin >= margin[visible].median())
         classes = predicted[eligible]
         count = torch.bincount(classes, minlength=self.classes)
         supported = count >= self.minimum
@@ -254,7 +263,22 @@ class PrototypeCandidatePropagation(PrototypePropagation):
         else:
             candidates = scores[blind].detach().topk(min(self.classes, self.k), dim=1).indices
         candidate_support = support[candidates]
-        sim, rank = cosine.gather(1, candidates).masked_fill(~candidate_support, -2).max(1)
+        candidate_score = cosine.gather(1, candidates)
+        if self.source_rule == "negative":
+            eligible_negatives = (torch.arange(self.classes, device=feat.device) != candidates[..., None])
+            negatives = cosine[:, None].masked_fill(~(eligible_negatives & support), -2).amax(2)
+            candidate_score = candidate_score - .5 * negatives.clamp_min(0)
+        elif self.source_rule == "distance":
+            positions = xyz.new_zeros(self.classes, 3, dtype=torch.float32).index_add_(
+                0, classes, xyz[eligible].float()) / count.clamp_min(1)[:, None]
+            distance = (xyz[blind, None].float() - positions[candidates]).norm(dim=2)
+            candidate_score = candidate_score - .15 * (distance / 30).clamp_max(1)
+        elif self.source_rule == "region":
+            _, regions = torch.unique((xyz.detach().float() / 8.).floor().long(), dim=0, return_inverse=True)
+            width = int(regions.max()) + 1
+            sp = torch.bincount(regions[eligible] * self.classes + classes, minlength=width * self.classes)
+            candidate_support &= sp[regions[blind, None] * self.classes + candidates] > 0
+        sim, rank = candidate_score.masked_fill(~candidate_support, -2).max(1)
         picked = candidates.gather(1, rank[:, None])[:, 0]
         have = candidate_support.any(1)
         selected = prototypes[picked]
@@ -331,6 +355,8 @@ def propagate_frames(module, feat, xyz, visible, offsets, *, classifier=None, la
                                   labels=labels[points] if labels is not None else None)
             if loss is not None:
                 losses.append(loss)
+        elif isinstance(module, PrototypeCandidatePropagation):
+            result = module(feat[points], visible[points], classifier(feat[points]), xyz[points])
         elif isinstance(module, PrototypePropagation):
             result = module(feat[points], visible[points], classifier(feat[points]))
         else:
@@ -352,6 +378,9 @@ def install_decoder_propagation(model, api, method):
         module = PrototypePropagation(channels, classes, PROTOTYPE_MODES[method])
     elif method in PROTOTYPE_CANDIDATES:
         module = PrototypeCandidatePropagation(channels, classes, *PROTOTYPE_CANDIDATES[method])
+    elif method in PROTOTYPE_SOURCE_RULES:
+        module = PrototypeCandidatePropagation(channels, classes, "online", 3, 2, True,
+                                               source_rule=PROTOTYPE_SOURCE_RULES[method])
     else:
         module = RegionPropagation(channels)
     model.add_module("lab_phase4", module)

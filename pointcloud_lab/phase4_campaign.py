@@ -79,13 +79,14 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 batch, cohort, ids = het_training_jobs(
                     stage_id, spec, output, variants, named_nodes,
                     propagation_strata=stage.get("propagation_strata", False),
+                    instance_strata=stage_id == "EXP-UNI-3",
                 )
                 jobs.extend(batch)
                 protocols.update(cohort)
                 terminal[stage_id] = ids
                 continue
             if stage.get("task") in {"diagnostics", "view_coverage"}:
-                selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN"}
+                selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN", "EXP-UNI-2-WEIGHTS"}
                 if (method and not selectable) or any(dep in pending for dep in deps):
                     pending[stage_id] = "独立诊断或前置依赖不可用"
                     continue
@@ -256,8 +257,18 @@ def het_variants(stage, method, paths):
                           Path(paths.get("data_root", ".")) / "raw/v1.0-trainval/sample.json")
             if not source.is_file():
                 missing = {name: "需要真实 nuScenes sample.json" for name in chosen if name in TEMPORAL_METHODS}
-        return [(name, name, "only_front", HET_CONDITIONS, pairs.get(name, name))
-                for name in chosen if name not in missing], missing
+        tests = tuple(stage.get("tests", HET_CONDITIONS))
+        if "stf_val" in tests and paths is not None:
+            from .semanticstf import validation_tokens
+
+            try:
+                validation_tokens(paths.get("semanticstf_root") or "")
+            except (OSError, ValueError):
+                tests = tuple(condition for condition in tests if condition != "stf_val")
+                missing["stf_val"] = "SemanticSTF 验证名单或根目录未配置"
+        return [(name, name, "only_front",
+                 (*tests, "uni_dark_skip") if stage["id"] == "EXP-UNI-4" and name == "b15_corrupt_control" else tests,
+                 pairs.get(name, name)) for name in chosen if name not in missing], missing
     if matrix == "coverage":
         online = ("control", "valid_both", "b6_knn_prop")
         if method and method not in {*online, "het_lidar_distill", "b9_lidar_only"}:
@@ -279,7 +290,7 @@ def het_variants(stage, method, paths):
                                            ("point_only", None, ("point_only",)))], {}
 
 
-def het_training_jobs(stage, spec, output, variants, index, *, propagation_strata=False):
+def het_training_jobs(stage, spec, output, variants, index, *, propagation_strata=False, instance_strata=False):
     from .training_protocol import validate_protocol
 
     if spec["seed"] != 20261101 or spec["methods"] != ["control", "b9_lidar_only"]:
@@ -320,8 +331,10 @@ def het_training_jobs(stage, spec, output, variants, index, *, propagation_strat
                 jobs.append(registered)
             elif stage not in registered["groups"]:
                 registered["groups"].append(stage)
-            if propagation_strata:
+            if propagation_strata and name != "stf_val":
                 registered["propagation_strata"] = True
+            if instance_strata and name != "stf_val":
+                registered["instance_strata"] = True
             registered["het_comparisons"][stage] = {"method": arm, "control": control, "training_condition": condition}
             ids.append(registered["id"])
     return jobs, protocols, ids
@@ -333,12 +346,16 @@ def command(job, output, by_id, frames):
     if "het_condition" in job:
         from .run_training import validation_command
 
-        args = validation_command(output / "paths.json", by_id[job["train_job"]]["output"], output / "tokens.json",
-                                  job["gpu"], job["output"], 6019,
+        stf = job["het_condition"] == "stf_val"
+        args = validation_command(output / "paths.json", by_id[job["train_job"]]["output"],
+                                  output / ("stf_tokens.json" if stf else "tokens.json"),
+                                  job["gpu"], job["output"], 250 if stf else 6019,
                                   output / "code/configs/experiments/default_assignment.json")
-        args += ["--metrics-only", "--het-condition", job["het_condition"]]
+        args += ["--metrics-only", "--proposal-condition" if stf else "--het-condition", job["het_condition"]]
         if job.get("propagation_strata"):
             args.append("--propagation-strata")
+        if job.get("instance_strata"):
+            args.append("--instance-strata")
         if job.get("archive_paired_predictions"):
             args.append("--archive-paired-predictions")
         return args
@@ -504,7 +521,9 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                         continue
                     metrics = campaign.optional_json(evaluated / "summary.json")
                     prov = campaign.optional_json(evaluated / "provenance.json")
-                    if "het_condition" in eval_job:
+                    if eval_job["condition"] == "stf_val":
+                        cond = proposal_condition_description("stf_val")
+                    elif "het_condition" in eval_job:
                         from .het_coverage import condition_description as het_description
 
                         cond = het_description(eval_job["het_condition"])
@@ -521,6 +540,9 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                             continue
                     if (metrics and prov and prov.get("tokens") == required_tokens
                             and (not eval_job.get("propagation_strata") or prov.get("propagation_strata"))
+                            and (not eval_job.get("instance_strata")
+                                 or prov.get("instance_strata")
+                                 and "small_instance_below_1m3" in metrics.get("groups", {}))
                             and (not eval_job.get("archive_paired_predictions")
                                  or prov.get("original_point_pred_cache") and (evaluated / "result").is_dir())
                             and prov.get("evaluation_condition") == cond

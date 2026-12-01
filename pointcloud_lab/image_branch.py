@@ -312,6 +312,22 @@ def install_official_rein(model, resources):
         block.register_forward_hook(lambda m, inp, out, layer=layer: hook(m, inp, out, layer))
 
 
+def frozen_layer_maps(encoder, image, indices):
+    """Read normalized, spatially aligned maps in one frozen transformer pass."""
+    with torch.no_grad():
+        tokens, maps = encoder.vit.forward_intermediates(
+            image.flatten(0, 1), indices=indices, norm=True, output_fmt="NCHW")
+    batch, views = image.shape[:2]
+    maps = [value.reshape(batch, views, *value.shape[1:]) for value in maps]
+    encoder.lab_layer_audit = {
+        "indices": list(indices), "encoder_passes_per_extraction": 1,
+        "extractions": getattr(encoder, "lab_layer_audit", {}).get("extractions", 0) + 1,
+        "map_shapes": [list(value.shape) for value in maps],
+        "retained_map_payload_bytes": sum(value.numel() * value.element_size() for value in maps),
+    }
+    return tokens[:, 0].reshape(batch, views, -1), maps
+
+
 def install_backbone_image_treatment(model, api, method):
     encoder = model.backbone.img_enc
     if method == "b1_input_518":
@@ -354,13 +370,9 @@ def install_backbone_image_treatment(model, api, method):
 
     def extract(_encoder, data):
         image = data["image"]
-        b, v = image.shape[:2]
-        with torch.no_grad():
-            tokens, maps = vit.forward_intermediates(
-                image.flatten(0, 1), indices=[len(vit.blocks) // 2 - 1, len(vit.blocks) - 1],
-                norm=True, output_fmt="NCHW")
+        tokens, maps = frozen_layer_maps(encoder, image, [len(vit.blocks) // 2 - 1, len(vit.blocks) - 1])
         features = module(maps)
-        return features.reshape(b, v, *features.shape[1:]), tokens[:, 0].reshape(b, v, -1), encoder.patch_size
+        return features, tokens, encoder.patch_size
 
     api.get_image_feat = extract
 

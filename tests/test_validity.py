@@ -162,6 +162,22 @@ class ValidityTests(unittest.TestCase):
                                pooling_inverse=torch.zeros(2, dtype=torch.long)))
         torch.testing.assert_close(result.feat, torch.tensor([[3., 3., 3.], [0., 0., 0.]]))
 
+    def test_support_weighted_mean_keeps_original_weight_keys_and_unpool_order(self):
+        import torch
+
+        initial = self.model.state_dict()
+        self.install("b33_support_mean")
+        self.model.load_state_dict(initial, strict=True)
+        fine = self.inputs()
+        coarse = self.model.backbone.pools[0](fine)
+        torch.testing.assert_close(coarse.image_feat, torch.tensor([[-2., -3.], [0., 0.], [-7., -6.]]))
+        torch.testing.assert_close(coarse["lab_image_support"], torch.tensor([1, 0, 2]))
+        deeper = self.model.backbone.pools[1](coarse)
+        torch.testing.assert_close(deeper.image_feat, torch.tensor([[-16 / 3, -5.]]))
+        recovered = self.model.backbone.ups[0](self.model.backbone.ups[1](deeper))
+        torch.testing.assert_close(recovered.coord, fine.coord)
+        torch.testing.assert_close(recovered["lab_image_valid"], fine["lab_image_valid"])
+
 
 if __name__ == "__main__":
     unittest.main()

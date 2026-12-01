@@ -160,6 +160,25 @@ echo "$!" > "runs/_launch/$run/pid"
 
 ## Phase 5 机制对照与逐项回执
 
+### 单模态迁移实验
+
+从独立 Phase 5 检出、已登记 Pointcept 环境和 GPU 0/1 执行。先以锁定上游的官方 DITR 权重测试固定前视池化，结果归类为权重保持的推理干预。两轮同初始化微调使用各自 UNI 组。比较图像、点云和融合结构单因素时可合选 UNI-1/2/3，控制组、兼容权重和正式评测由已有派发器去重。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_phase5
+git pull --ff-only origin main
+suite=configs/training/phase5_heterogeneous_suite.json
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-UNI-2-WEIGHTS --preview
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-UNI-1 --group EXP-UNI-2 --group EXP-UNI-3 --preview
+bash scripts/start_campaign.sh phase5_uni_pool_20261201_r01 --plan "$suite" \
+  --group EXP-UNI-2-WEIGHTS --after "$prior"
+~~~
+
+UNI-4 中合成暗化使用同一已登记变换，报告分割、RGB 恢复 MSE/PSNR、调用数和执行开销。恢复模型的净清晰监督只来自同帧的合成配对。原生 SemanticSTF 使用真实验证名单，按天气和覆盖分层，不使用合成变换或历史。路径未配置时仅标记外部评测等待。UNI-5 使用完整的同场景顺序及原始帧坐标，需 nuScenes `sample.json`。输出的无框运动兼容性分数属于代理度量。UNI-6 沿用 B31 的同帧可见来源及原始点序。各组预览可用 `--group EXP-UNI-4`、`EXP-UNI-5` 或 `EXP-UNI-6`。GPU 启动的 `--after` 指实际前序批次。
+
+UNI-3 将语义边界、几何深度跳变和官方标注框小于 1 m³ 的分组独立保存。按类 Precision 与 IoU 由原始点混淆矩阵产生，标注文件缺失时报告小实例分组不可用。视觉中间图载荷和参数量落入模型审计，墙钟和分配峰值落入运行回执。组合实验等待单项独立证据。
+
 ### 多邻居与多候选原型
 
 沿用固定前视训练与原测试矩阵。两轮用下列组，十轮加 `-10EP`。同批选择已有分组时自动复用严格匹配的 B6、DITR、原 1-NN/原型及 B27 对照。独立 PTv3 及同固定覆盖蒸馏见 P1-A/C，按训练预算、权重、点序和固定参考点重用，不把插入前的 DITR 解码分数视作独立纯 PTv3。
