@@ -1,8 +1,8 @@
 # 2025–2026 新一轮深度文献调研、DITR 架构审查与自主网络基线设计总索引
 
 > **科研专题目录**：`docs/research/autonomous_baseline_202612/`
-> **所属分支**：`survey/autonomous-baseline-202612`（严格独立维护，不覆盖既有 [literature_202611](../literature_202611/README.md) `P01–P151`、`B0–B37` 及 [sensor_heterogeneity_202611](../sensor_heterogeneity_202611/README.md) 成果）
-> **基准日期**：2026-12-01
+> **所属分支**：`survey/eval-rules-revision-202612`（已整合 `origin/main` `7e6558e`、`03e8cb0` 与 `a369567` 首批协议，并于 2026-12-02 按新科学评价规范完成“15 环节×6 档 DITR 重审、11 维评价矩阵、8 问论文对照与 9 类反误删恢复”）
+> **基准日期**：2026-12-02（保留 2026-12-01 调研基座）
 
 ---
 

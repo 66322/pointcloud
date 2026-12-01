@@ -1,6 +1,6 @@
 # 第三阶段：完整研究问题库与多方案总表
 
-> **定位与原则**：本文档基于 `docs/research/literature_202611/` 累计登记的 151 篇文献（`P01–P151`，其中 145 篇全文精读）与本项目既有实验记录，按**真实研究问题**（而非论文名称）重新组织。严格区分**已证实问题、文献依据假设、跨领域推导假设、待验证探索方向**四类证据等级，保留并涵盖 **`B1–B31`**（含 `B1.5 / B7.3 / B15.4 / B21.4`）以及第六阶段严密去重拓展 **`B32–B37`**。关于 `B1–B31` 五档分级见 [18](./18_four_track_innovation_and_empirical_synthesis.md)；关于 **2D/3D 单模态调研、16 环节 DITR 源码深审与 `B32–B37` 六档定级**，详见 [19](./19_unimodal_vision_and_pointcloud_research.md) 与 [20](./20_cross_domain_transfer_and_new_research_problems.md)。
+> **定位与原则**：本文档基于 `docs/research/literature_202611/` 累计登记的 151 篇文献（`P01–P151`，其中 145 篇全文精读）与本项目既有实验记录，按**真实研究问题**（而非论文名称）重新组织。严格区分**已证实问题、文献依据假设、跨领域推导假设、待验证探索方向**四类证据等级，保留并涵盖 **`B1–B31`**（含 `B1.5 / B7.3 / B15.4 / B21.4`）以及第六阶段严密去重拓展 **`B32–B37`**。按 **2026-12-02 规则修订**（详见 [AGENTS.md](../../../AGENTS.md) 与 [09_screening](../autonomous_baseline_202612/09_candidate_tech_screening_and_conflicts.md)），**同一研究问题下并列保留全部竞争解法并在 11 项独立评估维度下标为 `潜在研究贡献`**（恢复被短期实验或“已有新论文”误删的 `B1`、`B2–B4`、`B9`、`B15`、`gate/local_attention 10ep` 等方向）；关于 `B1–B31` 贡献层次与 **`B32–B37`** 机理详情，见 [18](./18_four_track_innovation_and_empirical_synthesis.md)、[19](./19_unimodal_vision_and_pointcloud_research.md) 与 [20](./20_cross_domain_transfer_and_new_research_problems.md)。
 
 ---
 

@@ -1,6 +1,6 @@
 # 第三阶段：图像、点云与跨模态三分支技术方案库及机制隔离原则
 
-> **文档目的**：跳出“只改跨模态融合头”的局限，分别针对**图像分支（F1）**、**点云分支（F2）**与**跨模态交互（F/A/Q/M）**建立五层递进式技术方案库（轻量兼容 $\rightarrow$ 局部重设计 $\rightarrow$ 主干重训 $\rightarrow$ 基础模型更换 $\rightarrow$ 独立创新架构），并对所有候选机制做**功能去重与隔离声明**，严禁盲目堆叠论文模块（第六阶段扩充的 **`B32–B37`** 源码级深修与跨领域迁移机理详情参见 [19](./19_unimodal_vision_and_pointcloud_research.md) 与 [20](./20_cross_domain_transfer_and_new_research_problems.md)）。
+> **文档目的**：跳出“只改跨模态融合头”的局限，分别针对**图像分支（F1）**、**点云分支（F2）**与**跨模态交互（F/A/Q/M）**建立五层递进式技术方案库（轻量兼容 $\rightarrow$ 局部重设计 $\rightarrow$ 主干重训 $\rightarrow$ 基础模型更换 $\rightarrow$ 独立创新架构），并对所有候选机制做**竞争方案保留与互补隔离声明**（按 **2026-12-02 新规**，所有 `1–5` 层级均按 `11` 维价值并列评估，不将局部改善贬为纯工程，也不因存在相似论文放弃改造，详见 [09_screening](../autonomous_baseline_202612/09_candidate_tech_screening_and_conflicts.md)）；严禁无根据盲目堆叠模块（第六阶段扩充的 **`B32–B37`** 源码级深修与跨领域迁移机理详情参见 [19](./19_unimodal_vision_and_pointcloud_research.md) 与 [20](./20_cross_domain_transfer_and_new_research_problems.md)）。
 
 ---
 
