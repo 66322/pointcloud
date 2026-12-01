@@ -90,7 +90,7 @@ PROPAGATION_METHODS = (
 )
 REGION_BACKBONES = ("b27_cross_ptv3_dinov2", "b27_cross_litept_dinov2")
 DIVEUP_METHODS = ("b1_diveup_s14_official", "b1_diveup_l14_official")
-VISUAL_POOL_METHODS = ("b33_mean", "b33_masked_mean", "b33_support_mean")
+VISUAL_POOL_METHODS = ("b33_mean", "b33_masked_mean", "b33_support_mean", "b33_geometry_mean", "b33_learned_geometry_mean")
 UNIMODAL_METHODS = (
     "b32_visual_mid", "b32_visual_equal", "b32_scale_layer", "b32_static_mix", "b32_cond_layer",
     "b32_fdr", "b32_deep_ce", "b32_self_kd", "b32_selective_kd",
@@ -102,18 +102,22 @@ RESTORATION_METHODS = ("b15_corrupt_control", "b15_upfuse_drift",
                        "b35_rgb_restore", "b35_feature_restore", "b35_depth_filter")
 UNIMODAL_WEATHER_METHODS = (*RESTORATION_METHODS, "control", "b32_visual_equal",
                             "b33_point_bypass", "b32_fdr")
-AUTONOMOUS_QUERY = ("autonomy_dense_query", "autonomy_sparse_query", "autonomy_geometric_query", "autonomy_naf")
+AUTONOMOUS_QUERY = ("autonomy_dense_query", "autonomy_sparse_query", "autonomy_geometric_query", "autonomy_naf",
+                    "autonomy_uniform_query", "autonomy_density_query", "autonomy_range_query")
 AUTONOMOUS_EXTERNAL_VISION = ("autonomy_dinov2_g", "autonomy_dinov3_l")
 AUTONOMOUS_SHARED = (*AUTONOMOUS_EXTERNAL_VISION, "autonomy_b_shared", "autonomy_late_lite")
 AUTONOMOUS_B = (*AUTONOMOUS_SHARED, "autonomy_b_oneway", "autonomy_b_bidirectional",
                 "autonomy_b_detach", "autonomy_b_aux")
 AUTONOMOUS_C = ("autonomy_c", "autonomy_c_aux", "autonomy_c_protected", "autonomy_c_fast",
-                "autonomy_c_transfer", "autonomy_c_frozen", "autonomy_c_missing")
-AUTONOMOUS_POINT = ("autonomy_lite_only",)
-AUTONOMOUS_LITE = ("autonomy_late_lite", "autonomy_lite_only", "autonomy_c_fast")
+                "autonomy_c_transfer", "autonomy_c_frozen", "autonomy_c_missing",
+                "autonomy_c_missing_aux", "autonomy_c_missing_balanced")
+AUTONOMOUS_POINT = ("autonomy_lite_only", "autonomy_lite_xyz", "autonomy_lite_ring_id")
+AUTONOMOUS_LITE = ("autonomy_late_lite", "autonomy_c_fast", *AUTONOMOUS_POINT)
 AUTONOMOUS_FUSED = (*AUTONOMOUS_B, *AUTONOMOUS_C, *AUTONOMOUS_QUERY, "autonomy_a_fresh")
 AUTONOMOUS_METHODS = (*AUTONOMOUS_FUSED, *AUTONOMOUS_POINT, "autonomy_a_sync")
-PHASE5_METHODS = ("het_b19_shared_decoder", "het_lidar_distill", *PROPAGATION_METHODS,
+LIDAR_DISTILL_METHODS = frozenset({"het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp"})
+COMPETITIVE_CORRESPONDENCE = ("b13_adaptive_depth", "b23_consensus", "b23_incidence", "b23_center_weighted")
+PHASE5_METHODS = (*COMPETITIVE_CORRESPONDENCE, "het_b19_shared_decoder", "het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp", *PROPAGATION_METHODS,
                   *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS, *AUTONOMOUS_METHODS)
 NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS
 
@@ -123,10 +127,11 @@ BLOCKED_METHODS = {
     "b21_lact_4d_memory": "requires chronological scene batches, per-frame poses, and a TTA-safe memory policy",
 }
 
-DEPTH_METHODS = frozenset(m for m in PHASE4_METHODS
+DEPTH_METHODS = frozenset(m for m in (*PHASE4_METHODS, *COMPETITIVE_CORRESPONDENCE)
                           if ((m.startswith(("b13_", "b14_")) and m not in {"b13_unchecked", "b14_semantic_only"})
                               or m in {"b23_depth_weighted", "b3_geometry_depth_detail"}))
-RING_METHODS = frozenset({"b7_frnet_1x3_ring", "b7_point_voxel_range"})
+INCIDENCE_METHODS = frozenset({"b23_incidence"})
+RING_METHODS = frozenset({"b7_frnet_1x3_ring", "b7_point_voxel_range", "autonomy_lite_ring_id"})
 RAW_DEPTH_METHODS = frozenset({"b13_raw_depth_3x3"})
 PTV3_CONFIG_METHODS = frozenset({"b6_window_256", "b6_window_512", "b6_morton_fixed", "b6_hilbert_fixed"})
 HISTORY_METHODS = frozenset({"b21_pair_lidar", "b21_pair_lidar_decay", "b22_pair_static_gate"})
@@ -135,7 +140,7 @@ TEMPORAL_METHODS = HISTORY_METHODS | PAST_IMAGE_METHODS
 
 DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter", "b2_spectral_qkv"})
 BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_")) | set(REGION_BACKBONES)
-POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", "het_lidar_distill", *POINT_PROBE_METHODS, *AUTONOMOUS_POINT})
+POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", *LIDAR_DISTILL_METHODS, *POINT_PROBE_METHODS, *AUTONOMOUS_POINT})
 NAMED_ROUTE_METHODS = PAST_IMAGE_METHODS | {"b18_isolated_control", "b19_unshared", "het_b19_shared_decoder"}
 FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar", *POINT_PROBE_METHODS, *AUTONOMOUS_FUSED, *AUTONOMOUS_POINT}) | BACKBONE_METHODS
 SMALL_UPSAMPLER_CONTROL = "b1_dinov2s_grid_2x"
@@ -197,6 +202,7 @@ DIRECT_CONTROLS = {
     **{name: "b12_center" for name in PHASE4_METHODS if name.startswith("b12_") and name != "b12_center"},
     **{name: "b13_unchecked" for name in PHASE4_METHODS if name.startswith("b13_") and name != "b13_unchecked"},
     "b13_raw_depth_3x3": "b13_min_pool_3x3",
+    "b13_adaptive_depth": "b13_min_pool_3x3",
     **{name: "b14_softmax" for name in PHASE4_METHODS if name.startswith("b14_") and name != "b14_softmax"},
     "b15_upfuse_drift": "b15_corrupt_control",
     "b15_dynamic_evidential": "b15_static_evidential_dark",
@@ -232,6 +238,9 @@ DIRECT_CONTROLS = {
     "b23_topk_attn": "b23_attn",
     "b23_attn": "b23_valid_mean",
     "b23_quality_weighted": "b23_valid_mean",
+    "b23_consensus": "b23_valid_mean",
+    "b23_incidence": "b23_valid_mean",
+    "b23_center_weighted": "b23_valid_mean",
     "b23_depth_weighted": "b23_valid_mean",
     "b24_within_class_hard": "b24_within_class_uniform",
 }

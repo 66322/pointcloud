@@ -1,6 +1,6 @@
 """Small explicit paired fine-tuning protocol; contains no Torch import."""
 
-from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, NATIVE_HOOK_METHODS, SMALL_UPSAMPLER_CONTROL,
+from .phase4_methods import (LIDAR_DISTILL_METHODS, BACKBONE_METHODS, BLOCKED_METHODS, NATIVE_HOOK_METHODS, SMALL_UPSAMPLER_CONTROL,
                              SMALL_UPSAMPLING_METHODS)
 from .eval_conditions import HET_COVERAGE_LEVELS
 
@@ -35,7 +35,7 @@ def validate_protocol(protocol):
     if "het_training" in protocol and (protocol["het_training"] not in {*HET_COVERAGE_LEVELS, "random_one"}
                                        or protocol.get("proposal_inputs")):
         raise ValueError("Named Phase 5 training requires registered native image conditions")
-    if "het_lidar_distill" in methods and protocol.get("het_training") in {None, "none"}:
+    if LIDAR_DISTILL_METHODS.intersection(methods) and protocol.get("het_training") in {None, "none"}:
         raise ValueError("The Phase 5 LiDAR student requires a named teacher condition with images")
     if "proposal_inputs" in protocol and protocol["proposal_inputs"] is not True:
         raise ValueError("proposal_inputs must be true when supplied")

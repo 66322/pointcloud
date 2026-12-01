@@ -64,9 +64,8 @@ def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None):
                 jobs[-1]["method"] = treatment
         return jobs
     if stage == "EXP-UNI-2-WEIGHTS":
-        from .phase4_methods import VISUAL_POOL_METHODS
-
-        for treatment in ("control", "valid_pool", "valid_mask", "valid_both", *VISUAL_POOL_METHODS):
+        for treatment in ("control", "valid_pool", "valid_mask", "valid_both",
+                          "b33_mean", "b33_masked_mean", "b33_support_mean"):
             if method in {None, treatment}:
                 add(treatment, "het_eval", "diag_eval", het_condition="only_front",
                     pool_intervention=treatment)

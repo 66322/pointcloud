@@ -6,7 +6,7 @@ import numpy as np
 from .common import resolve_raw
 from .sensor_profile import NUSCENES
 from .phase4_methods import (
-    BACKBONE_METHODS, DEPTH_METHODS, NAMED_ROUTE_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RAW_DEPTH_METHODS,
+    BACKBONE_METHODS, DEPTH_METHODS, INCIDENCE_METHODS, NAMED_ROUTE_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RAW_DEPTH_METHODS,
     RING_METHODS, SMALL_UPSAMPLING_METHODS, TEMPORAL_METHODS,
 )
 
@@ -53,6 +53,8 @@ def configure_phase4_data(split, methods, *, named_views=False, teacher_training
             if point_only:
                 step["keys"] = tuple(key for key in step["keys"] if not key.startswith("image"))
             keys = ("lab_depth",) if methods & DEPTH_METHODS else ()
+            if methods & INCIDENCE_METHODS:
+                keys += ("lab_incidence",)
             if named_views and methods & NAMED_ROUTE_METHODS:
                 keys += ("lab_camera_keep",)
             if methods & RING_METHODS:
@@ -96,6 +98,32 @@ class BuildRawDepthBuffer:
         return data
 
 
+def surface_incidence_cosine(xyz, camera_centers, cell_width=1.):
+    """Local PCA of raw LiDAR cells, evaluated against each camera-to-point ray."""
+    cells = np.floor(xyz / cell_width).astype(np.int32)
+    _, inverse, counts = np.unique(cells, axis=0, return_inverse=True, return_counts=True)
+    points = (xyz - cells * cell_width).astype(np.float32)
+    total = np.zeros((len(counts), 3), dtype=np.float32)
+    moments = np.zeros((len(counts), 3, 3), dtype=np.float32)
+    np.add.at(total, inverse, points)
+    np.add.at(moments, inverse, points[:, :, None] * points[:, None, :])
+    mean = total / counts[:, None]
+    enough = counts >= 4
+    normals = np.zeros_like(total)
+    eligible = np.flatnonzero(enough)
+    if eligible.size:
+        cov = moments[eligible] / counts[eligible, None, None] - mean[eligible, :, None] * mean[eligible, None, :]
+        eig, vectors = np.linalg.eigh(cov)
+        planar = (eig[:, 1] > 1e-5) & (eig[:, 0] <= .3 * eig[:, 1])
+        normals[eligible[planar]] = vectors[planar, :, 0]
+    point_normals = normals[inverse]
+    supported = np.any(point_normals != 0, axis=-1)
+    rays = xyz[:, None, :] - camera_centers[None]
+    ray_norm = np.linalg.norm(rays, axis=-1)
+    cosine = np.abs(np.einsum("nvc,nc->nv", rays, point_normals)) / np.maximum(ray_norm, 1e-8)
+    return np.where(supported[:, None] & (ray_norm > 1e-8), cosine.clip(0, 1), 1.).astype(np.float32)
+
+
 class PointMetadataReader:
     """Carry optical-axis depth or native LiDAR ring/index with the raw points."""
 
@@ -116,6 +144,10 @@ class PointMetadataReader:
                 depth.append((raw["coord"] - origin) @ optical_axis)
             raw["lab_depth"] = (np.stack(depth, axis=1).astype(np.float32) if depth
                                 else np.empty((len(raw["coord"]), 0), dtype=np.float32))
+        if self.method in INCIDENCE_METHODS:
+            centers = np.asarray([camera["sensor2lidar_translation"] for camera in info["cams"].values()],
+                                 dtype=np.float32).reshape(-1, 3)
+            raw["lab_incidence"] = surface_incidence_cosine(raw["coord"], centers)
         if self.method in RING_METHODS:
             path = resolve_raw(self.dataset.data_root, info["lidar_path"])
             if self.sensor.ring_column is None or self.sensor.lidar_lines is None:

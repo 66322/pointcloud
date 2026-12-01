@@ -8,6 +8,8 @@ VISUAL_MEAN_METHODS = {
     "b33_mean": "mean",
     "b33_masked_mean": "masked_mean",
     "b33_support_mean": "support_mean",
+    "b33_geometry_mean": "geometry_mean",
+    "b33_learned_geometry_mean": "geometry_mean",
 }
 POOL_INTERVENTIONS = ("valid_pool", "valid_mask", "valid_both", *VISUAL_MEAN_METHODS)
 
@@ -24,6 +26,21 @@ def visual_mean(features, inverse, size, support, mode):
     totals = values.new_zeros(size, values.shape[1]).index_add_(0, inverse, values * weight[:, None])
     count = weight.new_zeros(size).index_add_(0, inverse, weight)
     return (totals / count.clamp_min(1)[:, None]).to(features.dtype)
+
+
+def geometry_weighted_mean(features, inverse, centers, coords, old_mass, strength):
+    squared = (coords.float() - centers[inverse].float()).square().sum(-1)
+    size = len(centers)
+    valid = old_mass > 0
+    support = old_mass.new_zeros(size).index_add_(0, inverse, old_mass)
+    spacing = old_mass.new_zeros(size).index_add_(0, inverse, squared * old_mass) / support.clamp_min(1e-12)
+    normalized = squared / spacing[inverse].clamp_min(1e-8)
+    mass = old_mass * (-strength * normalized.clamp_max(8)).exp()
+    mass = mass.masked_fill(~valid, 0)
+    total = mass.new_zeros(size).index_add_(0, inverse, mass)
+    values = features.float().masked_fill(~valid[:, None], 0)
+    sums = values.new_zeros(size, values.shape[1]).index_add_(0, inverse, values * mass[:, None])
+    return (sums / total.clamp_min(1e-12)[:, None]).to(features.dtype), total
 
 
 def validity_pool_forward(self, point):
@@ -50,7 +67,14 @@ def validity_pool_forward(self, point):
         support = point.get("lab_image_support", valid.long())
         observed = support.new_zeros(len(result.feat)).index_add_(0, inverse, support)
         result["lab_image_support"] = observed
-        result.image_feat = visual_mean(saved, inverse, len(result.feat), support, visual_reduce)
+        if visual_reduce == "geometry_mean":
+            parameter = getattr(self, "lab_geometry_gain", None)
+            strength = 1 + parameter.tanh() if parameter is not None else 1.
+            mass = point.get("lab_image_mass", valid.float())
+            result.image_feat, result["lab_image_mass"] = geometry_weighted_mean(
+                saved, inverse, result.coord, point.coord, mass, strength)
+        else:
+            result.image_feat = visual_mean(saved, inverse, len(result.feat), support, visual_reduce)
     else:
         observed = torch.zeros(len(result.feat), device=valid.device, dtype=torch.int32)
         observed.scatter_reduce_(0, inverse, valid.int(), reduce="amax", include_self=True)
@@ -67,6 +91,8 @@ def install_visual_pool(model, api, method):
             layer.lab_original_forward = layer.forward
             layer.lab_mask_pool = method in {"valid_pool", "valid_both"}
             layer.lab_visual_reduce = VISUAL_MEAN_METHODS.get(method)
+            if method == "b33_learned_geometry_mean":
+                layer.register_parameter("lab_geometry_gain", nn.Parameter(next(layer.parameters()).new_zeros(())))
             layer.forward = MethodType(validity_pool_forward, layer)
             pools += 1
         elif isinstance(layer, api.SerializedUnpooling):

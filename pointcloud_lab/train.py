@@ -9,7 +9,7 @@ import sys
 import time
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
-from .phase4_methods import (AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, AUTONOMOUS_LITE, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
+from .phase4_methods import (INCIDENCE_METHODS, LIDAR_DISTILL_METHODS, AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, AUTONOMOUS_LITE, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
                              RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 from .training_protocol import METHODS, validate_protocol
 
@@ -98,7 +98,7 @@ def main():
         for split in ("train", "val", "test"):
             cfg.data[split].data_root = paths["data_root"]
         named = protocol.get("het_training")
-        distilling = args.method == "het_lidar_distill"
+        distilling = args.method in LIDAR_DISTILL_METHODS
         configure_phase4_data(cfg.data.train, {args.method}, named_views=bool(named),
                               teacher_training=distilling)
         configure_point_backbone(cfg.model.backbone, args.method)
@@ -129,7 +129,7 @@ def main():
             dataset.get_data = ProposalReader(dataset, "train", cached,
                                               protocol.get("proposal_training", "mixed"),
                                               calibration=camera_calibration)
-        elif args.method in DEPTH_METHODS | RING_METHODS:
+        elif args.method in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, args.method, cached)
         logger.info("Dataset ready: frames=%d workers=%d prefetch=%d decoded_cache=%s",
                     len(dataset), protocol["workers"], protocol["prefetch_factor"],

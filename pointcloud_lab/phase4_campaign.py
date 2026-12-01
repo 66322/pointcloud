@@ -11,7 +11,7 @@ from . import campaign, diagnostic_campaign, proposal_queue
 from .common import fresh_dir, git_state, load_infos, read_json, timestamp, write_json
 from .eval_conditions import (HET_CONDITIONS, HET_COVERAGE_LEVELS, condition_description,
                               local_occlusion_description, proposal_condition_description)
-from .phase4_methods import (DIRECT_CONTROLS, EXTERNAL_METHODS, NAMED_ROUTE_METHODS, POINT_ONLY_METHODS,
+from .phase4_methods import (LIDAR_DISTILL_METHODS, DIRECT_CONTROLS, EXTERNAL_METHODS, NAMED_ROUTE_METHODS, POINT_ONLY_METHODS,
                              POINT_PROBE_METHODS, TEMPORAL_METHODS, point_probe_runtime_error)
 
 
@@ -287,7 +287,7 @@ def het_variants(stage, method, paths):
             control = pairs.get(name)
             if control in missing and name not in missing:
                 missing[name] = f"直接对照 {control} 缺少资源"
-        return [(name, name, None if name in POINT_ONLY_METHODS else stage.get("training_condition", "only_front"),
+        return [(name, name, None if name in POINT_ONLY_METHODS - LIDAR_DISTILL_METHODS else stage.get("training_condition", "only_front"),
                  ("point_only",) if name in POINT_ONLY_METHODS else
                  (*tests, "uni_dark_skip") if stage["id"] == "EXP-UNI-4" and name == "b15_corrupt_control" else tests,
                  pairs.get(name, name)) for name in chosen if name not in missing], missing
@@ -324,7 +324,7 @@ def het_training_jobs(stage, spec, output, variants, index, *, propagation_strat
         protocol = dict(spec, methods=[method] if method == "control" else spec["methods"])
         if method not in protocol["methods"]:
             protocol["methods"] = ["control", method]
-        if condition and (condition != "clean" or method in NAMED_ROUTE_METHODS or method == "het_lidar_distill"):
+        if condition and (condition != "clean" or method in NAMED_ROUTE_METHODS or method in LIDAR_DISTILL_METHODS):
             protocol["het_training"] = condition
         protocol = validate_protocol(protocol)
         key = (method, json.dumps({k: v for k, v in protocol.items() if k not in {"id", "methods"}}, sort_keys=True))
@@ -420,13 +420,19 @@ def report(output, jobs):
         row = {"group": group, "method": method, "condition": job["condition"], "status": job["status"],
                "miou_pct": score, "delta_vs_control_pp": delta, "matched_control": control, "source": job["output"]}
         rows.append(row)
-        if not group.startswith("EXP-HET-P1-C"):
+        if not (group.startswith("EXP-HET-P1-C") or group in {"STAGE5-COV-CURVE", "STAGE5-COV-C1"}):
             continue
         summary = job.get("summary", {})
         point_only = job["condition"] == "point_only"
-        pure = observed.get((group, "point_only", "point_only"))
+        pure_arm = "b9_fresh_lidar" if group == "STAGE5-COV-C1" else "point_only"
+        pure = observed.get((group, "point_only", pure_arm))
         # The pure-control curve uses the same predictions in each coverage stratum.
-        for condition in (HET_COVERAGE_LEVELS if method == "point_only" else (contrast["training_condition"],)):
+        if group == "STAGE5-COV-C1":
+            conditions = HET_COVERAGE_LEVELS if point_only else (job["condition"],)
+        else:
+            conditions = HET_COVERAGE_LEVELS if method == "point_only" else (contrast["training_condition"],)
+        for condition in conditions:
+            # A distilled student is still associated with the teacher's training coverage.
             evidence = summary.get("reference_conditions", {}).get(condition, {}) if point_only else summary
             all_group = evidence.get("groups", {}).get("all", {})
             all_coverage = all_group.get("all_points", {}).get("coverage_pct")

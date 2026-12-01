@@ -9,7 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .common import git_state, read_json
-from .phase4_methods import AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_QUERY, AUTONOMOUS_SHARED
+from .phase4_methods import AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_POINT, AUTONOMOUS_QUERY, AUTONOMOUS_SHARED
 from .phase4_multimodal import masked_ce, model_result, partial_camera_data, validate_fusion_layers
 from .proposal_model import point_only_unpool
 from .sampling import assign_sampled, point_validity
@@ -142,6 +142,34 @@ class DualExpert(nn.Module):
         return self.classifier(torch.cat((g, v), dim=-1)), self.image_head(v)
 
 
+def query_footprint(data, patch, mode):
+    xyz = data["coord"].float()
+    if mode == "autonomy_uniform_query":
+        return xyz.new_full((len(xyz),), .25 * patch)
+    if mode == "autonomy_range_query":
+        return (.5 * patch) / (1 + xyz.norm(dim=-1) / 10)
+    if mode != "autonomy_density_query":
+        return None
+    offsets = data.get("unmix3d_offset", data["offset"])
+    lengths = offsets.diff(prepend=offsets.new_zeros(1))
+    frame = torch.arange(len(offsets), device=xyz.device).repeat_interleave(lengths, output_size=len(xyz))
+    cells = torch.cat((frame[:, None], (xyz / .5).floor().long()), dim=-1)
+    _, inverse, counts = torch.unique(cells, dim=0, return_inverse=True, return_counts=True)
+    return (.5 * patch) / counts[inverse].float().sqrt()
+
+
+def missing_point_ce(logits, target, mask, balanced):
+    target = target.reshape(-1).long()
+    selected = mask & (target >= 0)
+    # Same selected point set, with either per-point or per-present-class normalization.
+    if not balanced:
+        return masked_ce(logits, target, selected)
+    labels = target[selected]
+    losses = F.cross_entropy(logits[selected].float(), labels, reduction="none")
+    counts = losses.new_zeros(logits.shape[-1]).index_add_(0, labels, torch.ones_like(losses))
+    return (losses / counts[labels]).sum() / (counts > 0).sum().clamp_min(1)
+
+
 def query_tokens(data, maps, patch, api, mode, upsampler=None):
     """Dense interpolation and sparse sampling share the same 2x-grid centers."""
     valid = point_validity(data, maps, patch)
@@ -166,7 +194,8 @@ def query_tokens(data, maps, patch, api, mode, upsampler=None):
     else:
         virtual_lattice = (data["image_coord"] / (patch / 2)).floor()
         centers = (virtual_lattice + .5) * (patch / 2) - .5
-        values = assign_sampled(dict(data, image_mask=valid, image_coord=centers), maps, patch, mode="bilinear")
+        values = assign_sampled(dict(data, image_mask=valid, image_coord=centers), maps, patch, mode="bilinear",
+                                footprint=query_footprint(data, patch, mode))
     return values, valid, dense_bytes
 
 
@@ -239,7 +268,7 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
         upsampler = load_pinned_hub(resources, "naf", "naf", "naf_weight", not reloading)
         upsampler.train = MethodType(frozen_train, upsampler)
         model.add_module("lab_naf", upsampler)
-    if method == "autonomy_lite_only":
+    if method in AUTONOMOUS_POINT:
         backbone.img_enc = nn.Identity()
     else:
         point_width, image_width = model.seg_head.in_features, backbone.img_enc.output_channels
@@ -253,19 +282,37 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
                                   "max_dense_grid_bytes": 0, "max_assigned_bytes": 0}
 
     def forward(self, data):
-        if self.training and method == "autonomy_c_missing" and "image_mask" in data:
+        withheld = None
+        if self.training and method.startswith("autonomy_c_missing") and "image_mask" in data:
+            observed = data["image_mask"].any(-1)
             data = partial_camera_data(data, generator, switched=True, available_views=data["image_mask"].shape[1])
+            withheld = observed & ~data["image_mask"].any(-1)
         sample = UnifiedSample.from_pointcept(data)
+        if method in {"autonomy_lite_xyz", "autonomy_lite_ring_id"}:
+            features = sample.points["feat"]
+            if features.shape[1] != 4:
+                raise ValueError("This attribute comparison expects declared [XYZ, intensity] inputs")
+            if method == "autonomy_lite_ring_id":
+                from .sensor_profile import NUSCENES
+
+                attribute = data["lab_ring"].reshape(-1, 1).to(features) / (NUSCENES.lidar_lines - 1)
+            else:
+                attribute = torch.zeros_like(features[:, 3:4])
+            sample.points["feat"] = torch.cat((features[:, :3], attribute), dim=-1)
         point = (backbone.point(sample.points) if method in AUTONOMOUS_LITE
                  else run_point_backbone(backbone, api.Point, sample.points))
         base = self.seg_head(point.feat)
-        if method == "autonomy_lite_only":
+        if method in AUTONOMOUS_POINT:
             return model_result(self, base, data)
+        extra = None
+        if withheld is not None and "segment" in data and method != "autonomy_c_missing":
+            extra = .25 * missing_point_ce(base, data["segment"], withheld,
+                                          balanced=method == "autonomy_c_missing_balanced")
         encoder = backbone.img_enc
         inputs = sample.projected_inputs(data, encoder.patch_size)
         capture = data.get("lab_capture_point_reference", False)
         if inputs is None:
-            result = model_result(self, base, data)
+            result = model_result(self, base, data, extra)
             if capture:
                 result["point_reference_logits"] = base
             return result
@@ -289,7 +336,6 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
             audit["max_assigned_bytes"] = max(audit["max_assigned_bytes"], visual.numel() * visual.element_size())
         visible = valid.any(-1)
         targets = data.get("segment") if self.training else None
-        extra = None
         if method in AUTONOMOUS_B:
             combined, visual_logits = self.lab_phase4(point.feat, visual, method)
             if method == "autonomy_b_aux" and targets is not None:

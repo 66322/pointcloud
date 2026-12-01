@@ -10,7 +10,7 @@ from PIL import Image
 
 from . import semanticstf
 from .common import fresh_dir, git_state, load_infos, read_json, resolve_raw, select_infos, timestamp, write_json
-from .eval_conditions import HET_CONDITIONS as CONDITIONS, HET_EXTRA_CONDITIONS, MISSING, RING, UNIMODAL_DARK_CONDITIONS
+from .eval_conditions import COMPETITIVE_DARK, COMPETITIVE_SHIFT_X, HET_CONDITIONS as CONDITIONS, HET_EXTRA_CONDITIONS, MISSING, RING, UNIMODAL_DARK_CONDITIONS
 from .geometry import group_masks, project
 from .metrics import CLASS_NAMES, LEARNING_MAP, LABEL_MAPPING_VERSION, confusion, scores
 from .sensor_profile import NUSCENES, SEMANTICSTF
@@ -21,7 +21,7 @@ STF_CLASSES = semanticstf.NATIVE_CLASSES
 
 
 def selected_views(names, condition, token, epoch=None):
-    if condition == "clean":
+    if condition in {"clean", COMPETITIVE_DARK, *COMPETITIVE_SHIFT_X}:
         return tuple(names)
     if condition == "random_one":
         return (random.Random(f"{SEED}:{epoch}:{token}").choice(sorted(names)),) if names else ()
@@ -309,6 +309,10 @@ def condition_description(condition):
               "point_order": "original", "image_mask_at": "raw_frame_before_TTA"}
     if condition == "front_center_50":
         result["raw_rgb"] = "front central columns, outer columns filled with ImageNet RGB mean"
+    if condition in COMPETITIVE_SHIFT_X:
+        result["post_transform_pixel_shift_x"] = COMPETITIVE_SHIFT_X[condition]
+    if condition == COMPETITIVE_DARK:
+        result["rgb_degradation"] = "center darkening in every camera"
     if condition == "point_only":
         result["reference_conditions"] = [*CONDITIONS, *HET_EXTRA_CONDITIONS]
     return result

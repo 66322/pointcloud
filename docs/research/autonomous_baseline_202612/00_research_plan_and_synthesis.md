@@ -99,13 +99,13 @@
     3. *档 3（针对性机制改造）*：如系统量化上述底层缺陷的多模态错误传播规律后提出置换不变 **`B23` 视角可靠性/一致性加权**、**距离自适应半径 $r(z)$ 遮挡剔除**、**`INSID3` 弱纹理正交消偏**、**去 `intensity` 几何先验 (`ring/PCA/FastAdapter`)**、**跨帧动静隔离 `SpaceCache`**；
     4. *档 4（针对特定问题的新的解决方法）*：如将全图 2D `ViT-Up` 重构为 **3D 几何边界控制（`PT->Image` 双向门）下的稀疏亚像素查询**、为逐点点云设计 **概率校准前置 + `CoRiM-FW` / 对比 `QMF/PDF/Deep Evidential` 冲突风控**、去 `rgb` 改造超点结合均衡边界阻断 (`B30`) 与负原型间隔拒配 (`B31/B37`)；
     5. *档 5（面向点云为主任务的新网络结构设计）*：如在 `Plan A/B/C/C-Fast` 中探索的 **点主支零损伤可短路控制旁路（反转 `ConD`）+ `CBC-SLP` 共享/私有正交解码隔离 + 双专家平行解耦交互 + 室外 BEV ViT 同构交叉**；
-    6. *档 6（新的训练、蒸馏或缺失适应机制）*：如探索 **`PieAug + PanDA AMD + Class-Balanced MCRM` 抗惰性无损全态训练**、**低覆盖 (`<15%`) 临界相变协同 vs `CleverDistiller+PSA/IPFP` 非坍塌蒸馏** 及条件驱动测试自修 (`D3CTTA / GeoID / TTT-KD`)。
+    6. *档 6（新的训练、蒸馏或缺失适应机制）*：如探索 **`PieAug + PanDA AMD + Class-Balanced MCRM` 抗惰性无损全态训练**、**低覆盖条件下的在线融合 vs `CleverDistiller+PSA/IPFP` 非坍塌蒸馏** 及条件驱动测试自修 (`D3CTTA / GeoID / TTT-KD`)。
   - **不提前锁定最终论文创新点**：当前所有 `B1–B37`、`C01–C26` 与 `Plan A/B/C/C-Fast` 均按 **11 项独立评估维度**（见 [09_screening §2](./09_candidate_tech_screening_and_conflicts.md)）并行比较，一切最终有效性与创新贡献聚焦均须以 **Stage 1–7 真实受控实验数据** 裁决！
 
 ### Q16. 后续最值得优先开展哪些实验？（含恢复方向与新补遗研究方向）
-- 任何新增或恢复实验在编码或入队前均先明确 **“研究目的 + 并列竞争假设 + 直接对照（固定单种子 `20261101`）”**。遵循“小代价诊断 $\to$ 恢复与补全单变量对照 $\to$ 四架构并行赛马 $\to$ 跨域/低覆盖相变验收”推进（不碰 GPU 活动 `Phase 4 695` 队列）：
+- 任何新增或恢复实验在编码或入队前均先明确 **“研究目的 + 并列竞争假设 + 直接对照（固定单种子 `20261101`）”**。遵循“小代价诊断 $\to$ 恢复与补全单变量对照 $\to$ 四架构并行赛马 $\to$ 跨域和低覆盖验证”推进（不碰 GPU 活动 `Phase 4 695` 队列）：
   1. **`STAGE1-DIAG-01..04`（零训练统计与 Bug 传播量化）**：获取 nuScenes 全 `6,019` 帧双口径覆盖与前景穿透率、SemKITTI `08` 净覆盖、`DINOv3 INSID3` 偏置诊断，以及 `EXP-L1` 同权重下的解池化稀疏同步对比；
   2. **`STAGE2-PT-01/02`（纯 3D 主干与去设备先验对比）**：实测 `PTv3` vs `LitePT-S` vs `VaViT-B (室外)`（区分 `Scratch / 同域蒸馏 / Utonia`），并增补 **`STAGE2-PT-02`** 剥离 `[xyz]`, `[xyz+intensity]`, `[xyz+归一化 ring/PCA/FastAdapter]` 对单域与跨传感的净效应；
   3. **`STAGE2-IMG-01/02/03` & `STAGE2-VIEW-01`（恢复 `B1` 全套上采样 + `B2–B4` PEFT + `B23` 视角一致性）**：同 3D 底座并列比较 `B1` 全部作者上采样器（`AnyUp/UPLiFT/JAFAR/LoftUp/DiveUp`）vs `NAF` vs `Sparse ViT-Up (+PT->Image 3D 几何边界抑制)`；比较 `DINOv2 + B2/B3/B4` 与 `DINOv3+INSID3 / C-RADIOv4`；验证 **`B23` 入射角/跨视角一致性加权** 能否超越 `EXP-L1 mean (82.70)`；
   4. **`STAGE2-CORR-01 / FUS-01 / QUAL-01`（恢复 10 ep `local_attention` & `gate` + `B9/15/17` 全家族PK）**：按 `EXPERIMENT_MATRIX` 约定补跑 `local_attention` (`10 ep` + `±4px`) 与 `gate` (`10 ep`)；重验修复后 `B9` 位置与 **`PT->Image` 双向协同**；Clean 与 Night/Rain 下并列 `gate(10ep) / QMF / PDF / Deep Evidential / DGFM / CoRiM-FW(原与校准增强版)`；
-  5. **`STAGE2-DIST-01 / MISS-01 / PROP-01` & `STAGE4–6`（含 `<15%` 覆盖相变曲线 `STAGE5-COV-CURVE`）**：保留线性 `D-DITR` 单库控制臂对比 `CleverDistiller 3-MLP+Occ+PSA` 与 `IPFP`，并界定 `SemKITTI/STF` 低视觉覆盖率下在线残差融 vs 离线蒸馏胜负拐点；检验 `ConD + AMD + Class-Balanced MCRM`；检验 `SPCNet / 无 RGB 改造 EZ-SP + B30 + DAPL/IGLOSS`；最后由 **`Plan A / B / C / C-Fast`** 四架构全 `50 ep` 并列决赛并按 `Stage 7` 三随机种子确证！
+  5. **`STAGE2-DIST-01 / MISS-01 / PROP-01` & `STAGE4–6`（含观测覆盖曲线 `STAGE5-COV-CURVE`）**：保留线性 `D-DITR` 单库控制臂对比 `CleverDistiller 3-MLP+Occ+PSA` 与 `IPFP`，并检验在线残差与离线蒸馏的相对收益是否随覆盖变化；检验 `ConD + AMD + Class-Balanced MCRM`；检验 `SPCNet / 无 RGB 改造 EZ-SP + B30 + DAPL/IGLOSS`；最后由 **`Plan A / B / C / C-Fast`** 四架构全 `50 ep` 并列决赛并按 `Stage 7` 三随机种子确证！

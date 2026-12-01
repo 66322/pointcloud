@@ -23,6 +23,8 @@ HET_CONDITIONS = ("clean", "only_front", "only_back", "random_one", "triple_a", 
 HET_COVERAGE_LEVELS = ("none", "front_center_50", "only_front", "front_three", "clean")
 HET_EXTRA_CONDITIONS = ("front_center_50", "front_three")
 UNIMODAL_DARK_CONDITIONS = ("uni_dark", "uni_dark_skip")
+COMPETITIVE_SHIFT_X = {"clean_shift_m4": -4., "clean_shift_p4": 4.}
+COMPETITIVE_DARK = "clean_dark"
 
 
 def proposal_condition_description(condition):

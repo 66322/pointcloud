@@ -5,7 +5,7 @@ import torch
 from torch import nn
 
 from .interventions import assign_variant
-from .phase4_methods import AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, BACKBONE_METHODS, BLOCKED_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS
+from .phase4_methods import LIDAR_DISTILL_METHODS, AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, BACKBONE_METHODS, BLOCKED_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS
 from .sampling import LocalTokenAttention, assign_sampled, local_average, point_validity
 from .training_protocol import METHODS, PROPOSAL_METHODS
 from .validity import POOL_INTERVENTIONS, VISUAL_MEAN_METHODS, install_visual_pool
@@ -189,7 +189,7 @@ def install_treatment(model, image_module, method, protocol, *, extract=None, as
                 inputs, maps, patch, self.missing_feature_embedding)
             return run_point_backbone(self, image_module.Point, inputs)
 
-        if method not in FRESH_POINT_METHODS and method not in {"b9_lidar_only", "het_lidar_distill"}:
+        if method not in FRESH_POINT_METHODS and method not in {"b9_lidar_only", *LIDAR_DISTILL_METHODS}:
             backbone.forward = MethodType(forward, backbone)
     return policy
 

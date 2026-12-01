@@ -19,12 +19,37 @@ OCCLUSION = {
     "b13_single_pixel": "single_pixel", "b13_min_pool_3x3": "min_pool_3x3",
     "b13_depth_splat": "depth_splat",
     "b13_raw_depth_3x3": "min_pool_3x3",
+    "b13_adaptive_depth": "single_pixel",
 }
 REJECTION = {"b14_softmax", "b14_null", "b14_sigmoid", "b14_searaft_reject",
              "b14_geometry_only", "b14_semantic_only"}
 SINGLE_CUE = {"b14_geometry_only", "b14_semantic_only"}
 LEARNED_VIEWS = {"b23_attn", "b23_topk_attn"}
-VIEWS = LEARNED_VIEWS | {"b23_valid_mean", "b23_quality_weighted", "b23_depth_weighted"}
+VIEWS = LEARNED_VIEWS | {"b23_valid_mean", "b23_quality_weighted", "b23_depth_weighted", "b23_consensus", "b23_incidence",
+                         "b23_center_weighted"}
+
+
+def adaptive_depth_surface(depth, view, x, y, distance):
+    """Optical-axis depth determines a bounded radius in the resized image."""
+    axis = torch.arange(-3, 4, device=x.device)
+    dy, dx = torch.meshgrid(axis, axis, indexing="ij")
+    offsets = torch.stack((dx, dy), -1).reshape(-1, 2)
+    radius = (30 / distance.float().clamp_min(1)).ceil().clamp(1, 3)
+    nx = x[..., None] + offsets[:, 0]
+    ny = y[..., None] + offsets[:, 1]
+    allowed = ((offsets.abs().amax(-1) <= radius[..., None, None])
+               & (nx >= 0) & (nx < depth.shape[-1]) & (ny >= 0) & (ny < depth.shape[-2]))
+    gathered = depth[view[..., None], ny.clamp(0, depth.shape[-2] - 1), nx.clamp(0, depth.shape[-1] - 1)]
+    return gathered.masked_fill(~allowed, float("inf")).amin(-1)
+
+
+def view_consensus(features, support):
+    """Leave-one-view-out cosine; missing views cannot vote or receive weight."""
+    votes = F.normalize(features.float().masked_fill(~support[..., None], 0), dim=-1)
+    other = votes.sum(1, keepdim=True) - votes
+    agreement = F.cosine_similarity(votes, other, dim=-1)
+    neutral = (support.sum(-1, keepdim=True) < 2) | (other.square().sum(-1) < 1e-10)
+    return (2 * agreement.masked_fill(neutral, 0)).exp().masked_fill(~support, 0)
 
 
 class CorrespondenceAssignment(nn.Module):
@@ -96,7 +121,8 @@ class CorrespondenceAssignment(nn.Module):
         if depth.numel():
             depth_x = (x + .5).floor().long().clamp(0, depth.shape[-1] - 1)
             depth_y = (y + .5).floor().long().clamp(0, depth.shape[-2] - 1)
-            surface = depth[view, depth_y, depth_x]
+            surface = (adaptive_depth_surface(depth, view, depth_x, depth_y, z)
+                       if self.method == "b13_adaptive_depth" else depth[view, depth_y, depth_x])
             known = surface.isfinite() & z[..., None].isfinite() & valid
             residual = torch.where(known, z[..., None] - surface, 0)
             if self.method in OCCLUSION:
@@ -187,6 +213,14 @@ class CorrespondenceAssignment(nn.Module):
                 view_quality = quality[view, y_idx, x_idx].squeeze(-1)
             elif self.method == "b23_depth_weighted":
                 view_quality = torch.exp(-residual[..., 0].abs() / .8)
+            elif self.method == "b23_consensus":
+                view_quality = view_consensus(features, support)
+            elif self.method == "b23_incidence":
+                view_quality = .05 + .95 * z.float().clamp(0, 1)
+            elif self.method == "b23_center_weighted":
+                clipped = torch.stack((x[..., 0], y[..., 0]), -1) + .5
+                relative = clipped / clipped.new_tensor((width * patch, height * patch))
+                view_quality = (-2 * (2 * relative - 1).square().sum(-1)).exp()
             result = self.views(features, support, quality=view_quality)
         else:
             last = (support * torch.arange(1, cameras + 1, device=uv.device)).argmax(1)
@@ -203,12 +237,17 @@ class CorrespondenceAssignment(nn.Module):
                                    (REJECTION - {"b14_semantic_only"}) | {"b23_depth_weighted"} else None)
         if depth_mode and ("lab_depth" not in data or data["lab_depth"].shape != valid.shape):
             raise ValueError(f"{self.method} requires aligned camera-axis depth for every point and view")
+        incidence = data.get("lab_incidence") if self.method == "b23_incidence" else None
+        if self.method == "b23_incidence" and (incidence is None or incidence.shape != valid.shape):
+            raise ValueError("Incidence weighting requires a raw geometry cosine per point and camera")
         targets = data.get("segment", torch.full((len(valid),), -1, device=maps.device, dtype=torch.long))
         raw = data["feat"]
         results, masks, losses = [], [], []
         start = 0
         for batch, (end, frame) in enumerate(zip(bounds, maps)):
             xyz_depth = data["lab_depth"][start:end].float() if depth_mode else valid[start:end].float()
+            if incidence is not None:
+                xyz_depth = incidence[start:end]
             uv = data["image_coord"][start:end]
             frame_valid = valid[start:end]
             depth = maps.new_empty(0)

@@ -7,9 +7,9 @@ from pathlib import Path
 from types import MethodType
 
 from .common import fresh_dir, git_state, read_json, select_infos, timestamp, write_json
-from .eval_conditions import (HET_CONDITIONS, HET_EXTRA_CONDITIONS, UNIMODAL_DARK_CONDITIONS, condition_description,
+from .eval_conditions import (COMPETITIVE_DARK, COMPETITIVE_SHIFT_X, HET_CONDITIONS, HET_EXTRA_CONDITIONS, UNIMODAL_DARK_CONDITIONS, condition_description,
                               local_occlusion_description, proposal_condition_description)
-from .phase4_methods import (AUTONOMOUS_FUSED, DEPTH_METHODS, NAMED_ROUTE_METHODS, NATIVE_HOOK_METHODS, RING_METHODS,
+from .phase4_methods import (INCIDENCE_METHODS, AUTONOMOUS_FUSED, DEPTH_METHODS, NAMED_ROUTE_METHODS, NATIVE_HOOK_METHODS, RING_METHODS,
                              TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS,
                              RESTORATION_METHODS, UNIMODAL_WEATHER_METHODS, VISUAL_POOL_METHODS)
 
@@ -59,7 +59,7 @@ def main():
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
     parser.add_argument("--het-condition", choices=(*HET_CONDITIONS, *HET_EXTRA_CONDITIONS,
-                                                     *UNIMODAL_DARK_CONDITIONS, "point_only"))
+                                                     *UNIMODAL_DARK_CONDITIONS, *COMPETITIVE_SHIFT_X, COMPETITIVE_DARK, "point_only"))
     parser.add_argument("--visual-pool-intervention",
                         choices=("control", "valid_pool", "valid_mask", "valid_both", *VISUAL_POOL_METHODS))
     parser.add_argument("--sparse-unpooling", choices=("original", "synchronized"),
@@ -354,7 +354,20 @@ def main():
                     from .inference_profile import deploy_path
 
                     deploy_path(model.module if hasattr(model, "module") else model, original, deploy)
-                if args.het_condition in UNIMODAL_DARK_CONDITIONS:
+                if args.het_condition in COMPETITIVE_SHIFT_X:
+                    base = model.module if hasattr(model, "module") else model
+                    forward = base.forward
+                    shift = COMPETITIVE_SHIFT_X[args.het_condition]
+
+                    def shifted(self, data):
+                        coords = data["image_coord"].clone()
+                        coords[..., 0] += shift
+                        w = data["image"].shape[-1]
+                        keep = (coords[..., 0] >= 0) & (coords[..., 0] < w)
+                        return forward(dict(data, image_coord=coords, image_mask=data["image_mask"] & keep))
+
+                    base.forward = MethodType(shifted, base)
+                elif args.het_condition in (*UNIMODAL_DARK_CONDITIONS, COMPETITIVE_DARK):
                     from .visual_restoration import darken_center, rgb_squared_error
 
                     base = model.module if hasattr(model, "module") else model
@@ -369,6 +382,8 @@ def main():
                         def degraded(self, data):
                             clean = data["image"]
                             corrupt = darken_center(clean)
+                            if args.het_condition == COMPETITIVE_DARK:
+                                return forward(dict(data, image=corrupt))
                             error = rgb_squared_error(corrupt, clean).detach()
                             previous, count = getattr(encoder, "lab_rgb_input_error", (0., 0))
                             encoder.lab_rgb_input_error = (previous + error, count + 1)
@@ -406,7 +421,7 @@ def main():
                     if proposal:
                         from .proposal_data import ProposalReader
                         dataset.get_data = ProposalReader(dataset, condition, cached, calibration=camera_calibration)
-                    elif phase4 and trained["method"] in DEPTH_METHODS | RING_METHODS:
+                    elif phase4 and trained["method"] in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
                         dataset.get_data = PointMetadataReader(dataset, trained["method"], cached)
                     if args.het_condition and not point_only:
                         from .het_coverage import NamedCameraReader

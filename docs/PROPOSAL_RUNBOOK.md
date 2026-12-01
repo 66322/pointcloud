@@ -206,6 +206,26 @@ python -m pointcloud_lab.semantic_kitti_benchmark train --treatment autonomy_c -
   --visual-weight "$kitti_visual" --gpu 0 --after "$prior" --out "$PWD/runs/autonomy_sk_c_20261202_r01"
 ~~~
 
+### 竞争方案补齐实验
+
+使用一个项目控制器统一选择旧组和新组，共用匹配的训练权重和评测。以下例子选择入射角、对应、蒸馏、两种覆盖曲线及原对照。实际启动前检查真实资源。`prior` 指服务器实际前序批次，若自主基线批次已经先入队则使用它。Phase 4 原目录仅供已有控制器与终态核查。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_phase5
+git pull --ff-only origin main
+suite=configs/training/phase5_heterogeneous_suite.json
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+run=phase5_competitive_20261202_r01
+groups=(--group STAGE2-VIEW-01 --group STAGE2-CORR-01 --group STAGE2-DIST-01
+        --group STAGE5-COV-CURVE --group STAGE5-COV-C1 --group EXP-HET-P1-C)
+bash scripts/start_campaign.sh "$run" --plan "$suite" "${groups[@]}" --preview
+bash scripts/start_campaign.sh "$run" --plan "$suite" "${groups[@]}" --after "$prior"
+~~~
+
+- 图像使用 `STAGE2-IMG-01/02/03` 分别预览。点云属性和几何池化使用 `STAGE2-PT-02` 与 `STAGE2-PT-POOL`。取单个方法可加 `--method`，例如 `b33_learned_geometry_mean`，同阶段直接对照会一起被选择。
+- 质量用 `STAGE2-QUAL-01`，缺失用 `STAGE2-MISS-01`，传播用 `STAGE2-PROP-01`。需要逐点跨模型转移审计时按已有参数 `--archive-paired-predictions` 选择固定前视单机制对照，常规评测用轻量流式指标。`STAGE5-COV-C1` 同权重点头对比流式汇总，按实际几何覆盖率报告而不预设临界值。
+- LitePT、官方 Rein、FreqFusion、NAF 和 DINO 外部臂依现有 pin 及资源目录。作者方法和项目代理在矩阵分别标注。普通 CPU 预览不会生成假权重或跳过身份验证，真机先用既有单帧冒烟。
+
 ### 单模态迁移实验
 
 从独立 Phase 5 检出、已登记 Pointcept 环境和 GPU 0/1 执行。先以锁定上游的官方 DITR 权重测试固定前视池化，结果归类为权重保持的推理干预。两轮同初始化微调使用各自 UNI 组。比较图像、点云和融合结构单因素时可合选 UNI-1/2/3，控制组、兼容权重和正式评测由已有派发器去重。

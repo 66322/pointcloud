@@ -382,6 +382,31 @@ for method in (*UNIMODAL_METHODS, *VISUAL_POOL_METHODS):
     }
 
 
+for group, line, candidate, module, methods in (
+    ("STAGE2-IMG-02", "F1/EFF", "B1", "autonomous.py",
+     ("autonomy_uniform_query", "autonomy_density_query", "autonomy_range_query")),
+    ("STAGE2-PT-02", "F2/HET", "B7,B8", "autonomous.py",
+     ("autonomy_lite_xyz", "autonomy_lite_ring_id")),
+    ("STAGE2-PT-POOL", "F2/F3", "B33", "validity.py",
+     ("b33_geometry_mean", "b33_learned_geometry_mean")),
+    ("STAGE2-CORR-01", "A", "B13", "phase4_sampling.py", ("b13_adaptive_depth",)),
+    ("STAGE2-VIEW-01", "F3/A/Q", "B23", "phase4_sampling.py",
+     ("b23_consensus", "b23_incidence", "b23_center_weighted")),
+    ("STAGE2-DIST-01", "F2/M", "B19", "phase4_multimodal.py", ("b19_lidar_linear", "b19_lidar_mlp")),
+    ("STAGE2-MISS-01", "M/Q", "B18,B24", "autonomous.py",
+     ("autonomy_c_missing_aux", "autonomy_c_missing_balanced")),
+):
+    for method in methods:
+        EXPERIMENT_REGISTRY[method] = {
+            "line": line, "b_id": candidate, "status": "独立训练配置已完成", "nature": "项目单机制",
+            "module": f"pointcloud_lab/{module}", "config": "configs/training/phase5_heterogeneous_suite.json",
+            "record": None, "real_cuda_verified": False,
+            "blocked_by": ", ".join(EXTERNAL_METHODS.get(method, ())) or None,
+            "train_command": ("python -m pointcloud_lab.campaign --plan configs/training/phase5_heterogeneous_suite.json"
+                              f" --group {group} --method {method} --preview"),
+        }
+
+
 def validate_registry():
     for exp_id, entry in EXPERIMENT_REGISTRY.items():
         if entry["status"] not in STATUS_ENUM:

@@ -9,7 +9,7 @@ import tempfile
 from types import SimpleNamespace
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
-from .phase4_methods import AUTONOMOUS_C, BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
+from .phase4_methods import INCIDENCE_METHODS, LIDAR_DISTILL_METHODS, AUTONOMOUS_C, BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
 
 
@@ -214,7 +214,7 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
     from .training_models import install_treatment, load_full_state
 
     dev = torch.device(device)
-    named = method == "het_lidar_distill"
+    named = method in LIDAR_DISTILL_METHODS
     protocol = validate_protocol({
         "id": f"smoke_{method}", "epochs": 2, "batch_size": 2, "workers": 0, "prefetch_factor": 1,
         "seed": 20261101, "max_lr": .001, "block_lr_ratio": .1, "gate_hidden": 16,
@@ -241,6 +241,7 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
         "image_mask": torch.rand(n, v, device=dev, generator=gen) > .2,
         "image_coord": torch.rand(n, v, 2, device=dev, generator=gen) * (image_size - 1),
         "lab_depth": torch.rand(n, v, device=dev, generator=gen) * 28 + 2,
+        "lab_incidence": torch.rand(n, v, device=dev, generator=torch.Generator(device=dev).manual_seed(17)),
         "lab_history": torch.tensor([1., .5, .1, .2, .4], device=dev).expand(n, -1),
         "lab_ring": torch.arange(n, device=dev) % 4,
         "lab_scan_index": torch.arange(n, device=dev),
@@ -261,8 +262,9 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
         distillation_points = int(observed["lab_distillation_points"])
         student_before = model.seg_head.weight.detach().clone()
         supervised = model(dict(data, image_mask=torch.zeros_like(data["image_mask"])))
-        observed_grad, = torch.autograd.grad(observed["loss"], model.seg_head.weight)
-        supervised_grad, = torch.autograd.grad(supervised["loss"], model.seg_head.weight)
+        student_parameter = (model.seg_head.weight if method == "het_lidar_distill" else model.backbone.embed.weight)
+        observed_grad, = torch.autograd.grad(observed["loss"], student_parameter)
+        supervised_grad, = torch.autograd.grad(supervised["loss"], student_parameter)
         if torch.allclose(observed_grad, supervised_grad):
             raise RuntimeError("Teacher loss did not change a student gradient")
     if method in RAW_DEPTH_METHODS:
@@ -365,7 +367,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         })
         cfg.data.train.data_root = paths["data_root"]
         named = protocol.get("het_training")
-        distilling = method == "het_lidar_distill"
+        distilling = method in LIDAR_DISTILL_METHODS
         from .phase4_methods import NAMED_ROUTE_METHODS
 
         configure_phase4_data(cfg.data.train, {method}, named_views=bool(named), teacher_training=distilling)
@@ -382,7 +384,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         if proposal:
             dataset.get_data = ProposalReader(dataset, "se3_joint" if camera_calibration else "clean",
                                               calibration=camera_calibration)
-        elif method in DEPTH_METHODS | RING_METHODS:
+        elif method in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, method)
         if named:
             from .het_coverage import NamedCameraReader
@@ -550,7 +552,7 @@ def main():
             parser.error("Real smoke requires --paths. Real DITR also requires --protocol and one --method.")
         from .campaign import gpu_idle, project_gpu_lock, validate_server_output, wait_for_prior
 
-        named = args.named_condition is not None or args.method == "het_lidar_distill"
+        named = args.named_condition is not None or args.method in LIDAR_DISTILL_METHODS
         if (named or args.after or args.out) and not (args.after and args.out):
             parser.error("Phase 5 named CUDA checks require --after and a new --out receipt")
         project = Path("/home/jovyan/zzx/pointcloud")

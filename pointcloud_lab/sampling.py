@@ -59,7 +59,7 @@ class LocalTokenAttention(nn.Module):
         return torch.cat(chunks)
 
 
-def assign_sampled(data, features, patch, missing=None, *, mode, local=None):
+def assign_sampled(data, features, patch, missing=None, *, mode, local=None, footprint=None):
     """Keep original last-camera choice except for the named center strategies."""
     if mode not in {"center_select", "center_weighted", "bilinear", "local_attention"}:
         raise ValueError(f"Unknown sampled assignment: {mode}")
@@ -86,11 +86,14 @@ def assign_sampled(data, features, patch, missing=None, *, mode, local=None):
             if mode == "bilinear":
                 # Image pixels are centered on integers; token centers are
                 # ((patch-1)/2 + k*patch). align_corners=False, border padding.
-                grid = (pixels.float() + 0.5) / pixels.new_tensor(
-                    (width * patch, height * patch)).float() * 2 - 1
-                values = F.grid_sample(image[None].float(), grid[None, None],
-                                       mode="bilinear", padding_mode="border",
-                                       align_corners=False)[0, :, 0].T.to(result.dtype)
+                sample_pixels = pixels.float()[None]
+                if footprint is not None:
+                    arms = sample_pixels.new_tensor(((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)))
+                    radii = footprint[start:end][idx].float()
+                    sample_pixels = sample_pixels + arms[:, None, :] * radii[None, :, None]
+                grid = (sample_pixels + 0.5) / sample_pixels.new_tensor((width * patch, height * patch)) * 2 - 1
+                values = F.grid_sample(image[None].float(), grid[None], mode="bilinear", padding_mode="border",
+                                       align_corners=False)[0].mean(dim=1).T.to(result.dtype)
             elif mode == "local_attention":
                 values = local(data["feat"][start:end][idx], image, uv)
             else:

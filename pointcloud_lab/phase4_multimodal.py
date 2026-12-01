@@ -9,7 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .fusion_correspondence import MSCRSynergyLoss, PathConsistencyLoss
-from .phase4_methods import PAST_IMAGE_METHODS
+from .phase4_methods import LIDAR_DISTILL_METHODS, PAST_IMAGE_METHODS
 from .proposal_model import point_only_unpool
 from .quality_missing import (
     DynamicEvidentialFusion, SimMLMMoFeLoss, TrueBidirectionalInteraction, UnsharedMissingDecoder, UPFuseDriftHead,
@@ -19,7 +19,7 @@ from .sampling import point_validity
 from .training_models import frozen_train, run_point_backbone
 from .validity import install_isolated_injection
 
-PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", "het_lidar_distill"}
+PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", *LIDAR_DISTILL_METHODS}
 SYNERGY = {"b10_mscr_synergy", "b16_projected_grad"}
 FACTORIZED = {"b10_shared_private", "b10_factorized_control"}
 SAM_PAIR = {"b16_sam_joint", "b16_msam"}
@@ -215,37 +215,55 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
     if method in PATH - {"b9_path_consistency"}:
         from .training_models import freeze_dino
 
-        teacher, teacher_head = None, None
-        if method == "het_lidar_distill" and teacher_training:
-            teacher = deepcopy(backbone, {id(backbone.img_enc): backbone.img_enc}).requires_grad_(False).eval()
-            teacher_head = deepcopy(model.seg_head).requires_grad_(False).eval()
+        teacher, teacher_head, teacher_encoder = None, None, None
+        if method in LIDAR_DISTILL_METHODS and teacher_training:
+            teacher_encoder = backbone.img_enc
+            if method == "het_lidar_distill":
+                teacher = deepcopy(backbone, {id(teacher_encoder): teacher_encoder}).requires_grad_(False).eval()
+                teacher_head = deepcopy(model.seg_head).requires_grad_(False).eval()
+        if method == "b19_lidar_linear":
+            modules["feature_target"] = nn.Linear(pt_c, img_c)
+        elif method == "b19_lidar_mlp":
+            modules["feature_target"] = nn.Sequential(nn.Linear(pt_c, pt_c), nn.GELU(), nn.Linear(pt_c, img_c))
         backbone.img_enc = nn.Identity()
         freeze_dino(backbone)
         for layer in stages:
             layer.proj_image_feat = nn.Identity()
             layer.forward = MethodType(point_only_unpool, layer)
         def lidar_only(self, data):
-            if method != "het_lidar_distill":
+            if method not in LIDAR_DISTILL_METHODS:
                 point = run_point_backbone(backbone, api.Point, data)
                 return model_result(self, self.seg_head(point.feat), data)
             payload = {key: data[key] for key in ("coord", "grid_coord", "feat", "offset")}
-            logits = self.seg_head(run_point_backbone(backbone, api.Point, payload).feat)
+            point_features = run_point_backbone(backbone, api.Point, payload).feat
+            logits = self.seg_head(point_features)
             extra = None
             if self.training and "segment" in data:
-                if teacher is None:
+                if teacher_encoder is None:
                     raise RuntimeError("The training entry must initialize the fixed teacher")
                 eligible = (data["segment"].reshape(-1) >= 0) & data["image_mask"].any(1)
                 if eligible.any():
                     with torch.no_grad(), preserve_rng(data["coord"]):
-                        if next(teacher_head.parameters()).device != logits.device:
+                        if next(teacher_encoder.parameters()).device != logits.device:
+                            teacher_encoder.to(logits.device)
+                        if teacher is not None and next(teacher_head.parameters()).device != logits.device:
                             teacher.to(logits.device)
                             teacher_head.to(logits.device)
-                        maps, _, patch = api.get_image_feat(teacher.img_enc, data)
+                        maps, _, patch = api.get_image_feat(teacher_encoder, data)
                         eligible = eligible & point_validity(data, maps, patch).any(1)
-                        reference = (teacher_head(paired_decode(teacher, api, data, maps, patch).feat)
-                                     if eligible.any() else None)
+                        reference = None
+                        if eligible.any():
+                            if method == "het_lidar_distill":
+                                reference = teacher_head(paired_decode(teacher, api, data, maps, patch).feat)
+                            else:
+                                valid = point_validity(data, maps, patch)
+                                reference = api.assign_image_feat(dict(data, image_mask=valid), maps, patch, None)
                     if reference is not None:
-                        extra = .3 * UnsharedMissingDecoder.slkd_loss(logits[eligible], reference[eligible])
+                        if method == "het_lidar_distill":
+                            extra = .3 * UnsharedMissingDecoder.slkd_loss(logits[eligible], reference[eligible])
+                        else:
+                            predicted = modules["feature_target"](point_features[eligible])
+                            extra = .3 * (1 - F.cosine_similarity(predicted.float(), reference[eligible].float())).mean()
             result = model_result(self, logits, data, extra)
             if extra is not None:
                 result["lab_distillation_loss"] = extra.detach()

@@ -1,5 +1,12 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-02 竞争方案接续
+
+- 合并 `4ca7b59`，保留自主基线代码、配置和手册。长期规则覆盖多方案并行、相似研究与机制差异、DITR 内部候选以及多维证据评价。已核对 B1–B37、C01–C26 的代表实现、配置、真实回执和阻塞。 [逐项证据](research/autonomous_baseline_202612/09_candidate_tech_screening_and_conflicts.md#五代码配置及证据逐项核查)
+- 9 个点名分组均可静态展开，另加池化和 C1 覆盖分组，并扩展 IMG-02。Phase 5 净增 52 训、218 评。PROP-01 与 HET 初版覆盖曲线完全复用既有同协议节点。 [统一矩阵](EXPERIMENT_MATRIX.md#竞争方案补齐与静态去重)
+- 71 项必要微机制和旧路径回归均通过，覆盖遮挡窗、视角加权、几何池化梯度、蒸馏、缺图损失以及静态去重。没有新 CUDA 证据。
+- 本轮没有可用服务器会话。最新回执仍为 12 月 1 日 16:18:13 北京时间，695 项里 57 完成、2 运行、636 待做。新增实验由独立检出和已有 GPU 0/1 锁接续，保持 Phase 4 冻结代码和产物。 [原始上传](../records/server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/progress.json) · [命令和资源](PROPOSAL_RUNBOOK.md#竞争方案补齐实验)
+
 ## 自主基线首批接续
 
 - 正常合入 `03e8cb0`。核对 PTv3 已知 Unpooling 同步问题、DITR Table 6、视觉 patch、LitePT 原测试协议及 CR/CR_rec 分母。历史 B 实验、UNI、HET、EFF 保留。 [审查](research/autonomous_baseline_202612/08_ditr_audit_and_existing_expts.md)
