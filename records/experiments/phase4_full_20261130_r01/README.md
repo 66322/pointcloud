@@ -48,3 +48,60 @@ flowchart LR
 - 有新回执时优先核对冻结任务清单，并读取 D0 配对分层、D3 校准和 TIME-ONLINE 细项。已结束的任务可按任务 ID 导出证据，便于核实协议和后续复用。[只读审计与单项导出](../../../docs/PROPOSAL_RUNBOOK.md#phase-4-冻结队列只读核查)
 
 终端摘录保留可见输出，去除了提示符、进程号和单机路径前缀。当前无服务器原始 `queue.json`、完整 `comparison.csv`、单项正式导出或实时 GPU 采样。结构化回执中的缺失指标用 `null` 表示。
+
+## 2026-12-01 16:18:13（北京时间）服务器结构化回执补充
+
+[服务器上传目录](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/progress.json)（上传提交 `5bcbf2d33219820c144fa90577c6a8d0a03e90fe`）。57/695 完成，2 运行中，636 待运行；读取期间队列未变化。57 个终态任务有轻量收集回执，含 49 个诊断、4 训和 4 评。此为新观察时间的证据补齐，并非新增 57 次实验。冻结 source_git 为 `515432451d4eba5c5e5e1a7a4e6df55680294c42`；训练 provenance 另有 lab_git 等版本字段（control 的 lab_git 为 `c0cdabe220466301a8effdd7be0302807bae2983`），两者不混用。旧 reported_results 和终端摘录保持原状。
+
+### 十轮训练与资源核验
+
+四个已完成训练的 experiment/provenance、派发资源均记录 batch 6、workers 16、prefetch 2、seed 20261101；计划尝试步数 46880，前三组 AMP 跳过 19 步，whole_camera_dropout 跳过 20 步，解释之前的更新次数差异。四组 clean runtime 各记录 6019 帧；逐类 IoU 已回传。
+
+| 方法 | 调用墙钟秒/尝试步（推算） | AMP 跳步 | 验证端到端秒/帧（含 TTA 等） | 训练峰值 allocated GiB |
+|---|---:|---:|---:|---:|
+| control | 0.5010 | 19 | 0.5450 | 17.40 |
+| mean | 0.5118 | 19 | 0.5185 | 17.39 |
+| camera_dropout | 0.5015 | 19 | 0.5474 | 17.39 |
+| whole_camera_dropout | 0.5028 | 20 | 0.5122 | 17.39 |
+
+墙钟/步由本次调用时长除尝试步数，非稳态 CUDA profile；allocated 非 nvidia-smi 整卡占用。验证端到端时间不是 Batch 1 无 TTA 模型延迟。四组评测累计阻塞取数约 1.07–1.22 秒/6019 帧，但训练取数窗口、真实 GPU 利用率及双卡同时运行的稳态仍未上传。Mean 的 construction_vehicle、trailer、truck IoU 较 control 分别 +0.64、+0.45、+0.30 pp；两种 dropout 的 construction_vehicle 为 −4.00、−3.34 pp，仍需同条件缺视角结果，不能由单种子 clean 判断鲁棒性。见 [EXP-L1__screen_control_train](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-L1__screen_control_train.json)、[EXP-L1__screen_control_clean](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-L1__screen_control_clean.json) 及同目录对应方法。
+
+### D0/D2：固定参考分层与视觉依赖
+
+24 帧、572221 有效点，原图历史预测整体 mIoU 80.7127。关闭注入后整体 31.8881（−48.8246 pp）；可见点 440137，80.1344→30.5990（−49.5354 pp）；不可见点 132084，85.4795→58.2539（−27.2256 pp）。这是固定融合权重的干预，不是独立纯点模型对照；表明不可见点预测也受到全局视觉注入影响，具体传播路径和正向净收益须用 B6/B27/B30/B31 与独立 PTv3 验证。该 24 帧的几何可见率约 76.92%，不替代全量 HET-D0，也不恢复已撤回的旧 pilot100 有效点数值。见 [EXP-D0__no_vision_strata](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-D0__no_vision_strata.json)。
+
+D2 四项相对同一历史参考总体差值：中心擦除 −25.19、中心纹理 −20.87、类别区域擦除 −2.77、类别区域纹理 −2.83 pp。中心擦除下固定单视角点 −27.38、多视角点 −2.04、不可见点 −0.78 pp；只说明此次干预敏感性不同，受扰范围、覆盖、类别与历史预测协议需要匹配，不能直接把差值归因于相机冗余或边界位置。见 [EXP-D2__center_erase_strata](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-D2__center_erase_strata.json)。Patch/质量统计提供多标签 patch 及变暗漂移分层的预测转移计数；混标签组负向转移 1990/68515（2.90%），补集 3631/371622（0.98%）。分母是各组全部点，不能称作条件错误概率；该结果是关联证据，未隔离类别和边界等混杂因素。变暗漂移与 clean 预测转移为不同观测。见 [EXP-D0__patch_and_quality](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-D0__patch_and_quality.json)。
+
+### D3：置信度校准
+
+拟合与留出各 8 场景、24 帧；各相机条件留出采样 24576 点。ECE（百分数，越低越好）：
+
+| 相机数 | Raw | Global | Local | Missing-aware |
+|---:|---:|---:|---:|---:|
+| 0 | 7.47 | 2.90 | 2.60 | 1.38 |
+| 1 | 5.67 | 1.79 | 1.58 | 0.56 |
+| 3 | 5.18 | 2.22 | 2.06 | 1.09 |
+| 6 | 2.99 | 1.37 | 1.34 | 1.50 |
+
+Missing-aware 在 0/1/3 路 ECE 最低，六路不及 global/local；相对 raw 的 NLL 分别 0.5798→0.4960、0.4593→0.3995、0.3636→0.3130、0.2288→0.1945。该诊断支持缺失条件特定校准，非 mIoU 提升证明；仍需更大留出集和风险覆盖曲线，不用拟合集宣称泛化。见 [EXP-D3__calibration](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-D3__calibration.json)。
+
+### D4 与 TIME-ONLINE：历史观测及语义记忆
+
+D4 全量 6019 帧（5869 有同场景上一关键帧）原始点几何视锥统计：全六路覆盖 116123651/208978400（55.57%），保留 triple_a 三路覆盖 61036397/208978400（29.21%）。配对帧当前三路未覆盖的 144253927 个原始点中，当前帧掉线、历史六路可用时新增几何覆盖 104538203（72.47%）；持续掉线、历史同三路时新增 56253470（39.00%）。静态世界变换和几何视锥不是遮挡可见性或可靠语义匹配，运动、时间及遮挡误差需另测；原始点分母不等于有效标签点。该历史三路组合也不是固定单前视。见 [EXP-D4__triple_a_current-only](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-D4__triple_a_current-only.json)、[EXP-D4__triple_a_persistent](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-D4__triple_a_persistent.json)。
+
+TIME-ONLINE 的 8 场景、322 帧，各相机条件同自身单帧基线比较固定16类 mIoU：
+
+| 相机数 | 单帧 | EMA Δpp | Attention Δpp | Fast weights Δpp | Static-gated EMA Δpp |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 36.9084 | −0.0248 | +0.0858 | −0.0082 | +0.1486 |
+| 1 | 46.1630 | +1.8197 | +0.4573 | −0.0316 | +0.7233 |
+| 3 | 62.4331 | +2.2218 | +0.4811 | −0.0247 | +0.6363 |
+| 6 | 85.9237 | +0.3149 | +0.1579 | −0.0026 | +0.1480 |
+
+普通 EMA 在一路、三路取得较明显的正向观察，Fast weights 在此配置均略负；零路没有明显收益。三路 EMA 引入可运动类别错误 1066、恢复 4415，static-gated 对应 101、2；硬类别保护降低错误也抑制恢复，不是实际运动估计。当前属于子集、固定权重的预测层时序诊断，非完整验证和新增模型训练，不能把 D4 几何覆盖直接解释成 EMA 的因果增益。见 [EXP-B-TIME-ONLINE__cam0](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-B-TIME-ONLINE__cam0.json)、[EXP-B-TIME-ONLINE__cam1](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-B-TIME-ONLINE__cam1.json)、[EXP-B-TIME-ONLINE__cam3](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-B-TIME-ONLINE__cam3.json)、[EXP-B-TIME-ONLINE__cam6](../../server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-B-TIME-ONLINE__cam6.json)。后续优先保留 EMA 直接对照，核查 B21/B22 实际运动保护和历史语义有效性；现有队列优先复用，未追加训练。
+
+### 当前决定与待核查
+
+- 正式十轮 clean 结果不变；继续等待 half/uniform 两组及 3/1/0 路评测。
+- EXP-B-INSTANCE-SIZE 已上传 6019 帧、187528 个 box 观测的体积分组；分组类别构成不同，不使用固定16类 mIoU直接断言体积大小的独立效应。后续做同类别不同体积的对照。
+- 保留本次原始轻量文件链接，不重复复制；完整冻结队列、路径匹配/复用审计、剩余逐项诊断核对、训练 trajectory 和双卡稳态性能尚缺。原活动队列不修改、不重启。

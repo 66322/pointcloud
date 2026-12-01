@@ -12,7 +12,7 @@ Phase 4 已收到首批十轮和诊断结果。普通队列与开题原型的导
 
 | 目录 | 已归档的证据 |
 |---|---|
-| [phase4_full_20261130_r01](phase4_full_20261130_r01/README.md) | 57/695 项阶段快照、4 组十轮与 clean 配对、27 项诊断评测及 GPU 诊断回执 |
+| [phase4_full_20261130_r01](phase4_full_20261130_r01/README.md) | 57/695 项阶段快照、4 组十轮与 clean 配对、49 项前置诊断轻量回执；首次直接上传补齐分层、校准、历史覆盖、时序及资源 |
 | [het_d1_semanticstf_val_20261201](het_d1_semanticstf_val_20261201/README.md) | 本地 CPU 实测 250 帧原图几何覆盖，按天气、原始标签和九共同类分层 |
 | [het_p2_sk_native_frame08_20261201](het_p2_sk_native_frame08_20261201/README.md) | 官方 SemanticKITTI 验证首帧，真实 CPU 原点、标签、单前视投影及时间表检查 |
 | [view_assignment_fullval_20261101_r02](view_assignment_fullval_20261101_r02/README.md) | 原权重mean82.64、first82.55；完成回执与结果表 |
