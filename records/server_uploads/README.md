@@ -1,0 +1,75 @@
+# 服务器实验结果上传入口
+
+此目录是服务器到 GitHub 的轻量证据收件箱。按 run_id 和服务器观察时刻追加，不修改原运行目录。上传不等于已分析、正式归档或完成整个队列。已分析的历史回执仍在 [experiments](../experiments/README.md)，研究结论仍在 [analyses](../analyses/)；不迁移、不重复上传旧证据。分析者按 [AGENTS.md](../../AGENTS.md) 核查并更新正式记录，总结引用本目录的原始证据和提交，不复制相同大型内容。
+
+## 推荐使用方式
+
+1. 在服务器独立的同步检出（例如 `/home/jovyan/zzx/pointcloud_results_sync`）更新 main。不要在活动训练目录拉取或提交，不启动第二个 GPU 控制器。
+2. 已有上一轮生成的 `phase4_completed_日期时间.json`、只读审计 JSON 或资源回执时，直接复制到 `records/server_uploads/<run_id>/<观察时间>/`。已有目标不得覆盖。观察时间为服务器实际生成结果时刻，不把上传时间当查询时间。
+3. 对当前活动队列的终态单项，可在独立检出复用 `python -m pointcloud_lab.export_record --run ... --job ... --record ...`。对整体未结束的队列不执行整批正式导出。进度快照只读，与终态证据分开。
+4. 检查待提交文件，确认无隐私信息和大文件后，只提交本次目录；正常 push main，不 force push。公开仓库中的数据任何人可见，凭据、原始数据、权重、逐点预测、完整训练日志、机器绝对路径和其他用户信息不得上传。必要时在独立副本中脱敏并说明，原件留服务器。
+5. 通知 ChatGPT/Codex “读取 GitHub server_uploads 最新结果”。分析者先看最新时间目录及已归档记录，核对 run_id、执行版本、观测时刻、实验协议和状态；缺失字段不推测。
+
+## 目录约定
+
+```text
+records/server_uploads/<run_id>/<YYYYMMDD_HHMMSS_UTC>/
+  progress.json                 # 观察时刻、各状态/类型计数
+  comparison.csv                # 轻量阶段比较（不含服务器绝对路径）
+  completed.json                # 可选：已完成任务摘要合并文件
+  jobs/<job_id>.json            # 或拆分的小型摘要
+  jobs/<job_id>/                # 或 export_record 终态单项证据包
+  audit.json                    # 可选：脱敏的冻结队列审计
+  resources.json                # 可选：仅本项目、GPU 0/1 的资源回执
+```
+
+无需每个目录包含所有文件。优先使用可直接读取的 JSON/CSV/短文本，不使用压缩包，不上传模型权重和全量预测。优先上传新增或更正的单项；进度快照可独立更新，旧快照保留。JSON 太大时按任务拆分。所有实际观察时间、运行版本、条件和数值保留来源；未知为 null。
+
+## 服务器同步命令（已有结果文件）
+
+```bash
+cd /home/jovyan/zzx
+sync=/home/jovyan/zzx/pointcloud_results_sync
+if [ ! -e "$sync" ]; then
+  git clone --branch main https://github.com/66322/pointcloud.git "$sync"
+fi
+cd "$sync"
+git status --short
+git pull --ff-only origin main
+```
+
+下面的 `src` 必须指定实际存在、已经核查的轻量结果文件；例如之前生成在 `/home/jovyan/zzx/pointcloud_audits/` 的 JSON。目标时间以回执实际观察时刻为准；如果观察时间未知，使用文件名中的真实生成时间并保留 JSON 中的未知字段。
+
+```bash
+run=phase4_full_20261130_r01
+read -r -p '已核查的结果文件绝对路径: ' src
+read -r -p '回执时间目录名（含时区）: ' stamp
+dest="records/server_uploads/$run/$stamp"
+test -f "$src" || exit 1
+[[ "$stamp" =~ ^[0-9]{8}_[0-9]{6}(_[A-Za-z0-9+-]+)?$ ]] || exit 1
+mkdir -p "records/server_uploads/$run"
+mkdir "$dest" || exit 1
+cp -- "$src" "$dest/"
+git status --short -- "$dest"
+```
+
+**先检查文件内容（公开仓库），再单独执行：**
+
+```bash
+git add -- "$dest"
+git diff --cached --stat
+git diff --cached --check
+git diff --cached -- "$dest"
+# 确认暂存区仅包含本次经过审查的结果后：
+git commit -m "Upload server receipt: $run $stamp"
+git push origin main
+git log -1 --oneline
+```
+
+遇到 main 被推进，保留本地提交，按 [同步手册](../../docs/GITHUB_SYNC.md) 正常合并，不覆盖他人工作，不 force push。没有服务器写权限时可在 GitHub 网页上传经过审查的文件；不发送 token。
+
+## 当前 Phase 4 入口
+
+运行 ID：`phase4_full_20261130_r01`。已归档的 57/695 阶段回执见 [正式记录](../experiments/phase4_full_20261130_r01/README.md)。本目录创建时没有新增服务器原始结果，因此不伪造或复制此旧回执。新的服务器完整摘要、审计和资源窗口从这里接收。
+
+现有 [Phase 4 只读审计及单项导出手册](../../docs/PROPOSAL_RUNBOOK.md#phase-4-冻结队列只读核查) 保持有效；在新同步检出运行审计或导出，目标改为本收件箱新目录即可。不要改变正在运行的队列、资源参数或冻结快照。

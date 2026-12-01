@@ -55,6 +55,7 @@
 | docs/EXPERIMENT_MATRIX.md | 各路线的实现、执行、失败与待验证状态 | 路线状态变化 |
 | docs/research/ | 研究问题、方法假设、具体计划 | 方案实质修改 |
 | configs/、pointcloud_lab/、scripts/、tests/ | 配置、代码、执行入口、测试 | 对应变更 |
+| records/server_uploads/<run_id>/<观察时间>/ | 服务器直接上传的轻量原始回执；观察状态与终态单项分开 | 服务器产生并审查新证据后 |
 | records/experiments/<run_id>/ | 单批次轻量原始回执、结构化指标、协议、结果总结 | 收到新回执或终态导出 |
 | records/analyses/ | 跨实验结论、阶段分析、故障与恢复 | 新分析或结论更正 |
 | docs/RECORD_TEMPLATE.md | 单实验记录格式 | 格式规则改变 |
@@ -66,6 +67,8 @@
 - 已有回执目录不覆盖；新正式导出放新的 server_export_日期时间 子目录，只导出终态批次或单项。
 
 ## 6. 收到实验结果后必须自动执行（不等用户提醒）
+
+- 接手或分析服务器实验时先检查 [server_uploads](records/server_uploads/README.md) 的新回执及已归档记录；用户通知新上传后直接读取 GitHub，不要求再次粘贴同一结果。收件箱按 run_id 和实际观察时间追加，原件与分析区分，正式记录链接已有轻量证据而非复制同一内容。只读快照不等于完整终态导出；公开仓库上传前必须审查隐私与大小。
 
 1. 核实 run_id、方法、评价条件、状态和回执来源。部分完成就更新部分记录，不填猜测值。
 2. 按 docs/RECORD_TEMPLATE.md 归档到原有或对应 records/experiments/<run_id>/，保留原始轻量证据、配置、指标、失败信息。

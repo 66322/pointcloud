@@ -2,6 +2,10 @@
 
 完整服务器输出留在runs/；这里按run_id保存可随Git同步的小型依据。两台电脑接手先读[交接记录](../../docs/HANDOFF.md)和[实验总表](../../docs/EXPERIMENT_MASTER.md)。
 
+## 服务器直接上传入口
+
+新服务器轻量回执先放 [server_uploads](../server_uploads/README.md)，按 run_id 与观察时间追加。本目录保留正式实验记录与分析摘要，引用已上传证据，不重复复制原件。接手时同时检查收件箱新内容。
+
 ## 当前结果入口
 
 Phase 4 已收到首批十轮和诊断结果。普通队列与开题原型的导出方式见[运行手册](../../docs/PROPOSAL_RUNBOOK.md)。原 14 模型矩阵的历史本地验证见[开发记录](../analyses/proposal_validation_20261126.md)。

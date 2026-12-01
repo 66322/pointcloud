@@ -19,10 +19,13 @@ git pull --ff-only
 |---|---|
 | 最新运行/完成/失败状态、接手动作 | docs/HANDOFF.md |
 | 实验问题、对照、已有分数、待验证项 | docs/EXPERIMENT_MASTER.md、EXPERIMENT_MATRIX.md |
+| 服务器直接上传（审查后的轻量回执） | records/server_uploads/<run_id>/<观察时间>/（[入口与命令](../records/server_uploads/README.md)） |
 | 用户回传结果JSON/CSV、短日志、逐类JSON | records/experiments/<run_id>/ |
 | 结论边界、故障、重启恢复 | records/analyses/ |
 
 每次同时更新来源、日期/时区和观察时刻。保留所有正负结果，未知字段留null；旧running/PID/任务计数不当实时数据。报告中执行commit与本次记录commit分开，实际运行快照未知就写未知。
+
+服务器上传收件箱不替代正式归档；读取新上传后在实验记录中引用来源、更新总表与交接，不重复复制相同证据。公开仓库上传前须审查内容，使用独立同步检出，不改变活动运行目录。
 
 当前目录已有回执，完整export_record产物用同目录下全新的server_export_日期时间子目录。正在运行的队列不整批导出；机器重启归档目录的导出边界见[恢复记录](../records/analyses/campaign_restart_20261102.md)。
 
