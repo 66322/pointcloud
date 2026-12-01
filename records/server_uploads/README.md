@@ -25,6 +25,23 @@ records/server_uploads/<run_id>/<YYYYMMDD_HHMMSS_UTC>/
 
 无需每个目录包含所有文件。优先使用可直接读取的 JSON/CSV/短文本，不使用压缩包，不上传模型权重和全量预测。优先上传新增或更正的单项；进度快照可独立更新，旧快照保留。JSON 太大时按任务拆分。所有实际观察时间、运行版本、条件和数值保留来源；未知为 null。
 
+
+## 一键收集（推荐）
+
+在独立同步检出中执行（不会启动训练、修改原队列或自动推送）：
+
+```bash
+cd /home/jovyan/zzx/pointcloud_results_sync
+git pull --ff-only origin main
+run=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+dest=$(CUDA_VISIBLE_DEVICES='' python scripts/collect_server_receipts.py --run "$run")
+echo "$dest"
+git status --short -- "$dest"
+du -sh "$dest"
+```
+
+收集脚本记录观察时间、队列状态、冻结快照（如果存在）、阶段比较、终态单项轻量指标和依赖关系。历史相同单项直接引用先前上传文件，只有新增或变化的单项才写入新快照。大于 2 MB 的单个原始附件及复用的非本地输出不自动复制，缺项在单项回执中注明；如需完整证据，仍用现有正式导出工具。路径和常见凭据做初步脱敏，但公开仓库必须人工核查。脚本不调用 Git、不读完整日志、不读取 GPU、不上传权重，也不保证队列读取期间没有新完成任务（由 `queue_unchanged_during_read` 明示）。按下文审查后提交和正常推送。
+
 ## 服务器同步命令（已有结果文件）
 
 ```bash
