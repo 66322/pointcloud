@@ -212,3 +212,8 @@ control/bilinear/local_attention三个两轮模型，各在resize后横向+4px�
 本次是用户服务器回执整理，不是完整export_record导出或独立重跑。尚缺多数逐类/有效配置/实际快照commit、更新与AMP统计、runtime和显存。记录提交commit不能冒充实验执行commit。
 
 两机开发/服务器先git pull --ff-only；不force push。运行使用已保存代码快照，拉取文档不改变排队任务。大权重、预测、数据、大日志和凭据不提交。[同步约定](GITHUB_SYNC.md) · [描述性校核](../records/analyses/results_interpretation_20261102.md)
+
+## 9. 自主基线与 `STAGE1-*..STAGE7-*` 拓展规划衔接 (`2026-12-01`)
+
+- 为突破 DITR 固定解码结构限制、纳入 2025–2026 视觉/点云新一代主干（`LitePT / VaViT / C-RADIOv4 / ViT-Up`）及防失能融合机理（`ConD / RobustSeg / CoRiM / CleverDistiller / IAL`），已另立**不碰撞既有 `B0–B37` 与既有 `79` 个 `EXP-*`** 的分阶段体系：详见 [自主基线分阶段规划 (`STAGE1..7`)](research/autonomous_baseline_202612/11_phased_experiment_master_plan.md) 及 [DITR 25项审查与既有实验映射](research/autonomous_baseline_202612/08_ditr_audit_and_existing_expts.md)。
+- 既有 `Phase 4 EXP-L1 (control 82.58 / mean 82.70)` 等已完成结果作为历史对照锚点直接复用（绝不重复重跑）；所有新 GPU 实验严格限用 GPU 0 / GPU 1 并待现有队列终态确认后再按 Stage 顺序推进。
