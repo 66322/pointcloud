@@ -4,12 +4,12 @@
 
 
 > **文档定位与科学纪律**：
-> 1. 本文档建立在已同步至最新 `origin/main` (`5be5a35`) 的仓库事实以及既已完成之 `50 篇（异构传感）+ 61 篇（二阶段 P01–P61）`调研基础之上——**不推翻或重复已完成的文献核查**，而针对 2025–2026 新近增补的 **`P82–P93` arXiv HTML5 全文精读文献**、**已补读 CVPR OpenAccess 完整 PDF 的 `P65, P69, P78, P94, P97, P98`**（至此 98 篇中已有 **93 篇精读全文**）以及 **仅余的 `P31, P60, P61, P95, P96` 5 篇摘要/DOI 核实记录**，对论文题目确立的 **八大核心研究方向**（尤其是**方向三：可见向不可见区域语义传播的 11 类机制**）展开深度机制拆解、跨文献冲突审计与竞争性创新挖掘。
+> 1. 本文档建立在已同步至最新 `origin/main` (`68ee126`) 的仓库事实以及既已完成之 `50 篇（异构传感）+ 61 篇（二阶段 P01–P61）`调研基础之上——**不推翻或重复已完成的文献核查**，而针对 2025–2026 新近增补的 **`P82–P93` arXiv HTML5 全文精读文献**、**已补读 CVPR OpenAccess 完整 PDF 的 `P65, P69, P78, P94, P97, P98`**（至此 98 篇中已有 **93 篇精读全文**）以及 **仅余的 `P31, P60, P61, P95, P96` 5 篇摘要/DOI 核实记录**，对论文题目确立的 **八大核心研究方向**（尤其是**方向三：可见向不可见区域语义传播的 11 类机制**）展开深度机制拆解、跨文献冲突审计与竞争性创新挖掘。关于最新 **`57/695` 上传回执解剖、四条核心主线归纳与 `B1–B31` 五档创新性分级**，见总述文档 [18_four_track_innovation_and_empirical_synthesis.md](./18_four_track_innovation_and_empirical_synthesis.md)。
 > 2. **严禁混淆证据等级**：**已发表全文精读**、**仅摘要/CVF主表/DOI核实**、**arXiv 预印本**、**本项目 CPU mock/配置就绪** 与 **本项目真实 CUDA 实测回执** 严格分开标注；绝不使用已撤回之 `pilot100` 旧有效点数字（`23.06%` / `6.59%`）；绝不把观察关联（如 `DITR Table 8` 或多相机覆盖差）直接写成既定因果定论。
 
 ---
 
-## 一、 接手前项目现状审计（已同步至 `origin/main = 5be5a35`）
+## 一、 接手前项目现状审计（已同步至 `origin/main = 68ee126`）
 
 ### 1.1 已经研究并有定量证据的问题
 1. **DITR 基线复现与视角聚合偏差（已有实测）**：
@@ -22,16 +22,16 @@
 3. **两轮短训快速机制边界（已有部分回执）**：
    - `camera_dropout` 使 3 路缺失从 `60.79%` 挽回至 `73.13%`（clean 微降 `82.20 -> 82.04`）；`bilinear`（`82.36`）小幅高于 `center_weighted`（`82.42`）/`gate`（`82.21`）/`local_attention`（`82.21`）；`local_average`（`81.86`）与 `valid_mask`（`82.06`）呈轻量退化。
 
-### 1.2 仍缺乏实证证据的问题与 Phase 4/5 状态客观核对
-1. **Phase 4 历史回执与服务器待核验缺口（严谨二分，绝不武断）**：
-   - 根据 [phase5_phase4_reuse_20261201.md](../../../records/analyses/phase5_phase4_reuse_20261201.md) 与 [HANDOFF.md](../../HANDOFF.md)，历史服务器回执曾记录 **`695` 个冻结队列节点（其中 `208` 个训练节点），另有 `49` 项前置诊断完成的历史回执**；而 `ab5e527` 静态扩展总表共有 **`797` 节点（`232` 训练 + `50 个诊断节点（按当前静态 kind 计数），差额 `102` 项总节点与 `24` 项训练）**。
-   - 鉴于上述 **`695 / 208 / 49` 历史队列及诊断回执尚待在服务器对照冻结 `queue.json` / `selection.json` / `reuse.json` 逐项核实其真实条件、评估脚本版本与原始日志**，本文对 Phase 4 与 Phase 5（含 `het_b19_shared_decoder`、`het_lidar_distill`、`sensor_profile.py` 等）采取严谨态度：**既不能写作“历史全未运行”，也不能在未核对逐项原始回执前认定全部已有有效结论**；明确标记为**本地代码/CPU 验证就绪，真实逐项有效回执待服务器收口核实**。
-2. **仍缺乏直接核证结果的关键问题**：① **`EXP-D0`**（锁定参考掩码的 `mIoU_vis` vs `mIoU_inv` 与**单遍无 TTA**）；② **`EXP-D2`**（反事实 2D 擦除幻觉度）；③ **`EXP-D3`**（完整 `SensorFailureBench` 与 **`ECE`**）；④ **`EXP-D4`**（全量 6,019 帧历史帧新增覆盖）；⑤ **`valid_pool/valid_both`** CUDA 复验；⑥ **`ProposalFusion` 垂直 vs 水平 `anchors`** 与 `4px`/外参失准曲线。
-3. **全新待建代码或未实测方向**：视觉 Token 稀疏重编码与动态计算路径（`B26 / B29`）、因果空间块特征缓存（`B28`）、GPU 学边超点传播（`B27`）、边界-语义解耦扩散门控（`B30`）、低维类别原型跨区域匹配（`B31`），以及统一 `batch=1` 无 TTA 单帧推理剖面（`EXP-EFF-1`）。
+### 1.2 仍缺乏实证证据的问题与 `68ee126` (`5bcbf2d` + `f2da2df`) 最新回执审计
+1. **Phase 4 阶段性已上传回执（`57/695 = 8.20%`）与待运行缺口（完整拆解见 [18](./18_four_track_innovation_and_empirical_synthesis.md) §3）**：
+   - 依据 `68ee126` 合并进 `main` 的 `5bcbf2d` 服务器上传日志（`phase4_full_20261130_r01`）：冻结队列共 **`695` 节点**（`ab5e527` 全静态列表为 `797` 节点），当前已完成 **`57` 项**（`22` CPU 诊断 + `22` 诊断评测 + `5` GPU 诊断 + `4` 组 10 轮训练 + `4` 组 clean 评测），`2` 项训练中（`camera_dropout_half` / `uniform_camera_dropout`），余 **`636` 项待运行**；另 `f2da2df` 已在源码侧阶段性落地 `propagation.py`、`inference_profile.py`、`temporal_memory.py` 及 `b27_cross_regions_50ep.json`。
+   - **已有局部/全量定量事实（严守子集边界，绝不外推至全量）**：① **`EXP-L1` 10 轮 6,019 帧 clean**：`control 82.58%`、`mean 82.70%`（`+0.12 pp`），`camera_dropout 82.26%`（`-0.32 pp`、`c_veh -4.00 pp`）、`whole_camera_dropout 82.27%`（`-0.31 pp`、`c_veh -3.34 pp`）；② **`EXP-D0`（`24` 帧子集）**：`unpools[0]=dec3`（`512→256` 最粗层）独力支撑不可见区（仅留 `dec3` `inv -0.48 pp`，唯独删 `dec3` 致 `inv -26.29 pp`）；③ **`EXP-D2`（`24` 帧子集）**：全图/前背景擦除替换提示近车前景高度依赖局部像素证据（`pedestrian` 跌至 `67.13/69.66%`）；④ **`EXP-D3`（`24+24` 帧校准）**：`Missing-aware MMALTS` 将 `0/1/3` 路 `ECE` 压至 `1.38/0.56/1.09%`；⑤ **`EXP-D4`（全量 6,019 帧）**：6 路覆盖 `55.57%`，配对未覆点中 `current-only` 新覆盖 `72.47%`、`persistent 39.00%`；⑥ **`EXP-B-TIME-ONLINE`（`322` 帧在线子集）**：`EMA` 在 `1/3` 路分别 `+1.820 / +2.222 pp`，而标签共现矩阵版 `fast_weights` 为 `-0.025~-0.003 pp`（**注意非特征空间 `LaCT`**）。
+2. **仍缺乏真实 CUDA 全量结果的重点项目**：`636` 项待跑队列（含 `EXP-L1` 的 `3/1/0` 路、`camera_dropout_half / uniform_camera_dropout`、`EXP-D0/D2/D3` 全量 6,019 帧、`B1–B31` 训练队列与 `EXP-EFF-1` 单帧无 TTA profile、`Phase 5` GPU 实跑等）。
+3. **虽已阶段性代码落地但尚需完善/实测之处**：`propagation.py` (`B27/B30/B31`) 与 `temporal_memory.py` (`B28` 空间缓存)、`b1_diveup_*` 与 `inference_profile.py` 已有雏形并获本地测试，`B26` 合并/`ROI`/粗细融合与 `B29` 学习型提前终止门控仍待在代码上对齐完善并通过服务器真卡消融裁决。
 
 ### 1.3 技术路线当前代码实现状态速览
-- **已有完整真实代码原型/配置（含已获局部结果及待核/待训 CUDA 队列）**：`control/mean/gate/dropout/bilinear/local_average/local_attention/valid_mask/valid_pool/valid_both`、`proposal_model.py` 系列、`semantic_kitti.py`、`het_coverage.py`、`sensor_profile.py`、`phase5_heterogeneous_suite.json`、`pointcloud_lab/experiment_registry.py`（已注册 `b1_anyup_official` / `b1_uplift/jafar/loftup_s14_official` / `b3_official_freqfusion` / `b4_official_rein` / `b6_ssm_*` / `b6_knn_prop` / `b6_geom_prop` / `b6_lact_fast_weight` / `b7_frnet_1x3_ring` / `b8_cross_{ptv3,litept}_*` / `b9_*` / `b16_msam` / `p_calib_se3` / `EXP-B-MOTION-EMA` 等模块与配置，逐项真卡结果仍在服务器回传/核实中）。
-- **尚纯属调研/待设计工程模块**：统一登记为 **`B26–B31`** 与扩展子方案 **`B1.5 / B7.3 / B15.4 / B21.4`**（包括 `B1.5 DiveUp COM`、`B7.3 NTN` 超类绑定与线束蒸馏、`B15.4 QMF/PDF`、`B21.4 LADY`、`B26` 粗细视觉编码、`B27` 超点区域传播、`B28` 因果空间缓存、`B29` 动态真跳过门控、`B30` 边界-语义阻断传播、`B31` 类别原型跨区匹配）。
+- **已有完整真实代码原型/配置与阶段性落地实现（`f2da2df` 含）**：`control/mean/gate/dropout/bilinear/local_average/local_attention/valid_mask/valid_pool/valid_both`、`proposal_model.py` 系列、`semantic_kitti.py`、`het_coverage.py`、`sensor_profile.py`、`phase5_heterogeneous_suite.json`、`propagation.py`（`B27/B30/B31` 传播模块）、`inference_profile.py`（`EXP-EFF-1`）、`temporal_memory.py`、`pointcloud_lab/experiment_registry.py`（含 `b1_diveup_s14_2ep.json` / `b1_diveup_l14_2ep.json` / `b27_cross_regions_50ep.json` 等，**全量 CUDA 训推结果尚待服务器回传**）。
+- **尚纯属调研/待进一步对齐补齐的机制细节**：`B7.3 NTN` 超类绑定与线束蒸馏、`B15.4 QMF/PDF`、`B21.4 LADY`、`B26` 粗细视觉编码/合并适配，以及 `B29` 真跳过动态早期门控与 `EXP-EFF-2,4,5` / `EXP-P2-BoundaryProp/ProtoMatch` 全量真卡验证。
 
 ---
 
