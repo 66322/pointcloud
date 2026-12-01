@@ -116,9 +116,9 @@
 
 为保持科研严谨性，以下事项明确标注为**待核实 / 待实验裁决**，严禁在文档或论文中当作既定事实引用：
 
-1. **文献全文未完全获取项（11 篇，严格标定于 [10_literature_index_and_coverage.md](./10_literature_index_and_coverage.md)）**：
-   - Stage 2 保留 3 篇：`P31 UniMamba`（IEEE TGRS 2026）、`P60 Sequential IB (SMSN)`（ICLR 2026 Poster）、`P61 IncomSeg`（ESWA 2026）；
-   - Stage 4 新增 8 篇有限公开摘要/CVF表核实项：`P65 CamPoint` (CVPR'25)、`P69 DAR-TR-PEFT` (CVPR'25)、`P78 IPFP` (CVPR'26)、`P94 GeoID` (CVPR'26)、`P95 PatchFusion (ISPRS)`、`P96 DynaFusion (IEEE Access)`、`P97 SAG-GNN` (CVPR'26)、`P98 MORE-STEM` (CVPR'26)——**内部未见附录消融/缺失显卡均绝不杜撰填补**。
+1. **文献全文未完全获取项（仅余 5 篇，其余 `93/98` 已精读全文并标记于 [10_literature_index_and_coverage.md](./10_literature_index_and_coverage.md)）**：
+   - 此前尚待补查的 `6 篇` CVPR 2025/2026 论文（`P65 CamPoint`, `P69 DAR-TR-PEFT`, `P78 IPFP`, `P94 GeoID`, `P97 SAG-GNN`, `P98 MORE-STEM`）已全部获取 **CVPR OpenAccess 完整 PDF** 并完成硬件、消融与协议核实（同期 `P60` 尝试拉取 OpenReview PDF 返回 `134B` 网关拦截响应）；
+   - 当前仅保留 **`5 篇`** 为“仅摘要 / DOI / OpenReview 记录核实”：`P31 UniMamba`（IEEE TGRS 2026）、`P60 Sequential IB (SMSN)`（ICLR 2026 Poster）、`P61 IncomSeg`（ESWA 2026）、`P95 PatchFusion (ISPRS)`（*ISPRS JPRS* 2026）、`P96 DynaFusion`（*IEEE Access* 2025）——**上述 5 篇缺失细节均绝不杜撰填补**。
 2. **预印本前沿方法的适用性边界**：
    - `P30 PoinTTT`、`P39 PointGS`、`P41 UP-Fuse`、`P44 MSCR`、`P45 HalluSegBench` 及新增 `P70 DiveUp`、`P75 LRS4Fusion`、`P79 SpaceCache`、`P82 BFANet`、`P85 Mlpfseg`、`P89 PointCSP`、`P90 GAFusion`、`P93 SAL-4D` 均属 arXiv 预印本，其在 nuScenes / SemanticKITTI / SemanticSTF 稀疏点云上的有效性必须由本项目真卡实验裁决。
 3. **截至 `5be5a35` 的 Phase 4/5 回执核对与历史状态（严谨二分，不盲判全未跑亦不盲认有效）**：
@@ -128,7 +128,7 @@
    - `ProposalFusion` 垂直 `anchors [0,±2]` vs 水平 `[±2,0]`（待 `EXP-D1` 裁决）；
    - `valid_pool / valid_both` 修复 CUDA 上是否消除 `Non-finite first training loss`（待 `EXP-L1` 实测）；
    - **`EXP-D0` 全量 `6,019` 帧固定参考 `mIoU_vis / mIoU_inv` 与 `EXP-EFF-1` 真 `0-cam` 跳过读图+DINOv2 前向实测耗时差**；
-   - `B26–B31` 各类新机制在 `EXP-EFF-2,4,5`、`EXP-P2-BoundaryProp` 与 `EXP-P2-ProtoMatch` 上的真实净增益与边界退化率；
+   - `B26–B31` 各类新机制在 `EXP-EFF-2,4,5`、`EXP-P2-BoundaryProp` 与 `EXP-P2-ProtoMatch` 上的真实净增益与边界退化率（已完成 `EZ-SP / BFANet / IGLOSS / NTN / IPFP / SEPatch3D / ALGM / SpaceCache / DynMM / DiveUp` 官方开源代码与完整论文公式级迁移审计，详见 [16](./16_efficient_fusion_and_resource_optimization.md) §4.5 与 [17](./17_deep_mechanisms_propagation_and_open_problems.md) §3.4）；
    - SemanticSTF 真实雨雾雪全量迁移效果（除已取得 CPU 覆盖统计 [EXP-HET-D1](../../../records/experiments/het_d1_semanticstf_val_20261201/README.md) `7.91%/8.80%/9.62%` 外，GPU 分割训练评测仍待 `EXP-E5` / `Phase 5` 实测）。
 
 ---
