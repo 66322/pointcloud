@@ -1,0 +1,110 @@
+# 新一轮深度文献调研总体规划与 16 项终局核心结论汇总
+
+> **所属专题**：`docs/research/autonomous_baseline_202612/`
+> **对应任务书要求**：第九章第 `1` 项（新一轮文献调研总体规划）& 第 `17` 项（研究结论汇总）& 第十章全部 **`16` 项核心问题逐条作答**
+> **基准仓库**：`https://github.com/66322/pointcloud.git` · 独立调研分支 `survey/autonomous-baseline-202612`（零改动核心训练代码，零干扰服务器 `Phase 4 (695)` 活动队列）
+
+---
+
+## 一、新一轮文献调研与自主基线设计总体规划（§9 第 1 项）
+
+1. **立项出发点与打破路径依赖**：
+   前期工作已围绕 DITR (`DINOv2 + PTv3`) 建立了 `P01–P151` 文献库、`B0–B37` 突破编号与 `Phase 4/5` 实验体系；但一直局限于在 DITR 原有“末端/解码器注入”外壳内打补丁。随着 2025–2026 年图像基础模型（`DINOv3, C-RADIOv4, NAF, ViT-Up`）、点云骨干（`LitePT, VaViT, Utonia, Concerto, SPCNet, FastAdapter`）、跨模态解耦融合（`IAL, DA-FSS, IPFP, CoRiM, DFormerv2`）及缺失/域偏移训练机理（`ConD, RobustSeg, CBC-SLP, STARS, PanDA, MoBaNet, CleverDistiller, MuDDoS, Point-MoE, GeoID, D3CTTA`）密集涌现，必须重审**“DITR 是否还应充当唯一终点架构”**。
+2. **七大系统调研与审计工作流**：
+   - **第一步（多源去重普查）**：联合遍历 CVF (CVPR25/26, ICCV25, WACV25/26 `12,205` 篇初筛命中 `1,633` 篇)、PMLR (`3,594` 篇命中 `169` 篇)、Crossref 27 刊、arXiv 3 轮 API、Semantic Scholar Citations 与 HF Papers（同时诚实记录 OpenAlex 429、OpenReview 403 及 DBLP Anubis 挑战拦截而不绕过），与已有 `226` arXiv / `78` DOI 严格去重后净新增 `1,334` 候选，精读建档 **`P152–P200`（`49` 篇，含 `45` 篇全文精读、`1` 篇跨文实测核验、`3` 篇付费墙初筛严标）** -> [01_retrieval](./01_retrieval_progress_and_master_index.md) & [01b_cards](./01b_paper_survey_cards_2025_2026.md)。
+   - **第二步（七主线专题剖析）**：完成图像分支、点云分支、融合架构、多数据集 16 项口径与 7 类缺失因果模型、训练策略、DITR 25 项代码审查与 7 个跨领域迁移评估 -> [02](./02_track1_image_branch.md)–[08](./08_ditr_audit_and_existing_expts.md)。
+   - **第三步（12 维筛选与防堆叠排雷）**：全部方法归入任务书指定 12 维，建立**冲突禁忌 / 重叠冗余 / 真互补矩阵** -> [09_screening](./09_candidate_tech_screening_and_conflicts.md)。
+   - **第四步（自主新基线设计）**：构筑 **`Plan A (DITR-Plus)`**、**`Plan B (双专家解耦 D²EF)`**、**`Plan C (图像可选统一点云主干 PCOI-Net)`** 及 **`Plan C-Fast (室外 VaViT-CrossViT)`** -> [10_designs](./10_autonomous_baseline_designs.md)。
+   - **第五步（七阶段不重号实验总纲）**：定义 `CTRL-01..11`、`14` 控变量、`20` 评估指标、防预训练泄漏准则及 **`STAGE1-*..STAGE7-*`** 分步执行表 -> [11_plan](./11_phased_experiment_master_plan.md)。
+3. **恪守实证原则**：绝不先验认定 DITR 必输或 Plan C 必赢；全员成果受下一轮 **GPU 0 / GPU 1** `Stages 1–7` 可控单变量与多数据集真机分数裁决。
+
+---
+
+## 二、第十章 16 项核心科研问题系统性实证回答（§9 第 17 项 · 研究结论汇总）
+
+### Q1. 2025—2026 年图像特征提取领域发展到了什么程度？
+- **回答要点**：已从单纯“缩放单一自监督大模型（DINOv2）”跃迁至**“多教师知识凝聚 + 高分保边界稀疏/隐式解码 + 几何位置偏置修正”**三大演进阶段：
+  1. **多教师大一统与高分抗伪影**：`DINOv3`（`P152`）借助 Gram 锚定在 DITR 上将 nuScenes 从 `83.1` 提至 `83.9`、ScanNet200 从 `41.2` 提至 `42.3`；更进一步的 **`C-RADIOv4` (`P153`, 2026.01)** 把 `SigLIP2 + DINOv3 + SAM3` 融进单个支持 ViTDet 局部高分窗口编码器，ADE20k 达 `55.20–57.72`、SPair-71k `60.57`、NAVI 3D `63.44`。
+  2. **去重解码极简主义与特征上采样理论突破**：`EoMT` (`P156`, CVPR25) 证实大模型完全不需要沉重 Adapter/Mask2Former 解码器（快 `4.4×`）；`NAF` (`P154`, CVPR26) 以仅 `0.66M / 18 FPS` 打破 AnyUp (`5 FPS`) 的零样本上采样瓶；**`ViT-Up` (`P155`, 2026.06)** 更揭露纯浅层 RGB 引导存在**“视觉相似性跨类泄漏”**，用多中间层 + 坐标条件隐式解码将 Cityscapes 推至 `70.79`（为点云“只查有效投影亚像素坐标”铺平道路）。
+  3. **首次量化诊断出 VFM 面向 3D 时的隐蔽缺陷**：`INSID3` (`P157`, CVPR26) 揭露 DINOv3 弱纹理区含强烈**绝对位置偏置**（SPair 跌至 `45.0 < v2 50.5`），但可用噪声 SVD 正交投影零参数消偏恢复；`GeoLoRA (Ehm et al., P158, CVPR26)` 发现 DINOv3 部分三维遮挡下左右手性混淆率近 30% (`acc 70.45%` -> 测地对比 LoRA `91.42%`)；`GeoDINO` (`P186`, *IEEE TGRS* 2026) 与 `MM-DINO` (`P200`) 对比则证实全微调毁泛化（`53.25 < 冻结 58.13`），轻量化几何先验冻结 PEFT（`6.82M -> 73.67`）最优。
+
+### Q2. 2025—2026 年点云特征提取领域发展到了什么程度？
+- **回答要点**：在严格剥离**“纯网络架构红利”**与**“海量跨域预训练红利”**后，2025–2026 点云主干取得了两项决定性突破：
+  1. **架构去冗余与反超 PTv3**：**`LitePT-S` (`P159`, CVPR 2026)** 揭示 PTv3 把 `67%` 参数虚耗在重迭的 `xCPE` 上，改用 **`C-C-C-A-A`（浅稀疏卷积 + 深序列化注意）+ 无参数 `PointROPE` + 块内 `LN`**，在 From-Scratch 条件下仅凭 **`12.7M / 2.0 GB / 21 ms`** 即全面击败 `PTv3` (`46.1M / 4.1 GB / 51 ms`)：nuScenes val **`82.2 > 80.4`**、Waymo **`73.1 > 71.3`**；而 **`VaViT-B` (`P160`, 2026.05)** 更在室外完全抛弃 `spconv` 与层级 U-Net，用 kNN 门控 3D Tokenizer + 12 层扁平 BEV RoPE ViT 跑出 **`81.3 no-TTA @ 17 ms`**（比 LitePT 快 `2.7×`、比 PTv3 快 `3.5×`）。
+  2. **混合算子规律与抗缺模态自监督成熟**：`SPCNet` (`P164`, ICCV25) `Tab. 3` 与 `ForestMamba` (`P167`) 共同证实**浅层必须留卷积护边界（全 Mamba 致 BR 跌 `-5.86%`），深层才适于放 Mamba/序列化超点**（`+0.24M` 稳涨 `+0.84`）；`FastAdapter` (`P165`, ICCV25) 修复体素降采样高频丢失（PTv3 `+0.5`, RS `+2.4`）；而自监督侧 `Concerto` (`P162`, NeurIPS25) + **`Utonia` (`P161`, ICML26)** 通过 `Granularity Rescale` 与 **`Causal Modality Blinding`** 实现跨域统一编码并防止欠缺 RGB 时崩盘（无色 ScanNet `74.5 > Concerto 42.7` —— 同时提醒大规模多域 137M 预训练在单一专注室外榜单全微调时并不必胜轻结构 `LitePT 82.2`）。
+
+### Q3. 当前有哪些新的网络结构、训练方式和特征建模方法值得借鉴？
+- **三大可直接高回报落地体系**：
+  - **网络结构与对应机制**：`LitePT-S` 主骨、`VaViT-B`（纯室外）、`C-RADIOv4`、`Sparse ViT-Up + DFormerv2`（3D 距离防泄漏点查）、`IAL GTF+SPE`（全物理点汇聚+8 角尺度）、`DA-FSS` 双专家隔离、`CBC-SLP` (`[Shared, Point-Priv, Masked Img-Priv]`)、`CoRiM-FW`（逐点冲突风控）、`SPCNet` `0.24M` 序列化超点（+ `B30` 边界门）、`DAPL` 3 距离分箱原型及 `D3CTTA / GeoID`（在线自救）。
+  - **训练策略与损失重构**：`IAL PieAug`（极坐标同步增广 `+4.4`）、**`ConD` 冻结稳健主干 + 零初始化控制副支（反转适用于点云主任务）**、`RobustSeg` 双师 `FSM` 选择性蒸馏（全模态降仅 `-0.07%`）、`PanDA AMD` 非对称边界/实例遮挡、`MoBaNet MCRM` 仅融合错点辅助惩罚（`0` 测试费用）、`CleverDistiller 3-MLP + 0.05 Occ` 防 `RankMe` 坍塌、`STARS stop-grad + PSA` 护长尾、`Utonia Causal Blinding` 与 `MuDDoS`（去 `intensity` + `LN` + 先蒸馏后冻干训 MLP `+15`）。
+
+### Q4. DITR 原始图像分支是否仍然合理？
+- **回答结论**：作为 2025 年低成本基线验证思路合理（冻结提取不爆显存），但**当前设计已存在四项实质性瓶颈**：① `DINOv2-L` + 最后单层丢失中浅层结构；② 固定 `378×672` + `.int()` 向下取整对远距微小车辆/锥桶/行人分辨率严重不足；③ 源码在 [utils.py](../../../../ditr_f66d1da_cpu_contract/pointcept/models/point_transformer_v3/utils.py#L56-L71) 强行使用**末尾遍历相机硬覆盖**（与论文“随机选取”文本自相矛盾，且本库 `EXP-L1` 已证 `mean` 胜 `+0.12 pp`）；④ Waymo 数据硬裁上部 394 行且无任何 3D 距离防视觉相似性泄漏抑制。
+
+### Q5. DITR 原始点云分支是否仍然合理？
+- **回答结论**：仅作**历史严格基准对照锚点必须保留**；若作为新基线唯一主干则**已明显落后**：① 继承 `PTv3` 占 67% 参数的冗余 `xCPE`（`46.1M`），严重挤压了留给高清视觉与多视图融合的显存，无 TTA 单遍精度已被 `12.7M LitePT-S` 与 `17ms VaViT-B` 全面超越；② 依靠输入硬件相关 `intensity` + 全网 `BN1d`，在 32 线->64 线跨传感器部署及混入盲区零特征下极为脆弱；③ 解码端 `Unpooling` 修复时未刷新 `sparse_conv_feat`，致使浅编码未融图特征渗入解码 `xCPE`。
+
+### Q6. DITR 跨模态融合机制是否存在结构性不足？
+- **回答结论**：**存在显著的结构性缺陷，并非简单加个模块可彻底治愈**：
+  1. **只靠编码后解码跳过层元素级硬相加**：编码器全程盲跑无法利用早期视觉上下文辅助稀疏压缩，且仅靠相加引发视觉高幅梯度主导压抑 3D 可塑性（`DA-FSS P169` 与 `EXP-L1 c_veh -4.00 pp`）；
+  2. **负半轴截断 Bug 与零污染**：[point_transformer_v3m1_image.py L136](../../../../ditr_f66d1da_cpu_contract/pointcept/models/point_transformer_v3/point_transformer_v3m1_image.py#L136) 零初始化 `reduce="max"` 直接清零 DINOv2 负通道语义；无图点填 0 混过 `Linear+BN+GELU` 直接干扰统计分布；
+  3. **室外零遮挡剔除与零冲突防御**：`nuscenes.py / semantic_kitti.py` 不传 `depth` 参数导致前景穿透背景误贴（`PointGS`），且遇炫光暴雨与标定漂移没有任何风险仲裁（`CoRiM`）；
+  4. **固定 $V$ 刚性维度**：无法动态跳过 `V=0`（伪运行）或支持同批混合分辨率。
+
+### Q7. 哪些设计是 DITR 原论文已经验证过的？
+> *严禁重复宣传以下工作为我方创新点：*
+- **已在 DITR v1/v2 原文中充分实证定案的设计**：① 对比了冻结 `IN21k ViT-L`, `AIMv2-L`, `SigLIP2-g`, `DINOv2-S/B/L/g` 以及新版 **`DINOv3-L`**（`v2 Tab. 6`）；② 对比了编码器前、两个编解码之间、全解码、最末解码、`After decoder` 与 `[cls]` token 注入位置（`Tab. 5`）；③ 验证了单数据集 vs 跨室内/跨室外独立 `BN` 联合蒸馏微调 (`D-DITR Tab. 3–4`) 及 ScanNet 1–100% 少量数据效益（`Tab. 7`）；④ 验证了室内 ScanNet200 上不可见点收益 `+5.2` vs 室外 SemanticKITTI `+0.2`（`Tab. 8`）以及 ScanNet 随机抽 6/10 视角对少视角的适应力 vs nuScenes 恒 6 路骤跌至 `37.5`（`Tab. 9`）；⑤ 室内采用了传感原生 depth 的 `20cm / 1–4m` 裁剪。
+
+### Q8. 哪些问题是 DITR 尚未充分解决的？
+- ① 室外稀疏雷达无遮挡深度缓冲致使的**前景穿透误采样**与体素中心代表点错配（`GTF+SPE`）；② 恶劣光影/雨雾退化及高跨模态分歧下的**冲突识别与正收益挖掘**（`CoRiM`）；③ 彻底消除“缺失训练必损干净全态性能”的**双态保底结构隔离**（`ConD + CBC-SLP + MCRM`）；④ 脱离固定相机数 $V$ 与硬件反射率 `intensity` 的**跨传感器/跨分辨率统一接口与 `0-cam` 物理免计算短路**；⑤ 室外大跨度固定盲区（`SemKITTI 81% / STF 91%`）有效的**跨空间长程语义-原型扩散机制**；⑥ 线性 `D-DITR` 引起的 **`RankMe` 秩坍塌**与离线/在线统一训练闭环；⑦ `no-TTA` 实时轻量化部署效率。
+
+### Q9. 是否存在比 DITR 更适合当前研究任务的融合架构？
+- **回答结论**：**明确存在两大具有扎实 2025–2026 文献证据支撑的候选超越架构方向**，且将在 `Stages 2–4` 中通过严格同条件控制实验裁决：
+  1. 若主求**有全图/多视角下的极限融合与抗视觉冲突精度**：**方案 B（`Plan B: D²EF`）** 利用双专家梯度隔离、3D 距衰减防渗漏的稀疏 `ViT-Up`、同步 `PieAug + GTF+SPE` 与 `CoRiM` 逐点冲突优化，在物理和数学机制上全面突破 DITR 的被动加法局限；
+  2. 若主求**点云主任务恒常可用、图像可选（$V=0\dots N$）、多数据集通用及无图零损失与零推理开销**：**方案 C（`Plan C: PCOI-Net`）**（`LitePT-S` 强化蒸馏基座 + 冻结保护 + `ConD 0-Init` 控制视觉残差 + `CBC-SLP` 隔离 + 超点与距离分箱原型盲区传播）明显比 DITR 更契合本课题核心设定！另配室外专用无卷积极速 **`Plan C-Fast` (`VaViT`)** 作实时线验证。
+
+### Q10. 是否有必要设计一个独立的新网络基线？
+- **回答结论**：**非常有必要！** 单在 PTv3+DINOv2 的 DITR 壳子里打零散补丁存在三项无法绕开的天花板：① `PTv3 (46.1M)` 参数臃肿且绑死全 `BN1d` 与稀疏 `xCPE` 结构；② `assign_image_feat` 和固定 `reshape(B, 6)` 无法在原生范式下干净兼容 `Waymo (5)` / `SemanticKITTI (1)` / `SemanticSTF (1窄)` / `ScanNet++` 异构视觉接口及 `V=0` 物理零计算跳过；③ 解码后盲目叠加使 3D 骨架与 2D 特征深度纠缠无法从机制上确保无图零降分。因此建立脱离 DITR 束缚、按 **`Plan A (强化公平尺) -> Plan B (解耦交互极限) -> Plan C (统一可选点主干)`** 的独立自主基线序列完全具备充分科学必要性。
+
+### Q11. 如何适应不同数据集的图像数量、图像覆盖范围和点云密度？
+- 通过 **`05_track4` 设计的全系统三维自适应机制**统一解决，彻底杜绝逐集写硬编码与“把所有情况全当相机缺失”的混乱建模：
+  1. **接口统一 (`UnifiedSample`)**：改固定张量为可变长视觉张量 `images: List[V]` + `cam_valid_mask` + `corr_uv_norm` 稀疏坐标表，无论 $V=0, 1, 5, 6$ 或同景异长宽比（Waymo `1280 vs 886`、ScanNet++ DSLR vs iPhone）完全共享同一前向代码，不粗暴砍顶裁图；
+  2. **密度与属性归一化无关化**：用 **`Causal Blinding`** 隔离硬件绑定 `intensity` 与室内点色 RGB，核心使用 `LayerNorm`（多源混训可选 **`SNAP` 三大物理域 Norm / `Point-MoE W_o`**）+ **`Granularity Rescale`** + **`IAL GTF+SPE`** 全物理点均值对齐不同线束粗体素密度差 + **`FastAdapter`** 护住下采样损失；
+  3. **覆盖率与无 2D GT 自适应**：坚决不做依赖覆盖率比例的全局归一化缩放，仅在真实可见有效点应用视觉增量，且所有视觉适应均仅需 3D 点云标签稀疏反投或跨视角一致自监督（不依赖密集 2D 人工语义真值）；严禁将纯 BEV `VaViT` 滥用进多层室内。
+
+### Q12. 如何提高图像可见区域和不可见区域的语义分割性能？
+- **双区正交精准发力（绝不顾此失彼）**：
+  - **图像真实可见区域（`mIoU_vis`）提分核心**：① 换强 `C-RADIOv4 / DINOv3(+INSID3)` 骨干；② **`3×3 Depth-Splat Z-buffer`** 阻绝背景穿透前景伪污染；③ **`PieAug` + `GTF+SPE`** 消除增强失配与中心体素漂移；④ **`Sparse ViT-Up + 3D 距离衰减门 (DFormerv2)`** 实现亚像素清晰边框而不产生阴影渗漏；⑤ **`CoRiM-FW + DGFM`** 从分歧冲突样本挖掘纯正视觉增量并自动按权重拦截低质量过曝模糊区。
+  - **图像物理不可见盲区（`mIoU_inv`）提分核心**：① 用 **`CleverDistiller (3-MLP + 0.05 Occ) + PSA + IOF/ASD`** 提前锻造不依赖在线照片的强悍独立 **`LitePT-S`** 主支；② `Stage B` 将视觉先验注入点云 **全局序列化 Bottleneck**（而非等到末层散溢）串联全局情境；③ **`SPCNet` 0.24M 序列化超点聚合 + `B30` 边界防溢出门** 安全向近邻无图块外推；④ **`DAPL` 3 段距离分箱在线/基础混合原型 + `τ_rej` 严格低似拒配门** 解决远距非连通同类（卡车/车辆/道路材质）盲区语义跨越传播。
+
+### Q13. 如何保证图像全部缺失时仍具有较强的点云语义分割能力？
+- **彻底告别“单阶段暴力 `camera_dropout` 杀敌一千自损八百（`EXP-L1 c_veh -4.00`）”**，依靠 **`Plan C` 四重确定性保障体系**：
+  1. **架构物理短路隔离**：`V=0` 时直接彻底旁路 2D Backbone 与图像控制侧（`B29` 物理跳过），零多余参数消耗与延迟，全速直奔 `LitePT-S (21ms)` / `VaViT (17ms)` 纯 3D 底座；
+  2. **非坍塌蒸馏铸强底**：`Stage A` 联合 `CleverDistiller 3-MLP + 0.05 占用 + PSA + Causal Blinding` 让纯 3D 主支在不看实时图像时具备逼近高秩视觉语义边界的内力；
+  3. **冻结/保护主底 + 零初始化可选残差（反转 `ConD`）+ 正交 `CBC-SLP`**：从权重更新链路上彻底锁死全态不降、缺图不沾染 0 值污垢；
+  4. **错点辅助约束与无图自愈**：`Stage B` 引入零推理成本的 **`MoBaNet MCRM`（融合判错即重罚纯点分）+ `PanDA AMD`** 消灭主干视觉偷懒惰性；极端雨雪断网部署时附加免反传 **`D3CTTA` / `GeoID`** 维持极佳下限。
+
+### Q14. 当前硕士论文的三个研究问题是否存在更好的解决方案？
+- **核对既有开题三大问题（[20261126_proposal_experiments.md](../20261126_proposal_experiments.md#开题提出的三个问题如何继续)）并给出 2026 年跨学科升级答案：是的，全部三个问题均有实质更优解：**
+  1. **问题一（跨模态对应的位置可能错 — `对应精准性与对齐问题`）**：原有方案局限于 ±2 px 偏移搜索框与简易深度微调；**更优解**为 **`IAL PieAug`（消除增强错位源头）+ `Depth-Splat Z-buffer`（解决室内有而室外漏的稀疏穿透遮挡）+ `GTF+SPE`（全物理点汇聚而非单体素中心）+ `Sparse ViT-Up (配 3D 距离衰减门)`（防视觉外观渗漏）+ `GeoFree Top-K`（极端大偏转时语义图兜底）**，比盲目扩张 `anchors` 更具可解释物理意义。
+  2. **问题二（图像清晰度与帮助量不同 — `局部质量感知与真互补挖掘`）**：原有单标量门控 `gate` 两轮仅 `+0.01 pp`；**更优解**为引入 **`DA-FSS` 双专家/私有隔离（杜绝视觉梯度吞噬）+ `CoRiM-FW`（用 CVPR26 证明的“KL 分歧大处恰蕴含最高潜在融合增益”与 Frank-Wolfe 冲突风控，不仅过滤坏图、更能把冲突转化为精度）+ `DGFM` 差异门控**。
+  3. **问题三（失去视觉证据后能否补回来 — `盲区与缺失全场景恢复`）**：原有混合 `camera_dropout` 损全态 `c_veh -4.00 pp`、源码假 `16×16 fast_weights` 负效；**更优解**为 **“7 类缺失因果细分” + `Plan C` 体系（`CleverDistiller 3-MLP+Occ` 内化强点底 + 反转 `ConD` 零初隔离主干 + `MCRM/AMD` 防惰性 + 瓶颈 `SPCNet(B30)` & `DAPL` 分箱原型补盲 + `MMA-LTS ECE` 校准 + `D3CTTA/GeoID` 无图自救）**，并视需要再接入动静隔离的 `SpaceCache` 因果时序补偿。
+
+### Q15. 哪些技术应该作为基础网络优化，哪些技术适合作为论文创新点？
+- **清晰的学术层次边界划分（防止把工程调包混充大论文学术创新！）**：
+  - **严格归类为“基础网络工程升级与公平对比基座优化”的技术**：
+    1. 修复 DITR 四处官方源码/接口 Bug（`last_overwrite -> mean/weight`、`zero-init max -> masked mean`、`unpool sparse_conv_feat` 刷新、补室外深度检查及去 Waymo 硬砍顶）；
+    2. 单纯直接替换最新冻结骨干 `DINOv3 / C-RADIOv4`、上采样器 `NAF` 及更换轻量化主干 `LitePT-S / VaViT-B`、`FastAdapter`；
+    3. 接入 `PieAug` 数据同步增广、`Causal Blinding` 去强度、以及无图/多数据集通用接口 `UnifiedSample` 包装。
+  - **适合沉淀为硕士论文核心科学创新点与独立方法章节的机制（具备问题发现、机理重组、公式重设计或理论界支撑！）**：
+    1. **创新一（架构与学习范式创新 — 解决模态失衡与缺失退化痛点）**：提出面向主模态恒定可用的 **“非坍塌内化 + 零损伤可控残差协同体系 (`PCOI-Net / Plan C` 核心机理)”**，以反转 `ConD` 零初始化控制副支、`CBC-SLP Shared/Private` 通道隔离及 `MCRM+AMD` 错点/边界激励打破缺失训练损伤正常性能的悖论，实现有图增效与 `V=0` 物理零算力稳健兜底；
+    2. **创新二（对应与质量博弈融合创新 — 解决对应错位、阴影渗漏与冲突误融）**：提出 **“3D 物理距控防泄漏稀疏亚像素查询 (`3D->2D->3D`) + 冲突风险驱动逐点权重求解 (`CoRiM-FW` + `GTF+SPE`)”**，免除 90% 无用像素密集超分浪费并在冲突高分歧区发掘真正的双向互补增益；
+    3. **创新三（室外极端大盲区语义迁延与异构适应创新 — 解决 SemKITTI/SemanticSTF 永久盲区）**：提出 **“边界保护型序列化超点扩散 + 三段距离分箱动态混合原型拒配机制”** 联合 `LayerNorm + 域分组` 跨传感器无反射率对齐，打破室外 `SemKITTI +0.2` 盲区固化极限并实现跨 32/64 线及恶劣极窄视场稳健泛化。
+
+### Q16. 后续最值得优先开展哪些实验？
+- 按照“**小代价快诊断 $\to$ 控变量清基线 $\to$ 逐块剥离验证 $\to$ 完整架构与跨域终局验收**”原则，当下立即可启动的 **前五大最高优先级 (`P0`) 实验任务** 为（不干扰 GPU 活动老队列，仅待 GPU 0/1 空闲槽）：
+  1. **`STAGE1-DIAG-01/02/03`（零训练 CPU/单卡小时级摸底）**：第一时间跑出 nuScenes 全量 6,019 帧真实有效类覆盖 & `3×3` 前景穿透率、SemKITTI 序列 08 完整覆盖、`DINOv3 INSID3` 位置偏置实测值；
+  2. **`STAGE1-DIAG-04`（`Plan A` Bug 修复 2 ep 快筛）**：定量核实修复 `zero-max` 截断与 `sparse_conv_feat` 不同步的即时净效应；
+  3. **`STAGE2-PT-01`（纯 3D `LitePT-S` vs `VaViT-B` vs `PTv3` 基准对决）**：尽快摸清实验室硬件（GPU 0/1）上新一代 3D 主干的真实 `no-TTA` 毫秒速度、显存与精度底牌，解放显存；
+  4. **`STAGE2-IMG-01/02` + `STAGE2-DATA-01` + `STAGE2-QUAL-01`（图像换代 / `Sparse ViT-Up` / `PieAug` / `CoRiM-FW` 单变量筛查）**：逐一实证核心组件各自单独引入究竟给谁带来多少可解释增益；
+  5. **`STAGE2-DIST-01` & `STAGE2-MISS-01`（`Plan C Stage A+B` 引擎验证）**：重点攻克 `CleverDistiller 3-MLP+Occ+PSA` 拉起纯点 `0-cam` 底座 + 反转 `ConD + AMD + MCRM` 证明“Clean 绝不降分而缺图暴涨”的决定性证据，之后全速拉满 Stage 4–6（含 **`nuScenes -> SemanticSTF`、`SemanticKITTI`、`Waymo`、`ScanNet++`**）收网定型！

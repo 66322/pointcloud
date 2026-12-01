@@ -43,3 +43,7 @@
    - 详见 **[18_four_track_innovation_and_empirical_synthesis.md](./18_four_track_innovation_and_empirical_synthesis.md) §5**，围绕 ① **路线 A（粗层锚定结构解耦+边界防护扩散 `dec3` + `B30/B27/B31`）**、② **路线 B（单相机/极窄视场非对称协同与时序/原型记忆 `B21/B22/B31/EXP-HET`）**、③ **路线 C（证据-校准与反直观退化零破坏防线 `B14/B15/B18/B20`）**、④ **路线 D（真跳过与因果状态复用计算预算重构 `B26/B28/B29`）** 构建并列假设与 5 组反“简单组合”独立对照，待 `phase4_full_20261130_r01` 余下 `636` 节点及 `EXP-EFF` 回传后客观裁判。
 4. **代码与实验档案严格隔离声明**：
    - 本文献体系文件均自包含并互链于仓库文档（包括 [BASELINE_AND_DATAFLOW.md](../../BASELINE_AND_DATAFLOW.md)、[EXPERIMENT_MATRIX.md](../../EXPERIMENT_MATRIX.md)、[20261126_proposal_experiments.md](../20261126_proposal_experiments.md) 与 [proposal_model.py](../../../pointcloud_lab/proposal_model.py)）；**本轮调研仅更新 `docs/research/literature_202611/`，零改动 `pointcloud_lab/`、`configs/` 与工程脚本**。
+
+## 三、 与 2026-12 自主基线与 2025–2026 扩展文献 (`P152–P200`) 的增量衔接
+
+- 在保留既有 `P01–P151` 与 `B0–B37` 成果原封不动基础上，面向“摆脱 DITR 架构定式、深度审核 2025–2026 新图像/点云骨干与跨领域方法迁移及设计自主网络基线 `Plan A/B/C`”的新一轮延伸专题已建档于：**[docs/research/autonomous_baseline_202612/README.md](../autonomous_baseline_202612/README.md)**（严格去重并补充 **`P152–P200`** 与 **`C01–C26`**）。

@@ -223,3 +223,9 @@ PY
 - records/experiments/<run_id>/：reported_results.json、CSV、用户原始摘录、逐类JSON、带时间的进度快照。
 - records/analyses/：描述性解释、失败与恢复。
 - 每次交接同时更新本文件；公开GitHub仅放轻量证据。完整产物留服务器，凭据不进Git。同步步骤见[GITHUB_SYNC](GITHUB_SYNC.md)。
+
+## 2026-12-01 自主网络基线设计与 2025–2026 文献深化专项 (`survey/autonomous-baseline-202612`)
+
+- **零侵入研究档案目录**：[docs/research/autonomous_baseline_202612/README.md](research/autonomous_baseline_202612/README.md)（严格独立分支管理，零改动 `pointcloud_lab/`、`configs/`、权重或活动中的 `Phase 4 (695)` 服务器队列）。
+- **核心交付**：`P152–P200`（49 篇 2025–2026 前沿精读与初筛全表）、七条研究主线深度报告、DITR v1/v2 25 项源码审查（揭示 4 处上游/实现漏洞及既有实验映射）、12 类候选技术筛选与冲突矩阵、自主网络基线 **`Plan A (DITR-Plus)` / `Plan B (D²EF)` / `Plan C (PCOI-Net 图像可选统一主干)` / `Plan C-Fast`**（全 16 项规格），以及不碰撞既有一百余编号的 **`STAGE1-*..STAGE7-*`** 分阶段规划。
+- **专项续作接手入口**：[自主基线交接文档](research/autonomous_baseline_202612/12_handoff_autonomous_baseline_202612.md) & [16 项核心结论汇总](research/autonomous_baseline_202612/00_research_plan_and_synthesis.md)。

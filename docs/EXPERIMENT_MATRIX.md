@@ -283,3 +283,10 @@ valid_pool/both 的有限填充值修补尚待 CUDA 实测。
 | 比较 | 两轮/十轮、clean/缺相机/4px分别用对应control |
 
 最终需要少量候选的充分训练、必要消融和独立训练seed，以及适用的更多缺失子集/泛化验证。6019帧不是6019次独立训练重复。记录包括负结果、失败与重启，完整证据不能只保留最高分。
+
+---
+
+## 2026-12-01 补充：自主网络基线 (`Plan A/B/C/C-Fast`) 与 `STAGE1..7` 拓展路线衔接
+
+- 面向 2025–2026 新网络范式重构与跨 8 大数据集（$V=0\dots N$）统一验证，已新增独立增补专题 **[docs/research/autonomous_baseline_202612/](research/autonomous_baseline_202612/README.md)**。
+- 其中 `C01–C26` 新增机制严格对接上述 `B0–B37` 与 `EXP-*`（见 [候选技术12维总表及冲突矩阵](research/autonomous_baseline_202612/09_candidate_tech_screening_and_conflicts.md)），后续全阶段测试使用不碰撞独立编号 **`STAGE1-*..STAGE7-*`**（见 [分阶段实验规划](research/autonomous_baseline_202612/11_phased_experiment_master_plan.md)），既往已完成或排队中节点保持原地不动。

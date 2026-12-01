@@ -90,3 +90,10 @@
 1. **近期零训练速赢（待 GPU/CPU 空闲窗口）**：优先在现有已部署环境中触发 [08_专项实验设计及优先级.md](./08_专项实验设计及优先级.md) 优先级 **P0**（`EXP-HET-D0/D1/D2`），在不动训练任务前提下一次性补齐 nuScenes 6,019 全量口径、SemanticSTF 实测可见率与既有权重的 `Fixed-CAM_FRONT / Fixed-CAM_BACK / Random-1cam / 0-cam` 统一矩阵评测。
 2. **核心科学假说验证（Phase 5 首选第一步：Step A + P1）**：无需下载任何新数据集，先按 [09_多数据集适配规划.md](./09_多数据集适配规划.md) **Step A** 在新开发支路解耦 6 相机硬编码，并跑通 **P1-A（Fixed-FV vs Random-1cam vs Standalone-LiDAR）** 与 **P1-B 单机制独立筛查（先逐项跑通 R1/R2/R3/R5 单因对照，有证据后再正交组合）**，同步绘制 **P1-C 开放覆盖率包络线**。
 3. **多数据集拓展与严谨归因（Step B/C/D + P2/P3）**：部署无商业授权壁垒的 **SemanticKITTI（145–150 GB）** 接入原生 64 线 + 单前视 `image_2`，并用“同库 64L $\to$ 32L 降采样桥接 + `Bridge-0..3` 分级归因”打通 **nuScenes $\leftrightarrow$ SemanticKITTI $\leftrightarrow$ SemanticSTF**，条件允许后再按协议引入 **Waymo（5 路异构宽高不裁顶对照）** 与 **ScanNet200（室内外对比）**。
+
+---
+
+## 七、 与 2026-12 自主统一基线 (`Plan C: V=0..N`) 与补全文献检索的衔接说明
+
+- 本专项建立的多数据集参数边界、`Unified` 诉求与 `EXP-HET-D1 / P2-SK` 实测已全面继承进入新一轮自主基线研究：**[docs/research/autonomous_baseline_202612/05_track4_dataset_sensor_adaptation.md](../autonomous_baseline_202612/05_track4_dataset_sensor_adaptation.md)** 与 **`Plan C (PCOI-Net)` 架构蓝图**（正式定义了支持 $V=0\dots N$、无 2D 语义真值假定与 7 类非同因视觉受限/缺失分类的数据契约 `UnifiedSample`）。
+- 另说明：此前 §5.1 中标记为 `404` / 预印状态的 **`IPFP` (CVPR 2026, p.42049)** 与 **`RobustSeg / RMMSS` (CVPR 2026)** 现已于新一轮调研中获取完整 PDF/HTML5 正文并完成精读（分别建档于 [P170](../autonomous_baseline_202612/01b_paper_survey_cards_2025_2026.md#p170-ipfp) 与 [P181](../autonomous_baseline_202612/01b_paper_survey_cards_2025_2026.md#p181-robustseg-rmmss)），原文档第五节保持历史观测真实记录不作改动。
