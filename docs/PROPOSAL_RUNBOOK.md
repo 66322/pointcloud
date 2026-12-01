@@ -171,6 +171,85 @@ CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.export_record --run "runs/$run"
   --record "records/experiments/$run/server_export_$(date +%Y%m%d_%H%M%S)/$job"
 ~~~
 
+## Phase 5 深化机制与部署效率
+
+沿用本页开头的独立检出、只读审计和原项目 GPU 锁。`prior` 指实际前序 GPU 批次。下列 GPU 命令按需要选择，后续批次把 `prior` 改成上一批实际输出。无匹配权重或数据时先预览，保留 pending 记录。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_phase5
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate pointcept-torch2.5.0-cu12.4
+suite=configs/training/phase5_heterogeneous_suite.json
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+python -m pointcloud_lab.campaign --plan "$suite" --preview --preview-details \
+  --group EXP-P2-BoundaryProp --group EXP-P2-ProtoMatch --group EXP-P2-RegionProp
+python -m pointcloud_lab.campaign --plan "$suite" --preview --group EXP-EFF-5 \
+  --group EXP-B-UP-S14-DIVEUP --group EXP-B-UP-L14-DIVEUP
+~~~
+
+优先用原 nuScenes 权重验证固定前视的一帧。需要单项原点配对预测时，显式追加 `--archive-paired-predictions`，只给所选机制及直接对照的固定前视评测保存每点一字节。两轮仅为机制筛查，十轮使用相应 `-10EP` 组及新 run ID。
+
+~~~bash
+stamp=$(date +%Y%m%d_%H%M%S)
+mkdir -p audits runs/_launch
+smoke="$PWD/runs/b30_smoke_$stamp"
+CUDA_VISIBLE_DEVICES=0 nohup python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
+  --paths configs/paths.local.json --protocol configs/training/phase5_view_training.json \
+  --method b30_sem_soft --named-condition only_front --gpu 0 --after "$prior" --out "$smoke" \
+  > "runs/_launch/b30_smoke_$stamp.log" 2>&1 < /dev/null &
+~~~
+
+单帧 `$smoke/status.json` 完成，核对 `summary.json` 的梯度更新与权重重载后，选择固定前视的直接对照。三组同跑时共用训练和评测节点。正式结果看 `runs/<run>/queue.json`、`summary.json` 和已完成节点。
+
+~~~bash
+python -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "completed")' "$smoke/status.json" || exit 1
+bash scripts/start_campaign.sh "b30_pair_$stamp" --plan "$suite" --after "$smoke" \
+  --group EXP-P2-BoundaryProp --method b30_sem_soft --archive-paired-predictions
+~~~
+
+配对诊断在两边都完成之后使用同条件、同原始 token 列表并读取节点目录。若有覆盖和协议匹配的预测，直接读取已有产物。结果文件包含固定盲区、远距、小目标、语义边界和深度跳变各自的退化/恢复率。
+
+~~~bash
+pair="$PWD/runs/b30_pair_$stamp"
+group=EXP-P2-BoundaryProp
+CUDA_VISIBLE_DEVICES='' python -m pointcloud_lab.run_diagnostics --task propagation_pair \
+  --paths configs/paths.local.json --tokens "$pair/tokens.json" \
+  --pred-dir "$pair/jobs/${group}__b30_sem_soft_only_front" \
+  --lidar-pred-dir "$pair/jobs/${group}__b30_sem_aux_control_only_front" \
+  --out "audits/b30_pair_$stamp.json"
+~~~
+
+EFF-1 默认六条路径。`ptv3_run` 与 `student_run` 必须是各自已完成且有最后权重的训练节点。若外部资源未齐，可以用多次 `--mode` 先测试同权重四臂。仅在 `fusion_full` 之外选入 `fusion_projected_views` 才分测 B26 的视图级压缩。输入 token 表选自实际验证帧。固定帧顺序，另用新 run ID 反转模式顺序，核对热缓存与运行顺序影响。每个模式各自产生 `summary.json`，根目录汇总同权重预测指纹的配对一致性。
+
+~~~bash
+read -r -p '已核实的前序 GPU 运行目录: ' prior
+read -r -p '已登记的测试帧 tokens.json: ' tokens
+read -r -p '独立 PTv3 训练节点: ' ptv3_run
+read -r -p '蒸馏学生训练节点: ' student_run
+stamp=$(date +%Y%m%d_%H%M%S)
+mkdir -p runs/_launch
+CUDA_VISIBLE_DEVICES=0 nohup python -u -m pointcloud_lab.inference_profile \
+  --paths configs/paths.local.json --tokens "$tokens" --gpu 0 --after "$prior" \
+  --ptv3-run "$ptv3_run" --distilled-run "$student_run" --warmup 5 --repeats 2 \
+  --out "runs/eff1_$stamp" > "runs/_launch/eff1_$stamp.log" 2>&1 < /dev/null &
+~~~
+
+端到端壁钟从取数开始，包含 H2D、GPU 前向、类别回读和原点序恢复。另报 GPU logits 就绪壁钟，精度汇总不计入延迟。设备 H2D、前向及子模块时间用 CUDA Event，模块区间可能重叠。计数中的 MACs 只覆盖可可靠审计的 Linear/Conv2d 算子。跳过 DINOv2 的同权重路径仍可保留该权重驻留，真实显存回执照实解释。无 TTA 部署精度单独登记，正式精度仍用全 TTA。
+
+DiveUp 以冻结作者源和已校验的发布权重运行。另备兼容的 NATTEN（以及 einops、NumPy），先在独立 Torch/CUDA 环境验证。S/14 需现有 DINOv2-S/14 权重及 Batch 4 共同对照，L/14 使用原有 L/14 初始化与 Batch 6。下面把三个路径字段填入独立检出的 `configs/paths.local.json`。
+
+~~~bash
+base=/home/jovyan/zzx/pointcloud_repro
+mkdir -p "$base"
+git clone https://github.com/Xiaoqiong-Liu/DiveUp.git "$base/DiveUp"
+git -C "$base/DiveUp" checkout --detach 14710442dd9eeecd2dd37f933ca9a23674f0eb4f
+curl -fL https://github.com/Xiaoqiong-Liu/DiveUp/releases/download/v1.0/model_25000steps.pth \
+  -o "$base/diveup_model_25000steps.pth"
+echo "2e8eea1f5e8234d3733cae91ce5d7f553833fdd6b592dec276a7553ef49cddf4  $base/diveup_model_25000steps.pth" | sha256sum -c -
+~~~
+
+配置键为 `diveup_repo`、`diveup_commit`、`diveup_weight`。先通过命令行预览检查 NATTEN 和对应 DINOv2 权重。完整方案、旧结果复用与外部下载出处见 [证据索引](../records/analyses/phase5_deep_mechanisms_20261201.md)。
+
 ## 第四阶段统一队列与验证
 
 以下是 Phase 4 原有运行与维护入口。当前 Phase 5 接续使用本页上方的只读审计和终态导出。

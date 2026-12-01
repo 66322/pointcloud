@@ -78,7 +78,15 @@ PHASE4_METHODS = (
     "b24_within_class_uniform", "b24_within_class_hard",
 )
 
-PHASE5_METHODS = ("het_b19_shared_decoder", "het_lidar_distill")
+PROPAGATION_METHODS = (
+    "b27_grid_region", "b30_geo_soft", "b30_geo_hard", "b30_sem_aux_control",
+    "b30_sem_soft", "b30_sem_hard", "b30_uncertainty",
+    "b31_global", "b31_online", "b31_online_no_reject",
+)
+REGION_BACKBONES = ("b27_cross_ptv3_dinov2", "b27_cross_litept_dinov2")
+DIVEUP_METHODS = ("b1_diveup_s14_official", "b1_diveup_l14_official")
+PHASE5_METHODS = ("het_b19_shared_decoder", "het_lidar_distill", *PROPAGATION_METHODS,
+                  *REGION_BACKBONES, *DIVEUP_METHODS)
 NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS
 
 # These historical IDs remain discoverable while the required inputs are developed.
@@ -98,13 +106,13 @@ PAST_IMAGE_METHODS = frozenset(m for m in PHASE4_METHODS if "previous_image" in 
 TEMPORAL_METHODS = HISTORY_METHODS | PAST_IMAGE_METHODS
 
 DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter", "b2_spectral_qkv"})
-BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_"))
+BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_")) | set(REGION_BACKBONES)
 POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", "het_lidar_distill", *POINT_PROBE_METHODS})
 NAMED_ROUTE_METHODS = PAST_IMAGE_METHODS | {"b18_isolated_control", "b19_unshared", "het_b19_shared_decoder"}
 FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar", *POINT_PROBE_METHODS}) | BACKBONE_METHODS
 SMALL_UPSAMPLER_CONTROL = "b1_dinov2s_grid_2x"
 SMALL_UPSAMPLER_SOURCES = {f"b1_{name}_s14_official": name for name in ("uplift", "jafar", "loftup")}
-SMALL_UPSAMPLING_METHODS = frozenset({SMALL_UPSAMPLER_CONTROL, *SMALL_UPSAMPLER_SOURCES})
+SMALL_UPSAMPLING_METHODS = frozenset({SMALL_UPSAMPLER_CONTROL, *SMALL_UPSAMPLER_SOURCES, DIVEUP_METHODS[0]})
 EXTERNAL_METHODS = {
     **{method: ("pointcept_ptv3_repo", "pointcept_ptv3_commit") +
        ((f"{preset}_weight",) if pretrained else ())
@@ -112,16 +120,21 @@ EXTERNAL_METHODS = {
     SMALL_UPSAMPLER_CONTROL: ("dinov2_s14_weight",),
     **{method: ("dinov2_s14_weight", f"{name}_repo", f"{name}_commit", f"{name}_s14_weight")
        for method, name in SMALL_UPSAMPLER_SOURCES.items()},
+    "b1_diveup_s14_official": ("dinov2_s14_weight", "diveup_repo", "diveup_commit", "diveup_weight"),
+    "b1_diveup_l14_official": ("diveup_repo", "diveup_commit", "diveup_weight"),
     "b1_anyup_official": ("anyup_repo", "anyup_commit", "anyup_paper_weight"),
     "b3_official_freqfusion": ("freqfusion_repo", "freqfusion_commit"),
     "b4_official_rein": ("rein_repo", "rein_commit"),
     "b5_dinov3_vitl16": ("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
     "b8_cross_ptv3_dinov3": ("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
     "b8_cross_litept_dinov2": ("litept_repo", "litept_commit"),
+    "b27_cross_litept_dinov2": ("litept_repo", "litept_commit"),
     "b8_cross_litept_dinov3": ("litept_repo", "litept_commit", "dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
 }
 
 DIRECT_CONTROLS = {
+    "b27_cross_ptv3_dinov2": "b8_cross_ptv3_dinov2",
+    "b27_cross_litept_dinov2": "b8_cross_litept_dinov2",
     "p_offset": "p_center",
     "p_calib_aux": "p_center",
     "p_calib_se3": "p_calib_aux",
@@ -135,6 +148,8 @@ DIRECT_CONTROLS = {
     "b16_msam": "b16_sam_joint",
     "b1_anyup_official": "b1_grid_2x_linear",
     "b1_local_hires_dino": "b1_local_hires_control",
+    "b1_diveup_s14_official": SMALL_UPSAMPLER_CONTROL,
+    "b1_diveup_l14_official": "b1_grid_2x_linear",
     "b3_geometry_depth_detail": "b3_uniform_detail",
     "b3_official_freqfusion": "b3_freqfusion_pair_control",
     "b5_dinov3_vitl16": "b5_dinov2_matched_size",

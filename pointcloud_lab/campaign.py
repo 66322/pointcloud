@@ -612,6 +612,8 @@ def main():
                         help="Start intentionally paused jobs from scratch, retaining their previous artifacts")
     parser.add_argument("--preview", action="store_true", help="Expand a plan without data or a GPU")
     parser.add_argument("--preview-details", action="store_true", help="Include selected nodes and dependencies")
+    parser.add_argument("--archive-paired-predictions", action="store_true",
+                        help="Opt into original-point uint8 predictions for selected Phase 5 propagation nodes")
     parser.add_argument("--seed", type=int, action="append", help="Select registered training seeds explicitly; a native plan has one fixed seed")
     parser.add_argument("--with-stf", action="store_true", help="Include external single-camera weather validation")
     parser.add_argument("--group", action="append", default=[], help="Select a registered Phase 4 suite stage")
@@ -633,7 +635,7 @@ def main():
             parser.error("--restart-paused requires --resume")
         return run(args, plan)
     if (args.group or args.method or args.retention_review or args.restart_paused
-            or args.workers is not None or args.prefetch_factor is not None):
+            or args.workers is not None or args.prefetch_factor is not None or args.archive_paired_predictions):
         parser.error("--group/--method require a phase4_suite_v1 plan")
     if plan.get("schema") == "proposal_v1":
         from .proposal_queue import run

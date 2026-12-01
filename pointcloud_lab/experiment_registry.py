@@ -1,7 +1,7 @@
 """Granular per-experiment registry mapping B1-B25 sub-solutions to code, configs, records, and honest status."""
 
 from .phase4_methods import (BLOCKED_METHODS, EXTERNAL_METHODS, PHASE4_METHODS, POINT_PROBE_METHODS,
-                             SMALL_UPSAMPLING_METHODS)
+                             SMALL_UPSAMPLING_METHODS, DIVEUP_METHODS, PROPAGATION_METHODS, REGION_BACKBONES)
 
 STATUS_ENUM = (
     "仅设计",
@@ -324,6 +324,27 @@ for method, group, detail in (
         "real_cuda_verified": False, "implementation_detail": detail,
         "train_command": ("python -m pointcloud_lab.campaign --plan configs/training/"
                           f"phase5_heterogeneous_suite.json --group {group} --method {method} --preview"),
+    }
+
+
+for method in (*PROPAGATION_METHODS, *REGION_BACKBONES, *DIVEUP_METHODS):
+    if method in DIVEUP_METHODS:
+        group = f"EXP-B-UP-{method.split('_')[2].upper()}-DIVEUP"
+        track, question, b_id = "F1", "同尺度的官方特征上采样", "B1.5"
+        module = "official_upsamplers.py"
+    else:
+        group = ("EXP-EFF-5" if method in REGION_BACKBONES else "EXP-P2-BoundaryProp" if method.startswith("b30_")
+                 else "EXP-P2-ProtoMatch" if method.startswith("b31_") else "EXP-P2-RegionProp")
+        track, question, b_id = "F2", "可见点向固定盲区的特征传播", method.split("_")[0].upper()
+        module = "phase4_multimodal.py" if method in REGION_BACKBONES else "propagation.py"
+    EXPERIMENT_REGISTRY[method] = {
+        "line": track, "question": question, "b_id": b_id, "status": "独立训练配置已完成",
+        "nature": "官方权重适配" if method in DIVEUP_METHODS else "项目单机制",
+        "module": f"pointcloud_lab/{module}", "config": "configs/training/phase5_heterogeneous_suite.json",
+        "real_cuda_verified": False, "record": None,
+        "blocked_by": ", ".join(EXTERNAL_METHODS.get(method, ())) or None,
+        "train_command": (f"python -m pointcloud_lab.campaign --plan configs/training/phase5_heterogeneous_suite.json"
+                          f" --group {group} --method {method} --preview"),
     }
 
 

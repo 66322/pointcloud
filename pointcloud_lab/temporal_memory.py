@@ -108,3 +108,76 @@ class CausalTemporalMemory(nn.Module):
                 vv = self.v_proj(feat[mask].detach())
                 self.fast_w = self.fast_w + 0.05 * (kv.T @ vv) / max(1, kv.shape[0])
         return out
+
+
+class CausalSpatialCache:
+    """Bounded world-voxel feature store for a single fixed model stage.
+
+    A caller looks up past features before committing any current features.
+    Hits are candidate reuse locations. Skipping a sparse operator is a
+    separate operation that the model must account for.
+    """
+    def __init__(self, *, cell_size=.4, max_age=1., confidence=0., max_cells=100000):
+        if cell_size <= 0 or max_age <= 0 or max_cells < 1 or not 0 <= confidence <= 1:
+            raise ValueError("Invalid spatial cache budget")
+        self.cell_size, self.max_age, self.confidence, self.max_cells = cell_size, max_age, confidence, max_cells
+        self.scene = self.timestamp = self.keys = self.features = self.times = None
+        self.pending_keys = None
+
+    def lookup(self, xyz, world_from_lidar, *, scene, timestamp, dynamic=None):
+        if self.pending_keys is not None:
+            raise ValueError("Commit or discard the last frame before the next lookup")
+        if self.scene != scene:
+            self.keys = self.features = self.times = self.timestamp = None
+        if self.timestamp is not None and timestamp <= self.timestamp:
+            raise ValueError("Spatial cache requires strictly increasing timestamps inside a scene")
+        self.scene, self.timestamp = scene, timestamp
+        pose = world_from_lidar.detach().to(device=xyz.device, dtype=torch.float32)
+        world = ego_motion_align(xyz.detach().float(), pose)
+        grid = torch.floor(world / self.cell_size).long()
+        self.pending_keys = grid
+        hit = torch.zeros(len(grid), dtype=torch.bool, device=grid.device)
+        if self.keys is None or not len(self.keys):
+            return hit, None
+        keep = (timestamp - self.times) <= self.max_age
+        self.keys, self.features, self.times = self.keys[keep], self.features[keep], self.times[keep]
+        if not len(self.keys):
+            return hit, None
+        all_keys = torch.cat((self.keys, grid))
+        unique, inverse = torch.unique(all_keys, dim=0, return_inverse=True)
+        index = grid.new_full((len(unique),), -1)
+        index[inverse[:len(self.keys)]] = torch.arange(len(self.keys), device=grid.device)
+        match = index[inverse[len(self.keys):]]
+        hit = match >= 0
+        if dynamic is not None:
+            hit = hit & ~dynamic.bool()
+        values = self.features[match.clamp_min(0)] * hit[:, None]
+        return hit, values
+
+    def commit(self, features, *, confidence=None, dynamic=None):
+        if self.pending_keys is None or len(features) != len(self.pending_keys):
+            raise ValueError("Commit must supply this frame's aligned features")
+        keys = self.pending_keys
+        use = torch.ones(len(keys), device=keys.device, dtype=torch.bool)
+        if confidence is not None:
+            use &= confidence >= self.confidence
+        elif self.confidence:
+            raise ValueError("Confidence-gated cache requires recorded confidence scores")
+        if dynamic is not None:
+            use &= ~dynamic.bool()
+        keys, features = keys[use], features.detach()[use]
+        times = torch.full((len(keys),), self.timestamp, device=keys.device, dtype=torch.float64)
+        if self.keys is not None:
+            keys = torch.cat((self.keys, keys))
+            features = torch.cat((self.features, features))
+            times = torch.cat((self.times, times))
+        unique, inverse = torch.unique(keys, dim=0, return_inverse=True)
+        # New rows come last. Keep the last representative of each cell.
+        last = keys.new_full((len(unique),), -1)
+        last.scatter_reduce_(0, inverse, torch.arange(len(keys), device=keys.device), reduce="amax")
+        last = last.sort().values[-self.max_cells:]
+        self.keys, self.features, self.times = keys[last], features[last], times[last]
+        self.pending_keys = None
+
+    def discard(self):
+        self.pending_keys = None

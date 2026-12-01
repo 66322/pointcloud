@@ -640,6 +640,11 @@ def install_backbone_comparison(model, api, method, resources):
                                            nn.Linear(backbone.img_enc.output_channels, 128)),
     })
     model.seg_head = nn.Linear(128, model.seg_head.out_features)
+    use_regions = method.startswith("b27_")
+    if use_regions:
+        from .propagation import RegionPropagation, propagate_frames
+
+        model.lab_phase4["regions"] = RegionPropagation(128)
 
     def forward(self, data):
         inputs = {key: data[key] for key in ("coord", "grid_coord", "feat", "offset") if key in data}
@@ -652,6 +657,10 @@ def install_backbone_comparison(model, api, method, resources):
         visual = api.assign_image_feat(data, maps, patch)
         point_feat = self.lab_phase4["point_projection"](point.feat)
         image_feat = self.lab_phase4["vision_projection"](visual).masked_fill(~valid[:, None], 0)
-        return model_result(self, self.seg_head(point_feat + image_feat), data)
+        combined = point_feat + image_feat
+        if use_regions:
+            combined, _ = propagate_frames(self.lab_phase4["regions"], combined, data["coord"], valid,
+                                           data.get("unmix3d_offset", data["offset"]))
+        return model_result(self, self.seg_head(combined), data)
 
     model.forward = MethodType(forward, model)

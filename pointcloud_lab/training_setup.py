@@ -9,14 +9,17 @@ class ForwardPhaseProfile:
         import torch
 
         self.active = False
+        self._handles = []
         self._torch = torch
         self._starts = defaultdict(list)
         self._events = defaultdict(list)
         self._totals = defaultdict(float)
         backbone = model.backbone
-        modules = {"image_encoder": backbone.img_enc, "point_embedding": backbone.embedding,
-                   "point_encoder": backbone.enc, "point_decoder": backbone.dec}
-        for ordinal, stage in enumerate(backbone.dec.modules()):
+        point = getattr(backbone, "point", backbone)
+        decoder = getattr(point, "dec", None)
+        modules = {"image_encoder": backbone.img_enc, "point_embedding": getattr(point, "embedding", None),
+                   "point_encoder": getattr(point, "enc", None), "point_decoder": decoder}
+        for ordinal, stage in enumerate(decoder.modules() if decoder is not None else ()):
             if hasattr(stage, "proj_image_feat"):
                 modules[f"fusion_projection_{ordinal}"] = stage.proj_image_feat
         method = getattr(model, "lab_phase4", None)
@@ -27,8 +30,21 @@ class ForwardPhaseProfile:
             modules["method"] = method
         for name, layer in modules.items():
             if isinstance(layer, torch.nn.Module):
-                layer.register_forward_pre_hook(lambda _mod, _args, name=name: self._begin(name))
-                layer.register_forward_hook(lambda _mod, _args, _out, name=name: self._end(name))
+                self._handles.append(layer.register_forward_pre_hook(
+                    lambda _mod, _args, name=name: self._begin(name)))
+                self._handles.append(layer.register_forward_hook(
+                    lambda _mod, _args, _out, name=name: self._end(name)))
+
+    def close(self):
+        for handle in self._handles:
+            handle.remove()
+        self._handles.clear()
+
+    def sample(self):
+        values = {f"module_{name}_ms": sum(start.elapsed_time(end) for start, end in pairs)
+                  for name, pairs in self._events.items()}
+        self._events.clear()
+        return values
 
     def _event(self):
         event = self._torch.cuda.Event(enable_timing=True)

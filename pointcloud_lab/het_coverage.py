@@ -118,7 +118,7 @@ class Coverage:
         return result
 
 
-def nuscenes_frame(paths, row):
+def nuscenes_frame(paths, row, *, include_depth=False):
     root, token = paths["data_root"], row["lidar_token"]
     xyz = NUSCENES.read_points(resolve_raw(root, row["lidar_path"]))[:, :3]
     raw = np.fromfile(resolve_raw(root, row["gt_segment_path"]), dtype=np.uint8)
@@ -134,7 +134,25 @@ def nuscenes_frame(paths, row):
         if names[index] == NUSCENES.front:
             left, right = center_columns(width)
             front_crop = valid & (uv[:, 0] >= left) & (uv[:, 0] < right)
-    return xyz, cameras, names, visible, LEARNING_MAP[raw], front_crop
+    frame = (xyz, cameras, names, visible, LEARNING_MAP[raw], front_crop)
+    if include_depth:
+        depth = np.stack([
+            (xyz - np.asarray(cameras[name]["sensor2lidar_translation"]))
+            @ np.asarray(cameras[name]["sensor2lidar_rotation"])[:, 2] for name in names
+        ], axis=1)
+        return (*frame, depth)
+    return frame
+
+
+def propagation_masks(xyz, cameras, names, visible, target, depth):
+    from .diagnostics_suite import compute_strata_masks, SMALL_OBJECT_IDS
+
+    groups = fixed_strata(xyz, cameras, NUSCENES.front, visible, names)
+    strata = compute_strata_masks(xyz, visible, depth=depth, label=target)
+    groups.update(semantic_boundary=strata["boundary"], depth_jump=strata["depth_jump"],
+                  small_objects=np.isin(target, SMALL_OBJECT_IDS),
+                  far_invisible=groups["reference_front_invisible"] & (np.linalg.norm(xyz, axis=1) >= 40.))
+    return groups
 
 
 def nuscenes_statistics(paths, tokens=None, predictions=None):
@@ -188,7 +206,7 @@ def semanticstf_statistics(root):
             "camera_image_hw": hw, "groups": acc.result()}
 
 
-def stream_nuscenes(tester, paths, tokens, condition):
+def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=False, prediction_dir=None):
     from .calibration import original_point_scores
 
     conditions = (*CONDITIONS, *HET_EXTRA_CONDITIONS) if condition == "point_only" else (condition,)
@@ -199,11 +217,16 @@ def stream_nuscenes(tester, paths, tokens, condition):
         if row is None or score is None or str(row["lidar_token"]) != score[1]:
             raise ValueError("TTA output does not match the registered frame order")
         _, token, probabilities, labels = score
-        xyz, cameras, names, visible, target, front_crop = nuscenes_frame(paths, row)
+        xyz, cameras, names, visible, target, front_crop, *extra = nuscenes_frame(
+            paths, row, include_depth=propagation_strata,
+        )
         if not np.array_equal(labels, target):
             raise ValueError(f"{token}: TTA labels differ from the original label order or mapping")
         pred = probabilities.argmax(-1).cpu().numpy()
-        references = fixed_strata(xyz, cameras, NUSCENES.front, visible, names)
+        if prediction_dir is not None:
+            np.save(prediction_dir / f"{token}_pred.npy", pred.astype(np.uint8), allow_pickle=False)
+        references = (propagation_masks(xyz, cameras, names, visible, target, extra[0])
+                      if propagation_strata else fixed_strata(xyz, cameras, NUSCENES.front, visible, names))
         for name, acc in tallies.items():
             chosen = selected_views(names, name, token)
             selected[name].update(chosen)

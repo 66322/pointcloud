@@ -9,7 +9,7 @@ from torch import nn
 import torch.nn.functional as F
 
 from .common import git_state
-from .phase4_methods import SMALL_UPSAMPLER_SOURCES
+from .phase4_methods import DIVEUP_METHODS, SMALL_UPSAMPLER_SOURCES
 from .training_models import freeze_dino, frozen_train
 
 
@@ -35,7 +35,53 @@ class DinoV2Small(nn.Module):
         return maps, prefix[:, 0]
 
 
+DIVEUP_PIN = "14710442dd9eeecd2dd37f933ca9a23674f0eb4f"
+DIVEUP_SHA256 = "2e8eea1f5e8234d3733cae91ce5d7f553833fdd6b592dec276a7553ef49cddf4"
+
+
+def load_diveup(resources, initialize=True):
+    """Load pinned author code and the published weights without hub downloads."""
+    from hashlib import sha256
+
+    repo = Path(resources["diveup_repo"]).resolve(strict=True)
+    if resources["diveup_commit"] != DIVEUP_PIN or git_state(repo) != {"sha": DIVEUP_PIN, "dirty": ""}:
+        raise ValueError(f"DiveUp requires clean checkout {DIVEUP_PIN}")
+    sys.path.insert(0, str(repo))
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        module = import_module("src.model.naf")
+        if not Path(module.__file__).resolve().is_relative_to(repo):
+            raise ImportError("DiveUp src package did not resolve to its pinned checkout")
+        model = module.DiveUp(dim=256, heads_attn=4, heads_rope=4, kernel_size=9, use_encoder=True,
+                              rope_rescale=2.0, rope_base=100., img_layers=2)
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
+        sys.path.remove(str(repo))
+    if initialize:
+        weight = Path(resources["diveup_weight"]).resolve(strict=True)
+        if sha256(weight.read_bytes()).hexdigest() != DIVEUP_SHA256:
+            raise ValueError("DiveUp checkpoint does not match the published release asset")
+        model.load_state_dict(torch.load(weight, map_location="cpu", weights_only=True), strict=True)
+    model.requires_grad_(False).eval()
+    model.train = MethodType(frozen_train, model)
+    return model
+
+
+def diveup_grid(model, maps, images):
+    target = (2 * maps.shape[-2], 2 * maps.shape[-1])
+    with torch.no_grad(), torch.autocast(device_type=maps.device.type, enabled=False):
+        values = [model(rgb.float(), feat.float(), target)
+                  for rgb, feat in zip(images.split(1), maps.split(1), strict=True)]
+    output = torch.cat(values)
+    if output.shape != (*maps.shape[:2], *target):
+        raise ValueError(f"DiveUp changed the feature channels or registered grid size: {tuple(output.shape)}")
+    return output.to(maps.dtype)
+
+
 def load_upsampler(method, resources, initialize=True):
+    if method == DIVEUP_METHODS[0]:
+        return load_diveup(resources, initialize=initialize)
     name = SMALL_UPSAMPLER_SOURCES[method]
     try:
         repo = Path(resources[f"{name}_repo"]).resolve(strict=True)
@@ -92,6 +138,8 @@ def upsample_grid(upsampler, method, maps, images):
     target = (2 * maps.shape[-2], 2 * maps.shape[-1])
     if upsampler is None:
         return F.interpolate(maps, size=target, mode="bilinear", align_corners=False)
+    if method == DIVEUP_METHODS[0]:
+        return diveup_grid(upsampler, maps, images)
     name = SMALL_UPSAMPLER_SOURCES[method]
     output = []
     with torch.no_grad(), torch.autocast(device_type=maps.device.type, enabled=False):
@@ -121,7 +169,7 @@ def install_small_upsampling(model, image_module, method, resources, reloading=F
     backbone.img_enc = DinoV2Small(weight, initialize=not reloading)
     freeze_dino(backbone)
     modules = nn.ModuleDict({"projection": nn.Conv2d(DinoV2Small.output_channels, channels, 1)})
-    if method in SMALL_UPSAMPLER_SOURCES:
+    if method in SMALL_UPSAMPLER_SOURCES or method == DIVEUP_METHODS[0]:
         modules["upsampler"] = load_upsampler(method, resources, initialize=not reloading)
     model.add_module("lab_phase4", modules)
     original = image_module.get_image_feat

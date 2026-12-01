@@ -58,9 +58,27 @@ def main():
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
     parser.add_argument("--het-condition", choices=(*HET_CONDITIONS, *HET_EXTRA_CONDITIONS, "point_only"))
+    parser.add_argument("--propagation-strata", action="store_true",
+                        help="Add separate original-point semantic boundary and depth jump strata")
+    parser.add_argument("--archive-paired-predictions", action="store_true",
+                        help="Save one byte per original point for a registered paired diagnostic")
     parser.add_argument("--allow-upstream-drift", action="store_true",
                         help="Compatibility option; upstream commit is now recorded, not gated")
+    from .inference_profile import MODES, NO_RGB, POINT_RUNS, PROJECTED_MODE
+
+    parser.add_argument("--deployment-profile", choices=(*MODES, PROJECTED_MODE), help="Used by locked EXP-EFF-1 entry")
+    parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--repeats", type=int, default=1)
     args = parser.parse_args()
+    deploy = args.deployment_profile
+    if (args.propagation_strata or args.archive_paired_predictions) and not args.het_condition:
+        parser.error("Paired propagation evidence uses the full-TTA named evaluation")
+    if deploy and (not args.metrics_only or args.het_condition or args.proposal_condition
+                   or args.io_workers or args.prefetch_frames or args.image_cache or args.feature_audit
+                   or args.camera_count != 6 or args.pixel_shift_x or args.injection_stages != "all"
+                   or args.local_occlusion or args.counterfactual or args.ordered_memory_config
+                   or args.warmup < 0 or args.repeats < 1):
+        parser.error("Use the locked EXP-EFF-1 entry with only its controlled runtime options")
     if bool(args.local_occlusion) != bool(args.local_occlusion_fraction):
         parser.error("Local occlusion needs both a pattern and a fraction")
     if args.local_occlusion and (args.camera_count != 6 or args.pixel_shift_x or args.counterfactual
@@ -73,7 +91,7 @@ def main():
                                or args.single_augmentation or args.injection_stages != "all"
                                or args.counterfactual or args.proposal_condition or args.local_occlusion):
         parser.error("Phase 5 requires streaming with its registered full-TTA input condition")
-    if args.metrics_only and ((not args.trained_run and not args.het_condition) or args.ordered_memory_config
+    if args.metrics_only and ((not args.trained_run and not args.het_condition and not deploy) or args.ordered_memory_config
                               or args.reference_predictions or args.calibration_samples_per_frame is not None
                               or args.feature_audit):
         parser.error("Streaming metrics require an independent native trained-checkpoint evaluation")
@@ -111,6 +129,8 @@ def main():
     phase4 = bool(trained and trained["method"] in NATIVE_HOOK_METHODS)
     named_route = bool(args.het_condition and trained and trained["method"] in NAMED_ROUTE_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
+    if deploy and (proposal or (trained or {}).get("method") != POINT_RUNS.get(deploy)):
+        raise ValueError("Use official DITR or the matching completed pure-point training experiment")
     if args.het_condition and ((args.het_condition == "point_only") != point_only or proposal):
         raise ValueError("Phase 5 needs a native fusion checkpoint or a registered point-only checkpoint")
     condition = args.proposal_condition or "clean"
@@ -141,7 +161,7 @@ def main():
     if set(experiment) - allowed:
         raise ValueError("Unrecognized experiment keys")
     mode = experiment.get("assignment", "official")
-    if args.het_condition and mode != "official":
+    if (args.het_condition or deploy) and mode != "official":
         raise ValueError("Phase 5 uses official image assignment with a named camera mask")
     if mode not in {"official", "last", "first", "mean", "zero_features"}:
         raise ValueError("Unsupported assignment")
@@ -149,6 +169,8 @@ def main():
                                  for k, v in (("camera_order", "normal"), ("dx", 0), ("dy", 0))):
         raise ValueError("Official assignment cannot silently apply an intervention")
     upstream = git_state(paths["ditr_root"])
+    if deploy and (upstream["sha"] != paths["expected_upstream_commit"] or upstream["dirty"]):
+        raise ValueError("EXP-EFF-1 requires the clean registered DITR checkout")
     output = Path(args.out).resolve() if args.resume_temporal else fresh_dir(args.out)
     if args.resume_temporal and read_json(output / "status.json")["status"] != "running":
         raise ValueError("Only an interrupted ordered evaluation can be resumed")
@@ -199,7 +221,9 @@ def main():
         if phase4:
             configure_phase4_data(cfg.data.test, {trained["method"]}, named_views=named_route)
             configure_point_backbone(cfg.model.backbone, trained["method"])
-        if args.single_augmentation:
+        if deploy == "fusion_no_rgb":
+            configure_phase4_data(cfg.data.test, {"b9_lidar_only"})
+        if args.single_augmentation or deploy:
             cfg.data.test.test_cfg.aug_transform = [[]]
         cfg.resume = False
         cfg = default_setup(cfg)
@@ -290,6 +314,10 @@ def main():
                     from .eval_conditions import EvaluationAssignment
                     original.assign_image_feat = EvaluationAssignment(
                         original.assign_image_feat, args.camera_count, args.pixel_shift_x)
+                if deploy:
+                    from .inference_profile import deploy_path
+
+                    deploy_path(model.module if hasattr(model, "module") else model, original, deploy)
                 backbone.img_enc.requires_grad_(False)
                 backbone.img_enc.eval()
                 params = list(backbone.img_enc.parameters())
@@ -315,7 +343,7 @@ def main():
                 else:
                     dataset, full_infos, cached = build_nuscenes_validation_dataset(
                         build_dataset, cfg.data.test, source_tokens, point_only=point_only,
-                        cache=paths.get("decoded_val_cache"), upstream=upstream,
+                        cache=None if deploy else paths.get("decoded_val_cache"), upstream=upstream,
                     )
                     if proposal:
                         from .proposal_data import ProposalReader
@@ -337,6 +365,13 @@ def main():
                         existing = dataset.get_data
                         dataset.get_data = SemanticInterventionReader(
                             dataset, args.counterfactual, args.counterfactual_class, existing)
+                if deploy:
+                    from .inference_profile import DeploymentDataset
+
+                    return torch.utils.data.DataLoader(
+                        DeploymentDataset(dataset), collate_fn=self.__class__.collate_fn,
+                        batch_size=1, shuffle=False, num_workers=0, pin_memory=True,
+                    )
                 raw_reader = None
                 if args.io_workers:
                     if not external and type(dataset).__name__ != "NuScenesDataset":
@@ -375,19 +410,22 @@ def main():
             "training_experiment": trained,
             "injection_stages": args.injection_stages,
             "single_augmentation": args.single_augmentation,
-            "dense_prediction_cache": not args.metrics_only,
+            "dense_prediction_cache": not args.metrics_only or args.archive_paired_predictions,
+            "original_point_pred_cache": args.archive_paired_predictions,
+            "propagation_strata": args.propagation_strata,
             "ordered_memory": memory_config,
             "feature_audit_no_vision": str(args.feature_audit) if args.feature_audit else None,
             "counterfactual": args.counterfactual,
             "counterfactual_train_ids": args.counterfactual_class,
-            "evaluation_condition": evidence_condition,
+            "evaluation_condition": ({"deployment_profile": deploy, "tta": False}
+                                     if deploy else evidence_condition),
             "execution": {
                 "raw_io_threads": args.io_workers, "prefetch_frames": args.prefetch_frames,
                 "dataloader_processes": 0, "transform_order_and_rng": "original sequential",
                 "cpu_thread_environment": {k: os.environ.get(k) for k in
                                            ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")},
                 "frame_image_cache": image_cache is not None, "cache_match": "exact torch.equal; no hashes",
-                "model_rgb_input": not point_only,
+                "model_rgb_input": not (point_only or deploy in NO_RGB),
                 "rgb_headers_for_fixed_reference_metrics": bool(point_only and args.het_condition),
                 "latency_scope": ("inference_and_reference_geometry" if args.het_condition else "inference"),
             },
@@ -397,12 +435,26 @@ def main():
             raise RuntimeError("DINO freeze audit failed")
         torch.cuda.reset_peak_memory_stats()
         import time
+        if deploy:
+            from .inference_profile import run_profile
+
+            write_json(output / "summary.json", run_profile(tester, deploy, args.warmup, args.repeats))
+            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+            return
         if args.metrics_only:
             started = time.perf_counter()
             if args.het_condition:
                 from .het_coverage import stream_nuscenes
 
-                result = stream_nuscenes(tester, paths, tokens, args.het_condition)
+                prediction_dir = output / "result" if args.archive_paired_predictions else None
+                if prediction_dir is not None:
+                    prediction_dir.mkdir()
+                result = stream_nuscenes(tester, paths, tokens, args.het_condition,
+                                         propagation_strata=args.propagation_strata, prediction_dir=prediction_dir)
+                base = tester.model.module if hasattr(tester.model, "module") else tester.model
+                stats = getattr(getattr(base, "lab_phase4", None), "statistics", None)
+                if stats is not None:
+                    result["prototype_match"] = stats()
             elif external:
                 from .proposal_metrics import stream_semanticstf
 

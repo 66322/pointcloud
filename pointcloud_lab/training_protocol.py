@@ -51,7 +51,9 @@ def validate_protocol(protocol):
         raise ValueError("Proposal methods require paired proposal inputs")
     allowed_control = (methods and (methods[0] == "control"
                        or (methods[0] == "b8_cross_ptv3_dinov2" and set(methods) <= BACKBONE_METHODS)
-                       or (methods[0] == SMALL_UPSAMPLER_CONTROL and set(methods) <= SMALL_UPSAMPLING_METHODS)))
+                       or (methods[0] == SMALL_UPSAMPLER_CONTROL and set(methods) <= SMALL_UPSAMPLING_METHODS)
+                       or (methods[0] == "b1_grid_2x_linear"
+                           and set(methods) <= {"b1_grid_2x_linear", "b1_diveup_l14_official"})))
     if (not allowed_control or len(set(methods)) != len(methods)
             or set(methods) - set(METHODS)):
         raise ValueError("Unique known methods required, beginning with their registered control")

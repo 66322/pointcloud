@@ -77,6 +77,51 @@ def run_d0_from_predictions(paths, tokens, pred_dir, out_json, lidar_pred_dir=No
     return report
 
 
+def propagation_pair(paths, tokens, candidate, baseline):
+    from .common import read_json
+    from .het_coverage import nuscenes_frame, propagation_masks
+
+    candidate, baseline = Path(candidate), Path(baseline)
+    run_metadata = []
+    for directory in (baseline, candidate):
+        provenance = read_json(directory / "provenance.json")
+        if (read_json(directory / "status.json")["status"] != "completed"
+                or provenance.get("tokens") != tokens or provenance.get("single_augmentation")
+                or not provenance.get("original_point_pred_cache")):
+            raise ValueError("Pairing requires terminal full TTA receipts with identical original-point tokens")
+        asset_paths = provenance["paths"]
+        if any(asset_paths[key] != paths[key] for key in ("data_root", "info", "config")):
+            raise ValueError("Pairing inputs differ from the recorded source data and config")
+        run_metadata.append((provenance["evaluation_condition"], provenance["upstream_git"]))
+    if run_metadata[0] != run_metadata[1]:
+        raise ValueError("Pairing requires the same named evaluation condition and upstream checkout")
+    counters = defaultdict(Counter)
+    for row in select_infos(load_infos(paths["info"]), tokens=tokens):
+        xyz, cameras, names, visible, target, _, depth = nuscenes_frame(paths, row, include_depth=True)
+        filename = f"{row['lidar_token']}_pred.npy"
+        good = np.load(baseline / "result" / filename, allow_pickle=False)
+        test = np.load(candidate / "result" / filename, allow_pickle=False)
+        # Validate label encoding and alignment before counting any changes.
+        confusion(good, target)
+        confusion(test, target)
+        fixed = propagation_masks(xyz, cameras, names, visible, target, depth)
+        for name, mask in fixed.items():
+            valid = mask & (target >= 0)
+            was, now = good == target, test == target
+            counters[name].update(support=int(valid.sum()), baseline_correct=int((valid & was).sum()),
+                                  degraded=int((valid & was & ~now).sum()),
+                                  recovered=int((valid & ~was & now).sum()))
+    result = {}
+    for name, counts in counters.items():
+        support, correct = counts["support"], counts["baseline_correct"]
+        result[name] = {**counts,
+                        "degraded_pct": 100 * counts["degraded"] / support if support else None,
+                        "recovered_pct": 100 * counts["recovered"] / support if support else None,
+                        "degraded_given_baseline_correct_pct": 100 * counts["degraded"] / correct if correct else None}
+    return {"frames": len(tokens), "condition": run_metadata[0][0], "groups": result,
+            "interpretation": "paired point prediction transitions without source attribution"}
+
+
 def raw_occlusion_strata(geometry, size, margin=.8):
     """Screen-space depth ordering from every original LiDAR return."""
     from scipy.ndimage import minimum_filter
@@ -181,7 +226,7 @@ def overlap_gain(paths, tokens):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--task", choices=("d0_stratified", "d3_ece"), required=True)
+    parser.add_argument("--task", choices=("d0_stratified", "d3_ece", "propagation_pair"), required=True)
     parser.add_argument("--paths", required=True)
     parser.add_argument("--tokens", required=True)
     parser.add_argument("--pred-dir", required=True)
@@ -193,7 +238,11 @@ def main():
     from .common import read_json
     paths = read_json(args.paths)
     tokens = read_json(args.tokens)
-    if args.task == "d0_stratified":
+    if args.task == "propagation_pair":
+        if not args.lidar_pred_dir or Path(args.out).exists():
+            parser.error("Provide a completed baseline run and a fresh paired report path")
+        write_json(args.out, propagation_pair(paths, tokens, args.pred_dir, args.lidar_pred_dir))
+    elif args.task == "d0_stratified":
         run_d0_from_predictions(paths, tokens, args.pred_dir, args.out, args.lidar_pred_dir)
     elif args.task == "d3_ece":
         if not args.probs_dir:

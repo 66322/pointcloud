@@ -76,7 +76,10 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 variants, missing = het_variants(stage, method, resources)
                 if missing:
                     pending[stage_id] = missing
-                batch, cohort, ids = het_training_jobs(stage_id, spec, output, variants, named_nodes)
+                batch, cohort, ids = het_training_jobs(
+                    stage_id, spec, output, variants, named_nodes,
+                    propagation_strata=stage.get("propagation_strata", False),
+                )
                 jobs.extend(batch)
                 protocols.update(cohort)
                 terminal[stage_id] = ids
@@ -146,6 +149,11 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                                    Path(resources[key]).is_absolute() and Path(resources[key]).exists()))]
                     if missing:
                         absent[name] = "缺少本地资源 " + ", ".join(missing)
+                    elif name.startswith("b1_diveup_"):
+                        from importlib.util import find_spec
+
+                        if find_spec("natten") is None:
+                            absent[name] = "需要与实际 PyTorch/CUDA 匹配的 NATTEN"
                     elif name in POINT_PROBE_METHODS and (reason := point_probe_runtime_error()):
                         absent[name] = reason
                 for candidate in matched & set(master["methods"]):
@@ -238,7 +246,9 @@ def het_variants(stage, method, paths):
         if method:
             if method not in chosen:
                 return [], {}
-            chosen = list(dict.fromkeys((pairs.get(method, method), method)))
+            chosen = [method]
+            while chosen[0] in pairs and pairs[chosen[0]] not in chosen:
+                chosen.insert(0, pairs[chosen[0]])
         missing = {}
         if paths is not None and any(name in TEMPORAL_METHODS for name in chosen):
             source = Path(paths.get("nuscenes_samples") or
@@ -268,7 +278,7 @@ def het_variants(stage, method, paths):
                                            ("point_only", None, ("point_only",)))], {}
 
 
-def het_training_jobs(stage, spec, output, variants, index):
+def het_training_jobs(stage, spec, output, variants, index, *, propagation_strata=False):
     from .training_protocol import validate_protocol
 
     if spec["seed"] != 20261101 or spec["methods"] != ["control", "b9_lidar_only"]:
@@ -309,6 +319,8 @@ def het_training_jobs(stage, spec, output, variants, index):
                 jobs.append(registered)
             elif stage not in registered["groups"]:
                 registered["groups"].append(stage)
+            if propagation_strata:
+                registered["propagation_strata"] = True
             registered["het_comparisons"][stage] = {"method": arm, "control": control, "training_condition": condition}
             ids.append(registered["id"])
     return jobs, protocols, ids
@@ -323,7 +335,12 @@ def command(job, output, by_id, frames):
         args = validation_command(output / "paths.json", by_id[job["train_job"]]["output"], output / "tokens.json",
                                   job["gpu"], job["output"], 6019,
                                   output / "code/configs/experiments/default_assignment.json")
-        return args + ["--metrics-only", "--het-condition", job["het_condition"]]
+        args += ["--metrics-only", "--het-condition", job["het_condition"]]
+        if job.get("propagation_strata"):
+            args.append("--propagation-strata")
+        if job.get("archive_paired_predictions"):
+            args.append("--archive-paired-predictions")
+        return args
     if job["kind"] == "cpu_diag":
         return [sys.executable, "-u", "-m", "pointcloud_lab.view_coverage", "--paths", str(output / "paths.json"),
                 "--tokens", str(output / "tokens.json"), "--condition", job["condition"], "--outage", job["outage"],
@@ -502,6 +519,9 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                         if not required_tokens or paths.get("semanticstf_root") != old_paths.get("semanticstf_root"):
                             continue
                     if (metrics and prov and prov.get("tokens") == required_tokens
+                            and (not eval_job.get("propagation_strata") or prov.get("propagation_strata"))
+                            and (not eval_job.get("archive_paired_predictions")
+                                 or prov.get("original_point_pred_cache") and (evaluated / "result").is_dir())
                             and prov.get("evaluation_condition") == cond
                             and prov.get("paths", {}).get("weight") == str(source / "model/model_last.pth")
                             and (eval_job.get("metrics_only") or prov.get("dense_prediction_cache", True))
@@ -597,6 +617,9 @@ def run(args, suite):
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
         raise ValueError("Suite uses its registered seed. Select EXP-B-WEATHER to run SemanticSTF.")
     phase5 = suite.get("shared_cpu_budget", False)
+    archive_pairs = getattr(args, "archive_paired_predictions", False)
+    if archive_pairs and (not phase5 or args.resume or not args.method):
+        raise ValueError("Paired predictions require a new Phase 5 queue with a selected --method")
     requested = {key: value for key in ("workers", "prefetch_factor")
                  if (value := getattr(args, key, None)) is not None}
     if requested and (not phase5 or args.resume):
@@ -616,6 +639,7 @@ def run(args, suite):
         preview = {"jobs": dict(Counter(j["kind"] for j in jobs)), "pending": pending,
                    "predeclared_evidence_only_training": [j["id"] for j in jobs if j.get("discard_weight_reason")],
                    "resource_config_checked": resources is not None,
+                   **({"archive_paired_predictions": archive_pairs} if phase5 else {}),
                    "configured_groups": sorted({g.split("/")[0] for j in jobs for g in j["groups"]})}
         if phase5:
             preview.update(loader_overrides=requested,
@@ -624,7 +648,8 @@ def run(args, suite):
                                                          for _ in range(len(j["groups"]) - 1))))
         if getattr(args, "preview_details", False):
             preview["nodes"] = [{key: job.get(key) for key in
-                                 ("id", "kind", "method", "groups", "dependencies", "het_comparisons")}
+                                 ("id", "kind", "method", "groups", "dependencies", "het_comparisons",
+                                  "propagation_strata")}
                                 for job in jobs]
         print(json.dumps(preview, ensure_ascii=False, indent=2))
         return
@@ -647,6 +672,13 @@ def run(args, suite):
                 raise ValueError("Previous GPU run must be separate from the new output")
         if not jobs:
             raise ValueError(f"Selected stages have no runnable jobs: {pending}")
+        if archive_pairs:
+            selected_evals = [job for job in jobs if job.get("propagation_strata") and
+                              job["het_condition"] == "only_front"]
+            if not selected_evals:
+                raise ValueError("The selected method has no registered fixed-front propagation evaluation")
+            for job in selected_evals:
+                job["archive_paired_predictions"] = True
         stf_coverage_only = all(job.get("dataset") == "semanticstf" and job["kind"] == "cpu_diag" for job in jobs)
         tokens = [] if stf_coverage_only else [str(row["lidar_token"]) for row in load_infos(paths["info"])]
         external = None

@@ -21,7 +21,7 @@ from .validity import install_isolated_injection
 from .image_branch import install_backbone_image_treatment
 
 from .phase4_methods import (BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, POINT_PROBE_METHODS, PTV3_CONFIG_METHODS,
-                             SMALL_UPSAMPLING_METHODS)
+                             SMALL_UPSAMPLING_METHODS, PROPAGATION_METHODS)
 
 
 def _wrap_get_image_feat(image_module, transform_fn, scale=1):
@@ -61,6 +61,12 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         install_point_probe(model, method, resources or {}, protocol["seed"])
         return policy
 
+    if method in PROPAGATION_METHODS:
+        from .propagation import install_decoder_propagation
+
+        install_decoder_propagation(model, image_module, method)
+        return policy
+
     if method in BACKBONE_METHODS:
         from .phase4_multimodal import install_backbone_comparison
         install_backbone_comparison(model, image_module, method, resources or {})
@@ -80,6 +86,13 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
     if method == "b1_grid_2x_linear":
         _wrap_get_image_feat(image_module, lambda m, _rgb: F.interpolate(
             m, scale_factor=2, mode="bilinear", align_corners=False), scale=2)
+        return policy
+    if method == "b1_diveup_l14_official":
+        from .official_upsamplers import diveup_grid, load_diveup
+
+        upsampler = load_diveup(resources or {}, initialize=not reloading)
+        model.add_module("lab_phase4", upsampler)
+        _wrap_get_image_feat(image_module, lambda maps, rgb: diveup_grid(upsampler, maps, rgb), scale=2)
         return policy
     if method == "b1_anyup_official":
         from .image_branch import load_anyup, official_anyup_grid
