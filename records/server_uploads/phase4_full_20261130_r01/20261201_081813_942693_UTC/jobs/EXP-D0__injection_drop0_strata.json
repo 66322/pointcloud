@@ -1,0 +1,528 @@
+{
+  "artifacts": {
+    "status.json": {
+      "ended_at": "2026-11-30T11:16:35.954068+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "baseline": "<project_root>/pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+      "comparison": "Existing complete modality predictions relative to the intervention",
+      "comparison_minus_original_miou_pp": {
+        "boundary": -10.272640357830852,
+        "cam_0": -26.293554712720287,
+        "cam_1": -9.735539018979551,
+        "cam_multi": -14.395249020820714,
+        "density_dense": -9.005257099598083,
+        "density_medium": -10.719027195437562,
+        "density_sparse": -11.924895592623095,
+        "depth_jump": -13.209276471107984,
+        "dist_0_15": -9.85395687489914,
+        "dist_15_35": -10.992087036234722,
+        "dist_35_plus": -7.953249324815232,
+        "interior": -12.803374216745453,
+        "invisible": -26.293554712720287,
+        "overall": -11.093534056543092,
+        "raw_occlusion_all_visible": -6.4303060845293345,
+        "raw_occlusion_any": -0.533778070117414,
+        "raw_occlusion_clear_view": -10.4360595858561,
+        "visible": -10.43794780553364
+      },
+      "comparison_stratified": {
+        "overall": {
+          "labelled_points": 572221,
+          "miou_pct": 69.61916976056861,
+          "oa_pct": 90.92675731928747
+        },
+        "per_class": {
+          "barrier": 73.6413043478261,
+          "bicycle": 41.666666666666664,
+          "bus": 98.65858935525746,
+          "car": 94.53726093646955,
+          "construction_vehicle": 50.77220077220077,
+          "driveable_surface": 94.38247604478723,
+          "manmade": 87.08520685264871,
+          "motorcycle": 74.53703703703704,
+          "other_flat": 39.57852335805865,
+          "pedestrian": 68.59205776173285,
+          "sidewalk": 61.33119936640982,
+          "terrain": 51.33123057655735,
+          "traffic_cone": 52.338530066815146,
+          "trailer": 72.20956719817768,
+          "truck": 66.7581412367362,
+          "vegetation": 86.4867245917165
+        },
+        "small_objects": {
+          "labelled_points": 853,
+          "miou_pct": 59.283572883062924,
+          "oa_pct": 69.28487690504103
+        },
+        "strata": {
+          "boundary": {
+            "labelled_points": 102645,
+            "miou_pct": 54.325744053907286,
+            "oa_pct": 76.5385552145745
+          },
+          "cam_0": {
+            "labelled_points": 132084,
+            "miou_pct": 59.18598878233505,
+            "oa_pct": 94.11132309742285
+          },
+          "cam_1": {
+            "labelled_points": 402223,
+            "miou_pct": 70.49229800178213,
+            "oa_pct": 90.08012967930725
+          },
+          "cam_multi": {
+            "labelled_points": 37914,
+            "miou_pct": 56.71367671864783,
+            "oa_pct": 88.81415835839005
+          },
+          "density_dense": {
+            "labelled_points": 369536,
+            "miou_pct": 75.37094554618358,
+            "oa_pct": 91.21357594388638
+          },
+          "density_medium": {
+            "labelled_points": 133111,
+            "miou_pct": 69.34738363582089,
+            "oa_pct": 90.40424908534982
+          },
+          "density_sparse": {
+            "labelled_points": 69574,
+            "miou_pct": 53.60135098898625,
+            "oa_pct": 90.40302411820508
+          },
+          "depth_jump": {
+            "labelled_points": 11281,
+            "miou_pct": 53.19199461227882,
+            "oa_pct": 90.23136246786632
+          },
+          "dist_0_15": {
+            "labelled_points": 427981,
+            "miou_pct": 76.42019262534365,
+            "oa_pct": 90.62528476731444
+          },
+          "dist_15_35": {
+            "labelled_points": 104837,
+            "miou_pct": 65.54932995982813,
+            "oa_pct": 91.86165189770787
+          },
+          "dist_35_plus": {
+            "labelled_points": 39403,
+            "miou_pct": 30.814419355647253,
+            "oa_pct": 91.71382889627694
+          },
+          "interior": {
+            "labelled_points": 469576,
+            "miou_pct": 70.57253922380208,
+            "oa_pct": 94.0718861270593
+          },
+          "invisible": {
+            "labelled_points": 132084,
+            "miou_pct": 59.18598878233505,
+            "oa_pct": 94.11132309742285
+          },
+          "raw_occlusion_all_visible": {
+            "labelled_points": 354,
+            "miou_pct": 60.73211244645289,
+            "oa_pct": 89.26553672316385
+          },
+          "raw_occlusion_any": {
+            "labelled_points": 424,
+            "miou_pct": 59.0973962684489,
+            "oa_pct": 88.91509433962264
+          },
+          "raw_occlusion_clear_view": {
+            "labelled_points": 439783,
+            "miou_pct": 69.72432829172934,
+            "oa_pct": 89.9716451067913
+          },
+          "visible": {
+            "labelled_points": 440137,
+            "miou_pct": 69.69649426939634,
+            "oa_pct": 89.97107718733031
+          }
+        }
+      },
+      "contrast": "injection_drop0",
+      "counts": {
+        "frames": 24
+      },
+      "frames": 24,
+      "intervention": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/jobs/EXP-D0__injection_drop0/result",
+      "intervention_agreement": {
+        "overall": {
+          "both_correct": 515387,
+          "both_wrong": 26550,
+          "changed_label_count": 32715,
+          "count": 572221,
+          "cr_pct": 0.8589338734509918,
+          "cr_rec_pct": 4.433426945183767,
+          "negative_fusion_cr": 4915,
+          "positive_fusion_cr_rec": 25369,
+          "recovery_given_lidar_wrong_pct": 48.8626514378166
+        },
+        "strata": {
+          "boundary": {
+            "both_correct": 76546,
+            "both_wrong": 14491,
+            "changed_label_count": 12738,
+            "count": 102645,
+            "cr_pct": 1.9650250864630523,
+            "cr_rec_pct": 9.343855034341663,
+            "negative_fusion_cr": 2017,
+            "positive_fusion_cr_rec": 9591,
+            "recovery_given_lidar_wrong_pct": 39.8264263765468
+          },
+          "cam_0": {
+            "both_correct": 124230,
+            "both_wrong": 3571,
+            "changed_label_count": 4484,
+            "count": 132084,
+            "cr_pct": 0.057539141758275035,
+            "cr_rec_pct": 3.1850943339087245,
+            "negative_fusion_cr": 76,
+            "positive_fusion_cr_rec": 4207,
+            "recovery_given_lidar_wrong_pct": 54.088454615582414
+          },
+          "cam_1": {
+            "both_correct": 357946,
+            "both_wrong": 20820,
+            "changed_label_count": 25509,
+            "count": 402223,
+            "cr_pct": 1.0882023156308813,
+            "cr_rec_pct": 4.743637236060593,
+            "negative_fusion_cr": 4377,
+            "positive_fusion_cr_rec": 19080,
+            "recovery_given_lidar_wrong_pct": 47.81954887218045
+          },
+          "cam_multi": {
+            "both_correct": 33211,
+            "both_wrong": 2159,
+            "changed_label_count": 2722,
+            "count": 37914,
+            "cr_pct": 1.2185472384871023,
+            "cr_rec_pct": 5.491375217597721,
+            "negative_fusion_cr": 462,
+            "positive_fusion_cr_rec": 2082,
+            "recovery_given_lidar_wrong_pct": 49.092195236972415
+          },
+          "density_dense": {
+            "both_correct": 334736,
+            "both_wrong": 15625,
+            "changed_label_count": 20287,
+            "count": 369536,
+            "cr_pct": 0.6307910460685833,
+            "cr_rec_pct": 4.558148597159681,
+            "negative_fusion_cr": 2331,
+            "positive_fusion_cr_rec": 16844,
+            "recovery_given_lidar_wrong_pct": 51.87717515168315
+          },
+          "density_medium": {
+            "both_correct": 118794,
+            "both_wrong": 6526,
+            "changed_label_count": 8601,
+            "count": 133111,
+            "cr_pct": 1.1599341902622624,
+            "cr_rec_pct": 4.69307570373598,
+            "negative_fusion_cr": 1544,
+            "positive_fusion_cr_rec": 6247,
+            "recovery_given_lidar_wrong_pct": 48.90785250137008
+          },
+          "density_sparse": {
+            "both_correct": 61857,
+            "both_wrong": 4399,
+            "changed_label_count": 3827,
+            "count": 69574,
+            "cr_pct": 1.4948112800758904,
+            "cr_rec_pct": 3.274211630781614,
+            "negative_fusion_cr": 1040,
+            "positive_fusion_cr_rec": 2278,
+            "recovery_given_lidar_wrong_pct": 34.117118466377114
+          },
+          "depth_jump": {
+            "both_correct": 10086,
+            "both_wrong": 723,
+            "changed_label_count": 513,
+            "count": 11281,
+            "cr_pct": 0.8243950004432231,
+            "cr_rec_pct": 3.359631238365393,
+            "negative_fusion_cr": 93,
+            "positive_fusion_cr_rec": 379,
+            "recovery_given_lidar_wrong_pct": 34.39201451905626
+          },
+          "dist_0_15": {
+            "both_correct": 384647,
+            "both_wrong": 19415,
+            "changed_label_count": 25520,
+            "count": 427981,
+            "cr_pct": 0.750500606335328,
+            "cr_rec_pct": 4.838298896446338,
+            "negative_fusion_cr": 3212,
+            "positive_fusion_cr_rec": 20707,
+            "recovery_given_lidar_wrong_pct": 51.61008922785504
+          },
+          "dist_15_35": {
+            "both_correct": 95081,
+            "both_wrong": 4703,
+            "changed_label_count": 5615,
+            "count": 104837,
+            "cr_pct": 1.1675267319743983,
+            "cr_rec_pct": 3.6523364842565127,
+            "negative_fusion_cr": 1224,
+            "positive_fusion_cr_rec": 3829,
+            "recovery_given_lidar_wrong_pct": 44.87810595405532
+          },
+          "dist_35_plus": {
+            "both_correct": 35659,
+            "both_wrong": 2432,
+            "changed_label_count": 1580,
+            "count": 39403,
+            "cr_pct": 1.2156434789229247,
+            "cr_rec_pct": 2.1140522295256705,
+            "negative_fusion_cr": 479,
+            "positive_fusion_cr_rec": 833,
+            "recovery_given_lidar_wrong_pct": 25.51301684532925
+          },
+          "interior": {
+            "both_correct": 438841,
+            "both_wrong": 12059,
+            "changed_label_count": 19977,
+            "count": 469576,
+            "cr_pct": 0.617152495016781,
+            "cr_rec_pct": 3.3600524728691417,
+            "negative_fusion_cr": 2898,
+            "positive_fusion_cr_rec": 15778,
+            "recovery_given_lidar_wrong_pct": 56.67995832884291
+          },
+          "invisible": {
+            "both_correct": 124230,
+            "both_wrong": 3571,
+            "changed_label_count": 4484,
+            "count": 132084,
+            "cr_pct": 0.057539141758275035,
+            "cr_rec_pct": 3.1850943339087245,
+            "negative_fusion_cr": 76,
+            "positive_fusion_cr_rec": 4207,
+            "recovery_given_lidar_wrong_pct": 54.088454615582414
+          },
+          "raw_occlusion_all_visible": {
+            "both_correct": 312,
+            "both_wrong": 22,
+            "changed_label_count": 24,
+            "count": 354,
+            "cr_pct": 1.1299435028248588,
+            "cr_rec_pct": 4.519774011299435,
+            "negative_fusion_cr": 4,
+            "positive_fusion_cr_rec": 16,
+            "recovery_given_lidar_wrong_pct": 42.10526315789474
+          },
+          "raw_occlusion_any": {
+            "both_correct": 373,
+            "both_wrong": 28,
+            "changed_label_count": 30,
+            "count": 424,
+            "cr_pct": 0.9433962264150944,
+            "cr_rec_pct": 4.481132075471698,
+            "negative_fusion_cr": 4,
+            "positive_fusion_cr_rec": 19,
+            "recovery_given_lidar_wrong_pct": 40.42553191489362
+          },
+          "raw_occlusion_clear_view": {
+            "both_correct": 390845,
+            "both_wrong": 22957,
+            "changed_label_count": 28207,
+            "count": 439783,
+            "cr_pct": 1.0994058433363727,
+            "cr_rec_pct": 4.808280447402469,
+            "negative_fusion_cr": 4835,
+            "positive_fusion_cr_rec": 21146,
+            "recovery_given_lidar_wrong_pct": 47.94685168809378
+          },
+          "visible": {
+            "both_correct": 391157,
+            "both_wrong": 22979,
+            "changed_label_count": 28231,
+            "count": 440137,
+            "cr_pct": 1.0994304046240149,
+            "cr_rec_pct": 4.80804840311085,
+            "negative_fusion_cr": 4839,
+            "positive_fusion_cr_rec": 21162,
+            "recovery_given_lidar_wrong_pct": 47.941822795133774
+          }
+        }
+      },
+      "stratified": {
+        "overall": {
+          "labelled_points": 572221,
+          "miou_pct": 80.7127038171117,
+          "oa_pct": 94.50125039102025
+        },
+        "per_class": {
+          "barrier": 79.39949958298583,
+          "bicycle": 75.0,
+          "bus": 98.74295622019939,
+          "car": 97.28406180518421,
+          "construction_vehicle": 51.76678445229682,
+          "driveable_surface": 96.42438095900293,
+          "manmade": 90.13315067577727,
+          "motorcycle": 93.51851851851852,
+          "other_flat": 81.84241098886079,
+          "pedestrian": 73.70242214532873,
+          "sidewalk": 79.99870100347482,
+          "terrain": 59.58078980065907,
+          "traffic_cone": 64.77832512315271,
+          "trailer": 78.8295490885833,
+          "truck": 80.76923076923077,
+          "vegetation": 89.63247994053215
+        },
+        "small_objects": {
+          "labelled_points": 853,
+          "miou_pct": 76.74981644675,
+          "oa_pct": 80.53927315357562
+        },
+        "strata": {
+          "boundary": {
+            "labelled_points": 102645,
+            "miou_pct": 64.59838441173814,
+            "oa_pct": 83.91738516245312
+          },
+          "cam_0": {
+            "labelled_points": 132084,
+            "miou_pct": 85.47954349505534,
+            "oa_pct": 97.23887828957331
+          },
+          "cam_1": {
+            "labelled_points": 402223,
+            "miou_pct": 80.22783702076168,
+            "oa_pct": 93.73556459973696
+          },
+          "cam_multi": {
+            "labelled_points": 37914,
+            "miou_pct": 71.10892573946855,
+            "oa_pct": 93.08698633750066
+          },
+          "density_dense": {
+            "labelled_points": 369536,
+            "miou_pct": 84.37620264578166,
+            "oa_pct": 95.14093349497749
+          },
+          "density_medium": {
+            "labelled_points": 133111,
+            "miou_pct": 80.06641083125845,
+            "oa_pct": 93.93739059882354
+          },
+          "density_sparse": {
+            "labelled_points": 69574,
+            "miou_pct": 65.52624658160934,
+            "oa_pct": 92.1824244689108
+          },
+          "depth_jump": {
+            "labelled_points": 11281,
+            "miou_pct": 66.4012710833868,
+            "oa_pct": 92.7665987057885
+          },
+          "dist_0_15": {
+            "labelled_points": 427981,
+            "miou_pct": 86.27414950024279,
+            "oa_pct": 94.71308305742545
+          },
+          "dist_15_35": {
+            "labelled_points": 104837,
+            "miou_pct": 76.54141699606285,
+            "oa_pct": 94.34646164998999
+          },
+          "dist_35_plus": {
+            "labelled_points": 39403,
+            "miou_pct": 38.767668680462485,
+            "oa_pct": 92.61223764687968
+          },
+          "interior": {
+            "labelled_points": 469576,
+            "miou_pct": 83.37591344054754,
+            "oa_pct": 96.81478610491166
+          },
+          "invisible": {
+            "labelled_points": 132084,
+            "miou_pct": 85.47954349505534,
+            "oa_pct": 97.23887828957331
+          },
+          "raw_occlusion_all_visible": {
+            "labelled_points": 354,
+            "miou_pct": 67.16241853098222,
+            "oa_pct": 92.65536723163842
+          },
+          "raw_occlusion_any": {
+            "labelled_points": 424,
+            "miou_pct": 59.63117433856631,
+            "oa_pct": 92.45283018867924
+          },
+          "raw_occlusion_clear_view": {
+            "labelled_points": 439783,
+            "miou_pct": 80.16038787758544,
+            "oa_pct": 93.6805197108574
+          },
+          "visible": {
+            "labelled_points": 440137,
+            "miou_pct": 80.13444207492998,
+            "oa_pct": 93.67969518581714
+          }
+        }
+      },
+      "tokens": [
+        "57e7eb4cc97349109cf6b81ed7f2e273",
+        "6e026c9c3bb74ce29a4b122b8ff52b12",
+        "61836035fe5a465fbf216b9f4795a311",
+        "5b7d62c0181f44d595d6df73619cee3b",
+        "e87902e147cf45f8b47e37df406d9e9a",
+        "cb143ff13f804bd9ada4def7ca189c2b",
+        "78fd4c7cb4ee464b96531338731d01ac",
+        "6356ef949acf43abbbec9aeef486f228",
+        "24bcefce692a4fd1a9cab9c599ba660c",
+        "90d978a96da54159a53b1b9268494f0b",
+        "bcc95c92db2843e9920d001102c76c86",
+        "0364d26a63334f42adb76e284bf448e0",
+        "3d8b22aea92c43d4ad7f477c57b791d8",
+        "54ec8ff802b1433e9b14c43ce5880f68",
+        "f23c58a397bc4bb89a671f21caf1610d",
+        "10c9f270ddf0455999c985498493d5c9",
+        "0927e46bec124d2d885779597c8a8263",
+        "189547f203e74ef08ddadfbda2bebf50",
+        "08f8ab54962e4a198287a3b5124788cc",
+        "10b885a4e86447308812740bfe652af7",
+        "a68cfed1424147128d7609a4f6c0fef7",
+        "1259699e028c4daf9574d9c666836f1e",
+        "e41ed0bda4f8494abf48f26a5ad9c373",
+        "9c56ee71e0c24dfb8a857b0db2338048"
+      ]
+    }
+  },
+  "camera_count": null,
+  "condition": "injection_drop0_strata",
+  "dependencies": [
+    "EXP-D0__partition",
+    "EXP-D0__injection_drop0"
+  ],
+  "ended_at": "2026-11-30T11:16:45.510022+00:00",
+  "error": null,
+  "exit_code": 0,
+  "groups": [
+    "EXP-D0/cpu_diag"
+  ],
+  "het_model": null,
+  "id": "EXP-D0__injection_drop0_strata",
+  "kind": "cpu_diag",
+  "method": "paired_strata",
+  "omitted": {},
+  "phase": "EXP-D0",
+  "resources": {
+    "paths_file": null,
+    "protocol_file": null,
+    "recorded_at": "2026-11-30T11:16:30.438840+00:00",
+    "revision": null,
+    "settings": {}
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-11-30T11:16:30.440138+00:00",
+  "status": "completed"
+}

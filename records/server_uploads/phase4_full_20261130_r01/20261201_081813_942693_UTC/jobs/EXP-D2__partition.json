@@ -1,0 +1,113 @@
+{
+  "artifacts": {
+    "evaluation.json": [
+      "57e7eb4cc97349109cf6b81ed7f2e273",
+      "6e026c9c3bb74ce29a4b122b8ff52b12",
+      "61836035fe5a465fbf216b9f4795a311",
+      "5b7d62c0181f44d595d6df73619cee3b",
+      "e87902e147cf45f8b47e37df406d9e9a",
+      "cb143ff13f804bd9ada4def7ca189c2b",
+      "78fd4c7cb4ee464b96531338731d01ac",
+      "6356ef949acf43abbbec9aeef486f228",
+      "24bcefce692a4fd1a9cab9c599ba660c",
+      "90d978a96da54159a53b1b9268494f0b",
+      "bcc95c92db2843e9920d001102c76c86",
+      "0364d26a63334f42adb76e284bf448e0",
+      "3d8b22aea92c43d4ad7f477c57b791d8",
+      "54ec8ff802b1433e9b14c43ce5880f68",
+      "f23c58a397bc4bb89a671f21caf1610d",
+      "10c9f270ddf0455999c985498493d5c9",
+      "0927e46bec124d2d885779597c8a8263",
+      "189547f203e74ef08ddadfbda2bebf50",
+      "08f8ab54962e4a198287a3b5124788cc",
+      "10b885a4e86447308812740bfe652af7",
+      "a68cfed1424147128d7609a4f6c0fef7",
+      "1259699e028c4daf9574d9c666836f1e",
+      "e41ed0bda4f8494abf48f26a5ad9c373",
+      "9c56ee71e0c24dfb8a857b0db2338048"
+    ],
+    "fit.json": [
+      "310e1aa0d0da42bd8719e9c20d00e30c",
+      "89c05c27f6c14b28831957219e4573ba",
+      "00e1585a417b4ccdae30cbdede4bf13a",
+      "9e79971671284ff482c63a1f658e703d",
+      "21c6e92035314f8083e1d054bcc5b643",
+      "108e9ce54eaf4baaabc3cc01e5f882ea",
+      "ccabeebdf5884a709f71b9f0515bdda8",
+      "fe05fd6a362946e399fc4eefeb64eee0",
+      "92fc98dcdeb248b49a6f2ce657678caa",
+      "5f3768b376e848fca8624102c4bb187b",
+      "5c58b50bb9824a45aeb7bf2ae3a34fd3",
+      "c6ad640d288547a5b8c3962b128aac71",
+      "56510fa66a0f489ebddc93be22101c81",
+      "a647638140204fde9951e2ca10824bce",
+      "f8c18ae414ac4902ac1de34a53de131d",
+      "331cf61a332044558e5c8bf9b9939ff6",
+      "d8d50d5a874a4508a2194a58c267e641",
+      "87eebc026f5e4275a80f69e49bcc1649",
+      "5260a73c67dc47cd81881791f4d60441",
+      "b03c2270dc8d415faea7990d22f41a78",
+      "57fa51287c80467581301a6ceae26bad",
+      "46f7cc8f302d412e9723cca01ba0d909",
+      "aaaa380ee4ba4fecbc421c0315792d6e",
+      "279bd37a255649f7bfcdf029f7e27366"
+    ],
+    "status.json": {
+      "ended_at": "2026-11-30T09:54:22.720130+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "config": {
+        "camera_counts": [
+          0,
+          1,
+          3,
+          6
+        ],
+        "counterfactual_classes": [
+          3,
+          6
+        ],
+        "evaluation_scenes": 8,
+        "fit_scenes": 8,
+        "frames_per_scene": 3,
+        "samples_per_frame": 1024,
+        "stages": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "drop0",
+          "drop1",
+          "drop2",
+          "drop3"
+        ]
+      },
+      "counts": {
+        "evaluation": 24,
+        "fit": 24
+      },
+      "sample_metadata": "<project_root>/pointcloud_data/raw/nuScenes/v1.0-trainval/sample.json",
+      "seed": 20261101
+    }
+  },
+  "camera_count": null,
+  "condition": "partition",
+  "dependencies": [],
+  "ended_at": "2026-11-30T09:54:36.906237+00:00",
+  "error": null,
+  "exit_code": 0,
+  "groups": [
+    "EXP-D2/cpu_diag"
+  ],
+  "het_model": null,
+  "id": "EXP-D2__partition",
+  "kind": "cpu_diag",
+  "method": "partition",
+  "omitted": {},
+  "phase": "EXP-D2",
+  "resources": null,
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-11-30T09:54:21.847974+00:00",
+  "status": "completed"
+}

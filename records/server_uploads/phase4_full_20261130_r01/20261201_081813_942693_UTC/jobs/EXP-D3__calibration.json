@@ -1,0 +1,166 @@
+{
+  "artifacts": {
+    "status.json": {
+      "ended_at": "2026-11-30T11:18:38.021959+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "counts": {
+        "eval_frames": 24,
+        "fit_frames": 24
+      },
+      "difficulty": "pointwise predictive entropy",
+      "fit_epochs": 5,
+      "git_checkpoint": "<project_root>/pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth:1778408760:1793512036689128200",
+      "metrics_by_camera_count": {
+        "0": {
+          "global": {
+            "ece_pct": 2.8957503693163744,
+            "nll": 0.5024775229394436,
+            "points": 24576
+          },
+          "local": {
+            "ece_pct": 2.5994540495351734,
+            "nll": 0.5004789425681034,
+            "points": 24576
+          },
+          "missing_aware": {
+            "ece_pct": 1.3844961948052514,
+            "nll": 0.49603921361267567,
+            "points": 24576
+          },
+          "raw": {
+            "ece_pct": 7.472968731478129,
+            "nll": 0.579819247747461,
+            "points": 24576
+          }
+        },
+        "1": {
+          "global": {
+            "ece_pct": 1.7868698254460469,
+            "nll": 0.40201387119789916,
+            "points": 24576
+          },
+          "local": {
+            "ece_pct": 1.580815932356927,
+            "nll": 0.40179912994305295,
+            "points": 24576
+          },
+          "missing_aware": {
+            "ece_pct": 0.5618472615727418,
+            "nll": 0.39946685048441094,
+            "points": 24576
+          },
+          "raw": {
+            "ece_pct": 5.669340521308186,
+            "nll": 0.45927817405511934,
+            "points": 24576
+          }
+        },
+        "3": {
+          "global": {
+            "ece_pct": 2.217194721136669,
+            "nll": 0.31573878104488057,
+            "points": 24576
+          },
+          "local": {
+            "ece_pct": 2.0641323606469086,
+            "nll": 0.3157192057309051,
+            "points": 24576
+          },
+          "missing_aware": {
+            "ece_pct": 1.0926908464170992,
+            "nll": 0.3130012589196364,
+            "points": 24576
+          },
+          "raw": {
+            "ece_pct": 5.181433014877257,
+            "nll": 0.3636263106018305,
+            "points": 24576
+          }
+        },
+        "6": {
+          "global": {
+            "ece_pct": 1.3740080098917435,
+            "nll": 0.19289711536839604,
+            "points": 24576
+          },
+          "local": {
+            "ece_pct": 1.343346757615412,
+            "nll": 0.19345652017121515,
+            "points": 24576
+          },
+          "missing_aware": {
+            "ece_pct": 1.5003534415275983,
+            "nll": 0.1945003542738656,
+            "points": 24576
+          },
+          "raw": {
+            "ece_pct": 2.992282317003022,
+            "nll": 0.2288034635130316,
+            "points": 24576
+          }
+        }
+      },
+      "partition": {
+        "eval_frames": 24,
+        "eval_scenes": [
+          "40209c4e465d4b4e8341ebd52be0d842",
+          "57dc3221a3d845b5ab17ff0f98ce336f",
+          "7e8ff24069ff4023ac699669b2c920de",
+          "9088db17416043e5880a53178bfa461c",
+          "931c5c57011944459bba3825ab8777a9",
+          "9d1307e95c524ca4a51e03087bd57c29",
+          "afbc2583cc324938b2e8931d42c83e6b",
+          "d01e7279da2649ef896dc42f6b9ee7ab"
+        ],
+        "fit_frames": 24,
+        "fit_scenes": [
+          "21a7ba093614493b83838b9656b3558d",
+          "3dd2be428534403ba150a0b60abc6a0a",
+          "848ac962547c4508b8f3b0fcc8d53270",
+          "85651af9c04945c3a394cf845cb480a6",
+          "9709626638f5406f9f773348150d02fd",
+          "d3b86ca0a17840109e9e049b3dd40037",
+          "dce6f3f2bf6b4859abcf3268581969d3",
+          "e036014a715945aa965f4ec24e8639c9"
+        ]
+      }
+    }
+  },
+  "camera_count": null,
+  "condition": "calibration",
+  "dependencies": [
+    "EXP-D3__partition",
+    "EXP-D3__fit_cam0",
+    "EXP-D3__fit_cam1",
+    "EXP-D3__fit_cam3",
+    "EXP-D3__fit_cam6",
+    "EXP-D3__evaluation_cam0",
+    "EXP-D3__evaluation_cam1",
+    "EXP-D3__evaluation_cam3",
+    "EXP-D3__evaluation_cam6"
+  ],
+  "ended_at": "2026-11-30T11:18:49.031985+00:00",
+  "error": null,
+  "exit_code": 0,
+  "groups": [
+    "EXP-D3/cpu_diag"
+  ],
+  "het_model": null,
+  "id": "EXP-D3__calibration",
+  "kind": "cpu_diag",
+  "method": "temperature",
+  "omitted": {},
+  "phase": "EXP-D3",
+  "resources": {
+    "paths_file": null,
+    "protocol_file": null,
+    "recorded_at": "2026-11-30T11:18:33.613218+00:00",
+    "revision": null,
+    "settings": {}
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-11-30T11:18:33.614269+00:00",
+  "status": "completed"
+}

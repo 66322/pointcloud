@@ -1,0 +1,524 @@
+{
+  "artifacts": {
+    "model_audit.json": {
+      "cuda_visible_devices": "0",
+      "dino_initialization": "architecture_only_then_full_strict_checkpoint",
+      "dino_parameter_elements": 304370688,
+      "dino_trainable_elements": 0,
+      "dino_training_flag": false,
+      "load_state_dict_strict": true,
+      "model_state_dict_entries": 859,
+      "test_aug_count": 1
+    },
+    "provenance.json": {
+      "counterfactual": null,
+      "counterfactual_train_ids": null,
+      "created_at": "2026-11-30T11:10:19.744713+00:00",
+      "dense_prediction_cache": true,
+      "evaluation_condition": {
+        "camera_count": 6,
+        "camera_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "interpretation": "fixed camera-index subset; image-coordinate shift, not physical SE(3)",
+        "pixel_shift_x": 0.0
+      },
+      "execution": {
+        "cache_match": "exact torch.equal; no hashes",
+        "cpu_thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "dataloader_processes": 0,
+        "frame_image_cache": true,
+        "prefetch_frames": 1,
+        "raw_io_threads": 2,
+        "transform_order_and_rng": "original sequential"
+      },
+      "experiment": {
+        "assignment": "official",
+        "description": "Unmodified upstream assignment, fresh cache, saved author TTA.",
+        "id": "default_assignment",
+        "seed": 20261101
+      },
+      "feature_audit_no_vision": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/jobs/EXP-D0__no_vision/result",
+      "gpu_model": "NVIDIA H800",
+      "injection_stages": "all",
+      "kind": "evaluation_intervention_not_retrained_method",
+      "lab_git": {
+        "dirty": "",
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "ordered_memory": null,
+      "paths": {
+        "baseline_log": "<project_root>/pointcloud_repro/DITR/_logs/eval_val_full.log",
+        "baseline_predictions": "<project_root>/pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+        "config": "<project_root>/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+        "data_root": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+        "ditr_root": "<project_root>/pointcloud_repro/DITR",
+        "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "hf_cache": "<project_root>/pointcloud_repro/DITR/_weights/hf_cache",
+        "info": "<project_root>/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+        "weight": "<project_root>/pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth"
+      },
+      "physical_gpu_requested": "0",
+      "single_augmentation": false,
+      "source_snapshot": {
+        "created_at": "2026-11-30T09:54:06.099180+00:00",
+        "source_git": {
+          "dirty": "",
+          "sha": "515432451d4eba5c5e5e1a7a4e6df55680294c42"
+        }
+      },
+      "tokens": [
+        "57e7eb4cc97349109cf6b81ed7f2e273",
+        "6e026c9c3bb74ce29a4b122b8ff52b12",
+        "61836035fe5a465fbf216b9f4795a311",
+        "5b7d62c0181f44d595d6df73619cee3b",
+        "e87902e147cf45f8b47e37df406d9e9a",
+        "cb143ff13f804bd9ada4def7ca189c2b",
+        "78fd4c7cb4ee464b96531338731d01ac",
+        "6356ef949acf43abbbec9aeef486f228",
+        "24bcefce692a4fd1a9cab9c599ba660c",
+        "90d978a96da54159a53b1b9268494f0b",
+        "bcc95c92db2843e9920d001102c76c86",
+        "0364d26a63334f42adb76e284bf448e0",
+        "3d8b22aea92c43d4ad7f477c57b791d8",
+        "54ec8ff802b1433e9b14c43ce5880f68",
+        "f23c58a397bc4bb89a671f21caf1610d",
+        "10c9f270ddf0455999c985498493d5c9",
+        "0927e46bec124d2d885779597c8a8263",
+        "189547f203e74ef08ddadfbda2bebf50",
+        "08f8ab54962e4a198287a3b5124788cc",
+        "10b885a4e86447308812740bfe652af7",
+        "a68cfed1424147128d7609a4f6c0fef7",
+        "1259699e028c4daf9574d9c666836f1e",
+        "e41ed0bda4f8494abf48f26a5ad9c373",
+        "9c56ee71e0c24dfb8a857b0db2338048"
+      ],
+      "torch": "2.5.1+cu124",
+      "training_experiment": null,
+      "upstream_git": {
+        "dirty": "?? _eval/\n?? _logs/\n?? _weights/\n?? core\n?? hub/",
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      },
+      "weight_bytes": 1778408760
+    },
+    "runtime.json": {
+      "peak_allocated_bytes": 1912353792,
+      "wall_seconds": 17.700443744659424
+    },
+    "status.json": {
+      "ended_at": "2026-11-30T11:10:44.406052+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "counts": {
+        "frames": 24
+      },
+      "darkening_intensity_factor": 0.25,
+      "fusion_quadrants_by_visual_stratum": {
+        "patch_high_dark_drift": {
+          "both_correct": 83056,
+          "both_wrong": 4366,
+          "count": 98948,
+          "negative_fusion_cr": 1155,
+          "positive_fusion_cr_rec": 10371
+        },
+        "patch_high_dark_drift_complement": {
+          "both_correct": 277534,
+          "both_wrong": 17831,
+          "count": 341189,
+          "negative_fusion_cr": 4466,
+          "positive_fusion_cr_rec": 41358
+        },
+        "patch_high_norm": {
+          "both_correct": 72,
+          "both_wrong": 10,
+          "count": 114,
+          "negative_fusion_cr": 0,
+          "positive_fusion_cr_rec": 32
+        },
+        "patch_high_norm_complement": {
+          "both_correct": 360518,
+          "both_wrong": 22187,
+          "count": 440023,
+          "negative_fusion_cr": 5621,
+          "positive_fusion_cr_rec": 51697
+        },
+        "patch_mixed_labels": {
+          "both_correct": 47574,
+          "both_wrong": 8316,
+          "count": 68515,
+          "negative_fusion_cr": 1990,
+          "positive_fusion_cr_rec": 10635
+        },
+        "patch_mixed_labels_complement": {
+          "both_correct": 313016,
+          "both_wrong": 13881,
+          "count": 371622,
+          "negative_fusion_cr": 3631,
+          "positive_fusion_cr_rec": 41094
+        },
+        "patch_visible": {
+          "both_correct": 360590,
+          "both_wrong": 22197,
+          "count": 440137,
+          "negative_fusion_cr": 5621,
+          "positive_fusion_cr_rec": 51729
+        }
+      },
+      "note": "Darkening measures token drift. Fusion quadrants compare the original clean predictions.",
+      "per_frame": {
+        "0364d26a63334f42adb76e284bf448e0": {
+          "active_patches": 3841,
+          "aliased_multi_class_patches": 187,
+          "aliased_patch_ratio": 0.04868523821921374,
+          "dark_cosine_drift_q75": 0.038080304861068726,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.534088134765625,
+          "mean_dark_cosine_drift": 0.04242817685008049,
+          "mean_patch_norm": 23.214963912963867,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "08f8ab54962e4a198287a3b5124788cc": {
+          "active_patches": 5828,
+          "aliased_multi_class_patches": 552,
+          "aliased_patch_ratio": 0.09471516815374056,
+          "dark_cosine_drift_q75": 0.03725475072860718,
+          "high_norm_patch_ratio": 0.00012860081915277988,
+          "high_norm_patches": 1,
+          "max_patch_norm": 25.894195556640625,
+          "mean_dark_cosine_drift": 0.03321580961346626,
+          "mean_patch_norm": 22.59327507019043,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "0927e46bec124d2d885779597c8a8263": {
+          "active_patches": 4567,
+          "aliased_multi_class_patches": 818,
+          "aliased_patch_ratio": 0.17911101379461353,
+          "dark_cosine_drift_q75": 0.04930880665779114,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.407337188720703,
+          "mean_dark_cosine_drift": 0.05483144149184227,
+          "mean_patch_norm": 22.960853576660156,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "10b885a4e86447308812740bfe652af7": {
+          "active_patches": 5688,
+          "aliased_multi_class_patches": 716,
+          "aliased_patch_ratio": 0.1258790436005626,
+          "dark_cosine_drift_q75": 0.07242569327354431,
+          "high_norm_patch_ratio": 0.00025720163830555975,
+          "high_norm_patches": 2,
+          "max_patch_norm": 25.754858016967773,
+          "mean_dark_cosine_drift": 0.05383594334125519,
+          "mean_patch_norm": 22.48502540588379,
+          "points_in_high_norm": 8,
+          "total_patches": 7776
+        },
+        "10c9f270ddf0455999c985498493d5c9": {
+          "active_patches": 4987,
+          "aliased_multi_class_patches": 1100,
+          "aliased_patch_ratio": 0.2205734910767997,
+          "dark_cosine_drift_q75": 0.045510172843933105,
+          "high_norm_patch_ratio": 0.00025720163830555975,
+          "high_norm_patches": 2,
+          "max_patch_norm": 26.457355499267578,
+          "mean_dark_cosine_drift": 0.0475030355155468,
+          "mean_patch_norm": 22.845016479492188,
+          "points_in_high_norm": 7,
+          "total_patches": 7776
+        },
+        "1259699e028c4daf9574d9c666836f1e": {
+          "active_patches": 5442,
+          "aliased_multi_class_patches": 598,
+          "aliased_patch_ratio": 0.10988607129731716,
+          "dark_cosine_drift_q75": 0.023018106818199158,
+          "high_norm_patch_ratio": 0.00025720163830555975,
+          "high_norm_patches": 2,
+          "max_patch_norm": 26.748130798339844,
+          "mean_dark_cosine_drift": 0.026309702545404434,
+          "mean_patch_norm": 22.800704956054688,
+          "points_in_high_norm": 4,
+          "total_patches": 7776
+        },
+        "189547f203e74ef08ddadfbda2bebf50": {
+          "active_patches": 3611,
+          "aliased_multi_class_patches": 442,
+          "aliased_patch_ratio": 0.12240376626973137,
+          "dark_cosine_drift_q75": 0.06021629273891449,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.60093116760254,
+          "mean_dark_cosine_drift": 0.05848270654678345,
+          "mean_patch_norm": 23.056150436401367,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "24bcefce692a4fd1a9cab9c599ba660c": {
+          "active_patches": 5315,
+          "aliased_multi_class_patches": 577,
+          "aliased_patch_ratio": 0.10856067732831609,
+          "dark_cosine_drift_q75": 0.029057979583740234,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.279830932617188,
+          "mean_dark_cosine_drift": 0.032846566289663315,
+          "mean_patch_norm": 22.89394187927246,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "3d8b22aea92c43d4ad7f477c57b791d8": {
+          "active_patches": 4981,
+          "aliased_multi_class_patches": 499,
+          "aliased_patch_ratio": 0.10018068660911464,
+          "dark_cosine_drift_q75": 0.03277695178985596,
+          "high_norm_patch_ratio": 0.0012860081624239683,
+          "high_norm_patches": 10,
+          "max_patch_norm": 27.003318786621094,
+          "mean_dark_cosine_drift": 0.035133302211761475,
+          "mean_patch_norm": 23.339618682861328,
+          "points_in_high_norm": 38,
+          "total_patches": 7776
+        },
+        "54ec8ff802b1433e9b14c43ce5880f68": {
+          "active_patches": 4841,
+          "aliased_multi_class_patches": 486,
+          "aliased_patch_ratio": 0.10039248089237761,
+          "dark_cosine_drift_q75": 0.03997178375720978,
+          "high_norm_patch_ratio": 0.0014146090252324939,
+          "high_norm_patches": 11,
+          "max_patch_norm": 27.104215621948242,
+          "mean_dark_cosine_drift": 0.03945934399962425,
+          "mean_patch_norm": 23.26603126525879,
+          "points_in_high_norm": 27,
+          "total_patches": 7776
+        },
+        "57e7eb4cc97349109cf6b81ed7f2e273": {
+          "active_patches": 5188,
+          "aliased_multi_class_patches": 495,
+          "aliased_patch_ratio": 0.09541249036237472,
+          "dark_cosine_drift_q75": 0.02247275412082672,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.752897262573242,
+          "mean_dark_cosine_drift": 0.028387142345309258,
+          "mean_patch_norm": 23.227140426635742,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "5b7d62c0181f44d595d6df73619cee3b": {
+          "active_patches": 3882,
+          "aliased_multi_class_patches": 272,
+          "aliased_patch_ratio": 0.07006697578567748,
+          "dark_cosine_drift_q75": 0.036331743001937866,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.50617790222168,
+          "mean_dark_cosine_drift": 0.03581024706363678,
+          "mean_patch_norm": 23.217557907104492,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "61836035fe5a465fbf216b9f4795a311": {
+          "active_patches": 5084,
+          "aliased_multi_class_patches": 505,
+          "aliased_patch_ratio": 0.09933123524783635,
+          "dark_cosine_drift_q75": 0.023544341325759888,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.742828369140625,
+          "mean_dark_cosine_drift": 0.02954123541712761,
+          "mean_patch_norm": 23.181100845336914,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "6356ef949acf43abbbec9aeef486f228": {
+          "active_patches": 5798,
+          "aliased_multi_class_patches": 433,
+          "aliased_patch_ratio": 0.07468092445670921,
+          "dark_cosine_drift_q75": 0.03133372962474823,
+          "high_norm_patch_ratio": 0.00038580247201025486,
+          "high_norm_patches": 3,
+          "max_patch_norm": 26.41100311279297,
+          "mean_dark_cosine_drift": 0.031089453026652336,
+          "mean_patch_norm": 22.78103256225586,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "6e026c9c3bb74ce29a4b122b8ff52b12": {
+          "active_patches": 5142,
+          "aliased_multi_class_patches": 478,
+          "aliased_patch_ratio": 0.09295993776740567,
+          "dark_cosine_drift_q75": 0.022189289331436157,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.598548889160156,
+          "mean_dark_cosine_drift": 0.028075741603970528,
+          "mean_patch_norm": 23.22296905517578,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "78fd4c7cb4ee464b96531338731d01ac": {
+          "active_patches": 5729,
+          "aliased_multi_class_patches": 583,
+          "aliased_patch_ratio": 0.10176296037702914,
+          "dark_cosine_drift_q75": 0.024719879031181335,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.298709869384766,
+          "mean_dark_cosine_drift": 0.026982812210917473,
+          "mean_patch_norm": 22.87443733215332,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "90d978a96da54159a53b1b9268494f0b": {
+          "active_patches": 5363,
+          "aliased_multi_class_patches": 465,
+          "aliased_patch_ratio": 0.08670520231213873,
+          "dark_cosine_drift_q75": 0.028281643986701965,
+          "high_norm_patch_ratio": 0.00025720163830555975,
+          "high_norm_patches": 2,
+          "max_patch_norm": 26.385080337524414,
+          "mean_dark_cosine_drift": 0.030921444296836853,
+          "mean_patch_norm": 22.87955665588379,
+          "points_in_high_norm": 3,
+          "total_patches": 7776
+        },
+        "9c56ee71e0c24dfb8a857b0db2338048": {
+          "active_patches": 5366,
+          "aliased_multi_class_patches": 829,
+          "aliased_patch_ratio": 0.1544912411479687,
+          "dark_cosine_drift_q75": 0.02150695025920868,
+          "high_norm_patch_ratio": 0.0012860081624239683,
+          "high_norm_patches": 10,
+          "max_patch_norm": 26.594404220581055,
+          "mean_dark_cosine_drift": 0.026093848049640656,
+          "mean_patch_norm": 22.708650588989258,
+          "points_in_high_norm": 14,
+          "total_patches": 7776
+        },
+        "a68cfed1424147128d7609a4f6c0fef7": {
+          "active_patches": 5465,
+          "aliased_multi_class_patches": 659,
+          "aliased_patch_ratio": 0.12058554437328453,
+          "dark_cosine_drift_q75": 0.08023272454738617,
+          "high_norm_patch_ratio": 0.00025720163830555975,
+          "high_norm_patches": 2,
+          "max_patch_norm": 26.092775344848633,
+          "mean_dark_cosine_drift": 0.05716097727417946,
+          "mean_patch_norm": 22.525156021118164,
+          "points_in_high_norm": 4,
+          "total_patches": 7776
+        },
+        "bcc95c92db2843e9920d001102c76c86": {
+          "active_patches": 4547,
+          "aliased_multi_class_patches": 707,
+          "aliased_patch_ratio": 0.15548713437431275,
+          "dark_cosine_drift_q75": 0.03563004732131958,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.279699325561523,
+          "mean_dark_cosine_drift": 0.03938005119562149,
+          "mean_patch_norm": 23.128503799438477,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "cb143ff13f804bd9ada4def7ca189c2b": {
+          "active_patches": 5374,
+          "aliased_multi_class_patches": 491,
+          "aliased_patch_ratio": 0.09136583550427986,
+          "dark_cosine_drift_q75": 0.025302648544311523,
+          "high_norm_patch_ratio": 0.0005144032766111195,
+          "high_norm_patches": 4,
+          "max_patch_norm": 26.67131996154785,
+          "mean_dark_cosine_drift": 0.02814245969057083,
+          "mean_patch_norm": 22.92146110534668,
+          "points_in_high_norm": 2,
+          "total_patches": 7776
+        },
+        "e41ed0bda4f8494abf48f26a5ad9c373": {
+          "active_patches": 5343,
+          "aliased_multi_class_patches": 613,
+          "aliased_patch_ratio": 0.11472955268575706,
+          "dark_cosine_drift_q75": 0.022519811987876892,
+          "high_norm_patch_ratio": 0.0006430040812119842,
+          "high_norm_patches": 5,
+          "max_patch_norm": 26.549728393554688,
+          "mean_dark_cosine_drift": 0.02536383457481861,
+          "mean_patch_norm": 22.851646423339844,
+          "points_in_high_norm": 7,
+          "total_patches": 7776
+        },
+        "e87902e147cf45f8b47e37df406d9e9a": {
+          "active_patches": 4995,
+          "aliased_multi_class_patches": 517,
+          "aliased_patch_ratio": 0.1035035035035035,
+          "dark_cosine_drift_q75": 0.025465980172157288,
+          "high_norm_patch_ratio": 0.00012860081915277988,
+          "high_norm_patches": 1,
+          "max_patch_norm": 27.500303268432617,
+          "mean_dark_cosine_drift": 0.026941878721117973,
+          "mean_patch_norm": 23.428674697875977,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        },
+        "f23c58a397bc4bb89a671f21caf1610d": {
+          "active_patches": 4648,
+          "aliased_multi_class_patches": 585,
+          "aliased_patch_ratio": 0.12586058519793458,
+          "dark_cosine_drift_q75": 0.03723600506782532,
+          "high_norm_patch_ratio": 0.0,
+          "high_norm_patches": 0,
+          "max_patch_norm": 26.838172912597656,
+          "mean_dark_cosine_drift": 0.03718133643269539,
+          "mean_patch_norm": 23.093002319335938,
+          "points_in_high_norm": 0,
+          "total_patches": 7776
+        }
+      }
+    }
+  },
+  "camera_count": null,
+  "condition": "patch_and_quality",
+  "dependencies": [
+    "EXP-D0__partition",
+    "EXP-D0__no_vision"
+  ],
+  "ended_at": "2026-11-30T11:10:53.032873+00:00",
+  "error": null,
+  "exit_code": 0,
+  "groups": [
+    "EXP-D0/gpu_diag"
+  ],
+  "het_model": null,
+  "id": "EXP-D0__patch_and_quality",
+  "kind": "gpu_diag",
+  "method": "feature_audit",
+  "omitted": {},
+  "phase": "EXP-D0",
+  "resources": {
+    "paths_file": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/paths.json",
+    "protocol_file": null,
+    "recorded_at": "2026-11-30T11:10:07.641997+00:00",
+    "revision": null,
+    "settings": {
+      "decoded_val_cache": null
+    }
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-11-30T11:10:07.644255+00:00",
+  "status": "completed"
+}

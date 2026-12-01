@@ -1,0 +1,55 @@
+{
+  "artifacts": {
+    "memory_protocol.json": {
+      "attn_temperature": 0.25,
+      "camera_counts": [
+        0,
+        1,
+        3,
+        6
+      ],
+      "ema_weight": 0.4,
+      "fast_decay": 0.9,
+      "fast_strength": 0.75,
+      "history_frames": 2,
+      "match_radius_m": 0.8,
+      "min_write_confidence": 0.65,
+      "scenes": 8
+    },
+    "status.json": {
+      "ended_at": "2026-11-30T11:09:07.428975+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "counts": {
+        "ordered_frames": 322
+      },
+      "sample_metadata": "<project_root>/pointcloud_data/raw/nuScenes/v1.0-trainval/sample.json"
+    }
+  },
+  "camera_count": null,
+  "condition": "order",
+  "dependencies": [],
+  "ended_at": "2026-11-30T11:09:22.168717+00:00",
+  "error": null,
+  "exit_code": 0,
+  "groups": [
+    "EXP-B-TIME-ONLINE/cpu_diag"
+  ],
+  "het_model": null,
+  "id": "EXP-B-TIME-ONLINE__order",
+  "kind": "cpu_diag",
+  "method": "ordered_partition",
+  "omitted": {},
+  "phase": "EXP-B-TIME-ONLINE",
+  "resources": {
+    "paths_file": null,
+    "protocol_file": null,
+    "recorded_at": "2026-11-30T11:09:06.472787+00:00",
+    "revision": null,
+    "settings": {}
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-11-30T11:09:06.474250+00:00",
+  "status": "completed"
+}

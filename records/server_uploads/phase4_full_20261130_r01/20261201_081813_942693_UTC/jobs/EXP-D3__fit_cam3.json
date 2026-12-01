@@ -1,0 +1,214 @@
+{
+  "artifacts": {
+    "model_audit.json": {
+      "cuda_visible_devices": "1",
+      "dino_initialization": "architecture_only_then_full_strict_checkpoint",
+      "dino_parameter_elements": 304370688,
+      "dino_trainable_elements": 0,
+      "dino_training_flag": false,
+      "load_state_dict_strict": true,
+      "model_state_dict_entries": 859,
+      "test_aug_count": 1
+    },
+    "provenance.json": {
+      "counterfactual": null,
+      "counterfactual_train_ids": null,
+      "created_at": "2026-11-30T11:15:41.328864+00:00",
+      "dense_prediction_cache": true,
+      "evaluation_condition": {
+        "camera_count": 3,
+        "camera_indices": [
+          0,
+          2,
+          4
+        ],
+        "interpretation": "fixed camera-index subset; image-coordinate shift, not physical SE(3)",
+        "pixel_shift_x": 0.0
+      },
+      "execution": {
+        "cache_match": "exact torch.equal; no hashes",
+        "cpu_thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "dataloader_processes": 0,
+        "frame_image_cache": true,
+        "prefetch_frames": 1,
+        "raw_io_threads": 2,
+        "transform_order_and_rng": "original sequential"
+      },
+      "experiment": {
+        "assignment": "official",
+        "description": "Unmodified upstream assignment, fresh cache, saved author TTA.",
+        "id": "default_assignment",
+        "seed": 20261101
+      },
+      "feature_audit_no_vision": null,
+      "gpu_model": "NVIDIA H800",
+      "injection_stages": "all",
+      "kind": "evaluation_intervention_not_retrained_method",
+      "lab_git": {
+        "dirty": "",
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "ordered_memory": null,
+      "paths": {
+        "baseline_log": "<project_root>/pointcloud_repro/DITR/_logs/eval_val_full.log",
+        "baseline_predictions": "<project_root>/pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+        "config": "<project_root>/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+        "data_root": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+        "ditr_root": "<project_root>/pointcloud_repro/DITR",
+        "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "hf_cache": "<project_root>/pointcloud_repro/DITR/_weights/hf_cache",
+        "info": "<project_root>/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+        "weight": "<project_root>/pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth"
+      },
+      "physical_gpu_requested": "1",
+      "single_augmentation": false,
+      "source_snapshot": {
+        "created_at": "2026-11-30T09:54:06.099180+00:00",
+        "source_git": {
+          "dirty": "",
+          "sha": "515432451d4eba5c5e5e1a7a4e6df55680294c42"
+        }
+      },
+      "tokens": [
+        "310e1aa0d0da42bd8719e9c20d00e30c",
+        "89c05c27f6c14b28831957219e4573ba",
+        "00e1585a417b4ccdae30cbdede4bf13a",
+        "9e79971671284ff482c63a1f658e703d",
+        "21c6e92035314f8083e1d054bcc5b643",
+        "108e9ce54eaf4baaabc3cc01e5f882ea",
+        "ccabeebdf5884a709f71b9f0515bdda8",
+        "fe05fd6a362946e399fc4eefeb64eee0",
+        "92fc98dcdeb248b49a6f2ce657678caa",
+        "5f3768b376e848fca8624102c4bb187b",
+        "5c58b50bb9824a45aeb7bf2ae3a34fd3",
+        "c6ad640d288547a5b8c3962b128aac71",
+        "56510fa66a0f489ebddc93be22101c81",
+        "a647638140204fde9951e2ca10824bce",
+        "f8c18ae414ac4902ac1de34a53de131d",
+        "331cf61a332044558e5c8bf9b9939ff6",
+        "d8d50d5a874a4508a2194a58c267e641",
+        "87eebc026f5e4275a80f69e49bcc1649",
+        "5260a73c67dc47cd81881791f4d60441",
+        "b03c2270dc8d415faea7990d22f41a78",
+        "57fa51287c80467581301a6ceae26bad",
+        "46f7cc8f302d412e9723cca01ba0d909",
+        "aaaa380ee4ba4fecbc421c0315792d6e",
+        "279bd37a255649f7bfcdf029f7e27366"
+      ],
+      "torch": "2.5.1+cu124",
+      "training_experiment": null,
+      "upstream_git": {
+        "dirty": "?? _eval/\n?? _logs/\n?? _weights/\n?? core\n?? hub/",
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      },
+      "weight_bytes": 1778408760
+    },
+    "runtime.json": {
+      "peak_allocated_bytes": 2009606656,
+      "wall_seconds_with_io_tta_logging": 20.148275181651115
+    },
+    "status.json": {
+      "ended_at": "2026-11-30T11:16:08.457712+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "calibration_points": 24576,
+      "frames": 24,
+      "iou_pct": [
+        39.31787698792873,
+        12.32876712328767,
+        4.371097234611954,
+        88.90996544949529,
+        19.767441860465116,
+        3.684210526315789,
+        78.69481765834932,
+        26.47058823529412,
+        0.0,
+        27.218934911242602,
+        94.84704449657555,
+        69.80983700314556,
+        61.58990612820552,
+        75.20793294465349,
+        86.16025239816577,
+        84.76974503778756
+      ],
+      "labelled_points": 595319,
+      "macc_fixed16_pct": 57.065683149355564,
+      "macc_pct": 57.065683149355564,
+      "miou_fixed16_pct": 48.32177612472026,
+      "miou_pct": 48.32177612472026,
+      "miou_present_pct": 48.32177612472026,
+      "oa_pct": 91.01473327745293,
+      "present_union_classes": 16,
+      "target_support": [
+        5153,
+        52,
+        3281,
+        14337,
+        172,
+        186,
+        1991,
+        91,
+        71,
+        1030,
+        203385,
+        20709,
+        62989,
+        50347,
+        141501,
+        90024
+      ],
+      "union": [
+        5219,
+        219,
+        3363,
+        14761,
+        172,
+        190,
+        2084,
+        102,
+        71,
+        2028,
+        211859,
+        27976,
+        65941,
+        61919,
+        156578,
+        96328
+      ]
+    }
+  },
+  "camera_count": null,
+  "condition": "fit_cam3",
+  "dependencies": [
+    "EXP-D3__partition"
+  ],
+  "ended_at": "2026-11-30T11:16:14.483876+00:00",
+  "error": null,
+  "exit_code": 0,
+  "groups": [
+    "EXP-D3/diag_eval"
+  ],
+  "het_model": null,
+  "id": "EXP-D3__fit_cam3",
+  "kind": "diag_eval",
+  "method": "pretrained_eval",
+  "omitted": {},
+  "phase": "EXP-D3",
+  "resources": {
+    "paths_file": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/paths.json",
+    "protocol_file": null,
+    "recorded_at": "2026-11-30T11:15:29.070547+00:00",
+    "revision": null,
+    "settings": {
+      "decoded_val_cache": null
+    }
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-11-30T11:15:29.072700+00:00",
+  "status": "completed"
+}

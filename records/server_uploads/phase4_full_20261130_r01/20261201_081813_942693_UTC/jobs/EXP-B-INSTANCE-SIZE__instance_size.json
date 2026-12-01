@@ -1,0 +1,423 @@
+{
+  "artifacts": {
+    "status.json": {
+      "ended_at": "2026-11-30T11:14:51.142686+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "annotations": "<project_root>/pointcloud_data/raw/nuScenes/v1.0-trainval",
+      "baseline_predictions": "<project_root>/pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+      "by_class_and_volume": {
+        "barrier/1_to_4": {
+          "box_observations": 18615,
+          "median_volume_m3": 1.4340154200000002,
+          "unique_instances": 1045
+        },
+        "barrier/4_to_12": {
+          "box_observations": 115,
+          "median_volume_m3": 4.818979368,
+          "unique_instances": 7
+        },
+        "barrier/below_1": {
+          "box_observations": 8262,
+          "median_volume_m3": 0.7891820999999999,
+          "unique_instances": 515
+        },
+        "bicycle/1_to_4": {
+          "box_observations": 1270,
+          "median_volume_m3": 1.3738226399999998,
+          "unique_instances": 82
+        },
+        "bicycle/4_to_12": {
+          "box_observations": 13,
+          "median_volume_m3": 5.63616,
+          "unique_instances": 2
+        },
+        "bicycle/below_1": {
+          "box_observations": 1098,
+          "median_volume_m3": 0.80631494,
+          "unique_instances": 77
+        },
+        "bus/at_least_12": {
+          "box_observations": 3158,
+          "median_volume_m3": 104.378703684,
+          "unique_instances": 132
+        },
+        "car/1_to_4": {
+          "box_observations": 13,
+          "median_volume_m3": 1.80278784,
+          "unique_instances": 1
+        },
+        "car/4_to_12": {
+          "box_observations": 12720,
+          "median_volume_m3": 11.1442464,
+          "unique_instances": 772
+        },
+        "car/at_least_12": {
+          "box_observations": 67271,
+          "median_volume_m3": 15.1074689,
+          "unique_instances": 3770
+        },
+        "construction_vehicle/1_to_4": {
+          "box_observations": 11,
+          "median_volume_m3": 2.519355852,
+          "unique_instances": 1
+        },
+        "construction_vehicle/4_to_12": {
+          "box_observations": 267,
+          "median_volume_m3": 7.96113604,
+          "unique_instances": 16
+        },
+        "construction_vehicle/at_least_12": {
+          "box_observations": 2400,
+          "median_volume_m3": 48.42336340800001,
+          "unique_instances": 102
+        },
+        "motorcycle/1_to_4": {
+          "box_observations": 2337,
+          "median_volume_m3": 2.219992645,
+          "unique_instances": 130
+        },
+        "motorcycle/4_to_12": {
+          "box_observations": 129,
+          "median_volume_m3": 4.352333507999999,
+          "unique_instances": 7
+        },
+        "motorcycle/below_1": {
+          "box_observations": 42,
+          "median_volume_m3": 0.8307509940000001,
+          "unique_instances": 4
+        },
+        "pedestrian/1_to_4": {
+          "box_observations": 10200,
+          "median_volume_m3": 1.2084954,
+          "unique_instances": 500
+        },
+        "pedestrian/4_to_12": {
+          "box_observations": 8,
+          "median_volume_m3": 5.6305871839999995,
+          "unique_instances": 2
+        },
+        "pedestrian/below_1": {
+          "box_observations": 24139,
+          "median_volume_m3": 0.694376928,
+          "unique_instances": 1425
+        },
+        "traffic_cone/below_1": {
+          "box_observations": 15597,
+          "median_volume_m3": 0.13555152799999998,
+          "unique_instances": 1210
+        },
+        "trailer/4_to_12": {
+          "box_observations": 108,
+          "median_volume_m3": 6.218751072,
+          "unique_instances": 5
+        },
+        "trailer/at_least_12": {
+          "box_observations": 4051,
+          "median_volume_m3": 155.817143415,
+          "unique_instances": 190
+        },
+        "truck/4_to_12": {
+          "box_observations": 2,
+          "median_volume_m3": 11.783285499999998,
+          "unique_instances": 1
+        },
+        "truck/at_least_12": {
+          "box_observations": 15702,
+          "median_volume_m3": 49.3277501535,
+          "unique_instances": 717
+        }
+      },
+      "counts": {
+        "box_observations": 187528,
+        "frames": 6019
+      },
+      "scope": "semantic labels restricted to compatible oriented GT boxes",
+      "semantic_metrics_by_volume": {
+        "1_to_4": {
+          "box_observations_with_matched_points": 26614,
+          "iou_pct": [
+            96.58987957694147,
+            75.8022135520344,
+            0.0,
+            0.0,
+            2.849002849002849,
+            95.61050841648762,
+            92.51382090918693,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "labelled_points": 1211540,
+          "macc_fixed16_pct": 23.1085790309127,
+          "miou_fixed16_pct": 22.71033908147833,
+          "miou_present_pct": 22.71033908147833,
+          "oa_pct": 95.93558611354145,
+          "present_union_classes": 16,
+          "target_support": [
+            982275,
+            12455,
+            0,
+            0,
+            133,
+            75396,
+            141281,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "union": [
+            982370,
+            12559,
+            8,
+            1296,
+            351,
+            75863,
+            141995,
+            371,
+            16,
+            145,
+            5724,
+            537,
+            3304,
+            2366,
+            31798,
+            2079
+          ]
+        },
+        "4_to_12": {
+          "box_observations_with_matched_points": 10024,
+          "iou_pct": [
+            89.42862135243753,
+            0.0,
+            0.0,
+            99.1510817463402,
+            60.18998272884283,
+            92.15494791666666,
+            0.0,
+            0.0,
+            79.31135962330784,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "labelled_points": 980021,
+          "macc_fixed16_pct": 26.963971862605163,
+          "miou_fixed16_pct": 26.26474958547469,
+          "miou_present_pct": 26.26474958547469,
+          "oa_pct": 98.91818644702512,
+          "present_union_classes": 16,
+          "target_support": [
+            5677,
+            3,
+            0,
+            964828,
+            3285,
+            2964,
+            12,
+            0,
+            3249,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "union": [
+            5723,
+            3,
+            29,
+            964875,
+            3474,
+            3072,
+            35,
+            18,
+            3398,
+            414,
+            5092,
+            62,
+            83,
+            284,
+            3363,
+            698
+          ]
+        },
+        "at_least_12": {
+          "box_observations_with_matched_points": 70024,
+          "iou_pct": [
+            0.0,
+            0.0,
+            96.43543336340959,
+            96.14415390986125,
+            58.07847649123145,
+            0.0,
+            0.0,
+            0.0,
+            81.15043943971436,
+            88.4848477262828,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "labelled_points": 8139884,
+          "macc_fixed16_pct": 28.93827538902557,
+          "miou_fixed16_pct": 26.268334433156216,
+          "miou_present_pct": 26.268334433156216,
+          "oa_pct": 95.46088126071575,
+          "present_union_classes": 16,
+          "target_support": [
+            0,
+            0,
+            824472,
+            4561905,
+            144664,
+            0,
+            0,
+            0,
+            311456,
+            2297387,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "union": [
+            766,
+            13,
+            847845,
+            4605189,
+            207731,
+            222,
+            779,
+            165,
+            349536,
+            2396868,
+            41519,
+            245,
+            842,
+            2423,
+            47389,
+            7831
+          ]
+        },
+        "below_1": {
+          "box_observations_with_matched_points": 40171,
+          "iou_pct": [
+            95.60162925305485,
+            78.50101478689476,
+            0.0,
+            0.0,
+            0.0,
+            53.068592057761734,
+            92.00032156279518,
+            89.15627748176504,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "labelled_points": 676469,
+          "macc_fixed16_pct": 27.625046768347516,
+          "miou_fixed16_pct": 25.520489696391973,
+          "miou_present_pct": 25.520489696391973,
+          "oa_pct": 93.54264570882036,
+          "present_union_classes": 16,
+          "target_support": [
+            324722,
+            6840,
+            0,
+            0,
+            0,
+            173,
+            248637,
+            96097,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "union": [
+            326530,
+            6898,
+            7,
+            1376,
+            521,
+            277,
+            248785,
+            96655,
+            94,
+            2205,
+            2495,
+            778,
+            3335,
+            2103,
+            24572,
+            3520
+          ]
+        }
+      },
+      "volume_thresholds_m3": [
+        1.0,
+        4.0,
+        12.0
+      ]
+    }
+  },
+  "camera_count": null,
+  "condition": "instance_size",
+  "dependencies": [],
+  "ended_at": "2026-11-30T11:14:58.048680+00:00",
+  "error": null,
+  "exit_code": 0,
+  "groups": [
+    "EXP-B-INSTANCE-SIZE/cpu_diag"
+  ],
+  "het_model": null,
+  "id": "EXP-B-INSTANCE-SIZE__instance_size",
+  "kind": "cpu_diag",
+  "method": "instance_size",
+  "omitted": {},
+  "phase": "EXP-B-INSTANCE-SIZE",
+  "resources": {
+    "paths_file": null,
+    "protocol_file": null,
+    "recorded_at": "2026-11-30T11:09:22.217915+00:00",
+    "revision": null,
+    "settings": {}
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-11-30T11:09:22.219510+00:00",
+  "status": "completed"
+}

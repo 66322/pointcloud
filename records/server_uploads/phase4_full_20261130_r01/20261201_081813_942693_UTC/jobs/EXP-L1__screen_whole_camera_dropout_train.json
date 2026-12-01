@@ -1,0 +1,157 @@
+{
+  "artifacts": {
+    "experiment.json": {
+      "method": "whole_camera_dropout",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 10,
+        "gate_hidden": 32,
+        "id": "ditr_fusion_with_dropout_10ep",
+        "max_lr": 0.0002,
+        "methods": [
+          "control",
+          "mean",
+          "camera_dropout",
+          "whole_camera_dropout",
+          "camera_dropout_half",
+          "uniform_camera_dropout"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      }
+    },
+    "first_step.json": {
+      "backward": true,
+      "dino_frozen_and_eval": true,
+      "kind": "first actual optimizer update; no extra smoke training pass",
+      "loss": 0.9140621423721313,
+      "status": "passed"
+    },
+    "provenance.json": {
+      "amp": true,
+      "augmentation_seed": "sample_seed(seed, epoch, row); model CPU/CUDA RNG isolated",
+      "camera_dropout_effective_probability": 0.2,
+      "checkpoint_loading": "strict; pretrained state first, then declared treatment; resume restores treatment",
+      "created_at": "2026-11-30T18:59:55.892236+00:00",
+      "decoded_raw_cache": null,
+      "dino_trainable_elements": 0,
+      "empty_cache_per_step": false,
+      "evaluation": "final checkpoint only, original full validation TTA, separate process",
+      "external_visual": null,
+      "gate_parameter_elements": 0,
+      "gpu_model": "NVIDIA H800",
+      "initial_checkpoint": "<project_root>/pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth",
+      "initial_weight_bytes": 1778408760,
+      "initial_weight_name": "model_best_compat.pth",
+      "lab_git": {
+        "dirty": "",
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "loader_transport": "numpy pipe; main-process pinning; no shared tensor storage",
+      "local_attention_definition": null,
+      "local_parameter_elements": 0,
+      "method": "whole_camera_dropout",
+      "physical_gpu": "0",
+      "profile_definition": "CUDA stream intervals during attempted iterations 21 onward in this invocation",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 10,
+        "gate_hidden": 32,
+        "id": "ditr_fusion_with_dropout_10ep",
+        "max_lr": 0.0002,
+        "methods": [
+          "control",
+          "mean",
+          "camera_dropout",
+          "whole_camera_dropout",
+          "camera_dropout_half",
+          "uniform_camera_dropout"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      },
+      "samples_used_per_epoch": 28128,
+      "source_snapshot": {
+        "created_at": "2026-11-30T09:54:06.099180+00:00",
+        "source_git": {
+          "dirty": "",
+          "sha": "515432451d4eba5c5e5e1a7a4e6df55680294c42"
+        }
+      },
+      "steps_per_epoch": 4688,
+      "torch": "2.5.1+cu124",
+      "total_attempted_steps": 46880,
+      "train_frames_per_epoch": 28130,
+      "trainable_parameter_elements": 46685136,
+      "uniform_camera_keep_count": false,
+      "upstream_config_name": "config.py",
+      "upstream_git": {
+        "dirty": "?? _eval/\n?? _logs/\n?? _weights/\n?? core\n?? hub/",
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      }
+    },
+    "status.json": {
+      "ended_at": "2026-12-01T01:32:48.991411+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "amp_skipped_steps": 20,
+      "attempts": 46880,
+      "camera_dropout_forward_calls": 46880,
+      "cameras_dropped": 338946,
+      "checkpoint": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/jobs/EXP-L1__screen_whole_camera_dropout_train/model/model_last.pth",
+      "checkpoint_layout": "split",
+      "epochs": 10,
+      "first_step_passed": true,
+      "kind": "training_completed_pending_full_validation",
+      "method": "whole_camera_dropout",
+      "optimizer_updates": 46860,
+      "peak_allocated_bytes": 18677307392,
+      "resume_checkpoint": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/jobs/EXP-L1__screen_whole_camera_dropout_train/model/model_resume.pth",
+      "wall_seconds_this_invocation": 23573.033823415637
+    }
+  },
+  "camera_count": null,
+  "condition": null,
+  "dependencies": [],
+  "ended_at": "2026-12-01T01:32:59.246402+00:00",
+  "error": null,
+  "exit_code": 0,
+  "groups": [
+    "EXP-L1/screen"
+  ],
+  "het_model": null,
+  "id": "EXP-L1__screen_whole_camera_dropout_train",
+  "kind": "train",
+  "method": "whole_camera_dropout",
+  "omitted": {},
+  "phase": "EXP-L1_screen",
+  "resources": {
+    "paths_file": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/paths.json",
+    "protocol_file": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/resources/effective/EXP-L1__screen_whole_camera_dropout_train/963e91faab8e4dea9e217640dc823787/protocol.json",
+    "recorded_at": "2026-11-30T18:59:35.068596+00:00",
+    "revision": "963e91faab8e4dea9e217640dc823787",
+    "settings": {
+      "batch_size": 6,
+      "decoded_train_cache": null,
+      "persistent_workers": true,
+      "pin_memory": true,
+      "prefetch_factor": 2,
+      "prefetch_factor_effective": 2,
+      "seed": 20261101,
+      "transport": "numpy",
+      "workers": 16
+    }
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-11-30T18:59:35.070822+00:00",
+  "status": "completed"
+}
