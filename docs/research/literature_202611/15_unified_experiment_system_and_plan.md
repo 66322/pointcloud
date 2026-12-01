@@ -67,6 +67,18 @@
 - **组合路线 A（单帧稳固高精度 + 安全闭环）**：`SINDER (B2.1) + UPLiFT (B1.2)` [F1] + `Depth-Splat (B13.1) + SEA-RAFT α (B14.1)` [A] + `UP-Fuse 动态证据 (B15.1) + MSCR/MMPareto (B10/B16)` [Q] + `MetaBEV+SimMLM+MMA-LTS (B18/B20)` [M]。
 - **组合路线 B（时空统一引擎）**：在路线 A 的优质特征基础上，接入经过 `EXP-P3-TTT` 验证有效的因果 `LaCT` 快权重（用 `1-U` 作为写入门控），并在 `EXP-E5` 全矩阵上对比路线 A 与路线 B。
 
+### 第七组（第四阶段新增）：高效融合网络与资源受限评测专项（`EXP-EFF-1` 至 `EXP-EFF-5`）
+
+> 详细硬件基准协议、学术创新与 DataLoader 调优划界见 [16_efficient_fusion_and_resource_optimization.md](./16_efficient_fusion_and_resource_optimization.md) 第五节；所有测速必须在统一单卡、固定 `batch=1`、关闭 TTA 下测量并明确披露显卡型号与显存峰值。
+
+| 实验代号 | 对应方案 | 核心验证任务 | 对比基线与独立对照组 | 关键指标 | 当前代码与配置状态 |
+|---|---|---|---|---|---|
+| **`EXP-EFF-1`** | 基线拆解 / `B29` | 拆解现行 DITR 单帧全链路算力占比并验证真 `0-cam`（跳过读图+DINOv2）真实节省延迟 | 现行伪屏蔽 `0-cam` vs 真跳过纯 3D vs 6 路融合（`Batch=1, 无 TTA`） | 单帧 Latency (ms)、Peak VRAM (MiB)、模块分耗时占比 | **待建推理 profiler 脚本** |
+| **`EXP-EFF-2`** | `B26` / `B29` | 检验 `Projection-SPSS` 粗细视觉分块与条件视图跳过对 6 路 ViT 的真实加速比与 `mFP` 防护 | 全图 6 路 DINOv2 vs `Cropr` 硬剪对比 vs `Projection-SPSS` vs 浅层 `ALGM` | 视觉端耗时、Token 删减率、`mFP`、`mIoU_vis` | **纯科研规划（待工程配置）** |
+| **`EXP-EFF-3`** | `B1.2` / `B1.5` | 同硬件正面赛马：`UPLiFT-FAST` vs `DiveUp` vs `AnyUp-v2` 在 6 路驾驶反投影下的边界收益与延时 | `Bilinear` vs `AnyUp-v2` vs `UPLiFT-FAST` vs `DiveUp` | 超分单帧耗时 (ms)、VRAM (MiB)、边界 `bIoU` | `B1` 部分原型在 `experiment_registry.py`（未全真 CUDA） |
+| **`EXP-EFF-4`** | `B28` (`SpaceCache`) | 连续帧上仅缓存 `Stage 3+4` 的加速比与 `ΔSta` / `ΔDyn` 置信驱逐敏感度测试 | 单帧重算 vs Stage 3+4 `SpaceCache`（年龄+置信驱逐 $\theta=0.85$） | Speedup、跳算 FLOPs%、`ΔStatic` vs `ΔDynamic` | **纯科研规划（依赖时序样本流）** |
+| **`EXP-EFF-5`** | `B8.1` / `B27` | `LitePT-S (12.7M)` + `EZ-SP (0.39M)` 超点防溢传播头在低显存下的效率-精准前沿（独立重训） | `PT-v3m1 (46.1M)` vs `LitePT-S (12.7M)` vs `+EZ-SP` 超点扩散头 | 参数量、无 TTA 单遍 Latency/VRAM、`mIoU_inv` | `B8` 仅 CPU mock；`EZ-SP` **待设计** |
+
 ---
 
 ## 二、 实验依赖关系图（DAG）与双卡（GPU 0 / GPU 1）执行规划
@@ -102,17 +114,19 @@
 
 为保持科研严谨性，以下事项明确标注为**待核实 / 待实验裁决**，严禁在文档或论文中当作既定事实引用：
 
-1. **文献全文未完全获取项（3 篇）**：
-   - `P31 UniMamba`（IEEE TGRS 2026）、`P60 Sequential IB`（ICLR 2026 Poster）、`P61` 仅完成摘要/DOI/OpenReview 核实，内部详细网络实现与消融数值未读全文，不可直接照搬细节。
+1. **文献全文未完全获取项（11 篇，严格标定于 [10_literature_index_and_coverage.md](./10_literature_index_and_coverage.md)）**：
+   - Stage 2 保留 3 篇：`P31 UniMamba`（IEEE TGRS 2026）、`P60 Sequential IB (SMSN)`（ICLR 2026 Poster）、`P61 IncomSeg`（ESWA 2026）；
+   - Stage 4 新增 8 篇有限公开摘要/CVF表核实项：`P65 CamPoint` (CVPR'25)、`P69 DAR-TR-PEFT` (CVPR'25)、`P78 IPFP` (CVPR'26)、`P94 GeoID` (CVPR'26)、`P95 PatchFusion (ISPRS)`、`P96 DynaFusion (IEEE Access)`、`P97 SAG-GNN` (CVPR'26)、`P98 MORE-STEM` (CVPR'26)——**内部未见附录消融/缺失显卡均绝不杜撰填补**。
 2. **预印本前沿方法的适用性边界**：
-   - `P30 PoinTTT`、`P39 PointGS`、`P41 UP-Fuse`、`P44 MSCR`、`P45 HalluSegBench` 截至 2026 年 11 月处于 arXiv 预印本阶段，其在 nuScenes 稀疏驾驶点云上的有效性必须由本项目 `EXP-P1~P3` 实测裁决。
-3. **尚未回传的服务器历史结果**：
-   - 现有 `multi_route_20261101_r01` 的 `camera_dropout` 1/0 路、`whole_camera_dropout` 3/1/0 路、`+4px` 偏移评测及旧 10 轮队列终态结果尚未回传，需先核对服务器实际产物再决定补跑范围。
+   - `P30 PoinTTT`、`P39 PointGS`、`P41 UP-Fuse`、`P44 MSCR`、`P45 HalluSegBench` 及新增 `P70 DiveUp`、`P75 LRS4Fusion`、`P79 SpaceCache`、`P82 BFANet`、`P85 Mlpfseg`、`P89 PointCSP`、`P90 GAFusion`、`P93 SAL-4D` 均属 arXiv 预印本，其在 nuScenes / SemanticKITTI / SemanticSTF 稀疏点云上的有效性必须由本项目真卡实验裁决。
+3. **截至 `5be5a35` 尚未回传或仅有 CPU mock 的项目任务**：
+   - `phase4_full_20261130_r01` 队列及早先 `multi_route_20261101_r01` 尾部评测仍待服务器收口回传；
+   - `pointcloud_lab/experiment_registry.py`（含 `B1–B25` 原型及 `UP-S14` / `WEATHER` / `MM-SAM` / `SE3` / `EXP-B-MOTION-EMA` 等）与 `phase5_heterogeneous_suite.json`（Phase 5 `P1-A/B/C`, 35 训 / 149 评静态扩展）**目前仅完成 CPU 验证/mock，尚无真实 CUDA 训练回执**。
 4. **待实验裁决的关键科学假设**：
-   - `ProposalFusion` 的垂直 `anchors [0,±2]` 是否确实劣于水平 `[±2,0]`（待 `EXP-D1` 裁决）。
-   - nuScenes 2 Hz 关键帧的历史新增视锥覆盖率是否足以支撑 `SAM4D + LaCT` 时序传播（待 `EXP-D4` 裁决）。
-   - `valid_pool / valid_both` 的局部有限值修补在 CUDA 上是否彻底消除 `Non-finite first training loss`（待 `EXP-L1` 实测）。
-   - `SemanticSTF` 跨数据集评测目前仅通过单帧接口检查，完整模型在真实雨雾雪 9 类上的迁移表现待 `EXP-E5` 实测。
+   - `ProposalFusion` 垂直 `anchors [0,±2]` vs 水平 `[±2,0]`（待 `EXP-D1` 裁决）；
+   - `valid_pool / valid_both` 修复 CUDA 上是否消除 `Non-finite first training loss`（待 `EXP-L1` 实测）；
+   - **`EXP-D0` `mIoU_inv` 与 `0-cam` 真跳过视觉前向耗时（待 `EXP-EFF-1` 测算）**；
+   - SemanticSTF 真实雨雾雪全量迁移效果（除已取得 CPU 覆盖统计 [EXP-HET-D1](../../../records/experiments/het_d1_semanticstf_val_20261201/README.md) `7.91%/8.80%/9.62%` 外，GPU 分割训练评测仍待 `EXP-E5` / `Phase 5` 实测）。
 
 ---
 
@@ -133,5 +147,6 @@
 | **Q2 / Q4 / Q5**（最小机制验证） | `B2.1`, `B13.1`, `B10.1`, `B16` | **`EXP-M1`**, **`EXP-M2`**, **`EXP-M3`** | 尚未实现（需扩展 `sampling.py` / 损失与优化器） | 待建 | 暂无 | **已有方案设计 + 尚未实现代码与配置** |
 | **Q2 / Q4 / Q5 / Q6 / Q3 / Q1 / Q8**（独立机制攻坚） | `B1–B7`, `B9`, `B14–B22` | **`EXP-P1-*`**, **`EXP-P2-*`**, **`EXP-P3-TTT`** | 尚未实现 | 待建 | 暂无 | **已有方案设计 + 尚未实现代码与配置** |
 | **Q7 / Q2**（独立换代主干基准） | `B8.1`, `B5.1`, `B7.1` | **`EXP-P3-LiteArch`** | 尚未实现（与旧 `PT-v3m1` 权重不兼容） | 待建 | 暂无 | **已有方案设计 + 尚未实现代码与配置** |
-| **全部主线**（跨数据集真实天气泛化与正交组合） | `B1–B25` 胜出模块 | **`EXP-E5`**, **阶段 6 组合** | `pointcloud_lab/semanticstf.py` 已有读取接口；组合待后续准入 | 待建 | 暂无 | **仅接口就绪 + 待阶段 3 胜出后实现** |
+| **全部主线**（跨数据集真实天气泛化与正交组合） | `B1–B31` 胜出模块 | **`EXP-E5`**, **阶段 6 组合** | `pointcloud_lab/semanticstf.py`, `semantic_kitti.py`, `het_coverage.py`（Phase 5 CPU 覆盖统计已完成） | [phase5_heterogeneous_suite.json](../../../configs/training/phase5_heterogeneous_suite.json) | 覆盖统计：[het_d1_semanticstf_val_20261201](../../../records/experiments/het_d1_semanticstf_val_20261201/README.md), [het_p2_sk_native_frame08_20261201](../../../records/experiments/het_p2_sk_native_frame08_20261201/README.md) | **CPU 覆盖统计完成 + GPU 队列仅配置/mock（待 CUDA 实跑）** |
+| **效率专项 & 传播深化** (`B1.5/B7.3/B26–B31`) | `B1.5`, `B7.3`, `B26–B31` | **`EXP-EFF-1~5`** | `experiment_registry.py` 含 `B1–B25` 原型；`B26–B31` 尚无工程实现 | 详见 [16](./16_efficient_fusion_and_resource_optimization.md) 与 [17](./17_deep_mechanisms_propagation_and_open_problems.md) | 暂无 | **仅科研深化方案规划（尚未实现新模块代码与配置）** |
 
