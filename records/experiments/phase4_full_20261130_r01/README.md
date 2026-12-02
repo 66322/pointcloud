@@ -176,3 +176,26 @@ screen_valid_pool_train、screen_valid_both_train 均退出码1，failure_catego
 普通clean每次6019个预测npy（1674114048字节分配）及6019个提交文件（209558016字节分配），两者约1.75 GiB；流式缺失评测已完成的目录不保存这两类大文件，约0.3 MiB轻量记录。分类器将时序 temporal_state.npz 归入resume类别，应与真实训练断点区分，后续修正分类而非清理时序证据。预测器对192项等待训练及283项密集评测等已计价任务估算后续毛需求1.054 TiB，另有120项评测未计价，不能当作完整容量上限或净增预测。保持活跃训练和依赖文件，常规评测优先流式，所有清理仍需独立依赖审查。
 
 本次为真实回执读取和归档，未重跑GPU、未删除产物、未改变冻结队列。尚未逐项重审全部94份完成任务的所有细分指标；原始回执可复查。
+
+## 2026-12-02 补充：公开纯点云参照及失败日志
+
+用户决定：独立纯点云同协议结果尚未取得时，先引用核实的论文公开成绩判断研究空间，不等待重训才能展开分析；原独立对照仍保留，待完成后重新比较。公开成绩单独标注，不写成项目实测或匹配因果对照。
+
+| 公开方法 | nuScenes Val mIoU % | 来源 |
+|---|---:|---|
+| PTv3 | 80.40 | [CVPR 2024 原论文](https://openaccess.thecvf.com/content/CVPR2024/papers/Wu_Point_Transformer_V3_Simpler_Faster_Stronger_CVPR_2024_paper.pdf) |
+| PTv3 官方公开模型 | 80.30 | [Model Zoo](https://huggingface.co/Pointcept/PointTransformerV3) |
+| PTv3（DITR 作者复现） | 79.90 | [DITR v2 Table 2/4/5](https://arxiv.org/html/2503.18944v2) |
+| D-DITR | 80.90 | DITR Table 4，训练时视觉蒸馏、推理纯点 |
+| D-DITR multi-dataset | 80.70 | DITR Table 4 |
+| DITR DINOv2-L | 83.10 | DITR Table 5/6 |
+| DITR DINOv2-g | 84.20 | DITR Table 2/6 |
+
+本批十轮 uniform 无图73.2914，较原论文PTv3低7.11pp，较DITR复现PTv3低6.61pp，较D-DITR低7.61pp；这些是跨协议参考差值，不归因为融合机制。DITR Appendix A 室外50轮、batch12，与本批从DITR权重微调10轮、batch6不同。原论文 Appendix B Table 9 无图37.5、1路50.9、3路72.7、6路83.1；固定相机实际语义与TTA等需核对，不能用同相机数量假定条件一致。保留同批control的+36.02pp缺失增益与clean −0.55pp。后续比较独立PTv3、蒸馏、C可选视觉路径及改进dropout，目标为减小无图差距并保留有图收益。
+
+### 用户提供的两项失败日志摘录（北京时间）
+
+- EXP-L-RECOVERY__screen_valid_pool_train：2026-12-02 05:44:47.316 已记录 TRAIN，28130 frames/epoch，2 epochs，batch6，9376计划步，GPU0。
+- EXP-L-RECOVERY__screen_valid_both_train：2026-12-02 05:50:33.190 已记录 TRAIN，同预算，GPU0。
+- 两项都经过数据初始化、严格权重加载、优化器初始化，随后在冻结 `pointcloud_lab/train.py:252` 抛出 `RuntimeError: Non-finite first training loss`。明确失败类型为首步非有限loss；不是日志显示的OOM。未定位产生首个非有限值的算子，不将历史相似错误或池化掩码哨兵假设当成已验证根因。原上传的 unclassified 保留，本条补充人工日志证据。
+- 下一步检查冻结和当前有效池化实现、无有效点组输出与负通道、AMP精度和梯度；在独立后续批次验证单帧/首个真实更新后补齐两失败训练及四阻塞任务。不得直接改动活动冻结队列。日志未整体上传，只归档必要摘录。
