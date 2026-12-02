@@ -3,6 +3,7 @@ from importlib.machinery import PathFinder
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
 import unittest
@@ -159,10 +160,16 @@ class UpstreamAuditTests(unittest.TestCase):
         self.paths["expected_upstream_commit"] = self.git("rev-parse", "HEAD")
         receipt, tracked = audit_upstream(self.paths)
         name = "pointcept.preprocessing"
+        parent_spec = importlib.util.spec_from_file_location("pointcept", self.package / "__init__.py")
+        expected = importlib.util.module_from_spec(parent_spec)
+        parent_spec.loader.exec_module(expected)
+        # NamespacePath consults the imported parent in sys.modules.
+        parent_patch = patch.dict(sys.modules, {"pointcept": expected})
+        parent_patch.start()
+        self.addCleanup(parent_patch.stop)
         spec = PathFinder.find_spec(name, [str(self.package)])
         self.assertIsNone(spec.origin)
         loaded = importlib.util.module_from_spec(spec)
-        expected = SimpleNamespace(__file__=self.package / "__init__.py")
         modules = {"pointcept": expected, name: loaded}
         result = verify_imports((receipt, tracked), modules)
         self.assertEqual(result["loaded_pointcept_namespaces"], {name: "pointcept/preprocessing"})
