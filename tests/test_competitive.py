@@ -1,5 +1,7 @@
 from collections import Counter
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -21,6 +23,50 @@ PLAN = ROOT / 'configs/training/phase5_heterogeneous_suite.json'
 
 
 class CompetitiveTest(unittest.TestCase):
+    def test_first_update_queue_pairs_only_backend_and_uses_original_screen_budget(self):
+        plan = read_json(PLAN)
+        group = "STAGE1-DIAG-05"
+        protocols, jobs, pending = expand(plan, ROOT, ROOT / "unused", [group], method="valid_both")
+        self.assertEqual(pending, {})
+        self.assertEqual([job["kind"] for job in jobs], ["gpu_diag"] * 3)
+        self.assertEqual([job["method"] for job in jobs], ["control", "valid_both", "valid_both"])
+        self.assertTrue(all(not job["dependencies"] for job in jobs))
+        expected = read_json(ROOT / "configs/training/phase4_history_recovery.json")["screen_protocol"]
+        self.assertEqual(protocols[group], dict(expected, workers=16, prefetch_factor=2))
+        commands = [command(dict(job, gpu="0"), ROOT, {}, 6019) for job in jobs]
+        self.assertTrue(all("--audit-first-update" in cmd for cmd in commands))
+        self.assertEqual(commands[2][-1], "--legacy-visual-csr")
+        self.assertNotIn("--legacy-visual-csr", commands[1])
+        self.assertFalse(any(j["id"].startswith(group) for j in expand(plan, ROOT, ROOT / "unused")[1]))
+
+    def test_first_update_trace_identifies_loss_and_releases_hooks(self):
+        from pointcloud_lab.first_update import trace_first_forward
+
+        class Loss(torch.nn.Module):
+            def forward(self, logits):
+                return logits.new_tensor(float("nan"))
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.seg_head = torch.nn.Identity()
+                self.criteria = SimpleNamespace(criteria=[Loss()])
+
+            def forward(self, batch):
+                return {"loss": self.criteria.criteria[0](self.seg_head(batch["feat"]))}
+
+        model = Model()
+        api = SimpleNamespace(SerializedPooling=(), SerializedUnpooling=type("Unused", (), {}))
+        batch = {"feat": torch.ones(2, 3), "image_coord": torch.tensor([[[float("inf"), 0.]]]),
+                 "image_mask": torch.tensor([[False]])}
+        with TemporaryDirectory() as directory:
+            with trace_first_forward(model, api, batch, Path(directory)):
+                self.assertTrue(torch.isnan(model(batch)["loss"]))
+            receipt = read_json(Path(directory) / "first_step_trace.json")
+        self.assertEqual(receipt["first_nonfinite_boundary"], "criteria.0.Loss")
+        self.assertEqual(model.seg_head._forward_hooks, {})
+        self.assertEqual(model.criteria.criteria[0]._forward_hooks, {})
+
     def test_local_pca_incidence_is_neutral_on_unsupported_geometry(self):
         points = np.array([[.15, .15, .4], [.85, .15, .4], [.15, .85, .4], [.85, .85, .4],
                            [3.7, 2., .2]], dtype=np.float32)

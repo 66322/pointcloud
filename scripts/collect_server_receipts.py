@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TERMINAL = {"completed", "reused", "failed", "blocked"}
 ALLOWED = {
     "summary.json", "status.json", "runtime.json", "loader.json",
-    "loader_resume.json", "first_step.json", "coverage.json",
+    "loader_resume.json", "first_step.json", "first_step_trace.json", "first_update_audit.json", "coverage.json",
     "confusions.json", "per_class.csv", "coverage_curve.csv",
     "fit.json", "evaluation.json", "memory_protocol.json", "model_audit.json",
     "experiment.json", "protocol.json", "provenance.json",
@@ -40,6 +40,8 @@ def failure_reason(error):
         "host_memory_or_shm": ("bus error", "shared memory", "oom-kill", "memoryerror"),
         "checkpoint_mismatch": ("size mismatch", "missing key(s)", "unexpected key(s)"),
         "upstream_dependency": ("modulenotfounderror", "importerror", "undefined symbol"),
+        "first_update_nonfinite": ("non-finite first training loss", "non-finite first training gradients",
+                                   "first successful step has non-finite gradients"),
         "missing_input": ("filenotfounderror", "no such file", "missing input"),
         "dependency_failed": ("dependency", "prerequisite"),
         "interrupted": ("interrupt", "terminated", "sigterm"),

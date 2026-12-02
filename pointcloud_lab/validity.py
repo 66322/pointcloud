@@ -43,20 +43,29 @@ def geometry_weighted_mean(features, inverse, centers, coords, old_mass, strengt
     return (sums / total.clamp_min(1e-12)[:, None]).to(features.dtype), total
 
 
+def masked_visual_max(features, inverse, valid, observed):
+    # The CSR max backend can leave argmax undefined when every member equals
+    # its initialization value. Keep the point CSR path and use the existing
+    # inverse indices for visual max, then zero clusters with no observations.
+    values = features.masked_fill(~valid[:, None], -torch.inf)
+    pooled = features.new_full((len(observed), features.shape[1]), -torch.inf)
+    pooled.scatter_reduce_(0, inverse[:, None].expand_as(values), values, reduce="amax")
+    return pooled.masked_fill(~observed[:, None], 0)
+
+
 def validity_pool_forward(self, point):
     if "image_feat" not in point:
         return self.lab_original_forward(point)
     valid = point["lab_image_valid"]
     saved = point.image_feat
     visual_reduce = getattr(self, "lab_visual_reduce", None)
-    if visual_reduce is not None:
-        point.pop("image_feat")
-    elif self.lab_mask_pool:
-        if self.reduce != "max":
-            raise ValueError("Validity pooling adapter expects upstream max pooling")
-        # Keep the CUDA reduction input finite, including entirely unobserved
-        # clusters. Their output is explicitly zeroed after support propagation.
+    if self.lab_mask_pool and self.reduce != "max":
+        raise ValueError("Validity pooling adapter expects upstream max pooling")
+    legacy_max = self.lab_mask_pool and getattr(self, "lab_legacy_visual_csr", False)
+    if legacy_max:
         point.image_feat = saved.masked_fill(~valid[:, None], torch.finfo(saved.dtype).min)
+    elif visual_reduce is not None or self.lab_mask_pool:
+        point.pop("image_feat")
     try:
         result = self.lab_original_forward(point)
     finally:
@@ -80,7 +89,10 @@ def validity_pool_forward(self, point):
         observed.scatter_reduce_(0, inverse, valid.int(), reduce="amax", include_self=True)
     result["lab_image_valid"] = observed.bool()
     if self.lab_mask_pool:
-        result.image_feat = result.image_feat.masked_fill(~observed.bool()[:, None], 0)
+        if legacy_max:
+            result.image_feat = result.image_feat.masked_fill(~result["lab_image_valid"][:, None], 0)
+        else:
+            result.image_feat = masked_visual_max(saved, inverse, valid, result["lab_image_valid"])
     return result
 
 

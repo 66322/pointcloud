@@ -90,7 +90,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 terminal[stage_id] = ids
                 continue
             if stage.get("task") in {"diagnostics", "view_coverage"}:
-                selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN", "EXP-UNI-2-WEIGHTS", "STAGE1-DIAG-04"}
+                selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN", "EXP-UNI-2-WEIGHTS",
+                                          "STAGE1-DIAG-04", "STAGE1-DIAG-05"}
                 if (method and not selectable) or any(dep in pending for dep in deps):
                     pending[stage_id] = "独立诊断或前置依赖不可用"
                     continue
@@ -108,6 +109,12 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 prior = [key for dep in deps for key in terminal[dep]]
                 config = read_json(root / stage["config"]) if "config" in stage else {}
                 batch = diagnostic_campaign.diagnostic_jobs(stage_id, config, output, prior, method=method)
+                if stage_id == "STAGE1-DIAG-05" and batch:
+                    protocol = dict(config["screen_protocol"], workers=stage["workers"],
+                                    prefetch_factor=stage["prefetch_factor"])
+                    if protocol["seed"] != suite["seed"]:
+                        raise ValueError(f"{stage_id} has a different screening seed")
+                    protocols[stage_id] = protocol
                 jobs.extend(batch)
                 terminal[stage_id] = [j["id"] for j in batch]
                 continue

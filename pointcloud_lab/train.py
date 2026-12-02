@@ -1,5 +1,6 @@
 """Fine-tune the existing DITR checkpoint; the first real update checks gradients."""
 import argparse
+from contextlib import nullcontext
 import importlib
 import multiprocessing as mp
 import os
@@ -49,10 +50,19 @@ def main():
                         help="Keep rolling resume state separate from terminal evaluation weights")
     parser.add_argument("--benchmark-stop-step", type=int,
                         help="Stop a fresh performance trial at this attempted training step without saving weights")
+    parser.add_argument("--audit-first-update", action="store_true",
+                        help="Trace the first batch and exit after the first successful update, without weights")
+    parser.add_argument("--legacy-visual-csr", action="store_true",
+                        help="Use the historical visual Max implementation in a first-update audit")
     args = parser.parse_args()
     benchmark_stop = args.benchmark_stop_step
     if benchmark_stop is not None and (benchmark_stop < 2 or args.resume):
         parser.error("A benchmark needs a fresh output and at least two attempted steps")
+    if args.audit_first_update and (args.resume or benchmark_stop is not None
+                                    or args.method not in ("control", "valid_pool", "valid_both")):
+        parser.error("The first-update audit needs a fresh control, valid_pool, or valid_both run")
+    if args.legacy_visual_csr and (not args.audit_first_update or args.method == "control"):
+        parser.error("The legacy visual CSR comparison requires a masked-pool first-update audit")
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     paths, protocol = read_json(args.paths), validate_protocol(read_json(args.protocol))
     if args.method not in protocol["methods"]:
@@ -173,6 +183,18 @@ def main():
             load_full_state(model, paths["weight"])
         policy = install_treatment(model, image_module, args.method, protocol,
                                    resources=paths, reloading=args.resume, teacher_training=distilling)
+        if args.audit_first_update:
+            from .first_update import trace_first_forward
+
+            backend = "csr" if args.method == "control" or args.legacy_visual_csr else "torch.scatter_reduce"
+            if args.legacy_visual_csr:
+                for layer in model.backbone.modules():
+                    if isinstance(layer, image_module.SerializedPooling):
+                        layer.lab_legacy_visual_csr = True
+            write_json(output / "first_update_audit.json", {
+                "method": args.method, "visual_max_backend": backend,
+                "amp": bool(cfg.enable_amp), "initial_seed": protocol["seed"],
+            })
         weights_path = output / "model/model_last.pth"
         resume_path = output / "model/model_resume.pth" if args.split_checkpoint else weights_path
         resume_checkpoint = load_full_state(model, resume_path) if args.resume else None
@@ -319,7 +341,9 @@ def main():
                         model.lab_training_fraction = attempts / total_attempts
                     if phase_profile:
                         phase_profile.active = profiling
-                    with torch.autocast("cuda", enabled=cfg.enable_amp):
+                    trace = (trace_first_forward(model, image_module, batch, output)
+                             if args.audit_first_update and attempts == 0 else nullcontext())
+                    with trace, torch.autocast("cuda", enabled=cfg.enable_amp):
                         result = model(batch)
                         loss = result["loss"]
                     if phase_profile:
@@ -384,6 +408,15 @@ def main():
                             "kind": "first actual optimizer update; no extra smoke training pass",
                         })
                         checked = True
+                        if args.audit_first_update:
+                            write_json(output / "summary.json", {
+                                "kind": "first_optimizer_update_audit", "method": args.method,
+                                "visual_max_backend": backend,
+                                "counts": {"attempts": attempts, "optimizer_updates": updates,
+                                           "amp_skipped_steps": attempts - updates},
+                            })
+                            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+                            return
                         logger.info("First actual update passed: forward/backward connected, DINO frozen/eval%s",
                                     "; saving checkpoint" if benchmark_stop is None else "")
                         if benchmark_stop is None:
@@ -458,7 +491,8 @@ def main():
                                 "attempts": attempts, "optimizer_updates": updates})
                             return
                 next_batch = 0
-                save_checkpoint(epoch + 1, 0)
+                if not args.audit_first_update:
+                    save_checkpoint(epoch + 1, 0)
                 if cfg.empty_cache_per_epoch:
                     torch.cuda.empty_cache()
         if not checked:

@@ -63,6 +63,18 @@ def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None):
                     single_augmentation=True)
                 jobs[-1]["method"] = treatment
         return jobs
+    if stage == "STAGE1-DIAG-05":
+        treatments = ("control", "valid_pool", "valid_both")
+        if method not in (None, *treatments):
+            return jobs
+        for treatment in treatments:
+            if treatment == "control" or method in (None, treatment):
+                add(treatment, "first_update", "gpu_diag")
+                jobs[-1]["method"] = treatment
+                if treatment != "control":
+                    add(treatment + "_legacy_csr", "first_update", "gpu_diag", legacy_visual_csr=True)
+                    jobs[-1]["method"] = treatment
+        return jobs
     if stage == "EXP-UNI-2-WEIGHTS":
         for treatment in ("control", "valid_pool", "valid_mask", "valid_both",
                           "b33_mean", "b33_masked_mean", "b33_support_mean"):
@@ -128,6 +140,15 @@ def command(job, output, by_id):
     if task == "het_coverage":
         return base + ["pointcloud_lab.het_coverage", "--paths", str(run_paths),
                        "--dataset", job["dataset"], "--out", str(here)]
+    if task == "first_update":
+        from .run_training import training_command
+
+        cmd = training_command(run_paths, output / f"{job['phase']}_protocol.json",
+                               job["method"], job["gpu"], here)
+        cmd.append("--audit-first-update")
+        if job.get("legacy_visual_csr"):
+            cmd.append("--legacy-visual-csr")
+        return cmd
     if task == "het_eval":
         cmd = base + ["pointcloud_lab.evaluate", "--paths", str(run_paths),
                        "--experiment", str(output / "code/configs/experiments/default_assignment.json"),

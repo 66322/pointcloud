@@ -160,6 +160,24 @@ echo "$!" > "runs/_launch/$run/pid"
 
 ## Phase 5 机制对照与逐项回执
 
+### 有效池化首步诊断
+
+`STAGE1-DIAG-05` 复用 RECOVERY 的两轮训练协议与初始化，按服务器回执请求 batch 6、16 workers、prefetch 2，实际资源按共享预算记录。运行包含原 control、valid_pool 和 valid_both 的新旧 Max 后端各一臂。有效池化同臂的唯一区别是视觉 Max 后端。训练从相同种子和数据顺序开始，记录首批的图像、点云、池化和解码输入输出、分类 logits 与损失分量。成功时记录首次实际更新数、AMP 跳步与有限 loss，随即退出。
+
+从 Phase 5 独立检出先预览。仅当前序 GPU 批次终态且此次工作允许执行服务器任务时，从独立输出启动。控制器借用项目 GPU 0/1 共享锁及前序状态。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_phase5
+git pull --ff-only origin main
+suite=configs/training/phase5_heterogeneous_suite.json
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+run=phase5_valid_pool_first_update_20261202_r01
+bash scripts/start_campaign.sh "$run" --plan "$suite" --group STAGE1-DIAG-05 --preview --preview-details
+bash scripts/start_campaign.sh "$run" --plan "$suite" --group STAGE1-DIAG-05 --after "$prior"
+~~~
+
+用新诊断批次的 `first_update_audit.json`、`first_step_trace.json`、`first_step.json`、`summary.json` 和 `status.json` 对照。单选 `--method valid_pool` 或 `--method valid_both` 时共用 control。诊断输出为有限性、支持计数和更新回执。正式训练需按原 RECOVERY 协议另批推进；先复用匹配的已完成两轮 control，明确三个训练和三个评测中的实际缺项。十轮 `valid_both` 保持先依赖两轮修复证据、十轮另有同预算对照。 [原失败与依赖](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-补充公开纯点云参照及失败日志)
+
 ### 自主基础网络实验
 
 从独立 Phase 5 检出执行。`prior` 指当前实际使用 GPU 0/1 的前序项目批次。所有实际执行经相同项目锁，预览可在活动训练期间运行。开始正式队列前可选一次真实点云冒烟，已验证的源、权重和配置无需重复冒烟。A1 两个固定权重诊断从 `STAGE1-DIAG-04` 选择，匹配初始化微调用 `STAGE1-A-SYNC`。
@@ -177,7 +195,7 @@ bash scripts/start_campaign.sh phase5_autonomy_20261202_r01 --plan "$suite" \
   --group STAGE2-FUS-01 --group STAGE4-ARCH-MVP --after "$prior"
 ~~~
 
-`STAGE2-FUS-01` 为 B 的共享、单向、双向、梯度隔离和辅助监督。`STAGE4-ARCH-MVP` 追加 C 的点云监督、保护与缺失训练。C-Fast 使用官方 LitePT-S，先取得下文的 LitePT 算子兼容回执。`STAGE4-ARCH-TTA` 和 `STAGE5-ARCH-STF` 共用匹配的训练，分开无 TTA、TTA 和官方 STF 名单。`STAGE2-C-TRANSFER` 将 `autonomy_c0_pt_run` 指向完成的 `b9_fresh_lidar` 训练目录，初始化严格核对状态键、点云头及参数形状。
+`STAGE2-PT-01 --method autonomy_lite_only` 选独立纯 PTv3 与 LitePT-S 两臂。`STAGE4-ARCH-CORE` 单选 A/B/C/C-Fast，复用 MVP 的同协议节点。`STAGE2-FUS-01` 为 B 的共享、单向、双向、梯度隔离和辅助监督。`STAGE4-ARCH-MVP` 包含 C 的点云监督、保护与缺失训练。C-Fast 使用官方 LitePT-S，先取得下文的 LitePT 算子兼容回执。`STAGE4-ARCH-TTA` 和 `STAGE5-ARCH-STF` 共用匹配的训练，分开无 TTA、TTA 和官方 STF 名单。`STAGE2-C-TRANSFER` 将 `autonomy_c0_pt_run` 指向完成的 `b9_fresh_lidar` 训练目录，初始化严格核对状态键、点云头及参数形状。
 
 ~~~bash
 python -m pointcloud_lab.unified_runner --mode real_ditr_smoke \

@@ -15,6 +15,26 @@ SOURCE = ROOT / "external/ditr_image_contract/point_transformer_v3m1_image.py"
 HAS_TORCH = importlib.util.find_spec("torch") is not None
 
 
+@unittest.skipUnless(HAS_TORCH, "Needs Torch")
+class MaskedVisualMaxTests(unittest.TestCase):
+    def test_minimum_valid_value_and_all_missing_group_have_safe_backward(self):
+        import torch
+        from pointcloud_lab.validity import masked_visual_max
+
+        for dtype in (torch.float32, torch.float16):
+            with self.subTest(dtype=dtype):
+                minimum = torch.finfo(dtype).min
+                features = torch.tensor([[minimum, -3.], [0., 0.], [8., 9.], [0., 0.]],
+                                        dtype=dtype, requires_grad=True)
+                pooled = masked_visual_max(features, torch.tensor([0, 0, 1, 1]),
+                                           torch.tensor([True, False, False, False]),
+                                           torch.tensor([True, False]))
+                torch.testing.assert_close(pooled, features.new_tensor([[minimum, -3.], [0., 0.]]))
+                pooled.float().mean().backward()
+                torch.testing.assert_close(features.grad, features.new_tensor(
+                    [[.25, .25], [0., 0.], [0., 0.], [0., 0.]]))
+
+
 def upstream_classes():
     import torch
     from torch import nn
