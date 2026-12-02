@@ -1,5 +1,7 @@
 # 自主基线专题交接
 
+- 硕士论文按研究问题和实测选择路线。DITR、独立分支及 A/B/C/C-Fast 均可作为候选，SOTA 和外部预训练分数用于参照。沿用当前实验总表，单种子优先，Phase 4 自然运行。 [成熟度与资源](13_execution_and_resources_20261202.md) · [最新交接](../../HANDOFF.md)
+
 - 已合入 `03e8cb0`，保留上游调研及分阶段候选。[调研导航](README.md) · [总体协议](11_phased_experiment_master_plan.md)
 - A1 只处理已知的 Unpooling 稀疏同步。其他池化、聚合和深度缓冲沿用 B25/B33、B23、B13。固定权重和同初始化微调分别登记。
 - B 采用解码末端独立专家头，C 使用有图 logits 修正，C-Fast 首版使用官方 LitePT-S。独立实验先检验各自贡献，再考虑远期蓝图中的结构组合。

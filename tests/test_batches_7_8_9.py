@@ -55,6 +55,38 @@ class Batches7To9Tests(unittest.TestCase):
             out = iso(pf, imf, vm.any(1))
             self.assertEqual(out.shape, (n, c))
 
+    def test_invalid_views_do_not_enter_predictions_or_scorer_gradients(self):
+        invalid = float("nan")
+        valid = torch.tensor([[True, False], [False, False]])
+        for mode in MultiViewAggregator.MODES:
+            with self.subTest(mode=mode):
+                views = torch.tensor([[[2., 3.], [invalid, invalid]],
+                                      [[invalid, invalid], [invalid, invalid]]], requires_grad=True)
+                distances = torch.tensor([[.2, invalid], [invalid, invalid]], requires_grad=True)
+                model = MultiViewAggregator(2, mode, topk=None)
+                output = model(views, valid, center_dist=distances)
+                torch.testing.assert_close(output, torch.tensor([[2., 3.], [0., 0.]]))
+                output.sum().backward()
+                self.assertTrue(torch.isfinite(views.grad).all())
+                self.assertTrue((views.grad[~valid] == 0).all())
+                for parameter in model.parameters():
+                    self.assertIsNotNone(parameter.grad)
+                    self.assertTrue(torch.isfinite(parameter.grad).all())
+                if distances.grad is not None:
+                    self.assertTrue(torch.isfinite(distances.grad).all())
+
+    def test_projection_masks_invalid_samples_before_view_fusion(self):
+        maps = torch.tensor([[[[[2.]]], [[[float("nan")]]]]], requires_grad=True)
+        data = dict(coord=torch.zeros(2, 3), feat=torch.ones(2, 4), offset=torch.tensor([2]),
+                    image_coord=torch.zeros(2, 2, 2), image_mask=torch.tensor([[True, False], [False, False]]))
+        model = CorrespondenceAssignment("b23_attn", 1, 4, 16)
+        output = model(data, maps, 1, missing=torch.tensor([-3.]))
+        torch.testing.assert_close(output, torch.tensor([[2.], [-3.]]))
+        output.sum().backward()
+        self.assertTrue(torch.isfinite(maps.grad).all())
+        self.assertEqual(float(maps.grad[0, 1].sum()), 0.)
+        self.assertTrue(torch.isfinite(model.views.scorer.weight.grad).all())
+
     def test_all_phase4_methods_mock_ditr_e2e_and_b_suite_configs(self):
         for method in PHASE4_METHODS:
             with self.subTest(method=method):

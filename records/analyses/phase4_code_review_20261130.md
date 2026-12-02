@@ -1,5 +1,33 @@
 # 第四阶段代码复审与实验设计修订
 
+## 2026-12-03 源码复核与修复
+
+复核以开发基点 `fd2b185`、冻结执行快照 `5154324` 和固定 DITR `f66d1da` 为准。API 核对读取本机固定上游源码。CUDA 稀疏算子、权重、不同相机覆盖下的实际反向和正式评测分别登记。
+
+| 环节 | 核查的位置、行为和边界 | 后续验证 |
+|---|---|---|
+| 图像来源、层级与上采样 | `training_models.install_treatment` 先选择实际 encoder 再冻结。 `image_branch.install_backbone_image_treatment`、`unimodal.install_layers` 和 `phase4_hooks._wrap_get_image_feat` 将输出接回同次点图赋值，检查通道与 patch 比例。LoRA、全微调及 adapter 的参数资格由方法恢复。AnyUp/FreqFusion/Rein 的接口有独立绑定，受固定资源限制 | 真模型核对 hub/视觉权重来源、层索引、尺寸、插值坐标。每个新增参数应可见于 optimizer 和实际权重更新。弱代理与作者实现使用各自标签 |
+| 图像缓存 | `data_pipeline.FrameImageCache` 按帧清空，限制到 eval/no-grad，同 encoder、autocast、图像内容、布局一致。历史图像用子缓存。视觉变换在缓存后的方法包装重新计算。 `raw_cache.attach_raw_cache` 属于增强前解码缓存 | 逐项核对未来新缓存是否跨帧、跨增强或把可训练输出缓存。当前真实多视图/多分片的一致性宜保留同权重缓存开关对照 |
+| PTv3 索引和稀疏张量 | `training_models.run_point_backbone` 保留序列化、sparsify、embedding、编码器和解码器。冻结固定上游 `SerializedPooling` 的 `cluster` 返回为 `pooling_inverse`，父对象保存为 `pooling_parent`。固定上游 image Unpooling 在加法后保留旧 `sparse_conv_feat`，后续 CPE 读取可能滞后。A1 在 `autonomous.install_sparse_unpool_sync` 只刷新这一张量 | 原权重 `STAGE1-DIAG-04` 检查密集/稀疏同步和对输出的影响。 `STAGE1-A-SYNC` 独立匹配训练。历史冻结成绩继续描述其原始算子版本 |
+| 投影、遮挡和局部搜索 | `sampling.point_validity` 合并有限值、图像掩码和 token 界。 `phase4_sampling.CorrespondenceAssignment` 的深度变体要求对齐光轴深度并限定正深度，B13 另列点采样后缓冲、全点栅格及自适应窗。+4px 属图像偏移，外参误差用 SE(3) 单独测试 | 同点序核对 resize/flip、外参、可见深度和空候选，分别观察单视角、重叠、深度间断。视锥覆盖与真实可见性各用自己的证据 |
+| 多相机与实际预测 | `training_models.AssignmentPolicy` 实际注入 Mean、Center、Bilinear 和 Local，再经四级解码进入分割。Gate 初始化乘数为 1，Local Attention 的残差系数初始为 0，早期倾向先更新系数。两者与 strict reload 的 state 绑定。B23 另有独立学习权重和缺失回退 | 看至少两次真实更新后新增参数与 logits，并用同骨干同输入的容量对照。B23 的非有限无效视角回归见下文 |
+| 真纯点与缺失 | `training_data`、`phase4_data` 及 `point_backbones` 支持去 RGB 输入，`b9_fresh_lidar` 使用独立随机点主干、`b9_lidar_only` 继承 DITR 点权重。历史 dropout 屏蔽对应，训练仍执行图像提取。零路干预描述原模型适应。C 的点 logits 与视觉有效点残差分开，零路构造跳过图分支 | 分开测 RGB 读入、DINO 调用、课程缺图、固定原生前视和全无图，真实检查纯点权重加载与预测点序。单相机和同一六相机系统随机保留一路分别登记 |
+| 蒸馏、异构与时序 | `phase4_multimodal` 用有图教师、点云学生，评测走独立点路径。SK 按 19 类原生映射、P2/Tr 标定，STF 模型复用按共同 9 类映射做压力验证。 `ordered_memory` 在完整 TTA 后更新，历史运动补偿需匹配因果 LiDAR 跟踪 | 同初始化无教师为直接对照，检查教师冻结、监督掩码和数据变换一致。真 GPU/native validation 及运动误伤仍待验证 |
+
+### 现有有效池化失败
+
+两项历史 `valid_pool`、`valid_both` 在冻结 `train.py:252` 首个前向 loss 非有限，四项后继阻塞。旧处理给无效特征填 `finfo(dtype).min`。在组内全部成员等于 CUDA CSR Max 初始值时，argmax 的有效索引缺乏保证，源码证据只表明边界条件。实际首个非有限张量的位置仍缺服务器证据。
+
+`validity.masked_visual_max` 当前使用原 pooling_inverse 作为索引，通过 `scatter_reduce_(amax)` 归约图像特征，再把全无效组写为零。 `validity_pool_forward` 在异常时也恢复跳接父节点的图像特征，点云仍走原 CSR。 `valid_both` 在四级投影后再将无效位置写零，BN 统计中是否保留无效样本属于另一个隔离实验。已有 CPU 测试验证全无效组、有负值、有限反向及父链。相同值梯度分配可能随归约后端变化。
+
+保留已实现的 `STAGE1-DIAG-05` 五臂。用 Control 验证共同入口，同方法对照旧 CSR 和现 `scatter_reduce`。比较首批指纹、首个非有限算子、四级掩码、未缩放梯度、AMP 真实首尝试及 head 权重变化。正式修复臂只在得到该证据后补原受影响训练和评测，旧件继续归档。 [首步方案](../../docs/PROPOSAL_RUNBOOK.md#有效池化首步诊断) · [冻结失败原件](../experiments/phase4_full_20261130_r01/README.md#2026-12-02-补充公开纯点云参照及失败日志)
+
+### 本轮修复：无效视角和候选值
+
+`extensions_b23_b25.MultiViewAggregator.forward` 原来把权重归零后仍与原特征相乘，NaN × 0 为 NaN。学习式 scorer 在屏蔽得分前已经读到 NaN，反向会污染权重。 `phase4_sampling.CorrespondenceAssignment.sample` 原来对无效候选保留从地图取出的值，同样可在加权时传播。当前在 scorer、语义候选及加权归约之前对无效位置写零，Center 权重的无效距离也在指数前屏蔽。有效视角的数值含义保持原协议。
+
+影响范围为使用该赋值和聚合器的 B12/B13/B14/B23 候选及调用同一代码的路线。最新冻结回执没有这些候选的正式完成分数，L1 原 Mean、RECOVERY 的 Bilinear/Center Select/Local Attention 使用独立入口。没有证据表明这次缺陷导致 `valid_pool` / `valid_both` 首步失败。CPU 回归覆盖部分/全部缺失、NaN 哨兵、输出、图像梯度和 scorer 梯度。实际 GPU AMP 下应以首次有效训练通过为准。若后续旧版产物包含同一候选并发现非有限无效视角，再按同协议评估补跑必要性。 [聚合修复](../../pointcloud_lab/extensions_b23_b25.py) · [候选修复](../../pointcloud_lab/phase4_sampling.py) · [回归测试](../../tests/test_batches_7_8_9.py)
+
 复审基准为项目 943dc4e 与上游 DITR f66d1da。对照第一轮 584de67 及研究规划 635ae75。上游的上采样、图像赋值、点特征池化、四级注入与训练态返回结构均按固定代码审查。训练态 DefaultSegmentorV2 只暴露 loss。原模拟模型分别调用图像函数与点分类函数，无法验证图像到预测的依赖。复审从模型正常前向验证依赖、有效监督、更新和严格重载。[固定上游](https://github.com/RWTHVision/ditr/tree/f66d1dadb82e97ded7750567a043e4783305b01c)
 
 ## 每个研究问题的证据界限

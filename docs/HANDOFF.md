@@ -1,5 +1,15 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-03 阶段整理与后续实验准备
+
+- GitHub 最新正式快照仍为北京时间 12 月 2 日 21:00:54，回执提交 `51ed4c0`。695 项中 104 完成、2 运行、583 等待、2 失败、4 阻塞。Gate / Center Select 十轮训练已完成，两项 clean 等后续正式回执。已复核 110 个终态单项和 31 个匹配差值。 [报告及导出](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-03-逐项证据复核)
+- DITR 与自主架构平等保留，硕士论文按匹配证据确定贡献。统一矩阵补充同协议复用、训练预算、初始化与数据差异。资源清单区分可执行、CPU、真实 CUDA、正式训评。阶段首选 `STAGE1-DIAG-05` 和独立纯点，依据后续证据选择 B23、蒸馏、视觉与时序候选。 [去重与优先级](EXPERIMENT_MATRIX.md#2026-12-03-下一批次资格与去重) · [资源](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md)
+- 已在开发分支修复无效视觉值在 B12–B14/B23 候选映射和聚合处传播非有限值。冻结 `valid_pool` / `valid_both` 的首次非有限仍按原失败归档，现有 scatter 修补和五臂真实首更新待验证。历史项目结果沿用原执行版本。 [源码与影响范围](../records/analyses/phase4_code_review_20261130.md#2026-12-03-源码复核与修复)
+- Batch Size 专项已准备 6/8/12/16/18/24 短窗和同轮数精度队列生成，可验证旧项目锁与 GPU 单卡锁的兼容。第一波自然结束后再开展。旧 DITR 训练性能定位与 Nsight 诊断暂停接续，现有历史日志留档。 [专项手册](BATCH_STUDY_RUNBOOK.md) · [旧性能记录](research/ditr_maintenance_20261202.md)
+- 本地 Windows Python 3.13、Torch 2.7.1 CPU 的 254 项中，249 项首次通过，4 项依平台或作者资源跳过。上游配置与优化器的 1 项在改用固定上游指定的 YAPF 0.40.1 后复测通过。固定源码合约使用 CPU 替身。WSL 另验证了 Linux flock 双卡互斥、旧独占锁和监督器继承锁。精度示例离线展开为 3 训、12 评。本机确认 SemanticKITTI 08 smoke 目录及 SemanticSTF 250 帧验证入口。
+
+本轮仅使用本地代码、历史证据与只读资源检查。真实 CUDA/AMP、吞吐、精度和新增架构结果待服务器回执。
+
 ## 2026-12-02 21:00:54 冻结回执与自主基线接续
 
 - 同步起点 `51ed4c0`。Phase 4 快照为 **104 完成、2 运行、583 等待、2 失败、4 阻塞**。运行项是 Gate 和 Center Select 的十轮 clean 评测，两臂训练已完成，clean 指标待正式回执。本轮仅做本地研究接续，服务器性能诊断暂缓。 [冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/progress.json) · [批次分析](../records/experiments/phase4_full_20261130_r01/README.md)

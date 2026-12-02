@@ -92,6 +92,7 @@ def main():
     write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
     print(f"BOOT {timestamp()}: method={args.method}, GPU={args.gpu}, output={output}", flush=True)
     instrumentation = ExitStack()
+    batch_observation = None
     try:
         diagnostic_source = None
         if args.performance_mode:
@@ -288,6 +289,7 @@ def main():
             "train_frames_per_epoch": len(dataset), "steps_per_epoch": len(loader),
             "samples_used_per_epoch": len(loader) * protocol["batch_size"],
             "total_attempted_steps": total_attempts, "amp": bool(cfg.enable_amp),
+            "scheduler": {**dict(cfg.scheduler), "step_on": "successful_optimizer_update"},
             "trainable_parameter_elements": sum(p.numel() for p in model.parameters() if p.requires_grad),
             "gate_parameter_elements": sum(p.numel() for name, p in model.named_parameters() if "lab_gate" in name),
             "local_parameter_elements": sum(p.numel() for name, p in model.named_parameters() if "lab_local" in name),
@@ -349,6 +351,7 @@ def main():
                 model.train()
                 iterator = iter(loader)
                 for batch_index in range(len(loader)):
+                    batch_observation = None
                     perf.begin(attempts)
                     sync_ms = None
                     final_log_sync_ms = None
@@ -365,6 +368,9 @@ def main():
                     cache_requests += frame_requests
                     loaded_frames += protocol["batch_size"]
                     step_points = len(batch["coord"])
+                    if args.performance_mode == "throughput":
+                        batch_observation = {"epoch": epoch, "attempt": attempts + 1,
+                                             "model_points": step_points, "batch_size": protocol["batch_size"]}
                     processed_points += step_points
                     if args.audit_first_update:
                         first_audit["input_fingerprint"] = first_batch_fingerprint(batch)
@@ -632,7 +638,12 @@ def main():
         })
         write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
     except BaseException as error:
-        write_json(output / "status.json", {"status": "failed", "ended_at": timestamp(), "error": str(error)})
+        failure = {"status": "failed", "ended_at": timestamp(), "error": str(error)}
+        if args.performance_mode == "throughput":
+            failure.update(last_loaded_batch=batch_observation,
+                           cuda_oom=type(error).__name__ == "OutOfMemoryError"
+                           or "cuda out of memory" in str(error).lower())
+        write_json(output / "status.json", failure)
         raise
     finally:
         instrumentation.close()

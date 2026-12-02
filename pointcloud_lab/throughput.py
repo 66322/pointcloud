@@ -1,5 +1,6 @@
 """Short DITR training trial using an existing queue's actual protocol and paths."""
 import argparse
+from contextlib import contextmanager
 import csv
 import hashlib
 import json
@@ -17,7 +18,8 @@ from . import campaign, maintenance
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .diagnostic_upstream import audit_upstream
 from .queue_resources import option, validate_cache
-from .performance import MODES, TRACE_BYTES, validate_window
+from .performance import MODES, TRACE_BYTES, distribution, validate_window
+from .queue_resources import limit_loader, loader_budget
 from .resource_monitor import inventory
 from .run_training import training_command
 
@@ -274,6 +276,35 @@ def profiler_command(executable, command, report):
             "--output", str(report), *command]
 
 
+@contextmanager
+def diagnostic_locks(run, output, gpu, paired):
+    if not paired:
+        with maintenance.run_locks(run, output) as locks:
+            yield locks
+        return
+    # Acquire in the same order as the legacy controller. Inheritance retains
+    # all three locks until the supervised child and its descendants exit.
+    with (campaign.controller_lock(run, shared=True) as dispatch,
+          campaign.project_gpu_lock(output, shared=True) as project,
+          campaign.project_gpu_lock(output, diagnostic_gpu=gpu) as device):
+        yield dispatch, project, device
+
+
+def batch_window(receipt, provenance, batch, workers, prefetch):
+    loader = receipt["loader"]
+    effective = (loader["batch_size"], loader["num_workers"], loader["prefetch_factor"])
+    if effective != (batch, workers, prefetch if workers else None):
+        raise RuntimeError("Effective DataLoader settings differ from the requested protocol")
+    if receipt["counts"]["frames"] != batch * receipt["units"]:
+        raise RuntimeError("Measured frame count disagrees with effective Batch Size")
+    return {"requested_batch_size": batch, "effective_batch_size": loader["batch_size"],
+            "steps_per_epoch": provenance["steps_per_epoch"],
+            "estimated_epoch_seconds": receipt["seconds_per_unit"] * provenance["steps_per_epoch"],
+            "amp_enabled": provenance["amp"], "train_frames_per_epoch": provenance["train_frames_per_epoch"],
+            "samples_used_per_epoch": provenance["samples_used_per_epoch"],
+            "model_points_per_batch": distribution(row["model_points"] for row in receipt["rows"])}
+
+
 def run_diagnostic(args, run, output):
     checkout = campaign.ROOT
     campaign.validate_server_output(checkout)
@@ -285,7 +316,9 @@ def run_diagnostic(args, run, output):
     finish = args.warmup_steps + args.steps
     task = "evaluation" if args.eval_tokens else "training"
     maintenance_id = getattr(args, "maintenance_id", None)
-    with maintenance.run_locks(run, output) as locks:
+    batch_study = getattr(args, "batch_size", None)
+    paired = getattr(args, "paired_batch_trial", False)
+    with diagnostic_locks(run, output, args.gpu if paired else None, paired) as locks:
         queue = read_json(run / "queue.json")
         receipt = maintenance.read_marker(run)
         if maintenance_id:
@@ -297,8 +330,9 @@ def run_diagnostic(args, run, output):
                     "completed", "failed", "completed_with_failures"} or any(
                     job["status"] not in campaign.TERMINAL for job in queue["jobs"]):
                 raise RuntimeError("Phase 4 must be terminal or have an explicitly selected maintenance acknowledgement")
-            if not all(campaign.gpu_idle(gpu) for gpu in ("0", "1")):
-                raise RuntimeError("Both project GPUs must be idle before the short trial")
+            required_idle = (args.gpu,) if paired else ("0", "1")
+            if not all(campaign.gpu_idle(gpu) for gpu in required_idle):
+                raise RuntimeError(f"Project GPU(s) {', '.join(required_idle)} must be idle before the trial")
         executable = shutil.which("nsys") if args.mode == "nsys" else None
         version = (subprocess.run([executable, "--version"], text=True, capture_output=True, check=True).stdout.strip()
                    if executable else None)
@@ -315,6 +349,18 @@ def run_diagnostic(args, run, output):
             if (protocol["batch_size"], protocol["seed"]) != (6, 20261101):
                 raise ValueError("Select a frozen job with batch 6 and seed 20261101")
             applied_protocol = diagnostic_protocol(protocol, frozen_inputs, args)
+            if batch_study is not None:
+                if job["method"] != "control" or any(key in protocol for key in (
+                        "proposal_inputs", "proposal_training", "het_training")):
+                    raise ValueError("Select the registered clean native DITR Control training job")
+                observed = inventory(include_gpu=False)
+                budget = loader_budget(observed)
+                workers, limits, reasons = limit_loader(args.workers, args.prefetch_factor,
+                                                         args.batch_capacity, budget)
+                if reasons:
+                    raise RuntimeError(f"Use one safe loader setting across the study; "
+                                       f"this host currently allows {workers} workers: {limits}")
+                applied_protocol["batch_size"] = batch_study
         else:
             paths_file = run / "paths.json"
             tokens = read_json(args.eval_tokens)
@@ -336,6 +382,7 @@ def run_diagnostic(args, run, output):
                            "diagnostic_input_identity": inputs}
         fresh_dir(output)
         write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
+        status = {}
         try:
             child_paths = output / "paths.json"
             write_json(child_paths, effective_paths)
@@ -407,7 +454,8 @@ def run_diagnostic(args, run, output):
                 loader = receipt["loader"]
                 workers = applied_protocol["workers"]
                 prefetch = applied_protocol["prefetch_factor"] if workers else None
-                if (loader["batch_size"], loader["num_workers"], loader["prefetch_factor"]) != (6, workers, prefetch):
+                if (loader["batch_size"], loader["num_workers"], loader["prefetch_factor"]) != (
+                        applied_protocol["batch_size"], workers, prefetch):
                     raise RuntimeError("Effective DataLoader settings differ from the requested protocol")
             window = {key: value for key, value in receipt.items() if key != "rows"}
             artifacts = {}
@@ -416,13 +464,26 @@ def run_diagnostic(args, run, output):
                     artifacts[path.name] = path.stat().st_size
                 if not artifacts or any(size <= 0 or size >= TRACE_BYTES for size in artifacts.values()):
                     raise RuntimeError("Expected a nonempty Nsight Systems report below the artifact limit")
+            extra = {}
+            if batch_study is not None:
+                provenance = read_json(output / task / "provenance.json")
+                extra = {"batch_study": {**batch_window(receipt, provenance, batch_study, workers, prefetch),
+                                         "load_block": "paired" if paired else "standalone",
+                                         "loader_budget": budget, "loader_capacity_limits": limits,
+                                         "budgeted_max_batch": args.batch_capacity,
+                                         "peer_gpu": summarize_resources(samples, str(1 - int(args.gpu)), receipt)}}
             write_json(output / "summary.json", {"status": "completed", "task": task, "physical_gpu": args.gpu,
                        "maintenance_id": maintenance_id,
                        "window": window, "resources": summarize_resources(samples, args.gpu, receipt),
-                       "nsys_artifacts_bytes": artifacts})
+                       "nsys_artifacts_bytes": artifacts, **extra})
             write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
         except BaseException as error:
-            write_json(output / "status.json", {"status": "failed", "ended_at": timestamp(), "error": str(error)})
+            failure = {"status": "failed", "ended_at": timestamp(), "error": str(error)}
+            if batch_study is not None:
+                failure.update(requested_batch_size=batch_study, physical_gpu=args.gpu,
+                               load_block="paired" if paired else "standalone",
+                               cuda_oom=status.get("cuda_oom"), last_loaded_batch=status.get("last_loaded_batch"))
+            write_json(output / "status.json", failure)
             raise
 
 
@@ -450,7 +511,18 @@ def main():
     parser.add_argument("--no-image-cache", action="store_true", help="Disable the existing evaluation frame cache")
     parser.add_argument("--record-shapes", action="store_true", help="Include shapes in PyTorch Profiler only")
     parser.add_argument("--checkpoint-probe", action="store_true", help="Time a temporary training checkpoint")
+    parser.add_argument("--batch-size", type=int, help="Post-Phase-4 Batch Size study, including the new batch-6 control")
+    parser.add_argument("--batch-capacity", type=int, help="Largest registered batch for common loader budgeting")
+    parser.add_argument("--paired-batch-trial", action="store_true", help="Allow one study trial on the peer GPU")
     args = parser.parse_args()
+    if args.batch_size is not None:
+        if (args.mode != "throughput" or args.maintenance_id or not args.job or args.eval_tokens
+                or args.workers is None or args.prefetch_factor is None
+                or args.batch_capacity is None or not 1 <= args.batch_size <= args.batch_capacity):
+            parser.error("Batch studies require terminal Phase 4, an explicit Control job, throughput mode, "
+                         "--workers, --prefetch-factor and --batch-capacity >= --batch-size")
+    elif args.paired_batch_trial or args.batch_capacity is not None:
+        parser.error("Batch study lock and capacity options require --batch-size")
     run = Path(args.run).resolve()
     if args.audit_upstream:
         if args.audit_frozen or args.mode or args.out or args.maintenance_id:

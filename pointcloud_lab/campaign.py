@@ -250,7 +250,7 @@ def process_alive(pid, output=None):
     return True
 
 
-def controller_lock(output, filename="controller.lock"):
+def controller_lock(output, filename="controller.lock", *, shared=False):
     """An OS-held lock prevents two resumed controllers from sharing a queue."""
     lockfile = output / filename
     if lockfile.is_symlink():
@@ -263,12 +263,17 @@ def controller_lock(output, filename="controller.lock"):
     try:
         if os.name == "nt":
             import msvcrt
+            if shared:
+                raise ValueError("Shared GPU diagnostic locks require Linux flock")
             msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+            mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+            fcntl.flock(stream, mode | fcntl.LOCK_NB)
+    except (OSError, ValueError) as error:
         stream.close()
+        if isinstance(error, ValueError):
+            raise
         raise RuntimeError(f"A controller already owns {output / filename}")
     return stream
 
@@ -278,15 +283,19 @@ def validate_server_output(output):
         raise ValueError("GPU outputs must stay under /home/jovyan/zzx/")
 
 
-def project_gpu_lock(output):
-    """Use one cross-campaign lock at the shared project root on Linux."""
+def project_gpu_lock(output, *, shared=False, diagnostic_gpu=None):
+    """Formal/legacy owners take the original gate; diagnostics also lock a device."""
     if sys.platform != "linux":
         raise ValueError("GPU controllers run on the authorized Linux server")
     project = Path("/home/jovyan/zzx/pointcloud").resolve()
     if not project.is_relative_to(Path("/home/jovyan/zzx").resolve()):
         raise ValueError("Project root must remain inside the authorized server tree")
     validate_server_output(output)
-    return controller_lock(project, ".gpu01.controller.lock")
+    if diagnostic_gpu is not None:
+        if shared or diagnostic_gpu not in {"0", "1"}:
+            raise ValueError("Device locks are exclusive and limited to GPU 0/1")
+        return controller_lock(project, f".gpu{diagnostic_gpu}.diagnostic.lock")
+    return controller_lock(project, ".gpu01.controller.lock", shared=shared)
 
 
 class AdoptedProcess:

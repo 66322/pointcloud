@@ -1,5 +1,19 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-03 下一批次资格与去重
+
+以最新稳定回执重算，冻结 Phase 4 的 695 个任务全部保留，静态 Phase 4 为 797 个任务，新增 24 训、77 评、1 CPU 诊断。Phase 5 有 226 训、1,119 评、3 CPU、16 诊断评测、9 GPU 诊断，共 1,373 个静态节点，其中 `STAGE2-PT-01-FULL` 增加 2 训 2 评。现有静态显式对照未解析数为 0，冻结依赖缺失数为 0。推算库存供选法，实际结果以观察回执为准。 [复核与导出](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-03-逐项证据复核)
+
+| 关系 | 复用判定与安排 |
+|---|---|
+| 完全相同 | `STAGE4-ARCH-CORE` 与 MVP 同四臂，4 训 20 评完全复用。PROP-01 复用传播机制节点，COV-CURVE 复用 HET-P1-C 的已匹配预测。按方法、初始化、预算、数据和点序、TTA、条件与执行源码检查，同成果用一个运行 ID |
+| 方法相同，训练预算不同 | RECOVERY 的 2/10 轮、PT-01 与 PT-01-FULL 的 2/50 轮分属不同问题。原权重固定干预、随机初始化、继承 DITR 微调及蒸馏各保留对应控制。已有短训优先补真正缺失的直接验证 |
+| 方法相同，骨干或数据不同 | DINOv2-L 与 S/14、DINOv3/DINOv2、PTv3/LitePT 保留匹配骨干对照。nuScenes 固定缺图、SK 原生前视和 STF 天气各保留覆盖、类别映射和训练来源。不同预训练及独立骨干用各自共同监督、有效预算和评测协议 |
+| 关键消融与竞争对照 | A0/A1 同权重与匹配微调，旧 CSR/新 scatter，B 的共享、单向、双向与梯度隔离，C0/C 及同骨干 C-Fast，蒸馏/同初始化无教师。优先复用已有同权重，再补缺失条件 |
+| 未实现或资源缺口 | 按现有候选和固定资源逐项核对。预览用于验证配置展开，可待原件或依赖齐备再安排。 [资源与成熟度](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) |
+
+现阶段先核查正式 Gate / Center Select clean 回执，复用既有 Mean、RECOVERY、D0–D4、B24 与 TIME-ONLINE 的匹配观察。前序自然终态后，先选 `STAGE1-DIAG-05` 与可用的纯点锚点。等待 LitePT 或其他作者资源时，允许先做就绪 PTv3 和资源独立的对照。Batch Size 专项使用独立输出和新 Batch 6。最终结构、进一步组合与多种子验证按已有证据选择。保留关键 checkpoint、滚动恢复断点和轻量分层证据。 [Batch Size 专项](BATCH_STUDY_RUNBOOK.md) · [代码影响](../records/analyses/phase4_code_review_20261130.md#2026-12-03-源码复核与修复)
+
 ## 2026-12-02 独立纯点对照与首步正确性
 
 本次静态 Phase 5 共 **1373** 个 ID，在此前 1369 个基础上增加 2 训练、2 评测，全部位于可选的 `STAGE2-PT-01-FULL`。Phase 4 冻结 695 个 ID 不变。最新快照为 104 完成、2 运行（Gate 和 Center Select 十轮 clean 评测）、583 等待、2 失败及 4 阻塞。 [快照与批次分析](../records/experiments/phase4_full_20261130_r01/README.md)

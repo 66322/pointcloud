@@ -20,19 +20,24 @@ class MultiViewAggregator(nn.Module):
 
     def forward(self, view_feats, valid_mask, center_dist=None, quality=None):
         """view_feats: (N, V, C), valid_mask: (N, V)."""
+        # Invalid views can contain nonfinite placeholders. Mask before the
+        # learned scorer as well as before reductions so its gradients stay finite.
+        view_feats = view_feats.masked_fill(~valid_mask[..., None], 0)
         if self.mode == "last":
             idx = torch.arange(valid_mask.shape[1], device=valid_mask.device)[None].expand_as(valid_mask)
             chosen = torch.where(valid_mask, idx, -1).argmax(dim=1)
-            return view_feats[torch.arange(len(view_feats)), chosen] * valid_mask.any(1, keepdim=True).float()
+            return view_feats[torch.arange(len(view_feats), device=view_feats.device), chosen] * valid_mask.any(1, keepdim=True).float()
         if self.mode == "first":
             idx = torch.arange(valid_mask.shape[1], device=valid_mask.device)[None].expand_as(valid_mask)
             chosen = torch.where(valid_mask, idx, 999).argmin(dim=1)
-            return view_feats[torch.arange(len(view_feats)), chosen] * valid_mask.any(1, keepdim=True).float()
+            return view_feats[torch.arange(len(view_feats), device=view_feats.device), chosen] * valid_mask.any(1, keepdim=True).float()
         if self.mode == "mean":
             cnt = valid_mask.sum(dim=1, keepdim=True).clamp_min(1).float()
             return ((view_feats.float() * valid_mask[..., None]).sum(dim=1) / cnt).to(view_feats.dtype)
         if self.mode == "center_weighted":
-            raw_w = torch.exp(-2.0 * (center_dist if center_dist is not None else torch.zeros_like(valid_mask).float()))
+            distances = (center_dist.masked_fill(~valid_mask, 0) if center_dist is not None
+                         else torch.zeros_like(valid_mask).float())
+            raw_w = torch.exp(-2.0 * distances)
             w = raw_w.masked_fill(~valid_mask, 0.0)
             w = w / w.sum(dim=1, keepdim=True).clamp_min(1e-6)
             return (view_feats * w[..., None].to(view_feats.dtype)).sum(dim=1)

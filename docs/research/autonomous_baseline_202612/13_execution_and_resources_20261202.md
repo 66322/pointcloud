@@ -1,5 +1,34 @@
 # 自主基线可执行性和资源核查
 
+## 2026-12-03 候选成熟度
+
+每列独立登记。配套仓库实现、CPU 替身、实际 GPU 路径和项目正式评测各有证据要求。公开作者结果沿用原协议。以下状态按最新仓库原件与开发检查填写。
+
+| 候选 | 有调研 | 有设计 | 已实现 | 本地验证 | 真实 GPU | 项目正式训评 |
+|---|---|---|---|---|---|---|
+| DITR / Gate / Center / Bilinear / Local / Mean / dropout | 有 | 有 | 原生分支 | 有 | 相应历史任务实测 | 见现有结果，Gate/Center 十轮 clean 待回执 |
+| 原生独立 PTv3、LitePT-S | 有 | PT-01 / FULL | 从零两个点路。LitePT 需作者源 | PTv3 与 LitePT 替身，真源码接口另审 | 待 | 待 |
+| 继承 DITR 的纯点、图像辅助蒸馏 | 有 | PT/DIST/HET | DITR 点权重继承，教师和 Linear/MLP 已接入 | 有，模拟梯度、无图和重载 | 每路待 | 待 |
+| 视觉恢复、多层、适配器换视觉编码器 | 有 | IMG-01/02/03，B1–B5 | 双线性、部分层级、S/14 对照、Rein/FreqFusion/DINOv3 入口。ViT-Up 等另见设计 | 本地适配与替身，作者权重/CUDA 待逐项 | 仅历史 DINOv2 核心路径 | 仅既有 DINOv2 相关历史对照 |
+| 点云特征、采样、边界、传播 | 有 | PT-POOL、B6/B8/B24/B30/B31 | 多个独立对照。纯点去图优化和官方骨干探针见各自入口 | 有，个别作者环境缺 | 候选待 | 实例尺度为固定权重分层，无训练候选结论 |
+| 早、中、晚融合与 A0/A1 | 有 | FUS/B9/A-SYNC | 注入位置、末端/中间位置、A1 同步已接。完整多因素 A 蓝图留作设计 | 结构、点索引和梯度可测 | A0 有，A1 及其余候选待 | A0 有，配对变体待 |
+| B 独立模态专家、C 可选 logits、C-Fast | 有 | FUS-01/ARCH-CORE/MVP | 专家末端交互、C0/C 残差、LitePT-S 绑定 | 模拟梯度与缺失退化。LitePT 作者算子待 | 待 | 待 |
+| 传感器异构和原生覆盖 | 有 | HET、STAGE5、SK 专项 | nuScenes 固定/随机缺图、SK 原生 19 类、STF 压力验证入口。Waymo/室内按各自数据合同 | SK 单帧与 STF 250 帧几何有真数据记录 | nuScenes 历史相机条件有，其余待 | nuScenes 有，SK/STF 同协议待 |
+| CoRiM、IAL 全物理点体素、跨库完整大模型 | 有 | 有候选和直接对照方向 | 当前部分机制代理，不具完整作者等价版本 | 相应代理按各自记录 | 待 | 待 |
+
+### 数据、源码及授权的实际边界
+
+| 资源 | 已有证据 | 仍缺或需核对 |
+|---|---|---|
+| nuScenes-lidarseg | 冻结原件证实服务器 DITR 训练 28,130 帧和完整 6,019 帧验证，16 类。固定 DITR 源码 `f66d1da` 本机已检查 | 新独立检出复用原同版 train/val info、`raw/samples`、`raw/lidarseg`、相机标定、兼容权重和 HF 缓存。工作树未登记本机 nuScenes 训练资产。需新增原始数据时按官方账号条款和既有预处理，同步记录版本。 [仓库数据流](../../BASELINE_AND_DATAFLOW.md) |
+| SemanticKITTI | 本机序列 08 smoke 有 velodyne、labels、calib 及 image_2，已有真实单帧原生投影记录 | 全 train/val 与颜色帧需按官方序列清单核对。使用 `semantic_kitti_benchmark inventory` 查 stems、尺寸、标签和标定。项目 19 类原生头，固定前视及纯点分别核验 |
+| SemanticSTF | 已有 250 帧真实 CPU 几何回执，本机验证名单、左相机标定及首帧 scan/label/image 路径可读 | 新服务器检出检查实际 root、所有天气与逐点推理，不据本机证明服务器存在。原生标签 19 类与 nuScenes 权重压力验证的共同 9 类分别保留 |
+| 作者模型与依赖 | 下方表为固定源码、权重和环境清单，冻结缺项 30 个字段，另有 8 个设计无明确字段 | LitePT-S 从零臂用源码、依赖和适配。DINOv3 与门控 Sonata 分别核验权限。Pointcept 探针独立 ABI。AnyUp 用已登记发布权重。Rein/FreqFusion 检查具体方法和梯度。先用只读脚本核对文件，再按需要运行局部准备 |
+
+资源命令 `python -m scripts.audit_frozen_resources --progress <progress.json> --paths <paths.local.json>` 同时检查冻结依赖和当前配置的数据入口，仅读取路径、固定提交、最小目录/名单与校准记录。无 `--paths` 时只显示当次冻结缺口和未配置字段。资源准备沿用现有 S/14 脚本、点预训练探针准备、SemanticKITTI inventory 和项目手册。 [入口](../../PROPOSAL_RUNBOOK.md) · [只读检查](../../../scripts/audit_frozen_resources.py)
+
+固定 DITR 的配置导出调用 `FormatCode(..., verify=True)`。本机 YAPF 0.40.2 在该调用处失败。按固定上游约束 `yapf<0.40.2` 使用锁文件的 0.40.1，配置、优化器、调度及首次更新的 CPU 合约通过。该项依赖检查与 H800/CUDA 扩展验证分别记录。 [固定上游依赖](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pyproject.toml)
+
 依据为 `51ed4c0` 中 2026-12-02 21:00:54 北京时间的 Phase 4 回执和本地源码。104 完成、2 运行、583 等待、2 失败、4 阻塞是该次观察。两项运行均为 Gate 和 Center Select 的十轮 clean 评测。十轮训练已结束，clean 精度待单项正式回执。当前研究批次优先跑纯点和有效池化首步，服务器性能专项暂缓。 [原始回执](../../../records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/progress.json)
 
 ## 方法、初始化和可执行程度

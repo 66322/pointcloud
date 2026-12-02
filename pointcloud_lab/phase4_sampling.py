@@ -135,6 +135,7 @@ class CorrespondenceAssignment(nn.Module):
             x_idx = (x / patch).long().clamp(0, width - 1)
             y_idx = (y / patch).long().clamp(0, height - 1)
             values = maps[view, y_idx, x_idx]
+        values = values.masked_fill(~valid[..., None], 0)
 
         observed = valid.any(-1)
         scores = x.new_zeros(x.shape)

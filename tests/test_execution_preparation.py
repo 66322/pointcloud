@@ -1,3 +1,4 @@
+import csv
 import json
 import tempfile
 import unittest
@@ -11,12 +12,32 @@ from PIL import Image
 from pointcloud_lab import semantic_kitti as sk, semanticstf
 from pointcloud_lab.common import read_json, write_json
 from pointcloud_lab.proposal_metrics import semanticstf_metrics
-from pointcloud_lab.receipt_index import ROOT, build_index, formal_context, load_terminal, recent_training_window
+from pointcloud_lab.receipt_index import ROOT, build_index, formal_context, load_terminal, recent_training_window, write_result_table
 from pointcloud_lab.semantic_kitti_benchmark import native_worker_budget
 from scripts.collect_server_receipts import collect, device_observation
 
 
 class ExecutionPreparationTests(unittest.TestCase):
+    def test_current_receipt_table_includes_working_context_and_diagnostic_detail(self):
+        index = build_index(ROOT, ROOT / "records/server_uploads", "phase4_full_20261130_r01", 4,
+                            "20261202_130054_162070_UTC")
+        self.assertEqual(len(index["matched_deltas"]), 31)
+        self.assertIn("reported_rows", index["historical_evidence"]["finetune_stage1_20261101_r02"])
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "results.csv"
+            write_result_table(index, output)
+            with output.open(encoding="utf-8-sig", newline="") as stream:
+                rows = {row["job_id"]: row for row in csv.DictReader(stream)}
+            self.assertEqual(len(rows), 110)
+            with self.assertRaises(FileExistsError):
+                write_result_table(index, output)
+        self.assertNotIn("EXP-L-RECOVERY__medium_gate_clean", rows)
+        mean = rows["EXP-L1__screen_mean_clean"]
+        self.assertEqual(mean["evidence_scope"], "formal_full_validation")
+        self.assertEqual(json.loads(mean["budget"])["epochs"], 10)
+        self.assertEqual(json.loads(mean["comparisons"])[0]["control"], "EXP-L1__screen_control_clean")
+        self.assertIn("metrics_by_camera_count", json.loads(rows["EXP-D3__calibration"]["metrics"]))
+
     def test_actual_uploaded_ids_and_equal_budget_deltas(self):
         result = build_index(ROOT, ROOT / "records/server_uploads", "phase4_full_20261130_r01", 4,
                              "20261201_081813_942693_UTC")

@@ -1,6 +1,7 @@
 """Index the existing experiment registry and verified lightweight receipts."""
 import argparse
 from collections import Counter, defaultdict
+import csv
 from datetime import datetime
 import hashlib
 import json
@@ -49,12 +50,39 @@ STAGE_CANDIDATES = {"EXP-P2-BoundaryProp": [6, 24, 30], "EXP-P2-ProtoMatch": [6,
 DOCUMENTED = ("EXP-EFF-1", "EXP-EFF-2", "EXP-EFF-4", "EXP-HET-P2-SK", "EXP-HET-P2-OCC",
               "EXP-HET-P2-WAYMO", "EXP-HET-P2-INDOOR", "EXP-HET-P3-XFER", "EXP-HET-P3-CAUSAL")
 HISTORICAL = {
+    "env_baseline_audit_20261101": ("F/HET", "environment_preflight", "dependency and baseline asset audit"),
     "view_assignment_fullval_20261101_r02": ("F/F3/HET", "formal_evaluation", "historical multi-view assignment"),
     "finetune_stage1_20261101_r02": ("F/F3/Q/M", "formal_evaluation", "two-epoch fusion and missing-image controls"),
     "multi_route_20261101_r01": ("F/F3/A/Q/M", "formal_evaluation_and_failures", "ten-epoch and missing-image controls"),
     "coverage_overlap_range_pilot100_20261101": ("F/F3/HET", "geometry_only_reusable", "label mapping correction applies"),
     "het_d1_semanticstf_val_20261201": ("A/Q/HET", "local_real_cpu_geometry", "250 validation frames"),
     "het_p2_sk_native_frame08_20261201": ("M/HET", "local_real_cpu_native_input", "one official validation frame"),
+}
+PURPOSES = {
+    "EXP-L1": "Measure clean fusion and robustness to fixed camera loss after ten-epoch fine-tuning",
+    "EXP-L-RECOVERY": "Measure local fusion, observation masking, camera loss and pixel-shift interventions",
+    "EXP-D0": "Locate sensitivity to removing visual information or injecting it at individual levels",
+    "EXP-D2": "Measure spatial sensitivity to RGB erasure and texture displacement",
+    "EXP-D3": "Compare calibration strategies with separate fitting and evaluation scenes",
+    "EXP-D4": "Measure geometry-only coverage recovered by a previous frame under camera outages",
+    "EXP-B-TIME-ONLINE": "Compare causal online scores against the single-frame arm on identical scenes",
+    "EXP-B-INSTANCE-SIZE": "Stratify same-weight predictions by official annotated object boxes",
+    "EXP-B-OVERLAP": "Compare multi-view aggregation on identical validation points by overlap",
+}
+TREATMENTS = {
+    "control": "Native DITR visual assignment and decoder injection",
+    "mean": "Mean over surviving geometrically valid camera views",
+    "gate": "Learned per-point visual-residual gate in the decoder",
+    "center_select": "Select one valid view by distance to the image center",
+    "center_weighted": "Average valid views with center-distance weights",
+    "bilinear": "Continuous bilinear point-to-token interpolation",
+    "local_attention": "Train a query over the valid 3×3 token neighborhood",
+    "camera_dropout": "Independent camera-mask dropout with registered probability",
+    "camera_dropout_half": "Independent camera-mask dropout with p=0.5",
+    "whole_camera_dropout": "Mask all camera correspondence for a sampled training frame",
+    "uniform_camera_dropout": "Sample the number of retained cameras uniformly from 0 through 6",
+    "valid_pool": "Propagate visual support with an observation-aware pooling reduction",
+    "valid_both": "Combine observation-aware pooling and post-projection validity masking",
 }
 
 
@@ -181,6 +209,7 @@ def facts(job, record):
     state = job["status"]
     result = {"queue_status": state, "artifact_status": artifact(record, "status.json").get("status"),
               "source_snapshot": (provenance.get("source_snapshot") or {}).get("source_git"),
+              "diagnostic_execution": summary.get("execution"),
               "upstream_sha": (provenance.get("upstream_git") or {}).get("sha"),
               "resources": record.get("resources"),
               "failure_category": record.get("failure_category"), "exit_code": record.get("exit_code"),
@@ -188,6 +217,13 @@ def facts(job, record):
     if job["kind"] == "train":
         protocol = provenance.get("protocol") or artifact(record, "experiment.json").get("protocol", {})
         result["budget"] = {key: protocol.get(key) for key in ("epochs", "batch_size", "seed", "workers", "prefetch_factor")}
+        result["training_protocol"] = protocol or None
+        result["scheduler"] = provenance.get("scheduler")
+        result["initialization"] = {key: provenance.get(key) for key in (
+            "initial_weight_name", "initial_weight_bytes", "point_initialization", "visual_initialization",
+            "upstream_config_name", "checkpoint_loading", "amp", "augmentation_seed")}
+        result["effective_loader"] = (artifact(record, "loader_resume.json")
+                                      or artifact(record, "loader.json") or provenance.get("loader") or None)
         result["actual"] = {key: summary.get(key) for key in (
             "attempts", "optimizer_updates", "amp_skipped_steps", "peak_allocated_bytes", "wall_seconds_this_invocation")}
         result["actual"].update({key: provenance.get(key) for key in ("steps_per_epoch", "train_frames_per_epoch",
@@ -202,15 +238,77 @@ def facts(job, record):
         result["test_augmentation"] = {"single": provenance.get("single_augmentation"), "count": audit.get("test_aug_count")}
         result["evaluation_condition"] = provenance.get("evaluation_condition")
         result["ordered_frame_count"] = provenance.get("ordered_frame_count") or (
-            len(provenance["tokens"]) if isinstance(provenance.get("tokens"), list) else None)
+            len(provenance["tokens"]) if isinstance(provenance.get("tokens"), list) else summary.get("frames"))
+        frames = frame_digest(provenance)
+        result["ordered_frame_sha256"] = frames[1] if frames else None
+        weight = (provenance.get("paths") or {}).get("weight")
+        result["evaluation_protocol"] = {"dataset": job.get("dataset") or (
+            "semanticstf" if job.get("condition") == "stf_val" else None),
+            "weight_name": Path(weight).name if isinstance(weight, str) else None,
+            "weight_bytes": provenance.get("weight_bytes"), "counterfactual": provenance.get("counterfactual"),
+            "injection_stages": provenance.get("injection_stages"), "memory": provenance.get("ordered_memory")}
         result["resource_metrics"] = {key: runtime.get(key) for key in
-                                      ("frames", "peak_allocated_bytes", "wall_seconds_with_io_tta_logging", "pipeline")}
+                                      ("frames", "peak_allocated_bytes", "wall_seconds_with_io_tta_logging", "pipeline",
+                                       "wall_seconds", "wall_seconds_this_invocation")}
         result["metrics"] = {key: summary[key] for key in (
             "miou_pct", "macc_pct", "oa_pct", "per_class", "stratified", "comparison_stratified", "groups",
             "comparison_minus_original_miou_pp", "metrics_by_camera_count", "counts", "reference_conditions",
-            "pre_post_propagation", "boundary_propagation", "prototype_match")
+            "pre_post_propagation", "boundary_propagation", "prototype_match", "baseline", "comparison",
+            "intervention_agreement", "fit_epochs", "partition", "difficulty", "results", "dynamic_scope",
+            "historical_camera_age_ms_range", "history_new_pct_of_paired_current_uncovered",
+            "retained_current_names", "outage", "definition", "labelled_points", "target_support", "iou_pct",
+            "miou_present_pct", "miou_fixed16_pct", "macc_fixed16_pct", "present_union_classes",
+            "fusion_quadrants_by_visual_stratum", "darkening_intensity_factor", "by_class_and_volume",
+            "semantic_metrics_by_volume", "volume_thresholds_m3", "scope", "git_checkpoint",
+            "checkpoint_signature", "protocol", "intervention", "contrast")
                              if key in summary}
     return result
+
+
+def evidence_scope(job, entry):
+    kind = job["kind"]
+    if job["status"] not in TERMINAL:
+        return "plan_or_progress_only"
+    if job["status"] in {"failed", "blocked"}:
+        return "execution_failure_or_dependency"
+    if kind == "train":
+        epochs = entry["budget"]["epochs"]
+        return {2: "two_epoch_training", 10: "ten_epoch_training"}.get(epochs, "training")
+    if kind == "eval":
+        return ("formal_full_validation" if entry["ordered_frame_count"] == 6019
+                else "formal_evaluation_scope_from_receipt")
+    if kind == "diag_eval":
+        return "fixed_weight_diagnostic"
+    return "cpu_analysis" if kind == "cpu_diag" else "gpu_diagnostic"
+
+
+def registered_jobs(receipt, jobs, contexts, records, deltas, plan):
+    comparisons = defaultdict(list)
+    for delta in deltas:
+        comparisons[delta["job"]].append(delta)
+    entries = {}
+    for key, job in jobs.items():
+        entry = facts({**plan.get(key, {}), **job}, records.get(key, {}))
+        reference = receipt["terminal_evidence"].get(key)
+        entries[key] = {
+            **contexts[key], **entry,
+            "kind": job["kind"], "condition": job["condition"], "method": job["method"],
+            "phase": job.get("phase"),
+            "dependencies": job["dependencies"],
+            "purpose": {group: PURPOSES[group.split("/")[0]] for group in contexts[key]["groups"]
+                        if group.split("/")[0] in PURPOSES},
+            "treatment": TREATMENTS.get(job["method"]),
+            "evidence_scope": evidence_scope(job, entry),
+            "evidence": reference,
+            "comparisons": comparisons[key],
+        }
+    for entry in entries.values():
+        parents = [key for key in entry["dependencies"] if entries.get(key, {}).get("kind") == "train"]
+        if entry["kind"] != "train" and len(parents) == 1:
+            train = entries[parents[0]]
+            entry["training_context"] = {key: train.get(key) for key in (
+                "budget", "initialization", "effective_loader", "actual", "training_protocol", "scheduler", "evidence")}
+    return entries
 
 
 def recent_training_window(rows, batch):
@@ -414,6 +512,29 @@ def active_gpu_jobs(jobs):
     return {"jobs": active, "activity": "mixed" if len(by_kind) > 1 else (by_kind[0] if by_kind else None)}
 
 
+def historical_index(root):
+    result = {}
+    for key, (group, evidence, scope) in HISTORICAL.items():
+        base = Path("records/experiments") / key
+        row = {"directions": group.split("/"), "evidence_type": evidence, "scope": scope,
+               "record": (base / "README.md").as_posix(), "artifacts": {}}
+        for name in ("reported_results.json", "summary.json", "preflight.json", "comparison.csv", "per_class.csv"):
+            path = base / name
+            if (root / path).is_file():
+                row["artifacts"][name] = path.as_posix()
+        reported = row["artifacts"].get("reported_results.json")
+        if reported:
+            payload = read_json(root / reported)
+            row["protocol"] = payload.get("protocol")
+            row["reported_source_commit"] = (payload.get("reported_source_commit_prefix")
+                                             or payload.get("reported_source_commit_prefix_from_first_update_receipt"))
+            row["reported_rows"] = {field: payload[field] for field in (
+                "results", "normal_input_results", "missing_camera_results", "pixel_shift_results",
+                "medium_results", "failures", "blocked_jobs") if field in payload}
+        result[key] = row
+    return result
+
+
 def build_index(root, inbox, run_id, phase, snapshot=None):
     stages, planned, pending = plan_index(root)
     source = snapshots(inbox, run_id)
@@ -444,12 +565,8 @@ def build_index(root, inbox, run_id, phase, snapshot=None):
                                                                  for number in RESEARCH},
             "stages": stages, "job_directions": by_direction, "planned_checks": checks,
             "unimodal_reuse": UNIMODAL_REUSE,
-            "historical_evidence": {key: {"directions": group.split("/"), "evidence_type": evidence, "scope": scope,
-                                         "record": f"records/experiments/{key}/README.md"}
-                                    for key, (group, evidence, scope) in HISTORICAL.items()},
-            "jobs": {key: {**contexts[key], **facts(job, records.get(key, {})),
-                           "kind": job["kind"], "condition": job["condition"], "method": job["method"],
-                           "evidence": receipt["terminal_evidence"].get(key)} for key, job in jobs.items()},
+            "historical_evidence": historical_index(root),
+            "jobs": registered_jobs(receipt, jobs, contexts, records, deltas, planned[phase]),
             "matched_deltas": deltas, "comparison_gaps": gaps,
             "plan_difference": plan_difference(jobs, planned[phase], pending[phase], receipt),
             "diagnostic_receipts": sorted(key for key, job in jobs.items() if job["kind"] in DIAGNOSTICS
@@ -468,15 +585,39 @@ def build_index(root, inbox, run_id, phase, snapshot=None):
                          "snapshot": row[1].relative_to(inbox).as_posix()} for row in source]}
 
 
+def write_result_table(index, output):
+    """Export one row per evidenced terminal job without duplicating pending inventory."""
+    fields = ("job_id", "kind", "phase", "groups", "directions", "condition", "method", "queue_status", "evidence_scope",
+              "purpose", "treatment", "dependencies", "budget", "initialization", "effective_loader",
+              "actual", "scheduler", "test_augmentation", "evaluation_condition", "ordered_frame_count",
+              "evaluation_protocol", "miou_pct", "macc_pct", "oa_pct", "metrics", "comparisons",
+              "resource_metrics", "resources", "failure_category", "source_snapshot", "upstream_sha", "evidence")
+    with output.open("x", newline="", encoding="utf-8-sig") as stream:
+        writer = csv.DictWriter(stream, fields, lineterminator="\n")
+        writer.writeheader()
+        for key, entry in index["jobs"].items():
+            if not entry["evidence"]:
+                continue
+            data = {**(entry.get("training_context") or {}), **entry, "job_id": key}
+            data.update({key: entry.get("metrics", {}).get(key) for key in ("miou_pct", "macc_pct", "oa_pct")})
+            writer.writerow({field: json.dumps(value, ensure_ascii=False, allow_nan=False)
+                             if isinstance(value, (dict, list)) else value
+                             for field in fields if (value := data.get(field)) is not None})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--phase", choices=(4, 5), type=int, default=4)
     parser.add_argument("--snapshot", help="Select a stable snapshot directory by name (default: latest)")
     parser.add_argument("--inbox", type=Path, default=ROOT / "records/server_uploads")
+    parser.add_argument("--csv", type=Path, help="Write the evidenced terminal rows to a fresh UTF-8 CSV")
     args = parser.parse_args()
-    print(json.dumps(build_index(ROOT, args.inbox.resolve(strict=True), args.run_id, args.phase, args.snapshot),
-                     indent=2, ensure_ascii=True, allow_nan=False))
+    result = build_index(ROOT, args.inbox.resolve(strict=True), args.run_id, args.phase, args.snapshot)
+    if args.csv:
+        write_result_table(result, args.csv)
+    else:
+        print(json.dumps(result, indent=2, ensure_ascii=True, allow_nan=False))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Read-only inventory of missing resources named in one Phase 4 receipt."""
+"""Read-only inventory of frozen dependencies and configured dataset entry points."""
 import argparse
 import json
 from pathlib import Path
@@ -20,6 +20,9 @@ PINS = {
     "loftup_repo": "0751a9b3cf7d5d4d1be181abc6f44fe3f43c77d8",
 }
 FIELD = re.compile(r"\b[a-z][a-z0-9_]*_(?:repo|commit|weight|predictions|root)\b")
+CORE = ("ditr_root", "expected_upstream_commit", "config", "weight", "hf_cache", "data_root", "info",
+        "semantickitti_root", "semantickitti_color_root", "semanticstf_root")
+DITR_PIN = "f66d1dadb82e97ded7750567a043e4783305b01c"
 
 
 def frozen_gaps(progress):
@@ -45,7 +48,7 @@ def check(key, paths):
     if not value:
         return {"status": "unset"}
     if key.endswith("_commit"):
-        expected = PINS.get(key.removesuffix("_commit") + "_repo")
+        expected = DITR_PIN if key == "expected_upstream_commit" else PINS.get(key.removesuffix("_commit") + "_repo")
         valid = isinstance(value, str) and bool(re.fullmatch("[0-9a-f]{40}", value))
         return {"status": "configured" if valid and (expected is None or value == expected) else "pin_mismatch",
                 "configured_commit": value, "reviewed_commit": expected}
@@ -54,14 +57,14 @@ def check(key, paths):
     path = Path(value)
     if not path.is_absolute():
         return {"status": "requires_absolute_path"}
-    if key.endswith("_weight"):
+    if key.endswith("_weight") or key in {"config", "weight", "info"}:
         return {"status": "file_present", "name": path.name, "bytes": path.stat().st_size} if (
             path.is_file() and path.stat().st_size > 0) else {"status": "missing_or_empty_file"}
     if not path.is_dir():
         return {"status": "missing_directory"}
-    if key.endswith("_repo"):
-        pin = paths.get(key.removesuffix("_repo") + "_commit")
-        expected = PINS.get(key)
+    if key.endswith("_repo") or key == "ditr_root":
+        pin = paths.get("expected_upstream_commit" if key == "ditr_root" else key.removesuffix("_repo") + "_commit")
+        expected = DITR_PIN if key == "ditr_root" else PINS.get(key)
         try:
             if Path(git(path, "rev-parse", "--show-toplevel")).resolve() != path.resolve():
                 return {"status": "not_git_worktree_root"}
@@ -88,7 +91,27 @@ def check(key, paths):
             return {"status": "val_manifest_or_calibration_invalid"}
         return {"status": "val_manifest_and_first_point_paths_checked", "validation_frames": len(tokens),
                 "rgb_contents": "not decoded"}
-    return {"status": "directory_present", "contains_prediction_files": next(path.glob("*_pred.npy"), None) is not None}
+    if key == "data_root":
+        checked = {name: (path / name).is_dir() for name in
+                   ("info", "raw/samples/LIDAR_TOP", "raw/samples/CAM_FRONT", "raw/lidarseg/v1.0-trainval")}
+        checked["train_info"] = (path / "info/nuscenes_infos_10sweeps_train.pkl").is_file()
+        return {"status": "layout_checked" if all(checked.values()) else "standard_paths_missing",
+                "standard_paths": checked}
+    if key in {"semantickitti_root", "semantickitti_color_root"}:
+        from pointcloud_lab.semantic_kitti import sequences
+
+        try:
+            sequence = sequences(path) / "08"
+            expected = ("velodyne", "labels", "calib.txt") if key == "semantickitti_root" else ("image_2",)
+            checked = {item: (sequence / item).exists() for item in expected}
+        except (OSError, ValueError):
+            return {"status": "sequences_directory_missing"}
+        return {"status": "validation_layout_checked" if all(checked.values()) else "validation_layout_incomplete",
+                "sequence_08": checked}
+    if key.endswith("_predictions"):
+        return {"status": "directory_present",
+                "contains_prediction_files": next(path.glob("*_pred.npy"), None) is not None}
+    return {"status": "directory_present"}
 
 
 def main():
@@ -104,7 +127,8 @@ def main():
                         if not any(use["group"] == group for rows in gaps.values() for use in rows))
     print(json.dumps({"run_id": progress["run_id"], "observed_at": progress["observed_at"],
                       "scope": "receipt and local filesystem only; no CUDA, imports of external models or downloads",
-                      "resources": result, "pending_without_explicit_resource_fields": unresolved},
+                      "resources": result, "dataset_and_runtime": {key: check(key, paths) for key in CORE},
+                      "pending_without_explicit_resource_fields": unresolved},
                      ensure_ascii=False, indent=2))
 
 

@@ -743,9 +743,9 @@ def run(args, suite):
     else:
         paths = read_json(args.paths)
         protocols, jobs, pending = expand(suite, campaign.ROOT, output, args.group, paths, args.method)
-        if phase5 and any(job["kind"] != "cpu_diag" for job in jobs):
+        if (phase5 or suite.get("requires_prior_run")) and any(job["kind"] != "cpu_diag" for job in jobs):
             if not args.after:
-                raise ValueError("Phase 5 GPU dispatch requires --after with the previous project GPU run")
+                raise ValueError("GPU dispatch requires --after with the previous project GPU run")
             prior = Path(args.after).resolve(strict=True)
             campaign.validate_server_output(prior)
             if output.is_relative_to(prior):
@@ -761,6 +761,9 @@ def run(args, suite):
                 job["archive_paired_predictions"] = True
         stf_coverage_only = all(job.get("dataset") == "semanticstf" and job["kind"] == "cpu_diag" for job in jobs)
         tokens = [] if stf_coverage_only else [str(row["lidar_token"]) for row in load_infos(paths["info"])]
+        if (expected := suite.get("validation_frames")) is not None and (len(tokens) != expected
+                                                                          or len(set(tokens)) != expected):
+            raise ValueError(f"This suite requires {expected} distinct validation frames")
         external = None
         if any(job.get("condition") == "stf_val" for job in jobs):
             from .semanticstf import validation_tokens
@@ -819,8 +822,9 @@ def run(args, suite):
                     if resumed:
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                         campaign.atomic_json(output / "resources/pause.json", resumed)
-                if any(job["status"] == "pending" and
-                       (job["kind"] == "train" or job.get("diagnostic") == "het_eval") for job in jobs):
+                if suite.get("reuse_prior_runs", True) and any(
+                        job["status"] == "pending" and
+                        (job["kind"] == "train" or job.get("diagnostic") == "het_eval") for job in jobs):
                     reused = reuse_registered(output, selection["after"], jobs, paths, tokens, SERVER_RUNS)
                     campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                     campaign.atomic_json(output / "reuse.json", reused)

@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 configs/paths.local.json
 .gpu01.controller.lock
+.gpu[01].diagnostic.lock
 runs/
 external/
 data/

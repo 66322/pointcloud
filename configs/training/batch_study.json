@@ -1,0 +1,12 @@
+{
+  "id": "STUDY-BATCH-DITR",
+  "batches": [6, 8, 12, 16, 18, 24],
+  "reference_job": "EXP-L1__screen_control_train",
+  "reference_config": "configs/training/proposal_20261126.json",
+  "workers": 8,
+  "prefetch_factor": 2,
+  "warmup_steps": 40,
+  "measured_steps": 120,
+  "accuracy_epochs": 10,
+  "accuracy_cameras": [3, 1, 0]
+}

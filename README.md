@@ -1,6 +1,6 @@
-# 点云论文 · DITR 实验记录
+# 点云与图像语义分割 · 硕士论文研究
 
-本项目从冻结 DINOv2 图像特征注入 PTv3 的 DITR 出发，考察视觉信息能否提高 nuScenes-lidarseg 的三维逐点分割精度。两台电脑和服务器以 GitHub `main` 同步研究计划、代码和轻量结果。
+项目以 nuScenes-lidarseg 三维逐点分割为主基准。DITR（DINOv2 + PTv3）是主要对照之一，独立纯点网络、自主融合结构、分支改进和跨领域迁移均可发展为论文方法。硕士论文以清楚的问题、可验证的改进和充分的直接对照为目标，SOTA 作为外部参照。总体、逐类、小目标、边界、缺图、跨库或效率上的收益与代价共同决定方向。两台电脑和服务器以 GitHub `main` 同步计划、代码和轻量结果。
 
 | 要做的事 | 从这里开始 |
 |---|---|
@@ -9,13 +9,14 @@
 | 看本轮问题、对照和证据 | [基于 DITR 的实验计划](docs/research/20261126_proposal_experiments.md) · [论文与代码的数据流](docs/BASELINE_AND_DATAFLOW.md) · [异构传感器调研](docs/research/sensor_heterogeneity_202611/README.md) · [Phase 5 实验协议](docs/research/sensor_heterogeneity_202611/PHASE5.md) · [2025–2026 自主基线专项](docs/research/autonomous_baseline_202612/README.md) |
 | 运行或预览 | [双卡运行手册](docs/PROPOSAL_RUNBOOK.md) · [正常六路默认配置](configs/training/proposal_20261126.json) |
 | 独立分析训练及评测吞吐 | [DITR 性能诊断执行手册](docs/DITR_PERFORMANCE_RUNBOOK.md) |
+| 第一波结束后评估更大 Batch Size | [Batch Size 专项](docs/BATCH_STUDY_RUNBOOK.md) |
 | 找旧实验、失败和逐类结果 | [路线索引](docs/EXPERIMENT_MATRIX.md) · [11 月 8 日五组十轮](docs/RESOURCE_EXPERIMENT_RUNBOOK.md) · [实验回执目录](records/experiments/README.md) |
 | 服务器直接上传结果 | [服务器实验结果收件箱](records/server_uploads/README.md) |
 | 换电脑、同步回执 | [GitHub 同步约定](docs/GITHUB_SYNC.md) |
 
 ## 当前安排
 
-默认使用一个共同种子 20261101，比较正常六路输入时的原 DITR 与有效视角均值，各十轮，每个最终权重评一次完整 6,019 帧。已有两轮结果和匹配的服务器产物优先使用。需要一起跑旧路线时，可选合并队列加入原来的四种 dropout，共享同一个 control。局部对应有独立的两轮筛查；质量门控、时序补偿、蒸馏和跨库泛化根据先期证据安排。三个开题想法各自接受检验。
+第一波继续按冻结的 Batch 6 和单种子 20261101 运行，正式验证使用完整 6,019 帧。最新仓库回执与逐项分析见下方批次报告。下一批先准备有效池化首步和独立纯点对照，Batch Size 专项等第一波自然结束。融合位置、图像特征、时序、蒸馏与跨库候选按匹配证据调整顺序。 [阶段结果](records/experiments/phase4_full_20261130_r01/README.md) · [正确性审查](records/analyses/phase4_code_review_20261130.md#2026-12-03-源码复核与修复)
 
 | 已有观察 | 可比较的数值 |
 |---|---:|
