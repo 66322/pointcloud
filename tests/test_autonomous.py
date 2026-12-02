@@ -13,7 +13,7 @@ from pointcloud_lab.autonomous import DualExpert, UnifiedSample, install_sparse_
 from pointcloud_lab.common import read_json
 from pointcloud_lab.phase4_campaign import command, expand, het_variants
 from pointcloud_lab.training_models import install_treatment
-from pointcloud_lab.unified_runner import mock_ditr
+from pointcloud_lab.unified_runner import mock_ditr, verify_update
 from test_validity import SOURCE, upstream_classes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -111,6 +111,51 @@ class AutonomousTest(unittest.TestCase):
         inputs = data(0)
         torch.testing.assert_close(models[0](inputs)["seg_logits"], models[1](inputs)["seg_logits"], rtol=0, atol=0)
         self.assertEqual(models[1](data(2))["seg_logits"].shape, (8, 16))
+        point_only = models[0].train()
+        self.assertFalse(point_only.backbone.img_enc.training)
+        self.assertEqual(list(point_only.backbone.img_enc.parameters()), [])
+        optimizer = torch.optim.SGD(point_only.parameters(), lr=.01)
+        result = verify_update(point_only, inputs, optimizer, require_point_update=True)
+        self.assertTrue(result["point_head_updated"])
+        self.assertTrue(result["point_backbone_gradient_nonzero"])
+        frozen_step = torch.optim.SGD(point_only.parameters(), lr=0.)
+        with self.assertRaisesRegex(RuntimeError, "did not receive nonzero gradients and update|did not update the semantic head"):
+            verify_update(point_only, inputs, frozen_step, require_point_update=True)
+
+    def test_fresh_ptv3_filters_visual_fields_before_point_backbone(self):
+        build, api = mock_ditr()
+        model = build()
+        install_treatment(model, api, "b9_fresh_lidar", PROTOCOL, reloading=True)
+        model.train()
+        seen = []
+        embed = model.backbone.embedding
+
+        def observe(points):
+            seen.append(set(points))
+            return embed(points)
+
+        batch = dict(data(1), image_feat=torch.full((8, 8), float("nan")))
+        with patch.object(model.backbone, "embedding", side_effect=observe):
+            model(batch)["loss"].backward()
+        self.assertFalse(model.backbone.img_enc.training)
+        self.assertTrue(seen)
+        self.assertFalse(any(key.startswith("image") for key in seen[0]))
+        self.assertTrue(torch.isfinite(model.seg_head.weight.grad).all())
+
+    def test_full_pure_point_queue_requires_both_arms_and_registers_original_point_tta(self):
+        suite = read_json(ROOT / "configs/training/phase5_heterogeneous_suite.json")
+        group = "STAGE2-PT-01-FULL"
+        protocols, jobs, pending = expand(suite, ROOT, ROOT / "unused", [group], method="autonomy_lite_only")
+        self.assertEqual(pending, {})
+        self.assertEqual(Counter(job["kind"] for job in jobs), {"train": 2, "eval": 2})
+        self.assertEqual({(p["epochs"], p["batch_size"], p["seed"]) for p in protocols.values()},
+                         {(50, 6, 20261101)})
+        self.assertTrue(all(job["condition"] == "point_only" and not job.get("single_augmentation")
+                            for job in jobs if job["kind"] == "eval"))
+        with patch("pointcloud_lab.phase4_campaign.missing_het_inputs", return_value=[]):
+            _, blocked, pending = expand(suite, ROOT, ROOT / "unused", [group], resources={}, allow_blocked=True)
+        self.assertEqual(blocked, [])
+        self.assertIn("autonomy_lite_only", pending[group])
 
     def test_query_sparse_matches_dense_and_geometry_rejects_far_returns(self):
         _, api = mock_ditr()

@@ -72,11 +72,14 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                     continue
                 spec = read_json(root / stage["config"])
                 if "epochs" in stage:
-                    spec = dict(spec, epochs=stage["epochs"])
+                    spec = dict(spec, epochs=stage["epochs"], id=stage.get("protocol_id", spec["id"]))
                 variants, missing = het_variants(stage, method, resources)
                 if missing:
                     pending[stage_id] = missing
-                if stage_id == "STAGE5-ARCH-STF" and missing.get("stf_val"):
+                if (stage_id == "STAGE5-ARCH-STF" and missing.get("stf_val")) or (
+                        stage.get("require_complete_pairs") and (missing or len(variants) < 2)):
+                    if not missing and variants:
+                        pending[stage_id] = "充分训练须选择完整直接对照"
                     continue
                 batch, cohort, ids = het_training_jobs(
                     stage_id, spec, output, variants, named_nodes,

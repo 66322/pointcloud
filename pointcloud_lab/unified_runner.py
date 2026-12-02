@@ -155,13 +155,17 @@ def read_protocol(path):
     return validate_protocol(payload.get("screen_protocol", payload))
 
 
-def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", amp=False, steps=1):
+def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", amp=False, steps=1,
+                  require_point_update=False):
     import torch
     from .training_models import after_treatment_update, backward_treatment
 
     groups = [p for name, p in model.named_parameters() if p.requires_grad and (
         "lab_phase4." in name or "lab_fusion." in name or "lab_point_gate." in name or "lab_missing_token" in name
         or name.startswith("backbone.img_enc."))]
+    head = model.seg_head.weight if require_point_update else None
+    if head is not None:
+        groups.append(head)
     parameters = {id(p) for group in optimizer.param_groups for p in group["params"]}
     if any(id(p) not in parameters for p in groups):
         raise RuntimeError("New trainable parameters are missing from the optimizer")
@@ -183,6 +187,9 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
         if any(p.grad is not None for p in model.parameters() if not p.requires_grad):
             raise RuntimeError("A frozen parameter received gradients")
         connected |= any(p.grad is not None and bool(p.grad.abs().amax() > 0) for p in groups)
+        if head is not None and (head.grad is None or not head.grad.any() or not any(
+                p.grad is not None and bool(p.grad.any()) for p in model.backbone.parameters())):
+            raise RuntimeError("Point-only smoke did not produce nonzero backbone and head gradients")
         if scaler:
             scaler.step(optimizer)
             scaler.update()
@@ -192,7 +199,12 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
     changed = sum(not torch.equal(previous, p.detach()) for previous, p in zip(before, groups))
     if groups and not (connected and changed):
         raise RuntimeError("New trainable parameters did not receive nonzero gradients and update")
-    return {"loss": float(loss.detach()), "updated_tensors": changed, "new_trainable_tensors": len(groups)}
+    evidence = {"loss": float(loss.detach()), "updated_tensors": changed, "new_trainable_tensors": len(groups)}
+    if head is not None:
+        if torch.equal(before[-1], head.detach()):
+            raise RuntimeError("Point-only smoke did not update the semantic head")
+        evidence.update(point_backbone_gradient_nonzero=True, point_head_updated=True)
+    return evidence
 
 
 def predictions(model, data, *, amp=False):
@@ -283,7 +295,8 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
     teacher_head = model.lab_phase4["teacher_head"] if method in {
         "b19_fixed_slkd", "b19_ema_slkd", "b19_selective_ema_slkd"} else None
     teacher_before = teacher_head.weight.detach().clone() if teacher_head is not None else None
-    result = verify_update(model, data, opt, device=dev.type, steps=1 if matched_small else 3)
+    result = verify_update(model, data, opt, device=dev.type, steps=1 if matched_small else 3,
+                           require_point_update=method in {"b9_fresh_lidar", "autonomy_lite_only"})
     if named:
         if torch.equal(student_before, model.seg_head.weight):
             raise RuntimeError("The LiDAR student head did not update")
@@ -426,7 +439,8 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         amp = bool(cfg.enable_amp)
         scaler = torch.amp.GradScaler("cuda") if amp else None
         result = verify_update(model, batch, optimizer, scaler=scaler, device="cuda", amp=amp,
-                               steps=3 if method in PAST_IMAGE_METHODS else 1)
+                               steps=3 if method in PAST_IMAGE_METHODS else 1,
+                               require_point_update=method in {"b9_fresh_lidar", "autonomy_lite_only"})
         state = Path(tmp) / "real.pth"
         torch.save({"state_dict": model.state_dict()}, state)
         if named or proposal or method in POINT_ONLY_METHODS:

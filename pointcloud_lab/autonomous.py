@@ -13,7 +13,7 @@ from .phase4_methods import AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_POINT, AUT
 from .phase4_multimodal import masked_ce, model_result, partial_camera_data, validate_fusion_layers
 from .proposal_model import point_only_unpool
 from .sampling import assign_sampled, point_validity
-from .training_models import frozen_train, run_point_backbone
+from .training_models import freeze_dino, frozen_train, run_point_backbone
 
 
 @dataclass(frozen=True)
@@ -270,6 +270,7 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
         model.add_module("lab_naf", upsampler)
     if method in AUTONOMOUS_POINT:
         backbone.img_enc = nn.Identity()
+        freeze_dino(backbone)
     else:
         point_width, image_width = model.seg_head.in_features, backbone.img_enc.output_channels
         if method in AUTONOMOUS_B:

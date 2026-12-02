@@ -162,7 +162,7 @@ echo "$!" > "runs/_launch/$run/pid"
 
 ### 有效池化首步诊断
 
-`STAGE1-DIAG-05` 复用 RECOVERY 的两轮训练协议与初始化，按服务器回执请求 batch 6、16 workers、prefetch 2，实际资源按共享预算记录。运行包含原 control、valid_pool 和 valid_both 的新旧 Max 后端各一臂。有效池化同臂的唯一区别是视觉 Max 后端。训练从相同种子和数据顺序开始，记录首批的图像、点云、池化和解码输入输出、分类 logits 与损失分量。成功时记录首次实际更新数、AMP 跳步与有限 loss，随即退出。
+`STAGE1-DIAG-05` 复用 RECOVERY 的两轮训练协议与初始化，按服务器回执请求 batch 6、16 workers、prefetch 2，实际资源按共享预算记录。运行包含原 control、valid_pool 和 valid_both 的新旧 Max 后端各一臂。有效池化同臂的唯一区别是视觉 Max 后端。训练从同一随机种子、权重和数据顺序开始。每臂仅尝试首批，记录点云、标签、图像、遮罩和投影的输入指纹，以及分阶段有限性、分类 logits 与 loss。成功需首批前向有限、反向梯度有限并进入点云与语义头、语义头权重实际更新、AMP 未跳步。失败直接退出并保留当前证据。
 
 从 Phase 5 独立检出先预览。仅当前序 GPU 批次终态且此次工作允许执行服务器任务时，从独立输出启动。控制器借用项目 GPU 0/1 共享锁及前序状态。
 
@@ -176,7 +176,39 @@ bash scripts/start_campaign.sh "$run" --plan "$suite" --group STAGE1-DIAG-05 --p
 bash scripts/start_campaign.sh "$run" --plan "$suite" --group STAGE1-DIAG-05 --after "$prior"
 ~~~
 
-用新诊断批次的 `first_update_audit.json`、`first_step_trace.json`、`first_step.json`、`summary.json` 和 `status.json` 对照。单选 `--method valid_pool` 或 `--method valid_both` 时共用 control。诊断输出为有限性、支持计数和更新回执。正式训练需按原 RECOVERY 协议另批推进；先复用匹配的已完成两轮 control，明确三个训练和三个评测中的实际缺项。十轮 `valid_both` 保持先依赖两轮修复证据、十轮另有同预算对照。 [原失败与依赖](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-补充公开纯点云参照及失败日志)
+用新诊断批次的 `first_update_audit.json`、`first_step_trace.json`、`first_step.json`、`summary.json` 和 `status.json` 对照。单选 `--method valid_pool` 或 `--method valid_both` 时共用 control。先确认首批输入指纹一致、control 通过，再读每臂第一异常边界。两组掩码均需覆盖有效和无效位置，`valid_pool` 检查四级池化，`valid_both` 另检查四级投影后遮罩的即时残差。训练态投影 BN 仍用整层输入。本次诊断无无效点样本时，隔离证据不足。若仅旧臂失败且首个异常位于目标归约附近，可支持 CSR 边界假设。若新旧均通过、共同失败或指纹不一致，先核实复现条件及最早失败阶段。两轮稳定性与指标使用独立 Phase 5 新队列，优先复用匹配的既有 control。十轮 `valid_both` 继续依赖两轮修复证据及十轮匹配对照。 [原失败与依赖](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-补充公开纯点云参照及失败日志)
+
+### 纯点云两轮与充分训练
+
+两臂的输入都是 nuScenes-lidarseg 16 类、XYZ+强度，使用相同 train/val 划分、点增强、seed 20261101 和 Batch 6。短训选择现有 `STAGE2-PT-01` 的两臂，比两轮预算和全量 val 原点 single-augmentation 结果，保留单个几何增强的全部点分片。50 轮是后续可选预算，按相同完整原点 TTA 成对评测。两组都是从零初始化。作者公开权重、DITR 继承和训练期图像教师分别登记。 [执行程度与血缘核查](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md)
+
+本地或独立检出只读审计。省略 `--paths` 可只核对冻结字段，无需目标机器的配置文件。
+
+~~~bash
+receipt=records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/progress.json
+python -m scripts.audit_frozen_resources --progress "$receipt" --paths configs/paths.local.json
+suite=configs/training/phase5_heterogeneous_suite.json
+bash scripts/start_campaign.sh phase5_pure_point_2ep_r01 --plan "$suite" \
+  --group STAGE2-PT-01 --method autonomy_lite_only --preview --preview-details
+bash scripts/start_campaign.sh phase5_pure_point_50ep_r01 --plan "$suite" \
+  --group STAGE2-PT-01-FULL --method autonomy_lite_only --preview --preview-details
+~~~
+
+获准使用 GPU 且前序批次已终态后，在独立 `/home/jovyan/zzx/pointcloud_phase5` 用以下命令逐项验证。`prior` 必须指实际前序项目批次，若已有独立诊断应更新为该批次。LitePT 源码与算子预检沿用下节固定版本说明。
+
+~~~bash
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+python -m pointcloud_lab.unified_runner --mode real_litept_backbone \
+  --paths configs/paths.local.json --gpu 0 --after "$prior" \
+  --out "$PWD/runs/litept_s_ops_r01"
+for method in b9_fresh_lidar autonomy_lite_only; do
+  python -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
+    --paths configs/paths.local.json --protocol configs/training/phase5_autonomous_training.json \
+    --method "$method" --gpu 0 --after "$prior" --out "$PWD/runs/${method}_smoke_r01" || break
+done
+~~~
+
+真帧回执需含有限 loss、点主干有效梯度、语义头更新及严格重载。复核冒烟与资源后将对应短训预览的 `--preview --preview-details` 替换为 `--after "$prior"`。LitePT 尚未就绪时，可改用 `--method b9_fresh_lidar` 单独验证 PTv3 就绪；此时没有主干比较结果。两臂两轮全部训练和评测完成、实际有效更新和保留权重核对后，再单独批准 50 轮预览所示队列并更新 `prior`。后者缺任何一臂时显示整组待补。
 
 ### 自主基础网络实验
 

@@ -208,17 +208,20 @@ def main():
         policy = install_treatment(model, image_module, args.method, protocol,
                                    resources=paths, reloading=args.resume, teacher_training=distilling)
         if args.audit_first_update:
-            from .first_update import trace_first_forward
+            from .first_update import first_batch_fingerprint, first_update_failure, trace_first_forward
 
             backend = "csr" if args.method == "control" or args.legacy_visual_csr else "torch.scatter_reduce"
             if args.legacy_visual_csr:
                 for layer in model.backbone.modules():
                     if isinstance(layer, image_module.SerializedPooling):
                         layer.lab_legacy_visual_csr = True
-            write_json(output / "first_update_audit.json", {
+            audit_path = output / "first_update_audit.json"
+            first_audit = {
                 "method": args.method, "visual_max_backend": backend,
                 "amp": bool(cfg.enable_amp), "initial_seed": protocol["seed"],
-            })
+                "attempt": 1, "backward_observed": False,
+            }
+            write_json(audit_path, first_audit)
         weights_path = output / "model/model_last.pth"
         resume_path = output / "model/model_resume.pth" if args.split_checkpoint else weights_path
         resume_checkpoint = load_full_state(model, resume_path) if args.resume else None
@@ -363,6 +366,9 @@ def main():
                     loaded_frames += protocol["batch_size"]
                     step_points = len(batch["coord"])
                     processed_points += step_points
+                    if args.audit_first_update:
+                        first_audit["input_fingerprint"] = first_batch_fingerprint(batch)
+                        write_json(audit_path, first_audit)
                     profiling = 20 <= attempts - resumed_attempts < 20 + protocol.get("profile_steps", 0)
                     if profiling:
                         events = [torch.cuda.Event(enable_timing=True) for _ in range(5)]
@@ -381,15 +387,24 @@ def main():
                         phase_profile.active = profiling
                     trace = (trace_first_forward(model, image_module, batch, output)
                              if args.audit_first_update and attempts == 0 else nullcontext())
-                    with perf.scope("forward", points=step_points), trace, torch.autocast("cuda", enabled=cfg.enable_amp):
+                    with perf.scope("forward", points=step_points), trace as first_forward, torch.autocast("cuda", enabled=cfg.enable_amp):
                         result = model(batch)
                         loss = result["loss"]
                     if phase_profile:
                         phase_profile.active = False
                     if profiling:
                         events[2].record()
-                    if not checked and not torch.isfinite(loss.detach()):
-                        raise RuntimeError("Non-finite first training loss")
+                    if not checked:
+                        finite_loss = bool(torch.isfinite(loss.detach()))
+                        if args.audit_first_update:
+                            first_audit.update(
+                                finite_loss=finite_loss,
+                                first_forward_finite=first_forward["first_nonfinite_boundary"] is None,
+                                first_nonfinite_boundary=first_forward["first_nonfinite_boundary"],
+                                visual_boundaries=first_forward["visual_boundaries"])
+                            write_json(audit_path, first_audit)
+                        if not finite_loss:
+                            raise RuntimeError("Non-finite first training loss")
                     with perf.scope("backward", points=step_points):
                         backward_treatment(model, result, scaler)
                     if scaler:
@@ -408,6 +423,18 @@ def main():
                             raise RuntimeError("Trainable vision adaptation is disconnected from the task")
                         trainable_grads = [p.grad for p in model.parameters() if p.requires_grad and p.grad is not None]
                         finite = bool(trainable_grads) and all(bool(torch.isfinite(g).all()) for g in trainable_grads)
+                        if args.audit_first_update:
+                            head = model.seg_head.weight
+                            head_before = head.detach().clone()
+                            first_audit.update(
+                                backward_observed=True, finite_unscaled_gradients=finite,
+                                unscaled_gradient_tensors=len(trainable_grads),
+                                point_backbone_gradient=any(
+                                    p.grad is not None and bool(p.grad.detach().any())
+                                    for name, p in model.backbone.named_parameters()
+                                    if not name.startswith("img_enc.") and ".proj_image_feat." not in name),
+                                head_gradient_nonzero=head.grad is not None and bool(head.grad.detach().ne(0).any()))
+                            write_json(audit_path, first_audit)
                         if args.method == "gate" and not any(
                             p.grad is not None for name, p in model.named_parameters() if "lab_gate" in name
                         ):
@@ -443,6 +470,16 @@ def main():
                             scheduler.step()
                         updates += 1
                     attempts += 1
+                    if args.audit_first_update:
+                        first_audit.update(first_attempt_updated=bool(successful),
+                                           segmentation_head_changed=not torch.equal(head_before, head.detach()),
+                                           amp_scale_before=before_scale if scaler else None,
+                                           amp_scale_after=scaler.get_scale() if scaler else None)
+                        failure = first_update_failure(first_audit)
+                        first_audit["failure"] = failure
+                        write_json(audit_path, first_audit)
+                        if failure:
+                            raise RuntimeError(failure)
                     if profiling:
                         events[4].record()
                         profile_events.append(events)

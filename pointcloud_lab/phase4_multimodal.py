@@ -231,12 +231,11 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
             layer.proj_image_feat = nn.Identity()
             layer.forward = MethodType(point_only_unpool, layer)
         def lidar_only(self, data):
-            if method not in LIDAR_DISTILL_METHODS:
-                point = run_point_backbone(backbone, api.Point, data)
-                return model_result(self, self.seg_head(point.feat), data)
             payload = {key: data[key] for key in ("coord", "grid_coord", "feat", "offset")}
             point_features = run_point_backbone(backbone, api.Point, payload).feat
             logits = self.seg_head(point_features)
+            if method not in LIDAR_DISTILL_METHODS:
+                return model_result(self, logits, data)
             extra = None
             if self.training and "segment" in data:
                 if teacher_encoder is None:

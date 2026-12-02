@@ -156,6 +156,25 @@ class ValidityTests(unittest.TestCase):
         torch.testing.assert_close(actual.image_feat, expected.image_feat, rtol=0, atol=0)
         self.assertTrue(torch.equal(rng, torch.get_rng_state()))
 
+    def test_first_step_trace_observes_actual_pool_and_post_projection_mask(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from pointcloud_lab.first_update import trace_first_forward
+
+        self.install("valid_both")
+        point = self.inputs()
+        with TemporaryDirectory() as directory:
+            with trace_first_forward(self.model, self.module, point, Path(directory)) as audit:
+                coarse = self.model.backbone.pools[0](point)
+                self.model.backbone.ups[0](coarse)
+        for key in ("masked_pool", "post_projection_mask"):
+            rows = audit["visual_boundaries"][key]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["unexpected_nonzero_rows"], 0)
+            self.assertGreater(rows[0]["unobserved_rows"], 0)
+            self.assertGreater(rows[0]["observed_rows"], 0)
+        self.assertFalse(hasattr(self.model.backbone.pools[0], "_lab_trace_visual"))
+
     def test_post_projection_mask_removes_bias_and_multi_level_support_survives(self):
         import torch
         self.install("valid_both")

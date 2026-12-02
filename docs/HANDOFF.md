@@ -1,5 +1,12 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-02 21:00:54 冻结回执与自主基线接续
+
+- 同步起点 `51ed4c0`。Phase 4 快照为 **104 完成、2 运行、583 等待、2 失败、4 阻塞**。运行项是 Gate 和 Center Select 的十轮 clean 评测，两臂训练已完成，clean 指标待正式回执。本轮仅做本地研究接续，服务器性能诊断暂缓。 [冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/progress.json) · [批次分析](../records/experiments/phase4_full_20261130_r01/README.md)
+- 纯 PTv3 点主干现只接收坐标、体素坐标、点属性及偏移。纯 LitePT-S 修复空视觉编码器在 `train()` 后违反冻结审计的问题。两个从零臂先复用 `STAGE2-PT-01` 两轮短训。两轮真实结果和更新回执通过后，才考虑可选 `STAGE2-PT-01-FULL` 的 50 轮配对和完整 TTA。公开权重、DITR 继承与图像蒸馏有各自初始化条目。
+- `STAGE1-DIAG-05` 保持原五臂，记录真实首批指纹、首次前反向和尝试更新、有限梯度及受遮罩的实际边界。不接受 AMP 跳步后的替代更新。旧失败、依赖与原件照存。待项目许可运行独立诊断后，核对 control、同臂指纹和历史 CSR 对照。
+- 本地 Windows CPU / Torch 2.5.1 共 247 项，241 通过、6 跳过。已检查作者源码接口和静态预览。未做服务器 CUDA 或新正式科研评测。资源审读脚本从快照提取 30 个配置字段及 8 个设计依赖项。A/B/C 保留各自对照，C-Fast 等官方 LitePT 算子与真实适配。 [成熟度与资源](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) · [后续执行手册](PROPOSAL_RUNBOOK.md#纯点云两轮与充分训练)
+
 ## 2026-12-02 Gate 吞吐 r02：命名空间包审计
 
 - 服务器真实 PyTorch 2.5.1 环境的 8 项来源专项测试通过。r02 再次成功构建 28130 帧、16 workers/prefetch2，动态模块检查已过，但 pointcept.datasets.preprocessing 缺少普通 __file__ 被拒绝，仍未取得吞吐结果。

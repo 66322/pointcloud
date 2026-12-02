@@ -67,6 +67,24 @@ class CompetitiveTest(unittest.TestCase):
         self.assertEqual(model.seg_head._forward_hooks, {})
         self.assertEqual(model.criteria.criteria[0]._forward_hooks, {})
 
+    def test_first_batch_requires_actual_amp_update_and_nonvacuous_visual_isolation(self):
+        from pointcloud_lab.first_update import first_batch_fingerprint, first_update_failure
+
+        observed = {"observed_rows": 2, "unobserved_rows": 1, "unexpected_nonzero_rows": 0}
+        audit = {"method": "valid_both", "finite_loss": True, "first_forward_finite": True,
+                 "finite_unscaled_gradients": True, "point_backbone_gradient": True, "head_gradient_nonzero": True,
+                 "first_attempt_updated": True, "segmentation_head_changed": True,
+                 "visual_boundaries": {"masked_pool": [observed] * 4, "post_projection_mask": [observed] * 4}}
+        self.assertIsNone(first_update_failure(audit))
+        self.assertIn("AMP skipped", first_update_failure(dict(audit, first_attempt_updated=False)))
+        audit["visual_boundaries"]["post_projection_mask"] = [dict(observed, unobserved_rows=0)] * 4
+        self.assertIn("mixed observation support", first_update_failure(audit))
+        audit["visual_boundaries"]["post_projection_mask"] = [dict(observed, unexpected_nonzero_rows=1)] * 4
+        self.assertIn("Visual mask failed", first_update_failure(audit))
+        a = torch.arange(6).reshape(2, 3)
+        self.assertEqual(first_batch_fingerprint({"coord": a}), first_batch_fingerprint({"coord": a.clone()}))
+        self.assertNotEqual(first_batch_fingerprint({"coord": a}), first_batch_fingerprint({"coord": a + 1}))
+
     def test_local_pca_incidence_is_neutral_on_unsupported_geometry(self):
         points = np.array([[.15, .15, .4], [.85, .15, .4], [.15, .85, .4], [.85, .85, .4],
                            [3.7, 2., .2]], dtype=np.float32)

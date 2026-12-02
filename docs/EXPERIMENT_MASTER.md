@@ -1,5 +1,11 @@
 # DITR实验总表
 
+## 2026-12-02 21:00:54 最新 Phase 4 回执与下轮研究
+
+Gate 和 Center Select 的十轮训练均已完成，两个 clean 评测正在运行。该次冻结快照共有 695 项，104 完成、2 运行、583 等待、2 失败、4 阻塞。两项失败仍为 `valid_pool` 和 `valid_both` 两轮训练。clean mIoU 待正式回执。 [批次分析与原始证据](../records/experiments/phase4_full_20261130_r01/README.md)
+
+下一轮先验证独立从零 PTv3/LitePT-S 和有效池化首批。纯点匹配固定相同 nuScenes 划分、点增强、seed 20261101、Batch 6、预算与评价，主变量为点主干。初筛沿用两轮，另备可选 50 轮配对。有效池化固定原两轮协议与权重，主变量为 masked Max 后端，实际仅诊断首批。A/B/C/C-Fast 的局部对照分别留档，架构选择待匹配实验。服务器性能诊断暂缓。 [统一矩阵](EXPERIMENT_MATRIX.md#2026-12-02-独立纯点对照与首步正确性) · [执行与首步门槛](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
+
 ## 2026-12-02 DITR 训练与 TTA 性能诊断
 
 先区分主机同步、动态点云算子、DINO/跨模态采样和评测 TTA 管线。固定完整 nuScenes、兼容原权重、seed 20261101、同方法、Batch 6 和 40 步预热。120–200 步普通吞吐提供直接对照，5–20 步模块、算子和时间线另采。评测固定有序 token、六路及全部 TTA fragments。活动队列保持原设置，专项还没有服务器测量。 [已核查实现、证据与单变量计划](research/ditr_performance_20261202.md) · [独立执行命令](DITR_PERFORMANCE_RUNBOOK.md)

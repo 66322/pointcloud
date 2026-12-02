@@ -93,6 +93,8 @@ def validity_pool_forward(self, point):
             result.image_feat = result.image_feat.masked_fill(~result["lab_image_valid"][:, None], 0)
         else:
             result.image_feat = masked_visual_max(saved, inverse, valid, result["lab_image_valid"])
+        if audit := getattr(self, "_lab_trace_visual", None):
+            audit("masked_pool", result.image_feat, result["lab_image_valid"])
     return result
 
 
@@ -121,6 +123,8 @@ def validity_unpool_forward(self, point):
     point, parent = self.proj(point), self.proj_skip(parent)
     image = self.proj_image_feat(parent.image_feat)
     image = image.masked_fill(~parent["lab_image_valid"][:, None], 0)
+    if audit := getattr(self, "_lab_trace_visual", None):
+        audit("post_projection_mask", image, parent["lab_image_valid"])
     parent.feat = parent.feat + point.feat[inverse] + image
     if self.traceable:
         parent["unpooling_parent"] = point

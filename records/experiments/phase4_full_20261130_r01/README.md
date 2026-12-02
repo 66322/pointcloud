@@ -1,5 +1,20 @@
 # Phase 4 首批十轮结果与诊断回执
 
+## 2026-12-02 21:00:54（北京时间）正式快照
+
+GitHub `51ed4c0` 的快照来自冻结检出 `515432451d4eba5c5e5e1a7a4e6df55680294c42`，计数为 104 完成、2 运行、583 等待、2 失败、4 阻塞。两项运行分别是 `EXP-L-RECOVERY__medium_gate_clean` 和 `EXP-L-RECOVERY__medium_center_select_clean`。 [源回执](../../server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/progress.json)
+
+RECOVERY 用统一预算补齐 Gate 和 Center Select 的十轮训练和 clean 评测，覆盖两种视觉选择机制及后续同预算比较。两训练均为 seed 20261101、Batch 6、16 workers、prefetch 2、AMP，均已达 46,880 次尝试。单种子 clean mIoU、配对差值和逐类结果待各自正式评测。
+
+| 十轮机制 | 完成的有效更新 | AMP 跳步 | clean 评测 |
+|---|---:|---:|---|
+| Gate | 46,861 | 19 | 快照中运行 |
+| Center Select | 46,862 | 18 | 快照中运行 |
+
+[Gate 训练原件](../../server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/jobs/EXP-L-RECOVERY__medium_gate_train.json) · [Center Select 训练原件](../../server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/jobs/EXP-L-RECOVERY__medium_center_select_train.json)
+
+`screen_valid_pool_train` 和 `screen_valid_both_train` 仍是原两项失败。阻塞为两项 screen clean、`medium_valid_both_train` 及其 clean。两训练的 loss 首步非有限，历史 CSR 在空支持组的行为是待验证解释。保留原结果，后续使用 Phase 5 独立短诊断比实际同输入的第一次尝试、前反向和更新，并检查无效边界；训练稳定性与精度再按原两轮预算判定。 [独立短诊断](../../../docs/PROPOSAL_RUNBOOK.md#有效池化首步诊断)
+
 ## 2026-12-02 后续用户轨迹统计（非正式回执）
 
 用户提供每卡最近50个20步窗口：gate 30220/46880、有效更新30207、ETA142.127min；center_select 27740/46880、有效更新27728、ETA161.874min。两卡平均窗口秒/步0.5074765/0.5008390，标准差0.0098068/0.0074615，取数等待0.000376795/0.000353034 s/step（约0.074%/0.070%），batch6 下约11.82/11.98帧/s。CPU affinity 0–223，cpu.max 无输出，CPU/IO/memory PSI avg10/60/300 均为0；实际 cgroup CPU 配额及 loader 生效值仍未知（loader 文件未打印）。nsys、ncu 可执行路径存在，版本及采集权限未验证。GPU0/1 单次利用率95/86%、显存23915/23697MiB、功耗335.83/319W、温度53/46C。精确观测时刻未给出；不视为新结构化回执或 CUDA 根因证据。
