@@ -385,9 +385,10 @@ def queue_summary(job, result):
 
 
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
-                  managed_resources=False, shared_cpu=None):
+                  managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None):
     command_builder = command_builder or job_command
     reporter = reporter or write_reports
+    draining = drain_evals is not None
     by_id, active = {job["id"]: job for job in jobs}, {}
     for job in jobs:
         if job["status"] == "running":
@@ -396,16 +397,18 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 raise ValueError("Saved queue may only own GPU 0 or 1")
             if gpu in active:
                 raise ValueError("Saved queue has multiple active jobs on one GPU")
-            if managed_resources and job.get("command"):
+            if managed_resources and not draining and job.get("command"):
                 from .queue_resources import effective_command
                 effective_command(job, output, list(job["command"]))
-            active[gpu] = (job, AdoptedProcess(job, output if managed_resources else None), None)
+            active[gpu] = (job, AdoptedProcess(job, output if managed_resources or draining else None), None)
     def save():
         atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
         reporter(output, jobs)
     try:
         save()
         while any(job["status"] not in TERMINAL for job in jobs):
+            if observe_jobs is not None:
+                observe_jobs([job for job, _, _ in active.values()])
             for gpu, (job, process, stream) in list(active.items()):
                 code = process.poll()
                 if code is None:
@@ -414,13 +417,17 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     stream.close()
                 result = optional_json(Path(job["output"]) / "summary.json")
                 status = optional_json(Path(job["output"]) / "status.json")
-                if (managed_resources and isinstance(process, AdoptedProcess) and not status
+                if (draining and isinstance(process, AdoptedProcess)
+                        and (not status or status.get("status") not in {"completed", "failed"}
+                             or status.get("status") == "completed" and not result)):
+                    raise RuntimeError(f"No terminal task receipt for {job['id']}; maintenance cannot certify the drain")
+                if (managed_resources and not draining and isinstance(process, AdoptedProcess) and not status
                         and not Path(job["output"]).exists() and not job.get("recovered_unreleased_launch")):
                     job.update(status="pending", recovered_unreleased_launch=True)
                     del active[gpu]
                     save()
                     continue
-                if (isinstance(process, AdoptedProcess) and code != 0 and job["kind"] == "train"
+                if (not draining and isinstance(process, AdoptedProcess) and code != 0 and job["kind"] == "train"
                         and status and status["status"] == "running"
                         and not job.get("resume_checkpoint")
                         and (Path(job["output"]) / "model" /
@@ -429,7 +436,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     del active[gpu]
                     save()
                     continue
-                if (isinstance(process, AdoptedProcess) and code != 0 and job.get("diagnostic") == "ordered_memory"
+                if (not draining and isinstance(process, AdoptedProcess) and code != 0 and job.get("diagnostic") == "ordered_memory"
                         and status and status["status"] == "running" and not job.get("resume_temporal")
                         and (Path(job["output"]) / "temporal_state.npz").is_file()):
                     job.update(status="pending", resume_temporal=True)
@@ -458,13 +465,20 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                             tail = "".join(deque(stream, maxlen=25)).rstrip()
                     job.update(status="failed", error=f"exit={code}; {tail}")
                     print(f"FAILED {job['id']}: independent tasks will continue; {log}", flush=True)
-                job["ended_at"], job["exit_code"] = timestamp(), code
+                if draining and isinstance(process, AdoptedProcess):
+                    job.update(ended_at=status.get("ended_at") or timestamp(), exit_code=None,
+                               exit_code_source="terminal_task_receipt")
+                else:
+                    job["ended_at"], job["exit_code"] = timestamp(), code
                 del active[gpu]
                 save()
             for job in jobs:
-                if job["status"] == "pending" and dependency_state(job, by_id) == "blocked":
+                if ((not draining or job["id"] in drain_evals) and job["status"] == "pending"
+                        and dependency_state(job, by_id) == "blocked"):
                     job.update(status="blocked", error="A required training/validation job failed")
                     save()
+            if draining and not active and all(by_id[key]["status"] in TERMINAL for key in drain_evals):
+                return "maintenance_paused"
             for gpu in ("cpu", "0", "1"):
                 if gpu in active:
                     continue
@@ -474,10 +488,13 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     if len(active) >= slots:
                         continue
                 ready = next((job for job in jobs if job["status"] == "pending"
+                              and (not draining or job["id"] in drain_evals)
                               and (job["kind"] == "cpu_diag") == (gpu == "cpu")
                               and dependency_state(job, by_id) == "ready"), None)
                 if ready is None:
                     continue
+                if draining and Path(ready["output"]).exists():
+                    raise RuntimeError(f"Maintenance will not dispatch an evaluation with existing output: {ready['id']}")
                 try:
                     if gpu != "cpu" and not gpu_idle(gpu):
                         continue
@@ -518,9 +535,9 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     env = {"env": dict(os.environ, CUDA_VISIBLE_DEVICES="")} if gpu == "cpu" else {}
                     launch_options = dict(cwd=output / "code", stdout=stream, stderr=subprocess.STDOUT,
                                           stdin=subprocess.DEVNULL, **env)
-                    with launch_gate(command, managed_resources, launch_options) as (process, release):
+                    with launch_gate(command, managed_resources or draining, launch_options) as (process, release):
                         ready.update(status="running", pid=process.pid, started_at=timestamp(), command=command)
-                        if managed_resources:
+                        if managed_resources or draining:
                             from .queue_resources import proc_identity
 
                             ready["process_identity"] = proc_identity(process.pid)
@@ -528,7 +545,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                         save()
                         release()
                 except OSError as error:
-                    if gpu in active:
+                    if gpu in active or draining:
                         raise
                     stream.close()
                     ready.update(status="failed", error=str(error), ended_at=timestamp())
@@ -549,6 +566,8 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
         for _, _, stream in active.values():
             if stream is not None:
                 stream.close()
+    if draining:
+        return "maintenance_paused"
     return "completed_with_failures" if any(job["status"] in {"failed", "blocked"} for job in jobs) else "completed"
 
 

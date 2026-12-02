@@ -3,7 +3,7 @@
 编制于 2026-11-08，Asia/Shanghai。代码从 GitHub main 的 5a9e16e 接续。
 历史服务器证据截至 11 月 2 日回执，本文件的新增配置待用户在服务器执行。
 
-2026-12-02 的专项使用[独立训练与 TTA 诊断入口](DITR_PERFORMANCE_RUNBOOK.md)。本页历史暂停后短训流程按当次授权记录保留。
+2026-12-02 的专项使用[独立训练与 TTA 诊断入口](DITR_PERFORMANCE_RUNBOOK.md)及[允许登记任务自然完成的维护交接](PHASE4_MAINTENANCE_RUNBOOK.md)。本页历史暂停后短训流程按当次授权记录保留。
 
 ## Phase 5 常规资源检查
 

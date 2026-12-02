@@ -796,6 +796,10 @@ def run(args, suite):
         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
     with campaign.controller_lock(output):
         if args.resume:
+            from .maintenance import OPEN, read_marker
+
+            if read_marker(output).get("status") in OPEN:
+                raise RuntimeError("Release the authorized maintenance window before resuming dispatch")
             jobs = read_json(output / "queue.json")["jobs"]
         pause = campaign.optional_json(output / "resources/pause.json") or {}
         if pause.get("status") == "stopping":

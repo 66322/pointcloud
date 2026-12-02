@@ -1,6 +1,6 @@
 # DITR 性能诊断执行手册
 
-[源码审查与实验设计](research/ditr_performance_20261202.md) · [结果模板](RECORD_TEMPLATE.md#ditr-性能诊断记录)
+[源码审查与实验设计](research/ditr_performance_20261202.md) · [授权维护操作](PHASE4_MAINTENANCE_RUNBOOK.md) · [Gate 冻结协议核查](research/ditr_maintenance_20261202.md) · [结果模板](RECORD_TEMPLATE.md#ditr-性能诊断记录)
 
 ## 读取冻结版本和确认工具
 
@@ -13,7 +13,8 @@ cd /home/jovyan/zzx/pointcloud_perf
 conda activate pointcept-torch2.5.0-cu12.4
 
 run=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
-python -m pointcloud_lab.throughput --run "$run" --audit-frozen
+python -m pointcloud_lab.throughput --run "$run" --audit-frozen \
+  --job EXP-L-RECOVERY__medium_gate_train
 nsys --version
 nsys profile --help
 ncu --version
@@ -23,25 +24,29 @@ ncu --version
 
 ## 独立训练短窗
 
-以下命令供后续获得授权且 Phase 4 全部终态后执行，每条等上一条终态再启动。启动器使用项目 GPU 锁、确认两卡空闲、拒绝活动队列。实验目录均在独立检出。原队列目录只读。必要时改 GPU 0 为 1，配对固定同一张物理 GPU。以 Gate 的冻结任务读取实际协议和路径，在一个干净 checkout 中加载原始兼容权重。完整训练 epoch 及 OneCycle 更新预算来自原协议，短试验在第 1 个 epoch 内停止。稳定模式保留正常日志节奏，禁用遗留 CUDA Event 明细。不保存训练模型。
+以下命令供后续获得授权并已有匹配的维护确认后执行，每条等上一条终态再启动。Phase 4 全部终态时可省略维护参数。启动器在两层锁内确认原队列已停止派发、两个物理 GPU 空闲。实验目录均在独立检出，诊断对原队列只读。配对固定同一张物理 GPU。Gate 保留原始兼容初始化、训练 epoch 和 OneCycle 更新预算，短试验在第 1 个 epoch 内停止。默认按 loader 实效回执、资源派发设置、任务协议的顺序取得 workers/prefetch，并核验新 DataLoader 参数。稳定模式保留正常日志节奏，禁用遗留 CUDA Event 明细，采用无训练权重保存的短窗。
 
 ~~~bash
 job=EXP-L-RECOVERY__medium_gate_train
+# maint 来自授权维护手册中的确认回执。
 bash scripts/start_throughput.sh "$run" ditr_gate_throughput_r01 \
-  --job "$job" --gpu 0 --mode throughput --workers 16 --warmup-steps 40 --steps 120
+  --maintenance-id "$maint" --job "$job" --gpu 0 --mode throughput --warmup-steps 40 --steps 120
 bash scripts/start_throughput.sh "$run" ditr_gate_modules_r01 \
-  --job "$job" --gpu 0 --mode modules --workers 16 --warmup-steps 40 --steps 20
-bash scripts/start_throughput.sh "$run" ditr_gate_torch_r01 \
-  --job "$job" --gpu 0 --mode torch --workers 16 --warmup-steps 40 --steps 5
+  --maintenance-id "$maint" --job "$job" --gpu 0 --mode modules --warmup-steps 40 --steps 20
 bash scripts/start_throughput.sh "$run" ditr_gate_nsys_r01 \
-  --job "$job" --gpu 0 --mode nsys --workers 16 --warmup-steps 40 --steps 20
+  --maintenance-id "$maint" --job "$job" --gpu 0 --mode nsys --warmup-steps 40 --steps 20
+# 需要进一步确认算子或动态形状时执行。
+bash scripts/start_throughput.sh "$run" ditr_gate_torch_r01 \
+  --maintenance-id "$maint" --job "$job" --gpu 0 --mode torch --warmup-steps 40 --steps 5
 ~~~
+
+`protocol_comparison.json` 登记冻结配置、实效 loader 来源和显式覆盖。只有登记了独立 loader 对照时才加 `--workers 16 --prefetch-factor 2`。Phase 4 的 Gate 长训窗口另列为历史观测。有了匹配的独立 checkout 基线，再从同一起点、同卡、同 protocol 比较一个实测支持的改动。
 
 同 GPU 和协议按顺序测 Center Select 时改用 `EXP-L-RECOVERY__medium_center_select_train` 和新输出 ID。`--record-shapes` 用于确认动态形状，单独开短 PyTorch 窗。普通吞吐以 120–200 步测量。阶段、PyTorch 或 Nsight 窗限 5–20 步。20 步窗会覆盖一次原正常日志同步，较短窗口的退出日志同步独立标识。多层 module 采集有额外开销。`--checkpoint-probe` 可选加入训练 `modules` 并重设输出 ID。它在窗口后按训练原保存函数原子写一次临时组合 checkpoint，计 wall 和字节后清除。需要为 checkpoint 临时文件留足空间。断点恢复验证另走真实恢复流程。
 
 ## 独立 TTA 评测
 
-使用冻结运行登记的 nuScenes 验证 token 顺序，默认取前 40 个预热帧和后续指定帧。帧内保留原 TTA、全部 fragments、原始点顺序和原始 DITR 兼容权重。独立评测复用流式 TTA 混淆矩阵，记录原始点、重复进入模型的点、fragment 和缓存命中，不生成密集预测或校准分片。已有完整验证如需评估其写盘成本，读取同版本常规 tester 的 `runtime.json`，或单独登记并跑同 token、权重、TTA 的原始 tester 配对。无 TTA 部署口径仍用 `inference_profile.py`。
+后续单独登记评测时使用冻结运行登记的 nuScenes 验证 token 顺序，默认取前 40 个预热帧和后续指定帧。在维护窗口运行时同样为每条命令加 `--maintenance-id "$maint"`。帧内保留原 TTA、全部 fragments、原始点顺序和原始 DITR 兼容权重。独立评测复用流式 TTA 混淆矩阵，记录原始点、重复进入模型的点、fragment 和缓存命中，不生成密集预测或校准分片。已有完整验证如需评估其写盘成本，读取同版本常规 tester 的 `runtime.json`，或单独登记并跑同 token、权重、TTA 的原始 tester 配对。无 TTA 部署口径仍用 `inference_profile.py`。
 
 ~~~bash
 tokens="$run/tokens.json"

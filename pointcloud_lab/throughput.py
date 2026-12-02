@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from . import campaign
+from . import campaign, maintenance
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .queue_resources import option, validate_cache
 from .performance import MODES, TRACE_BYTES, validate_window
@@ -24,6 +24,25 @@ FROZEN_TRAIN = "03a6865434a4515aa45101594aa982c033ad7e1f4f7dc0345ffc9f17b6cfa589
 HISTORICAL = {"source": "finetune_stage1_r02_first_updates_20261101",
               "control_seconds_per_step": .45845, "gate_seconds_per_step": .46266,
               "control_cumulative_wait_per_step_at_140": .013, "gate_cumulative_wait_per_step_at_140": .017}
+
+# Keep the inherited locks while the diagnostic and any orphaned descendants exit,
+# including when the outer CLI is killed or the profiler itself crashes.
+LOCKED_TRIAL = """import ctypes, os, signal, subprocess, sys
+libc = ctypes.CDLL(None, use_errno=True)
+if libc.prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+    raise OSError(ctypes.get_errno(), "Cannot supervise orphaned diagnostic descendants")
+for signum in (signal.SIGTERM, signal.SIGINT):
+    signal.signal(signum, lambda *_args: None)
+try:
+    exit_code = subprocess.call(sys.argv[1:])
+finally:
+    while True:
+        try:
+            os.waitpid(-1, 0)
+        except ChildProcessError:
+            break
+raise SystemExit(exit_code if exit_code >= 0 else 128 - exit_code)
+"""
 
 
 def source_hash(path):
@@ -171,7 +190,39 @@ def source_audit(run, checkout):
                         if left[key] != right[key]}}
 
 
-def collect_trial(cmd, output, cwd, env, *, file_limit=False):
+def diagnostic_inputs(run, job):
+    job_out = Path(job["output"])
+    saved = campaign.optional_json(job_out / "experiment.json")
+    command = job.get("command", [])
+    dispatch = job.get("resources") or {}
+    protocol_path = Path(dispatch.get("protocol_file") or option(command, "--protocol")
+                         or run / f"{job['phase']}_protocol.json")
+    paths_file = Path(dispatch.get("paths_file") or option(command, "--paths") or run / "paths.json")
+    protocol = saved["protocol"] if saved else read_json(protocol_path)
+    loader = (campaign.optional_json(job_out / "loader_resume.json")
+              or campaign.optional_json(job_out / "loader.json"))
+    provenance = campaign.optional_json(job_out / "provenance.json") or {}
+    evidence = {"job": job["id"], "method": job["method"],
+                "protocol_source": "job experiment.json" if saved else "dispatched protocol file",
+                "protocol": protocol, "observed_loader": loader,
+                "dispatch_settings": dispatch.get("settings"),
+                "frozen_runtime": {key: provenance.get(key) for key in (
+                    "lab_git", "source_snapshot", "upstream_git", "gpu_model", "torch", "amp",
+                    "empty_cache_per_step", "loader_transport", "steps_per_epoch", "train_frames_per_epoch")}}
+    return protocol, paths_file, evidence
+
+
+def diagnostic_protocol(protocol, evidence, args):
+    loader = evidence["observed_loader"] or {}
+    dispatch = evidence["dispatch_settings"] or {}
+    workers = (loader.get("num_workers", dispatch.get("workers", protocol["workers"]))
+               if args.workers is None else args.workers)
+    prefetch = ((loader.get("prefetch_factor") or dispatch.get("prefetch_factor") or protocol["prefetch_factor"])
+                if args.prefetch_factor is None else args.prefetch_factor)
+    return {**protocol, "workers": workers, "prefetch_factor": prefetch, "profile_steps": 0}
+
+
+def collect_trial(cmd, output, cwd, env, *, file_limit=False, lock_fds=()):
     def limit_files():
         import resource
 
@@ -179,12 +230,14 @@ def collect_trial(cmd, output, cwd, env, *, file_limit=False):
         cap = TRACE_BYTES if hard == resource.RLIM_INFINITY else min(hard, TRACE_BYTES)
         resource.setrlimit(resource.RLIMIT_FSIZE, (cap, hard))
 
+    if lock_fds:
+        cmd = [sys.executable, "-c", LOCKED_TRIAL, *cmd]
     samples = []
     with (output / "console.log").open("x", encoding="utf-8") as log, (
             output / "resources.jsonl").open("x", encoding="utf-8", buffering=1) as telemetry:
         proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=log,
                                 stderr=subprocess.STDOUT, start_new_session=True,
-                                preexec_fn=limit_files if file_limit else None)
+                                preexec_fn=limit_files if file_limit else None, pass_fds=lock_fds)
         try:
             while proc.poll() is None:
                 sample = inventory()
@@ -216,7 +269,7 @@ def trial_environment(output, gpu):
 
 def profiler_command(executable, command, report):
     return [executable, "profile", "--trace=cuda,nvtx,osrt", "--sample=none", "--cpuctxsw=none",
-            "--capture-range=cudaProfilerApi", "--capture-range-end=stop",
+            "--capture-range=cudaProfilerApi", "--capture-range-end=stop", "--wait=all",
             "--output", str(report), *command]
 
 
@@ -230,14 +283,21 @@ def run_diagnostic(args, run, output):
         raise ValueError("Use a clean diagnostic checkout to record an exact commit")
     finish = args.warmup_steps + args.steps
     task = "evaluation" if args.eval_tokens else "training"
-    with campaign.project_gpu_lock(output):
+    maintenance_id = getattr(args, "maintenance_id", None)
+    with maintenance.run_locks(run, output) as locks:
         queue = read_json(run / "queue.json")
-        state = read_json(run / "status.json")["status"]
-        if state not in {"completed", "failed", "completed_with_failures"} or any(
-                job["status"] not in campaign.TERMINAL for job in queue["jobs"]):
-            raise RuntimeError("Phase 4 must be terminal before independent GPU diagnostics")
-        if not all(campaign.gpu_idle(gpu) for gpu in ("0", "1")):
-            raise RuntimeError("Both project GPUs must be idle before the short trial")
+        receipt = maintenance.read_marker(run)
+        if maintenance_id:
+            maintenance.check_phase4(run)
+            maintenance.check_pause_receipt(run, maintenance_id, receipt)
+        else:
+            state = read_json(run / "status.json")["status"]
+            if receipt.get("status") in maintenance.OPEN or state not in {
+                    "completed", "failed", "completed_with_failures"} or any(
+                    job["status"] not in campaign.TERMINAL for job in queue["jobs"]):
+                raise RuntimeError("Phase 4 must be terminal or have an explicitly selected maintenance acknowledgement")
+            if not all(campaign.gpu_idle(gpu) for gpu in ("0", "1")):
+                raise RuntimeError("Both project GPUs must be idle before the short trial")
         executable = shutil.which("nsys") if args.mode == "nsys" else None
         version = (subprocess.run([executable, "--version"], text=True, capture_output=True, check=True).stdout.strip()
                    if executable else None)
@@ -250,14 +310,10 @@ def run_diagnostic(args, run, output):
             raise RuntimeError("Selected physical GPU did not return exactly one UUID")
         if task == "training":
             job = training_job(queue["jobs"], args.job)
-            job_out = Path(job["output"])
-            saved = campaign.optional_json(job_out / "experiment.json")
-            command = job.get("command", [])
-            protocol = saved["protocol"] if saved else read_json(
-                option(command, "--protocol") or run / f"{job['phase']}_protocol.json")
+            protocol, paths_file, frozen_inputs = diagnostic_inputs(run, job)
             if (protocol["batch_size"], protocol["seed"]) != (6, 20261101):
                 raise ValueError("Select a frozen job with batch 6 and seed 20261101")
-            paths_file = Path(option(command, "--paths") or run / "paths.json")
+            applied_protocol = diagnostic_protocol(protocol, frozen_inputs, args)
         else:
             paths_file = run / "paths.json"
             tokens = read_json(args.eval_tokens)
@@ -275,8 +331,7 @@ def run_diagnostic(args, run, output):
         write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
         try:
             if task == "training":
-                write_json(output / "protocol.json", {**protocol, "workers": args.workers,
-                           "prefetch_factor": 2, "profile_steps": 0})
+                write_json(output / "protocol.json", applied_protocol)
                 child = training_command(paths_file, output / "protocol.json", job["method"], args.gpu, output / task)
                 child.extend(("--benchmark-stop-step", str(finish)))
                 if args.checkpoint_probe:
@@ -303,6 +358,7 @@ def run_diagnostic(args, run, output):
                 env[option_name] = str(cache)
             write_json(output / "trial.json", {"mode": args.mode, "task": task,
                        "started_at": timestamp(), "queue": run.name,
+                       "maintenance_id": maintenance_id,
                        "job": job["id"] if task == "training" else None,
                        "physical_gpu": args.gpu, "initial_weight": Path(paths["weight"]).name,
                        "initial_weight_bytes": Path(paths["weight"]).stat().st_size,
@@ -310,8 +366,26 @@ def run_diagnostic(args, run, output):
                        "paths_sha256": source_hash(paths_file), "nsys_version": version,
                        "frozen_comparison": audit})
             cmd = profiler_command(executable, child, report) if executable else child
+            if task == "training":
+                reference = diagnostic_protocol(protocol, frozen_inputs,
+                                                argparse.Namespace(workers=None, prefetch_factor=None))
+                reference_loader = {"workers": reference["workers"], "prefetch_factor":
+                                    reference["prefetch_factor"] if reference["workers"] else None}
+                checkout_loader = {"workers": applied_protocol["workers"], "prefetch_factor":
+                                   applied_protocol["prefetch_factor"] if applied_protocol["workers"] else None}
+                write_json(output / "protocol_comparison.json", {
+                    "frozen": frozen_inputs, "checkout_protocol": applied_protocol,
+                    "protocol_changes": {key: [protocol.get(key, 0), applied_protocol[key]]
+                                         for key in ("workers", "prefetch_factor", "profile_steps")
+                                         if protocol.get(key, 0) != applied_protocol[key]},
+                    "frozen_loader_reference": reference_loader,
+                    "loader_overrides": {key: [value, checkout_loader[key]]
+                                         for key, value in reference_loader.items() if value != checkout_loader[key]},
+                    "scope": "independent checkout baseline; different source and measurement window",
+                    "maintenance_id": maintenance_id})
             exit_code, samples = collect_trial(cmd, output, checkout, env,
-                                               file_limit=args.mode in {"torch", "nsys"})
+                                               file_limit=args.mode in {"torch", "nsys"},
+                                               lock_fds=tuple(lock.fileno() for lock in locks))
             status = campaign.optional_json(output / task / "status.json") or {}
             expected = "benchmark_completed" if task == "training" else "completed"
             if exit_code or status.get("status") != expected:
@@ -319,7 +393,9 @@ def run_diagnostic(args, run, output):
             receipt = read_json(output / task / "performance.json")
             if task == "training":
                 loader = receipt["loader"]
-                if (loader["batch_size"], loader["num_workers"], loader["prefetch_factor"]) != (6, args.workers, 2):
+                workers = applied_protocol["workers"]
+                prefetch = applied_protocol["prefetch_factor"] if workers else None
+                if (loader["batch_size"], loader["num_workers"], loader["prefetch_factor"]) != (6, workers, prefetch):
                     raise RuntimeError("Effective DataLoader settings differ from the requested protocol")
             window = {key: value for key, value in receipt.items() if key != "rows"}
             artifacts = {}
@@ -329,6 +405,7 @@ def run_diagnostic(args, run, output):
                 if not artifacts or any(size <= 0 or size >= TRACE_BYTES for size in artifacts.values()):
                     raise RuntimeError("Expected a nonempty Nsight Systems report below the artifact limit")
             write_json(output / "summary.json", {"status": "completed", "task": task, "physical_gpu": args.gpu,
+                       "maintenance_id": maintenance_id,
                        "window": window, "resources": summarize_resources(samples, args.gpu, receipt),
                        "nsys_artifacts_bytes": artifacts})
             write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
@@ -343,7 +420,9 @@ def main():
     parser.add_argument("--out")
     parser.add_argument("--job", help="Exact training job ID; default is the started Control")
     parser.add_argument("--gpu", default="0", choices=("0", "1"))
-    parser.add_argument("--workers", type=int, default=16, choices=(8, 16, 24, 32))
+    parser.add_argument("--workers", type=int, help="Override workers for an explicitly registered comparison")
+    parser.add_argument("--prefetch-factor", type=int, help="Override the selected job's prefetch for a diagnostic")
+    parser.add_argument("--maintenance-id", help="Use this exact, acknowledged maintenance window")
     parser.add_argument("--warmup-steps", type=int, default=40)
     parser.add_argument("--steps", type=int)
     parser.add_argument("--reference-end-step", type=int, default=1560)
@@ -359,9 +438,13 @@ def main():
     args = parser.parse_args()
     run = Path(args.run).resolve()
     if args.audit_frozen:
-        if args.mode or args.out:
+        if args.mode or args.out or args.maintenance_id:
             parser.error("A frozen source audit reads the run and prints JSON without a trial output")
-        print(json.dumps(source_audit(run, campaign.ROOT), indent=2))
+        audit = source_audit(run, campaign.ROOT)
+        if args.job:
+            selected = training_job(read_json(run / "queue.json")["jobs"], args.job)
+            _, _, audit["training_inputs"] = diagnostic_inputs(run, selected)
+        print(json.dumps(audit, indent=2))
         return
     if not args.out:
         parser.error("A trial requires a fresh output path")
@@ -371,6 +454,10 @@ def main():
     if output.is_relative_to(run):
         parser.error("Trial output must be outside the existing run")
     if args.mode:
+        if (args.workers is not None and args.workers < 0
+                or args.prefetch_factor is not None and args.prefetch_factor < 1
+                or args.eval_tokens and (args.workers is not None or args.prefetch_factor is not None)):
+            parser.error("Training overrides require nonnegative workers and positive prefetch")
         if args.checkout_code or args.decoded_train_cache or (args.eval_tokens and args.job):
             parser.error("Diagnostics use the full checkout, frozen paths and one task")
         if (args.no_image_cache and not args.eval_tokens) or (
@@ -380,15 +467,28 @@ def main():
             args.steps = validate_window(args.mode, args.warmup_steps, args.steps, args.record_shapes)
         except ValueError as error:
             parser.error(str(error))
-        run_diagnostic(args, run, output)
+        def interruption(_signum, _frame):
+            raise SystemExit("Diagnostic supervisor received SIGTERM")
+
+        original_handler = signal.signal(signal.SIGTERM, interruption)
+        try:
+            run_diagnostic(args, run, output)
+        finally:
+            signal.signal(signal.SIGTERM, original_handler)
         return
-    if args.eval_tokens or args.no_image_cache or args.record_shapes or args.checkpoint_probe:
+    if args.eval_tokens or args.no_image_cache or args.record_shapes or args.checkpoint_probe or (
+            args.maintenance_id is not None or args.prefetch_factor is not None):
         parser.error("These options require a diagnostic mode")
+    args.workers = 16 if args.workers is None else args.workers
+    if args.workers not in (8, 16, 24, 32):
+        parser.error("Legacy short trials use 8, 16, 24 or 32 workers")
     args.steps = 120 if args.steps is None else args.steps
     if (args.warmup_steps < 20 or args.warmup_steps % 20 or not 100 <= args.steps <= 200
             or args.reference_end_step < 121):
         parser.error("Use warm-up in multiples of 20 and 100–200 measured steps")
     with campaign.controller_lock(run), campaign.project_gpu_lock(run):
+        if maintenance.read_marker(run).get("status") in maintenance.OPEN:
+            raise RuntimeError("Use the independent mode with an explicit maintenance ID")
         if not all(campaign.gpu_idle(gpu) for gpu in ("0", "1")):
             raise RuntimeError("Both GPUs must be idle before the short trial")
         jobs = read_json(run / "queue.json")["jobs"]

@@ -1,11 +1,18 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-02 授权维护暂停与 Gate 协议核对
+
+- 已实现独立维护交接。旧冻结控制器缺少协作暂停入口，交接验证 PID 身份和当前派发边界后仅退出旧调度器。登记任务自然完成，指定评测沿用原 DAG，未纳入的待派发任务保留。新诊断须带准确的维护 ID，并在原队列锁、共享 GPU 锁内复核暂停回执、队列指纹、原调度器退场、任务进程及物理 GPU 0/1 空闲。常规诊断继续要求前序队列终态。 [授权、失败重试与恢复操作](PHASE4_MAINTENANCE_RUNBOOK.md)
+- Gate 冻结静态模板为 workers 4/prefetch 1，最新历史回执仍无实效 loader 文件。独立诊断默认按实际 loader、资源派发、任务协议的优先级取值，显式覆盖单列。训练早晚期、保存策略、遗留 Event、缓存和上游版本差异均登记，冻结长训只作背景观测。 [静态协议与需核对项](research/ditr_maintenance_20261202.md)
+- Windows 本地模拟测试覆盖派发竞态、原任务自然结束、受控评测、缺终态回执、错误维护 ID/队列变更、GPU 忙碌、手动中断、诊断失败、两层锁与恢复许可。全库 222 项中 212 通过、10 跳过。真实 Linux pidfd 与锁继承、CUDA、Nsight 权限和性能结果待验证。本轮未连接服务器或操作队列。
+- 获得授权后先读实际 Gate 配置和工具版本，选择排空及必要评测范围。状态确认后在同一张卡按 Gate 普通吞吐、模块计时、Nsight Systems 顺序取首批数据，仅有定位需要时补 PyTorch Profiler。基于首份回执选择一个变量和相同 checkout 的直接对照。 [Gate 命令](DITR_PERFORMANCE_RUNBOOK.md#独立训练短窗)
+
 ## 2026-12-02 DITR 性能诊断专项
 
 - 已核查冻结 `5154324`、开发基点 `9488ff8`、已有 throughput、CUDA Event、资源采集和评测缓存。冻结源代码保留双 `get_scale()` 与每 20 步同步。旧短训可能混用冻结包与新 trainer，新入口明确记录整套 checkout 与上游版本。取数等待约 0.07%。当前低利用率的候选解释为主机同步、动态稀疏算子、DINO/投影及流水线，尚无 GPU 时间线。 [现有能力与判别计划](research/ditr_performance_20261202.md)
 - 独立入口支持训练和原权重六路 TTA 的 `throughput`、`modules`、`torch`、`nsys`。每次由项目锁保护，训练记录实效 loader、成功更新和 AMP 跳步，评测记录完整帧/fragment/原始点及缓存使用。模块 inclusive/exclusive、worker CPU、显存和耗时分开记录。稳定吞吐禁用细粒度插桩。 [命令与指标口径](DITR_PERFORMANCE_RUNBOOK.md) · [结果记录格式](RECORD_TEMPLATE.md#ditr-性能诊断记录)
 - Windows Python 3.11、PyTorch 2.5.1 CPU 的 8 项专项测试通过，包括嵌套事件及峰值、活动队列拦截、冻结版本差异、CPU AMP 溢出与 LR、TTA 窗口及 CPU Profiler trace。全库 212 项中 202 通过、10 跳过，使用 ASCII 临时路径和 UTF-8 模式复跑。CLI 帮助、Python 编译和 Bash 语法检查通过。Linux CUDA、真实 nuScenes、正式评测精度、CUDA 断点与 Nsight 采集权限尚待核验。未访问服务器、查询 GPU 或启动任务。
-- 获得授权并在 Phase 4 终态后，先只读核实冻结包、上游和工具版本，再在同一张卡上取得 Gate 普通吞吐、模块窗口和必要的时间线，评测按同序 token 取得分开的 TTA 回执。若 trace 指向明确 kernel 再排 NCU。依据首份回执选择一个改动并执行正确性对照。
+- 首批 Gate 诊断接续按上方维护记录执行。后续评测按同序 token 取得分开的 TTA 回执。若 trace 指向明确 kernel 再排 NCU。依据首份回执选择一个改动并执行正确性对照。
 
 ## 2026-12-02 17:36 用户 GPU 吞吐观测（非正式回执）
 

@@ -67,9 +67,13 @@ def validate_cache(value, key, paths):
 
 
 def stage(run, changes):
+    from .maintenance import OPEN, read_marker
+
     home = run / "resources"
     home.mkdir(exist_ok=True)
-    with campaign.controller_lock(home, "policy.lock"):
+    with campaign.controller_lock(home, "operations.lock"), campaign.controller_lock(home, "policy.lock"):
+        if read_marker(run).get("status") in OPEN:
+            raise RuntimeError("Release maintenance before staging a resource revision")
         current = campaign.optional_json(home / "current.json") or {}
         settings = {**current.get("settings", {}), **changes}
         for key, value in settings.items():
@@ -288,8 +292,13 @@ def stopped(pid, fd):
 
 
 def child_pids(pid):
-    return {int(child) for path in Path(f"/proc/{pid}/task").glob("*/children")
-            for child in path.read_text().split()}
+    children = set()
+    for path in Path(f"/proc/{pid}/task").glob("*/children"):
+        try:
+            children.update(int(child) for child in path.read_text().split())
+        except FileNotFoundError:
+            continue
+    return children
 
 
 def wait_exit(fds, seconds=20):
@@ -330,11 +339,15 @@ def stop_jobs(run, jobs, record, receipt):
 
 
 def pause(run, *, already_stopped=False, job_ids=()):
+    from .maintenance import OPEN, read_marker
+
     if not already_stopped and (not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal")):
         raise RuntimeError("Safe pause requires Linux pidfd support and Python 3.9+")
     home = run / "resources"
     home.mkdir(exist_ok=True)
     with campaign.controller_lock(home, "operations.lock"), ExitStack() as stack:
+        if read_marker(run).get("status") in OPEN:
+            raise RuntimeError("A maintenance handoff already controls dispatch")
         marker = home / "pause.json"
         previous = campaign.optional_json(marker) or {}
         if previous.get("status") == "paused":

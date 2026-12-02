@@ -2,7 +2,9 @@
 
 ## 2026-12-02 DITR 训练与 TTA 性能诊断
 
-先区分主机同步、动态点云算子、DINO/跨模态采样和评测 TTA 管线。固定完整 nuScenes、兼容原权重、seed 20261101；训练固定同方法、Batch 6、workers 16、prefetch 2，40 步预热。120–200 步普通吞吐提供直接对照，5–20 步模块或算子和时间线另采。评测固定有序 token、六路及全部 TTA fragments。活动队列保持原设置，专项还没有服务器测量。 [已核查实现、证据与单变量计划](research/ditr_performance_20261202.md) · [独立执行命令](DITR_PERFORMANCE_RUNBOOK.md)
+先区分主机同步、动态点云算子、DINO/跨模态采样和评测 TTA 管线。固定完整 nuScenes、兼容原权重、seed 20261101、同方法、Batch 6 和 40 步预热。120–200 步普通吞吐提供直接对照，5–20 步模块、算子和时间线另采。评测固定有序 token、六路及全部 TTA fragments。活动队列保持原设置，专项还没有服务器测量。 [已核查实现、证据与单变量计划](research/ditr_performance_20261202.md) · [独立执行命令](DITR_PERFORMANCE_RUNBOOK.md)
+
+首组 Gate 在授权维护窗口中使用可核实的冻结 loader 设置，16/2 按独立资源条件登记。先测普通吞吐、模块和 Nsight Systems，算子疑点再用 PyTorch Profiler。 [维护操作](PHASE4_MAINTENANCE_RUNBOOK.md) · [Gate 协议差异](research/ditr_maintenance_20261202.md)
 
 ## 2026-12-02 16:56:35 正式回执：两轮缺图与投影偏移
 
