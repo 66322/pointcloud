@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -115,3 +115,36 @@ class UpstreamAuditTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed since launch"):
                 runtime_audit({**self.paths, "diagnostic_input_identity": receipt["inputs"]}, self.directory)
             self.assertTrue(fake_sys.dont_write_bytecode)
+
+    def test_dynamic_module_attributes_are_not_file_origins(self):
+        class DynamicModule(ModuleType):
+            def __getattr__(self, name):
+                return "_ops.py"
+
+        receipt, tracked = audit_upstream(self.paths)
+        expected = SimpleNamespace(__file__=self.package / "__init__.py")
+        dynamic = DynamicModule("torch.ops")
+        self.assertEqual(dynamic.__file__, "_ops.py")
+        self.assertNotIn("__file__", vars(dynamic))
+        verified = verify_imports((receipt, tracked), {"pointcept": expected, "torch.ops": dynamic})
+        self.assertEqual(verified["loaded_pointcept_files"], {"pointcept": "pointcept/__init__.py"})
+        with self.assertRaisesRegex(ValueError, "no tracked file origin"):
+            verify_imports((receipt, tracked), {"pointcept": dynamic})
+        # A real stored origin on a dynamic module must still be checked.
+        dynamic.__file__ = self.cache / "untracked.py"
+        with self.assertRaisesRegex(ValueError, "external import origin for torch.ops"):
+            verify_imports((receipt, tracked), {"pointcept": expected, "torch.ops": dynamic})
+
+    def test_actual_pytorch_dynamic_module_proxies(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch unavailable")
+        receipt, tracked = audit_upstream(self.paths)
+        expected = SimpleNamespace(__file__=self.package / "__init__.py")
+        with patch("os.getcwd", return_value=str(self.root)):
+            verified = verify_imports((receipt, tracked), {
+                "pointcept": expected, "torch": torch,
+                "torch.ops": torch.ops, "torch.classes": torch.classes,
+            })
+        self.assertEqual(verified["loaded_pointcept_files"], {"pointcept": "pointcept/__init__.py"})

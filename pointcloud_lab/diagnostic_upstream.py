@@ -110,7 +110,14 @@ def verify_imports(audit, modules=None):
         pointcept = name == "pointcept" or name.startswith("pointcept.")
         if module is None:
             continue
-        origin = getattr(module, "__file__", None)
+        # Dynamic module proxies (torch.ops, torch.classes) synthesize
+        # arbitrary attributes via __getattr__, including a fake __file__.
+        # Audit actual import metadata, not a dynamically manufactured name.
+        try:
+            namespace = vars(module)
+        except TypeError:
+            namespace = {}
+        origin = namespace.get("__file__")
         if not origin:
             if pointcept:
                 raise ValueError(f"Pointcept package has no tracked file origin: {name}")
