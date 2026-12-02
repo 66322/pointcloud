@@ -1,0 +1,310 @@
+{
+  "artifacts": {
+    "experiment.json": {
+      "method": "center_select",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 10,
+        "gate_hidden": 32,
+        "id": "phase4_history_recovery_medium",
+        "max_lr": 0.0002,
+        "methods": [
+          "control",
+          "gate",
+          "center_select",
+          "local_attention",
+          "bilinear",
+          "valid_pool",
+          "valid_both",
+          "camera_dropout",
+          "whole_camera_dropout"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      }
+    },
+    "first_step.json": {
+      "backward": true,
+      "dino_frozen_and_eval": true,
+      "kind": "first actual optimizer update; no extra smoke training pass",
+      "loss": 0.22358550131320953,
+      "status": "passed"
+    },
+    "provenance.json": {
+      "amp": true,
+      "augmentation_seed": "sample_seed(seed, epoch, row); model CPU/CUDA RNG isolated",
+      "camera_dropout_effective_probability": null,
+      "checkpoint_loading": "strict; pretrained state first, then declared treatment; resume restores treatment",
+      "created_at": "2026-12-02T05:51:10.714346+00:00",
+      "decoded_raw_cache": null,
+      "dino_trainable_elements": 0,
+      "empty_cache_per_step": false,
+      "evaluation": "final checkpoint only, original full validation TTA, separate process",
+      "external_visual": null,
+      "gate_parameter_elements": 0,
+      "gpu_model": "NVIDIA H800",
+      "initial_checkpoint": "<project_root>/pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth",
+      "initial_weight_bytes": 1778408760,
+      "initial_weight_name": "model_best_compat.pth",
+      "lab_git": {
+        "dirty": false,
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "loader_transport": "numpy pipe; main-process pinning; no shared tensor storage",
+      "local_attention_definition": null,
+      "local_parameter_elements": 0,
+      "method": "center_select",
+      "physical_gpu": "1",
+      "profile_definition": "CUDA stream intervals during attempted iterations 21 onward in this invocation",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 10,
+        "gate_hidden": 32,
+        "id": "phase4_history_recovery_medium",
+        "max_lr": 0.0002,
+        "methods": [
+          "control",
+          "gate",
+          "center_select",
+          "local_attention",
+          "bilinear",
+          "valid_pool",
+          "valid_both",
+          "camera_dropout",
+          "whole_camera_dropout"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      },
+      "samples_used_per_epoch": 28128,
+      "source_snapshot": {
+        "created_at": "2026-11-30T09:54:06.099180+00:00",
+        "source_git": {
+          "dirty": false,
+          "sha": "515432451d4eba5c5e5e1a7a4e6df55680294c42"
+        }
+      },
+      "steps_per_epoch": 4688,
+      "torch": "2.5.1+cu124",
+      "total_attempted_steps": 46880,
+      "train_frames_per_epoch": 28130,
+      "trainable_parameter_elements": 46685136,
+      "uniform_camera_keep_count": false,
+      "upstream_config_name": "config.py",
+      "upstream_git": {
+        "dirty": true,
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      }
+    },
+    "status.json": {
+      "ended_at": "2026-12-02T12:26:13.829097+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "amp_skipped_steps": 18,
+      "attempts": 46880,
+      "camera_dropout_forward_calls": 0,
+      "cameras_dropped": 0,
+      "checkpoint": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/jobs/EXP-L-RECOVERY__medium_center_select_train/model/model_last.pth",
+      "checkpoint_layout": "split",
+      "epochs": 10,
+      "first_step_passed": true,
+      "kind": "training_completed_pending_full_validation",
+      "method": "center_select",
+      "optimizer_updates": 46862,
+      "peak_allocated_bytes": 18677307392,
+      "resume_checkpoint": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/jobs/EXP-L-RECOVERY__medium_center_select_train/model/model_resume.pth",
+      "wall_seconds_this_invocation": 23703.043442100286
+    }
+  },
+  "camera_count": null,
+  "condition": null,
+  "dependencies": [
+    "EXP-L-RECOVERY__screen_center_select_clean"
+  ],
+  "ended_at": "2026-12-02T12:26:13.829097+00:00",
+  "exit_code": null,
+  "groups": [
+    "EXP-L-RECOVERY/medium"
+  ],
+  "het_model": null,
+  "id": "EXP-L-RECOVERY__medium_center_select_train",
+  "kind": "train",
+  "method": "center_select",
+  "omitted": {},
+  "phase": "EXP-L-RECOVERY_medium",
+  "resources": {
+    "paths_file": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/paths.json",
+    "protocol_file": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/resources/effective/EXP-L-RECOVERY__medium_center_select_train/963e91faab8e4dea9e217640dc823787/protocol.json",
+    "recorded_at": "2026-12-02T05:50:49.715565+00:00",
+    "revision": "963e91faab8e4dea9e217640dc823787",
+    "settings": {
+      "batch_size": 6,
+      "decoded_train_cache": null,
+      "persistent_workers": true,
+      "pin_memory": true,
+      "prefetch_factor": 2,
+      "prefetch_factor_effective": 2,
+      "seed": 20261101,
+      "transport": "numpy",
+      "workers": 16
+    }
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-12-02T05:50:49.718366+00:00",
+  "status": "completed",
+  "training_tail_windows": [
+    {
+      "data_wait_seconds": 75.38603545725346,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46660,
+      "updates": 46642,
+      "wall_seconds": 23594.026910349727,
+      "window_data_wait_seconds_per_step": 0.00030615627765655516,
+      "window_seconds_per_step": 0.4990792475640774
+    },
+    {
+      "data_wait_seconds": 75.39266999065876,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46680,
+      "updates": 46662,
+      "wall_seconds": 23603.960362151265,
+      "window_data_wait_seconds_per_step": 0.00033172667026519774,
+      "window_seconds_per_step": 0.4966712914407253
+    },
+    {
+      "data_wait_seconds": 75.39969639480114,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46700,
+      "updates": 46682,
+      "wall_seconds": 23614.04037770629,
+      "window_data_wait_seconds_per_step": 0.00035132020711898805,
+      "window_seconds_per_step": 0.5040007628500461
+    },
+    {
+      "data_wait_seconds": 75.40622207522392,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46720,
+      "updates": 46702,
+      "wall_seconds": 23624.05927439034,
+      "window_data_wait_seconds_per_step": 0.0003262840211391449,
+      "window_seconds_per_step": 0.5009450614452362
+    },
+    {
+      "data_wait_seconds": 75.41311426460743,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46740,
+      "updates": 46722,
+      "wall_seconds": 23634.20206478238,
+      "window_data_wait_seconds_per_step": 0.0003446094691753387,
+      "window_seconds_per_step": 0.5071407996118069
+    },
+    {
+      "data_wait_seconds": 75.41941365599632,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46760,
+      "updates": 46742,
+      "wall_seconds": 23644.229674205184,
+      "window_data_wait_seconds_per_step": 0.00031496956944465637,
+      "window_seconds_per_step": 0.5013789877295494
+    },
+    {
+      "data_wait_seconds": 75.42635317146778,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46780,
+      "updates": 46762,
+      "wall_seconds": 23654.03006900847,
+      "window_data_wait_seconds_per_step": 0.0003469757735729218,
+      "window_seconds_per_step": 0.49001982510089875
+    },
+    {
+      "data_wait_seconds": 75.43344968557358,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46800,
+      "updates": 46782,
+      "wall_seconds": 23664.004543676972,
+      "window_data_wait_seconds_per_step": 0.0003548257052898407,
+      "window_seconds_per_step": 0.49872362837195394
+    },
+    {
+      "data_wait_seconds": 75.44038525223732,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46820,
+      "updates": 46802,
+      "wall_seconds": 23674.053857266903,
+      "window_data_wait_seconds_per_step": 0.0003467783331871033,
+      "window_seconds_per_step": 0.5024657525122166
+    },
+    {
+      "data_wait_seconds": 75.44700212776661,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46840,
+      "updates": 46822,
+      "wall_seconds": 23684.09725727141,
+      "window_data_wait_seconds_per_step": 0.00033084377646446227,
+      "window_seconds_per_step": 0.5021700143814087
+    },
+    {
+      "data_wait_seconds": 75.45198234915733,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46860,
+      "updates": 46842,
+      "wall_seconds": 23692.586984962225,
+      "window_data_wait_seconds_per_step": 0.0002490110695362091,
+      "window_seconds_per_step": 0.42448704689741135
+    },
+    {
+      "data_wait_seconds": 75.45401968061924,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 2.5405327916145324,
+      "profile_model_stream_ms_per_step": 494.64891357421874,
+      "profiled_steps": 20,
+      "step": 46880,
+      "updates": 46862,
+      "wall_seconds": 23699.35733731091,
+      "window_data_wait_seconds_per_step": 0.00010186657309532165,
+      "window_seconds_per_step": 0.33851686418056487
+    }
+  ]
+}
