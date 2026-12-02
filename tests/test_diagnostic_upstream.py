@@ -1,4 +1,5 @@
 import importlib.util
+from importlib.machinery import PathFinder
 import os
 from pathlib import Path
 import subprocess
@@ -148,3 +149,35 @@ class UpstreamAuditTests(unittest.TestCase):
                 "torch.ops": torch.ops, "torch.classes": torch.classes,
             })
         self.assertEqual(verified["loaded_pointcept_files"], {"pointcept": "pointcept/__init__.py"})
+
+    def test_real_namespace_package_under_pinned_source(self):
+        directory = self.package / "preprocessing"
+        directory.mkdir()
+        (directory / "prepare.py").write_text("ready = True\n", encoding="utf-8")
+        self.git("add", "pointcept/preprocessing/prepare.py")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "namespace")
+        self.paths["expected_upstream_commit"] = self.git("rev-parse", "HEAD")
+        receipt, tracked = audit_upstream(self.paths)
+        name = "pointcept.preprocessing"
+        spec = PathFinder.find_spec(name, [str(self.package)])
+        self.assertIsNone(spec.origin)
+        loaded = importlib.util.module_from_spec(spec)
+        expected = SimpleNamespace(__file__=self.package / "__init__.py")
+        modules = {"pointcept": expected, name: loaded}
+        result = verify_imports((receipt, tracked), modules)
+        self.assertEqual(result["loaded_pointcept_namespaces"], {name: "pointcept/preprocessing"})
+        self.assertEqual(result["loaded_pointcept_files"], {"pointcept": "pointcept/__init__.py"})
+        # Reject a merged namespace, an external path, a missing tracked
+        # descendant, and a missing normal package entry.
+        external = self.directory / "external"
+        external.mkdir()
+        original_path = loaded.__path__
+        for paths in ([str(directory), str(external)], [str(external)]):
+            loaded.__path__ = paths
+            with self.assertRaisesRegex(ValueError, "valid tracked namespace"):
+                verify_imports((receipt, tracked), modules)
+        loaded.__path__ = original_path
+        with self.assertRaisesRegex(ValueError, "valid tracked namespace"):
+            verify_imports((receipt, {"pointcept/__init__.py"}), modules)
+        with self.assertRaisesRegex(ValueError, "no tracked file origin"):
+            verify_imports((receipt, tracked), {"pointcept": loaded})

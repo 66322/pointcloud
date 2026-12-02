@@ -1,5 +1,10 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-02 Gate 吞吐 r02：命名空间包审计
+
+- 服务器真实 PyTorch 2.5.1 环境的 8 项来源专项测试通过。r02 再次成功构建 28130 帧、16 workers/prefetch2，动态模块检查已过，但 pointcept.datasets.preprocessing 缺少普通 __file__ 被拒绝，仍未取得吞吐结果。
+- 已核对上游 f66d1da 完整 Git tree，preprocessing 及其若干子目录是没有 __init__.py 的合法 PEP 420 命名空间。审计接受且单独登记真实 spec/path 都只指向固定源码树、具有 Git 跟踪后代文件的命名空间；拒绝合并外部路径、缺少跟踪文件及缺少 Pointcept 根入口。新增真实命名空间回归测试。不变更原始模型、数据、权重、冻结队列。保留 r01/r02，专项通过后新 ID r03 重试；服务器实际 CUDA 仍待验证。
+
 ## 2026-12-02 首次 Gate 吞吐诊断的运行时导入审计修复
 
 - 服务器 20:27 维护状态 paused，104 完成、585 等待、2 失败、4 阻塞；两项 clean 保持 pending。评测延期专项 3 项服务器测试通过。两卡空闲，独立检出首个吞吐 r01 已完成数据集构建（28130 帧、workers16/prefetch2），但在 verify_imports 将 torch.ops 动态伪造的 __file__ 当作 DITR 文件路径时退出，未取得真实吞吐结果。

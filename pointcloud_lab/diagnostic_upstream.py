@@ -100,12 +100,38 @@ def runtime_audit(paths, output):
     return receipt, tracked
 
 
+def _namespace_origin(name, namespace, root, tracked):
+    """Accept a PEP 420 package only from its pinned, tracked source directory."""
+    spec = namespace.get("__spec__")
+    locations = namespace.get("__path__")
+    declared = getattr(spec, "submodule_search_locations", None)
+    if (name == "pointcept" or spec is None or spec.name != name
+            or spec.origin is not None or locations is None or declared is None):
+        return None
+    relative = name.replace(".", "/")
+    expected = root / relative
+    if (not expected.is_dir() or expected.resolve() != expected
+            or relative + "/__init__.py" in tracked
+            or not any(path.startswith(relative + "/") for path in tracked)):
+        return None
+    # Both the actual search path and the import spec must name exactly this
+    # directory; never allow a merged namespace from the original checkout.
+    try:
+        for entries in (locations, declared):
+            if [Path(entry).resolve(strict=True) for entry in entries] != [expected]:
+                return None
+    except (OSError, TypeError, ValueError):
+        return None
+    return relative
+
+
 def verify_imports(audit, modules=None):
     receipt, tracked = audit
     root = Path(receipt["root"])
     frozen_root = Path(receipt.get("frozen_root", root))
     modules = sys.modules if modules is None else modules
     verified = {}
+    verified_namespaces = {}
     for name, module in tuple(modules.items()):
         pointcept = name == "pointcept" or name.startswith("pointcept.")
         if module is None:
@@ -120,7 +146,10 @@ def verify_imports(audit, modules=None):
         origin = namespace.get("__file__")
         if not origin:
             if pointcept:
-                raise ValueError(f"Pointcept package has no tracked file origin: {name}")
+                relative = _namespace_origin(name, namespace, root, tracked)
+                if relative is None:
+                    raise ValueError(f"Pointcept package has no tracked file origin or valid tracked namespace: {name}")
+                verified_namespaces[name] = relative
             continue
         source = Path(origin).resolve()
         if root != frozen_root and not source.is_relative_to(root) and source.is_relative_to(frozen_root):
@@ -134,4 +163,5 @@ def verify_imports(audit, modules=None):
     if verified.get("pointcept") != ENTRY_MODULE:
         raise ValueError("Loaded Pointcept did not come from the registered package entry")
     receipt["loaded_pointcept_files"] = verified
+    receipt["loaded_pointcept_namespaces"] = verified_namespaces
     return receipt
