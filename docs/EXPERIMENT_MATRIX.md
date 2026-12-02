@@ -11,7 +11,7 @@
 | `STAGE1-DIAG-05` | 共用 control。各方法内部比较历史 CSR 和现 masked Max，实际仅首批 | 真实固定源码片段及 CPU 替身、首步 AMP 和支持范围判定通过 | 五臂均待新回执 | 两项冻结失败仍为失败。修复后的训练和精度待验 |
 | A/B/C/C-Fast | A1↔A0 稀疏同步。B 共享→单向→双向。C 围绕独立点头做残差/保护对照。C-Fast↔C 只换点主干 | 核心原型已实现和 CPU 验证。组合增强保留设计项 | 基础资源满足后逐项冒烟，C-Fast 同 LitePT 门槛 | 无据选定最终架构 |
 
-所有匹配训练用初始 seed 20261101、Batch 6，同划分、点增强、预算和评测。作者公开预训练、项目 DITR 权重继承、训练期图像蒸馏单独登记。 [四层状态与资源清单](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) · [后续命令](PROPOSAL_RUNBOOK.md#纯点云两轮与充分训练)
+所有匹配训练用初始 seed 20261101、Batch 6，同划分、点增强、预算和评测。作者公开预训练、项目 DITR 权重继承、训练期图像蒸馏单独登记。 [四层状态与资源清单](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) · [五专题证伪对照与候选 `C27–C42`](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md) · [后续命令](PROPOSAL_RUNBOOK.md#纯点云两轮与充分训练)
 
 ## 2026-12-02 性能诊断专项
 

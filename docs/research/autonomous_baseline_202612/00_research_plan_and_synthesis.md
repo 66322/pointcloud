@@ -109,3 +109,12 @@
   3. **`STAGE2-IMG-01/02/03` & `STAGE2-VIEW-01`（恢复 `B1` 全套上采样 + `B2–B4` PEFT + `B23` 视角一致性）**：同 3D 底座并列比较 `B1` 全部作者上采样器（`AnyUp/UPLiFT/JAFAR/LoftUp/DiveUp`）vs `NAF` vs `Sparse ViT-Up (+PT->Image 3D 几何边界抑制)`；比较 `DINOv2 + B2/B3/B4` 与 `DINOv3+INSID3 / C-RADIOv4`；验证 **`B23` 入射角/跨视角一致性加权** 能否超越 `EXP-L1 mean (82.70)`；
   4. **`STAGE2-CORR-01 / FUS-01 / QUAL-01`（恢复 10 ep `local_attention` & `gate` + `B9/15/17` 全家族PK）**：按 `EXPERIMENT_MATRIX` 约定补跑 `local_attention` (`10 ep` + `±4px`) 与 `gate` (`10 ep`)；重验修复后 `B9` 位置与 **`PT->Image` 双向协同**；Clean 与 Night/Rain 下并列 `gate(10ep) / QMF / PDF / Deep Evidential / DGFM / CoRiM-FW(原与校准增强版)`；
   5. **`STAGE2-DIST-01 / MISS-01 / PROP-01` & `STAGE4–6`（含观测覆盖曲线 `STAGE5-COV-CURVE`）**：保留线性 `D-DITR` 单库控制臂对比 `CleverDistiller 3-MLP+Occ+PSA` 与 `IPFP`，并检验在线残差与离线蒸馏的相对收益是否随覆盖变化；检验 `ConD + AMD + Class-Balanced MCRM`；检验 `SPCNet / 无 RGB 改造 EZ-SP + B30 + DAPL/IGLOSS`；最后由 **`Plan A / B / C / C-Fast`** 四架构全 `50 ep` 并列决赛并按 `Stage 7` 三随机种子确证！
+
+---
+
+### §17. 2026-12-02 五大专项补充调研核心结论衔接（`P201–P248` · `C27–C42`）
+
+- 详细卡片见 **[01c_extended_cards_2025_2026_p201_plus.md](./01c_extended_cards_2025_2026_p201_plus.md)**，五项专题论证及 8 组 7 要素证伪验证总表见 **[14_deep_research_five_themes_20261202.md](./14_deep_research_five_themes_20261202.md)**（所有未实测路线均严格保持 **`潜在研究贡献`** 定性）：
+  1. **强纯 3D 标尺与图像净增益定位**：`VINO (nuSc 83.2 / SK 75.2)`、`DOS (81.8 / 73.5 / 73.9)`、`PhasorPT (81.6)` 与 `MixPT-S (14.1M, 19.2ms / 80.6 no-TTA)` 证强纯 3D 已极具冲击力，融合必须精准聚焦强纯 3D 的原理性空白带（`<5%–6%` 低点密度远距带、`Invaria/Polis` 揭示的门窗墙/立面微观纹理混淆类、罕见小目标边界）；
+  2. **独立图像支路清晰二分**：仅冻结可用（`AnchorUp 0.167M` + `UnsupSeg_Bias LayerNorm` + `INSID3` + `LFR 选深互补层`，高耗 `GramLoop 1.96×` 限雨雾特用）严分于需训/监督方案（`Dino U-Net` / `ALiBi-Dv2` / `ASG` / `dinov3.seg` / `dino.txt`），同时重新诠释 `EXP-D0` 固定权重层偏科问题；
+  3. **撞车审计与 `Plan C` 强制反验**：直面 `CableMoE`（引 DITR/PTv3，证自由点门 `-1.032`、删 gate 微升）与 `UniD-Shift` (`359.8M / 240ms`) 及 `FuseAdapt` (`PMM`)，确认 `Plan C` 单模型零冗余 `V=0` 旁路优势并补充 10ep/50ep 门控必要性证伪对；同时保留 `10ep gate/local_attention`、`B1`、`B2–B4`、`B15` 与 `linear D-DITR` 绝不误删。

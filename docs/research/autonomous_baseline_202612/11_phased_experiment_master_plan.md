@@ -235,3 +235,14 @@
 
 - 纯点问题是同数据、同点属性及预算下，PTv3 与 LitePT-S 的差异是否来自点主干选择。直接配对为 `b9_fresh_lidar` / `autonomy_lite_only`，两臂随机初始化点主干和语义头，固定种子 20261101、Batch 6、nuScenes 原点序和点增强。先以 `STAGE2-PT-01` 两轮筛查与原点 no-TTA 比较，短训通过才考虑已登记的 50 轮候选预算。充分训练准备只新增这一对，双方独立从零、使用全量原点 TTA，分开记录更新数、mIoU、逐类和收敛。公开权重、DITR 继承及训练态视觉蒸馏各自有初始化来源，不和从零对照混报。
 - 失败诊断用 `STAGE1-DIAG-05` 已登记五个节点。原始 control 定位公共训练链，两种掩码方法各与自身历史 CSR 复现臂配对，只改视觉 Max 后端，保持真正首批的输入、权重、AMP、调度与预算。前向失效、反向梯度溢出、有效参数更新和无效位置的视觉输出分别判定。若两种后端均失败，按第一异常边界复核其他公共算子。若均通过，当前首批没有复现历史失败。联合方法的掩码是投影后逐点隔离，BatchNorm 训练统计仍需作为单独实验因素。
+
+### 2026-12-02 五大专项深化：8 项竞争性证伪对照与防误删红线
+
+> 基于 `P201–P248` 增量文献及 `2026-12-02 21:00:54` 快照增补以下科学证伪设计与执行守则（详细 7 要素文本与硬件依赖清单见 [14_deep_research_five_themes_20261202.md](./14_deep_research_five_themes_20261202.md) §5 及 [13_execution_and_resources_20261202.md](./13_execution_and_resources_20261202.md)）：
+
+1. **`Plan C` 门控必要性证伪组（回击 `CableMoE` 移除 gate 结论）**：待 H800 收回在跑 10ep `gate / center_select` 评测及解决 `STAGE1-DIAG-05` 首步非有限崩溃后，同源 `C0` 下 4 臂公平实测 `C0 纯点` vs `无门 α 标量残差 (CableMoE-style)` vs `纯视觉 gate` vs `GeoGuide+RAHF 多线索物理条件门 (+MoFe 害罚)`；若条件门 10ep/50ep 仍弱于静态标量 $\ge 0.15$ mIoU 即行裁门。
+2. **`STAGE2-DIST-01` 多层 VFM 与一致性精选蒸馏证伪组（`HilDA + RePL + LOSC + DevilDetails`）**：严守固定同一 6 路 DITR 教师与同学生起点，对比现行单末层线性蒸馏 vs 浅中末多层级对齐 + 点对亚像素精确映射 (`center_select`) + 增广跳变 `ignore` 精炼过滤；跨 `V=0` nuScenes 与 `SemKITTI` 若未获 $\ge +0.5$ mIoU 提升即裁掉冗余过滤网。
+3. **冻结独立图像微包证伪组（`UnsupSeg_Bias LayerNorm + INSID3 SVD + LFR 选深互补层 + AnchorUp 0.167M`）**：不解冻 ViT 参数，先本地对比现有 `DINOv2-L`（再接申请审批后的 `DINOv3-L`）“原均分 4 层双线性” vs “LFR 末层互补选层 + 零参 LN + AnchorUp”；严控任何模块无净增即裁。
+4. **`STAGE2-FUS / MISS` 双路径对抗补齐（`Plan B + MWAM` & `FuseAdapt PMM`）**：在 `STAGE2-FUS-01` 验证动态懒惰加权对保纯点专家下限的效果，并与 `uniform_camera_dropout (82.03/73.29)` 平行比对训练期激活 EMA `PMM` 潜补偿是否能消除 `-0.55 pp` 全图损伤。
+5. **`HET` 异构局部观察与跨域对照（`PAGER + Invaria + SourceOnlyWeather`）**：利用官方锁定 `250帧 SemanticSTF` 与截断稀疏化验证，核查 `1.3M` 部分→全球无标适配器及多分辨率一致性是否突破局部视图掉分。
+6. **严守保留路线禁止误删**：在充分同协议对照回执未落地前，**绝对不得提前淘汰 `10ep gate`、`local_attention`、`B1` 全套上采样对照、`B2–B4` PEFT、`B15` 双向/证据解耦以及 `linear D-DITR` 蒸馏控制臂**；一切排队执行严禁触碰在跑队列与 `pointcloud_lab/`、`configs/`。
