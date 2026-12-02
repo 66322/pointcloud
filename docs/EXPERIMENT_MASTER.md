@@ -1,5 +1,11 @@
 # 点云与图像语义分割实验总表
 
+## 2026-12-03 调研整合与风险验收
+
+新增 P201–P248、C27–C42 及五专题八方案均已保留。现有分支独立研究有各自对照资格。以已有研究改进、跨域迁移和任务适配为候选，按同协议的总体、类别、边界、鲁棒性、效率与代价决定方向。0.5、0.8、1.0、1.5 pp 等为阶段参考。组合方案先验证单因素。 [五专题](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md) · [增量映射](research/autonomous_baseline_202612/15_incremental_evidence_20261203.md)
+
+冻结旧视觉路径的 74 项在最新快照均待执行。已回传的独立实现成绩继续引用原回执。保留 Gate/Center clean 回收、有效池化首步、视觉风险代表性核查、独立纯点锚点。Batch Size 专项结果可更新后续批次的批量，固定历史协议按各自预算解释。 [风险与后续补跑条件](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [专项手册](BATCH_STUDY_RUNBOOK.md)
+
 ## 2026-12-03 阶段证据与后续选择
 
 硕士论文以明确的问题、可解释的改动和同协议结果为目标。DITR、自主融合、图像或点云分支及训练策略都可作为候选。SOTA、最新模型和首次提出的问题作为文献参照。性能收益可来自逐类、边界、小目标、缺图、跨库或效率，需同时登记代价与退化。
@@ -10,7 +16,7 @@
 
 ## 2026-12-02 21:00:54 最新 Phase 4 回执与下轮研究
 
-Gate 和 Center Select 的十轮训练均已完成，两个 clean 评测正在运行。该次冻结快照共有 695 项，104 完成、2 运行、583 等待、2 失败、4 阻塞。两项失败仍为 `valid_pool` 和 `valid_both` 两轮训练。clean mIoU 待正式回执。 [批次分析与原始证据](../records/experiments/phase4_full_20261130_r01/README.md)
+Gate 和 Center Select 的十轮训练均已完成，两个 clean 评测正在运行。该次冻结快照共有 695 项，104 完成、2 运行、583 等待、2 失败、4 阻塞。两项失败仍为 `valid_pool` 和 `valid_both` 两轮训练。clean mIoU 待正式回执。 [批次分析与原始证据](../records/experiments/phase4_full_20261130_r01/README.md) · [2026-12-02 深化调研与 8 项证伪设计](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md)
 
 下一轮先验证独立从零 PTv3/LitePT-S 和有效池化首批。纯点匹配固定相同 nuScenes 划分、点增强、seed 20261101、Batch 6、预算与评价，主变量为点主干。初筛沿用两轮，另备可选 50 轮配对。有效池化固定原两轮协议与权重，主变量为 masked Max 后端，实际仅诊断首批。A/B/C/C-Fast 的局部对照分别留档，架构选择待匹配实验。服务器性能诊断暂缓。 [统一矩阵](EXPERIMENT_MATRIX.md#2026-12-02-独立纯点对照与首步正确性) · [执行与首步门槛](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
 

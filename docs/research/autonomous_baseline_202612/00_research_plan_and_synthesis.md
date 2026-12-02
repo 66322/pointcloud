@@ -111,3 +111,9 @@
   3. **`STAGE2-IMG-01/02/03` & `STAGE2-VIEW-01`（恢复 `B1` 全套上采样 + `B2–B4` PEFT + `B23` 视角一致性）**：同 3D 底座并列比较 `B1` 全部作者上采样器（`AnyUp/UPLiFT/JAFAR/LoftUp/DiveUp`）vs `NAF` vs `Sparse ViT-Up (+PT->Image 3D 几何边界抑制)`；比较 `DINOv2 + B2/B3/B4` 与 `DINOv3+INSID3 / C-RADIOv4`；验证 **`B23` 入射角/跨视角一致性加权** 能否超越 `EXP-L1 mean (82.70)`；
   4. **`STAGE2-CORR-01 / FUS-01 / QUAL-01`（恢复 10 ep `local_attention` & `gate` + `B9/15/17` 全家族PK）**：按 `EXPERIMENT_MATRIX` 约定补跑 `local_attention` (`10 ep` + `±4px`) 与 `gate` (`10 ep`)；重验修复后 `B9` 位置与 **`PT->Image` 双向协同**；Clean 与 Night/Rain 下并列 `gate(10ep) / QMF / PDF / Deep Evidential / DGFM / CoRiM-FW(原与校准增强版)`；
   5. **`STAGE2-DIST-01 / MISS-01 / PROP-01` & `STAGE4–6`（含观测覆盖曲线 `STAGE5-COV-CURVE`）**：保留线性 `D-DITR` 单库控制臂对比 `CleverDistiller 3-MLP+Occ+PSA` 与 `IPFP`，并检验在线残差与离线蒸馏的相对收益是否随覆盖变化；检验 `ConD + AMD + Class-Balanced MCRM`；检验 `SPCNet / 无 RGB 改造 EZ-SP + B30 + DAPL/IGLOSS`；最后由 **`Plan A / B / C / C-Fast`** 四架构全 `50 ep` 并列决赛并按 `Stage 7` 三随机种子确证！
+
+---
+
+### §17. 新增五专题与候选入口
+
+P201–P248 补充了纯点骨干与时序、多层蒸馏、独立视觉、跨模态交互、异构输入与域偏移证据。C27–C42 保留原候选编号，八项设计按单机制比较。论文作者的成绩只用于原协议参考。PTv3/LitePT-S、独立图像、Plan A/B/C/C-Fast 可各自验证研究问题。Plan C 的无图行为是需保持同权重、同点输入的验证假设。现有 Gate、Local Attention、B1、B2–B4、B15 和线性 D-DITR 保留对照资格。 [五专题与八方案](14_deep_research_five_themes_20261202.md) · [增量映射](15_incremental_evidence_20261203.md)

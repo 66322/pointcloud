@@ -46,4 +46,4 @@
 
 ## 三、 与 2026-12 自主基线与 2025–2026 扩展文献 (`P152–P200`) 的增量衔接
 
-- 在保留既有 `P01–P151` 与 `B0–B37` 成果原封不动基础上，面向“摆脱 DITR 架构定式、深度审核 2025–2026 新图像/点云骨干与跨领域方法迁移及设计自主网络基线 `Plan A/B/C`”的新一轮延伸专题已建档于：**[docs/research/autonomous_baseline_202612/README.md](../autonomous_baseline_202612/README.md)**（严格去重并补充 **`P152–P200`** 与 **`C01–C26`**）。
+- 在保留既有 `P01–P151` 与 `B0–B37` 成果原封不动基础上，面向“摆脱 DITR 架构定式、深度审核 2025–2026 新图像/点云骨干与跨领域方法迁移及设计自主网络基线 `Plan A/B/C`”的新一轮延伸专题已建档于：**[docs/research/autonomous_baseline_202612/README.md](../autonomous_baseline_202612/README.md)**（严格去重并补充 **`P152–P200`** 与 **`C01–C26`**）；并在此基础上于 2026-12-02 按五大研究专项再次增补 **`P201–P248`**（`48` 篇 `0` 重复）与 **`C27–C42`**，详见 **[01c 扩展卡片库](../autonomous_baseline_202612/01c_extended_cards_2025_2026_p201_plus.md)** 与 **[五大专题论证](../autonomous_baseline_202612/14_deep_research_five_themes_20261202.md)**。

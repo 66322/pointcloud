@@ -1,5 +1,9 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-03 增量候选与冻结风险
+
+P201–P248 与 C27–C42 的可复用、部分适配、未实现、资源缺口与等待条件见增量核查。八项候选保留设计身份。Phase 4 已登记的 74 个旧视觉路径任务在最新快照均待执行。代表性核查优先于批量补跑。 [增量映射](research/autonomous_baseline_202612/15_incremental_evidence_20261203.md) · [冻结风险 ID 和依赖](../records/analyses/phase4_invalid_visual_risk_20261203.md)
+
 ## 2026-12-03 下一批次资格与去重
 
 以最新稳定回执重算，冻结 Phase 4 的 695 个任务全部保留，静态 Phase 4 为 797 个任务，新增 24 训、77 评、1 CPU 诊断。Phase 5 有 226 训、1,119 评、3 CPU、16 诊断评测、9 GPU 诊断，共 1,373 个静态节点，其中 `STAGE2-PT-01-FULL` 增加 2 训 2 评。现有静态显式对照未解析数为 0，冻结依赖缺失数为 0。推算库存供选法，实际结果以观察回执为准。 [复核与导出](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-03-逐项证据复核)
@@ -25,7 +29,7 @@
 | `STAGE1-DIAG-05` | 共用 control。各方法内部比较历史 CSR 和现 masked Max，实际仅首批 | 真实固定源码片段及 CPU 替身、首步 AMP 和支持范围判定通过 | 五臂均待新回执 | 两项冻结失败仍为失败。修复后的训练和精度待验 |
 | A/B/C/C-Fast | A1↔A0 稀疏同步。B 共享→单向→双向。C 围绕独立点头做残差/保护对照。C-Fast↔C 只换点主干 | 核心原型已实现和 CPU 验证。组合增强保留设计项 | 基础资源满足后逐项冒烟，C-Fast 同 LitePT 门槛 | 无据选定最终架构 |
 
-所有匹配训练用初始 seed 20261101、Batch 6，同划分、点增强、预算和评测。作者公开预训练、项目 DITR 权重继承、训练期图像蒸馏单独登记。 [四层状态与资源清单](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) · [后续命令](PROPOSAL_RUNBOOK.md#纯点云两轮与充分训练)
+本节的匹配训练沿用 seed 20261101、Batch 6、相同划分、点增强、预算和评测。作者公开预训练、项目 DITR 权重继承、训练期图像蒸馏单独登记。未来批次可使用专项验证后的批量，并建立新同协议锚点。 [四层状态与资源清单](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) · [五专题与候选 `C27–C42`](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md) · [后续命令](PROPOSAL_RUNBOOK.md#纯点云两轮与充分训练)
 
 ## 2026-12-02 性能诊断专项
 

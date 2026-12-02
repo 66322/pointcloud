@@ -1,8 +1,8 @@
 # 2025–2026 新一轮深度文献调研、DITR 架构审查与自主网络基线设计总索引
 
 > **科研专题目录**：`docs/research/autonomous_baseline_202612/`
-> **所属分支**：`survey/eval-rules-revision-202612`（已整合 `origin/main` `7e6558e`、`03e8cb0` 与 `a369567` 首批协议，并于 2026-12-02 按新科学评价规范完成“15 环节×6 档 DITR 重审、11 维评价矩阵、8 问论文对照与 9 类反误删恢复”）
-> **基准日期**：2026-12-02（保留 2026-12-01 调研基座）
+> 调研由 `26c4891` 补充，已纳入 main。沿用 `fd2b185` 研究基座和 2026-12-02 21:00:54 正式回执。 [增量文献与项目对应](15_incremental_evidence_20261203.md) · [项目验收](../../../records/analyses/integration_acceptance_20261203.md)
+> **基准日期**：2026-12-02（保留 2026-12-01 调研基座并增补 `P201–P248` 问题驱动深化专题）
 
 ---
 
@@ -12,7 +12,7 @@
 | :---: | :--- | :--- |
 | **1** | 新一轮文献调研总体规划 | [00_research_plan_and_synthesis.md](./00_research_plan_and_synthesis.md)（§1 研究触发、七步规划与防偏见原则） |
 | **2** | 期刊与会议检索范围及进度记录 | [01_retrieval_progress_and_master_index.md](./01_retrieval_progress_and_master_index.md)（§1 完整 10 大数据源 API/目录检索台账，如实标注 OpenAlex/OpenReview/DBLP 受阻边界；§2 去重统计） |
-| **3** | 2025—2026 年完整论文调研总表 | [01_retrieval_progress_and_master_index.md](./01_retrieval_progress_and_master_index.md)（§3 `P152–P200` 分类状态总表）+<br>[01b_paper_survey_cards_2025_2026.md](./01b_paper_survey_cards_2025_2026.md)（按主线细分方向排列，**每篇含全 28 项核查字段 + 通俗解释 + 9 项精读，严标 `P198–P200` 仅完成初步筛选无全文**） |
+| **3** | 2025—2026 年完整论文调研总表 | [01_retrieval_progress_and_master_index.md](./01_retrieval_progress_and_master_index.md)（§3 `P152–P200` & §4 `P201–P248` 分类状态总表）+<br>[01b_paper_survey_cards_2025_2026.md](./01b_paper_survey_cards_2025_2026.md)（`P152–P200`，严标 `P198–P200` 仅初步筛选）+<br>[01c_extended_cards_2025_2026_p201_plus.md](./01c_extended_cards_2025_2026_p201_plus.md)（`P201–P248` 48 篇问题驱动零重复全口径精读卡片） |
 | **4** | 图像分支优化专题 | [02_track1_image_branch.md](./02_track1_image_branch.md)（主线一 15 细分方向 + 6 问有据裁决：`DINOv3/C-RADIOv4/NAF/ViT-Up/EoMT/INSID3/GeoLoRA`） |
 | **5** | 点云分支优化专题 | [03_track2_point_branch.md](./03_track2_point_branch.md)（主线二 16 细分方向 + 6 问；**严分纯结构创新 (`LitePT/VaViT/SPCNet/PT-WNO`) vs 预训练权重红利 (`Utonia/Concerto`) 与 `BN/LN` 冲突**） |
 | **6** | 跨模态融合架构专题 | [04_track3_cross_modal_fusion.md](./04_track3_cross_modal_fusion.md)（主线三 20 细分方向 + 7 问：`IAL/DA-FSS/IPFP/GeoFree/CoRiM/DFormerv2/CBC-SLP/MoBaNet`） |
@@ -28,3 +28,5 @@
 | **16** | 实验登记及结果管理文件 | [11_phased_experiment_master_plan.md](./11_phased_experiment_master_plan.md)（§6 标准 10 项回执模版与初始去重排队队列台账；执行结果另落 `records/experiments/`） |
 | **17** | 研究结论汇总 | [00_research_plan_and_synthesis.md](./00_research_plan_and_synthesis.md)（§2 **第十章全部 16 项终局核心问题**实证裁决与“工程优化 vs 硕士论文创新点”严格划界） |
 | **18** | Handoff 交接文档 | [12_handoff_autonomous_baseline_202612.md](./12_handoff_autonomous_baseline_202612.md)（跨机接手六步运行路线与 GPU 0/1 安全规范；并在 [../../HANDOFF.md](../../HANDOFF.md) 建立双向索引） |
+| **19** | 自主基线可执行性与资源冻结核查 | [13_execution_and_resources_20261202.md](./13_execution_and_resources_20261202.md)（`51ed4c0` 四层成熟度矩阵、CPU 替身测试 247 项回执及 LitePT/DINOv3/Pointcept 官方资产字节与阻塞清单） |
+| **20** | 五大核心研究专题深度论证与撞车审计 | [14_deep_research_five_themes_20261202.md](./14_deep_research_five_themes_20261202.md)（强纯 3D 增量边界、冻结 vs 需训图像优化二分、Plan A–C 撞车新颖性差量、$V=0..N$ 统一公式、8 项 7 要素证伪验证总案） |

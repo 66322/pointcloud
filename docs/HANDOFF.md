@@ -1,5 +1,11 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-03 调研合并与针对性验收
+
+- 合并 `68c0660` 与 `26c4891`，保留此前结果、修复和 Batch Size 入口，以及 P201–P248、C27–C42 和八项研究方案。合并文件和处理方式见验收记录。新研究安排先复用已有对照，组合设计拆成单因素，mIoU 数值仅作阶段参考。 [合并与验收](../records/analyses/integration_acceptance_20261203.md) · [文献对应](research/autonomous_baseline_202612/15_incremental_evidence_20261203.md)
+- 最新正式回执仍为北京时间 12 月 2 日 21:00:54。冻结旧视觉路径涉及 74 项，快照中均待执行，含 28 训 46 评，依赖闭包无其他任务。现有 CPU 合成检查定位了 `b12_dynamic` 在无效视角带 NaN 时的剩余梯度风险。后续收到正式产物时按 ID 标注，由用户与接续 GPT 决定复核或补跑。 [风险清单与依赖](../records/analyses/phase4_invalid_visual_risk_20261203.md)
+- 最小后续集合先接收 Gate 与 Center Select 的十轮 clean 原件。获批并到达安全边界后，用 `STAGE1-DIAG-05` 看有效池化首步，并对视觉风险做同输入的代表性复核。独立纯点先用既有 PT-01 短训入口。更大 Batch Size 由专项实测后选择，冻结和需匹配的历史对照保持原批量。 [实验总表](EXPERIMENT_MASTER.md) · [Batch Size 验收](BATCH_STUDY_RUNBOOK.md#2026-12-03-专项验收)
+
 ## 2026-12-03 阶段整理与后续实验准备
 
 - GitHub 最新正式快照仍为北京时间 12 月 2 日 21:00:54，回执提交 `51ed4c0`。695 项中 104 完成、2 运行、583 等待、2 失败、4 阻塞。Gate / Center Select 十轮训练已完成，两项 clean 等后续正式回执。已复核 110 个终态单项和 31 个匹配差值。 [报告及导出](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-03-逐项证据复核)
@@ -12,7 +18,7 @@
 
 ## 2026-12-02 21:00:54 冻结回执与自主基线接续
 
-- 同步起点 `51ed4c0`。Phase 4 快照为 **104 完成、2 运行、583 等待、2 失败、4 阻塞**。运行项是 Gate 和 Center Select 的十轮 clean 评测，两臂训练已完成，clean 指标待正式回执。本轮仅做本地研究接续，服务器性能诊断暂缓。 [冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/progress.json) · [批次分析](../records/experiments/phase4_full_20261130_r01/README.md)
+- 同步起点 `51ed4c0`。Phase 4 快照为 **104 完成、2 运行、583 等待、2 失败、4 阻塞**。运行项是 Gate 和 Center Select 的十轮 clean 评测，两臂训练已完成，clean 指标待正式回执。本轮仅做本地研究接续，服务器性能诊断暂缓。 [冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/progress.json) · [批次分析](../records/experiments/phase4_full_20261130_r01/README.md) · [五专题深化与P201–P248撞车审计](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md)
 - 纯 PTv3 点主干现只接收坐标、体素坐标、点属性及偏移。纯 LitePT-S 修复空视觉编码器在 `train()` 后违反冻结审计的问题。两个从零臂先复用 `STAGE2-PT-01` 两轮短训。两轮真实结果和更新回执通过后，才考虑可选 `STAGE2-PT-01-FULL` 的 50 轮配对和完整 TTA。公开权重、DITR 继承与图像蒸馏有各自初始化条目。
 - `STAGE1-DIAG-05` 保持原五臂，记录真实首批指纹、首次前反向和尝试更新、有限梯度及受遮罩的实际边界。不接受 AMP 跳步后的替代更新。旧失败、依赖与原件照存。待项目许可运行独立诊断后，核对 control、同臂指纹和历史 CSR 对照。
 - 本地 Windows CPU / Torch 2.5.1 共 247 项，241 通过、6 跳过。已检查作者源码接口和静态预览。未做服务器 CUDA 或新正式科研评测。资源审读脚本从快照提取 30 个配置字段及 8 个设计依赖项。A/B/C 保留各自对照，C-Fast 等官方 LitePT 算子与真实适配。 [成熟度与资源](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) · [后续执行手册](PROPOSAL_RUNBOOK.md#纯点云两轮与充分训练)
