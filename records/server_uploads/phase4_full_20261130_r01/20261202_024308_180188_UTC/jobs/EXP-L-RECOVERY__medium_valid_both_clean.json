@@ -1,0 +1,24 @@
+{
+  "artifacts": {},
+  "camera_count": 6,
+  "condition": "clean",
+  "dependencies": [
+    "EXP-L-RECOVERY__medium_valid_both_train"
+  ],
+  "ended_at": null,
+  "exit_code": null,
+  "failure_category": "unclassified",
+  "groups": [
+    "EXP-L-RECOVERY/medium"
+  ],
+  "het_model": null,
+  "id": "EXP-L-RECOVERY__medium_valid_both_clean",
+  "kind": "eval",
+  "method": "valid_both",
+  "omitted": {},
+  "phase": "EXP-L-RECOVERY_medium",
+  "resources": null,
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": null,
+  "status": "blocked"
+}
