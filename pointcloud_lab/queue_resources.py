@@ -6,12 +6,11 @@ import json
 import os
 from pathlib import Path
 import re
-import select
 import signal
 import time
 from uuid import uuid4
 
-from . import campaign
+from . import campaign, pidfd_compat
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .phase4_methods import POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
@@ -255,7 +254,7 @@ def effective_command(job, run, command, profile=None, *, shared_cpu=None):
 def open_pid(stack, pid, identity):
     if not identity or proc_identity(pid) != identity:
         raise RuntimeError(f"Process identity no longer matches PID {pid}")
-    fd = os.pidfd_open(pid)
+    fd = pidfd_compat.open_fd(pid)
     stack.callback(os.close, fd)
     if proc_identity(pid) != identity:
         raise RuntimeError(f"Process changed while opening PID {pid}")
@@ -263,15 +262,13 @@ def open_pid(stack, pid, identity):
 
 
 def alive_fd(fd):
-    poll = select.poll()
-    poll.register(fd, select.POLLIN)
-    return not poll.poll(0)
+    return not pidfd_compat.exited(fd)
 
 
 def send(fd, sig):
     if alive_fd(fd):
         try:
-            signal.pidfd_send_signal(fd, sig)
+            pidfd_compat.send_fd(fd, sig)
         except ProcessLookupError:
             pass
 
@@ -341,8 +338,8 @@ def stop_jobs(run, jobs, record, receipt):
 def pause(run, *, already_stopped=False, job_ids=()):
     from .maintenance import OPEN, read_marker
 
-    if not already_stopped and (not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal")):
-        raise RuntimeError("Safe pause requires Linux pidfd support and Python 3.9+")
+    if not already_stopped:
+        pidfd_compat.require_pidfd()
     home = run / "resources"
     home.mkdir(exist_ok=True)
     with campaign.controller_lock(home, "operations.lock"), ExitStack() as stack:

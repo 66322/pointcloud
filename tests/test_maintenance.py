@@ -116,6 +116,16 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(read_json(self.run / "queue.json")["jobs"][0]["status"], "running")
         gpu.assert_not_called()
 
+    def test_blocked_pidfd_preflight_never_creates_maintenance_or_signals_controller(self):
+        with patch.object(campaign, "validate_server_output"), patch.object(
+                maintenance.pidfd_compat, "require_pidfd", side_effect=RuntimeError("pidfd blocked")), patch.object(
+                maintenance, "handoff") as handoff:
+            with self.assertRaisesRegex(RuntimeError, "pidfd blocked"):
+                maintenance.pause_dispatch(self.run, "check", [])
+        handoff.assert_not_called()
+        self.assertEqual(maintenance.read_marker(self.run), {})
+        self.assertEqual(read_json(self.run / "status.json")["status"], "running")
+
     def test_explicit_handoff_only_signals_verified_controller(self):
         running = self.job("gate", "train", "running", gpu="0", pid=13123)
         self.queue(running, self.job("next", "train", "pending"))
@@ -182,8 +192,7 @@ class MaintenanceTests(unittest.TestCase):
         maintenance.publish(self.run, record)
         with ExitStack() as stack:
             self.lock_patches(stack)
-            stack.enter_context(patch.object(os, "pidfd_open", create=True))
-            stack.enter_context(patch.object(signal, "pidfd_send_signal", create=True))
+            stack.enter_context(patch.object(maintenance.pidfd_compat, "require_pidfd", return_value={"status": "ok"}))
             stack.enter_context(patch.object(maintenance, "frozen_controller_call"))
             mock = stack.enter_context(patch.object(campaign, "execute_queue",
                                                    side_effect=[KeyboardInterrupt(), maintenance.PAUSED]))
@@ -216,8 +225,11 @@ class MaintenanceTests(unittest.TestCase):
             self.lock_patches(stack)
             stack.enter_context(patch("pointcloud_lab.throughput.source_audit",
                                       return_value={"checkout_git": {"sha": "new", "dirty": ""}}))
-            stack.enter_context(patch("pointcloud_lab.throughput.git_state",
-                                      return_value={"sha": "upstream", "dirty": ""}))
+            inputs = {"weight": {"path": str(weight), "bytes": 0}, "config": {"path": str(self.home / "config.py")},
+                      "hf_cache": str(self.home)}
+            stack.enter_context(patch("pointcloud_lab.throughput.audit_upstream",
+                                      return_value=({"root": str(self.home), "sha": "upstream",
+                                                     "tracked_clean": True, "inputs": inputs}, set())))
             stack.enter_context(patch("pointcloud_lab.throughput.subprocess.run",
                                       return_value=SimpleNamespace(stdout="GPU-aaaa-bbbb\n")))
 

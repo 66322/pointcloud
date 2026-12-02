@@ -15,6 +15,7 @@ import time
 
 from . import campaign, maintenance
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
+from .diagnostic_upstream import audit_upstream
 from .queue_resources import option, validate_cache
 from .performance import MODES, TRACE_BYTES, validate_window
 from .resource_monitor import inventory
@@ -323,22 +324,30 @@ def run_diagnostic(args, run, output):
                 raise ValueError("Use a registered ordered list of at least warmup plus measured unique tokens")
         paths = read_json(paths_file)
         campaign.validate_server_output(paths["hf_cache"])
-        upstream = git_state(paths["ditr_root"])
-        if not paths.get("expected_upstream_commit") or upstream != {
-                "sha": paths["expected_upstream_commit"], "dirty": ""}:
-            raise ValueError("Diagnostics require the clean registered upstream DITR checkout")
+        override = getattr(args, "upstream_root", None)
+        if override:
+            campaign.validate_server_output(override)
+        upstream, _ = audit_upstream(paths, root_override=override)
+        original_root = str(Path(paths["ditr_root"]).resolve())
+        inputs = upstream["inputs"]
+        effective_paths = {**paths, "ditr_root": upstream["root"], "config": inputs["config"]["path"],
+                           "weight": inputs["weight"]["path"], "hf_cache": inputs["hf_cache"],
+                           "diagnostic_frozen_upstream_root": original_root,
+                           "diagnostic_input_identity": inputs}
         fresh_dir(output)
         write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
         try:
+            child_paths = output / "paths.json"
+            write_json(child_paths, effective_paths)
             if task == "training":
                 write_json(output / "protocol.json", applied_protocol)
-                child = training_command(paths_file, output / "protocol.json", job["method"], args.gpu, output / task)
+                child = training_command(child_paths, output / "protocol.json", job["method"], args.gpu, output / task)
                 child.extend(("--benchmark-stop-step", str(finish)))
                 if args.checkpoint_probe:
                     child.append("--checkpoint-probe")
             else:
                 write_json(output / "tokens.json", tokens[:finish])
-                child = [sys.executable, "-u", "-m", "pointcloud_lab.evaluate", "--paths", str(paths_file),
+                child = [sys.executable, "-u", "-m", "pointcloud_lab.evaluate", "--paths", str(child_paths),
                          "--experiment", str(checkout / "configs/experiments/default_assignment.json"),
                          "--tokens", str(output / "tokens.json"), "--gpu", args.gpu, "--out", str(output / task)]
                 if args.no_image_cache:
@@ -350,7 +359,8 @@ def run_diagnostic(args, run, output):
             report = output / "timeline"
             env = trial_environment(output, uuid)
             env.pop("PYTHONPATH", None)
-            env.update(DITR_DIAGNOSTIC_GPU_UUID=uuid, HF_HOME=str(Path(paths["hf_cache"]).resolve()))
+            env.update(DITR_DIAGNOSTIC_GPU_UUID=uuid, HF_HOME=inputs["hf_cache"],
+                       PYTHONPYCACHEPREFIX=str(output / "tmp" / "isolated-pycache"))
             for option_name in ("XDG_CACHE_HOME", "XDG_CONFIG_HOME", "TORCH_HOME", "TORCH_EXTENSIONS_DIR",
                                 "CUDA_CACHE_PATH", "TRITON_CACHE_DIR", "PYTORCH_KERNEL_CACHE_PATH"):
                 cache = output / "tmp" / option_name.lower()
@@ -360,10 +370,12 @@ def run_diagnostic(args, run, output):
                        "started_at": timestamp(), "queue": run.name,
                        "maintenance_id": maintenance_id,
                        "job": job["id"] if task == "training" else None,
-                       "physical_gpu": args.gpu, "initial_weight": Path(paths["weight"]).name,
-                       "initial_weight_bytes": Path(paths["weight"]).stat().st_size,
-                       "upstream_git": upstream,
-                       "paths_sha256": source_hash(paths_file), "nsys_version": version,
+                       "physical_gpu": args.gpu, "initial_weight": Path(inputs["weight"]["path"]).name,
+                       "initial_weight_bytes": inputs["weight"]["bytes"],
+                       "upstream_git": {"sha": upstream["sha"], "tracked_clean": upstream["tracked_clean"]},
+                       "upstream_audit": upstream, "original_upstream_root": original_root,
+                       "paths_sha256": source_hash(paths_file),
+                       "effective_paths_sha256": source_hash(child_paths), "nsys_version": version,
                        "frozen_comparison": audit})
             cmd = profiler_command(executable, child, report) if executable else child
             if task == "training":
@@ -430,6 +442,9 @@ def main():
     parser.add_argument("--checkout-code", action="store_true",
                         help="Explicitly benchmark the checkout if the frozen trainer differs")
     parser.add_argument("--audit-frozen", action="store_true", help="Read-only frozen/checkout package comparison")
+    parser.add_argument("--audit-upstream", action="store_true", help="Read-only source and frozen input preflight")
+    parser.add_argument("--upstream-root", type=Path, help="Use a separate DITR worktree at the registered commit")
+    parser.add_argument("--hash-weight", action="store_true", help="Record the checkpoint SHA-256 during preflight")
     parser.add_argument("--mode", choices=MODES, help="Run one independent, complete-checkout diagnostic")
     parser.add_argument("--eval-tokens", type=Path, help="Ordered nuScenes validation tokens for full TTA")
     parser.add_argument("--no-image-cache", action="store_true", help="Disable the existing evaluation frame cache")
@@ -437,6 +452,19 @@ def main():
     parser.add_argument("--checkpoint-probe", action="store_true", help="Time a temporary training checkpoint")
     args = parser.parse_args()
     run = Path(args.run).resolve()
+    if args.audit_upstream:
+        if args.audit_frozen or args.mode or args.out or args.maintenance_id:
+            parser.error("Upstream preflight reads frozen inputs without starting a trial")
+        paths_file = run / "paths.json"
+        if args.job:
+            job = training_job(read_json(run / "queue.json")["jobs"], args.job)
+            _, paths_file, _ = diagnostic_inputs(run, job)
+        receipt, _ = audit_upstream(read_json(paths_file), root_override=args.upstream_root,
+                                    hash_weight=args.hash_weight)
+        print(json.dumps({"frozen_paths_file": str(paths_file), **receipt}, indent=2))
+        return
+    if args.hash_weight or (args.upstream_root and not args.mode):
+        parser.error("Require --audit-upstream for --hash-weight, or an audit/diagnostic for --upstream-root")
     if args.audit_frozen:
         if args.mode or args.out or args.maintenance_id:
             parser.error("A frozen source audit reads the run and prints JSON without a trial output")

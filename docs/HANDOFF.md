@@ -1,9 +1,16 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-02 首次维护申请的服务器兼容性
+
+- 用户报告服务器 `a209b3d` 在原 Python 的 PIDFD 接口检查处退出，维护状态为 `{}`，Gate 和 Center Select 继续运行。此报错只能确认原检查未通过，尚无内核、Libc 或容器策略的实际探测回执。现有维护和旧定向暂停共用 pidfd 兼容层。使用同一 Conda，依次检查 Python、Libc 和已审查 ABI 的系统调用，子进程预检成功后才发正式信号。预检只针对本身创建的临时进程。 [预检、errno 判读和受限时的接续流程](PHASE4_MAINTENANCE_RUNBOOK.md#维护前的安全预检)
+- 上游仍固定 `f66d1dadb82e97ded7750567a043e4783305b01c`。预检区分被跟踪文件和已识别运行产物。诊断子进程复核实际 Pointcept 导入位置、配置和冻结 checkpoint 真实路径。必要时用新的同提交检出，仅替换源码根目录，沿用原权重和缓存。 [只读上游审查和独立检出命令](DITR_PERFORMANCE_RUNBOOK.md#维护前的上游-ditr-来源检查)
+- 用户核实 Gate 为 10 epochs、Batch 6、workers 16、prefetch 2、seed 20261101、AMP 开启、pin memory 和 persistent workers 开启、无训练解码缓存，Torch 2.5.1+cu124。沿用实际条件，无 workers 4 重测。用户确认 Nsight Systems 2025.1.1 和 Nsight Compute 2025.1.0 已安装，采集权限另待真实短窗。
+- 本地 Windows 全库 237 项，226 通过、11 跳过。另用真实 f66d1da 本地检出及模拟运行产物核对了源码入口与产物放行。Linux pidfd 实际调用、服务器上游回执及 GPU 采集仍待验证。本轮未访问服务器、请求暂停或运行诊断。
+
 ## 2026-12-02 授权维护暂停与 Gate 协议核对
 
 - 已实现独立维护交接。旧冻结控制器缺少协作暂停入口，交接验证 PID 身份和当前派发边界后仅退出旧调度器。登记任务自然完成，指定评测沿用原 DAG，未纳入的待派发任务保留。新诊断须带准确的维护 ID，并在原队列锁、共享 GPU 锁内复核暂停回执、队列指纹、原调度器退场、任务进程及物理 GPU 0/1 空闲。常规诊断继续要求前序队列终态。 [授权、失败重试与恢复操作](PHASE4_MAINTENANCE_RUNBOOK.md)
-- Gate 冻结静态模板为 workers 4/prefetch 1，最新历史回执仍无实效 loader 文件。独立诊断默认按实际 loader、资源派发、任务协议的优先级取值，显式覆盖单列。训练早晚期、保存策略、遗留 Event、缓存和上游版本差异均登记，冻结长训只作背景观测。 [静态协议与需核对项](research/ditr_maintenance_20261202.md)
+- Gate 冻结静态模板为 workers 4/prefetch 1，实效协议见上方更新。独立诊断默认按实际 loader、资源派发、任务协议的优先级取值，显式覆盖单列。训练早晚期、保存策略、遗留 Event、缓存和上游版本差异均登记，冻结长训只作背景观测。 [静态协议与需核对项](research/ditr_maintenance_20261202.md)
 - Windows 本地模拟测试覆盖派发竞态、原任务自然结束、受控评测、缺终态回执、错误维护 ID/队列变更、GPU 忙碌、手动中断、诊断失败、两层锁与恢复许可。全库 222 项中 212 通过、10 跳过。真实 Linux pidfd 与锁继承、CUDA、Nsight 权限和性能结果待验证。本轮未连接服务器或操作队列。
 - 获得授权后先读实际 Gate 配置和工具版本，选择排空及必要评测范围。状态确认后在同一张卡按 Gate 普通吞吐、模块计时、Nsight Systems 顺序取首批数据，仅有定位需要时补 PyTorch Profiler。基于首份回执选择一个变量和相同 checkout 的直接对照。 [Gate 命令](DITR_PERFORMANCE_RUNBOOK.md#独立训练短窗)
 

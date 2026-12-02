@@ -6,11 +6,11 @@ Gate 排查沿用现有并列假设和同方法对照。先在同一物理 GPU �
 
 ## Gate 冻结训练与完整 checkout 的差异
 
-静态基准为冻结 `515432451d4eba5c5e5e1a7a4e6df55680294c42` 和上一版诊断 `de9eb44`。服务器实际任务可用只读 `throughput --audit-frozen --job EXP-L-RECOVERY__medium_gate_train` 核实。历史回执显示 Batch 6 和十轮预算，但目录里的实际 loader 尚无对应回执。 [历史观测](../../records/experiments/phase4_full_20261130_r01/README.md)
+静态基准为冻结 `515432451d4eba5c5e5e1a7a4e6df55680294c42` 和上一版诊断 `de9eb44`。服务器实际任务可用只读 `throughput --audit-frozen --job EXP-L-RECOVERY__medium_gate_train` 核实。用户已核实实际 Gate 的十轮、Batch 6、workers 16、prefetch 2、AMP、pin memory、persistent workers、无训练解码缓存及 Torch 2.5.1+cu124。第一组沿用实效设置。 [用户回报与续作](../HANDOFF.md#2026-12-02-首次维护申请的服务器兼容性) · [历史观测](../../records/experiments/phase4_full_20261130_r01/README.md)
 
 | 项目 | 冻结 Gate | 诊断入口及需核验内容 |
 | --- | --- | --- |
-| 训练协议 | Gate 十轮从兼容 checkpoint 初始化。RECOVERY 静态模板为 workers 4、prefetch 1、早期 20 步 Event、seed 20261101、max LR 0.0002、block LR 比率 0.1 | 拉取实际任务协议和派发路径。上一版诊断固定 16/2，本次默认优先取实效 loader、派发记录或任务协议，保留 16/2 作为已登记的独立资源条件。窗口单独关闭早期 Event |
+| 训练协议 | Gate 十轮从兼容 checkpoint 初始化。RECOVERY 静态模板为 workers 4、prefetch 1、早期 20 步 Event、seed 20261101、max LR 0.0002、block LR 比率 0.1 | 默认优先取实效 loader、派发记录或任务协议。使用已核实的 16/2，省略静态 4/1 条件。窗口单独关闭早期 Event |
 | 样本和数据 | 逐 epoch 固定 sampler，按 seed、epoch、行号固定增强。drop-last、NumPy pipe、pinned memory、非阻塞 H2D | checkout 保留这些结构，DataLoader 构造改为公共函数。解码缓存适配、命中统计、训练数据和方法路由已扩展，需对照实际 paths、缓存和增强后的输入 |
 | Gate 与优化器 | DINO 冻结，Gate 四处残差注入，从相同 seed 初始化。原训练采用 AMP、梯度裁剪、成功更新后 OneCycle，以及每 20 步同步 | 源码比对保留原 Gate 路径和两次 `get_scale()`。checkout 重构了 optimizer 配置和 OneCycle 的 Torch 签名兼容，扩展了其他方法路由与数据配置。有效 dtype、Torch/上游、更新与点序以真实回执核对 |
 | 计时和断点 | 长训中后段包含实际日志、训练调度及原存盘策略 | 诊断为新进程的早期短窗，40 步预热后测量，短训在首 epoch 停止并保留原总调度步数。窗口边界单列 CUDA 排空，默认省略权重保存，模块与时间线的额外插桩分别采集 |

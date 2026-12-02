@@ -22,6 +22,28 @@ ncu --version
 
 版本检查不能确认 CUPTI 事件或 GPU 性能计数器权限。首次短采集以实际回执确认。Nsight Systems 采用命令启动的进程树 CUDA/NVTX/OS runtime trace，关闭 CPU 样本和全机上下文切换，使用 CUDA Profiler API 开关窗口。GPU 设备统计只读物理 0、1，CUDA 子进程通过所选物理卡的 UUID 仅暴露该卡。 [NVIDIA Nsight Systems CLI](https://docs.nvidia.com/nsight-systems/UserGuide/index.html)
 
+## 维护前的上游 DITR 来源检查
+
+使用冻结 Gate 的派发路径做只读预检。判定基于完整提交 `f66d1dadb82e97ded7750567a043e4783305b01c`、已跟踪文件、索引状态和 Pointcept 模块入口。该检查放行已识别的 `_eval/`、`_logs/`、`_weights/`、`core`、`hub/` 等运行产物。源码改动或未审查的影子文件会拦截诊断。诊断子进程隔离旧 bytecode 缓存，核对实际加载的 Pointcept 文件均来自审核过的工作树。运行回执记录配置文件 SHA-256、兼容 checkpoint 的冻结真实路径及文件身份，并在子进程加载前复核。有需要时在预检增加 `--hash-weight` 单独生成权重 SHA-256。
+
+~~~bash
+job=EXP-L-RECOVERY__medium_gate_train
+python -B -m pointcloud_lab.throughput --run "$run" --job "$job" --audit-upstream
+~~~
+
+若原上游工作树有已跟踪改动或审计无法确认来源，可从原 repo 对象只读克隆到独立目录，检出同一 commit，再复查。该选项只替换上游源码根目录，继续使用原 Gate 配置、权重、数据和 Hugging Face 缓存。原工作树和运行产物均保留。
+
+~~~bash
+original=/home/jovyan/zzx/pointcloud_repro/DITR
+isolated=/home/jovyan/zzx/DITR_diagnostics_f66d1da
+git clone --no-local --no-checkout "$original" "$isolated"
+git -C "$isolated" checkout --detach f66d1dadb82e97ded7750567a043e4783305b01c
+python -B -m pointcloud_lab.throughput --run "$run" --job "$job" \
+  --audit-upstream --upstream-root "$isolated"
+~~~
+
+使用独立上游时，每条诊断命令附加 `--upstream-root "$isolated"`，整组固定同一来源。
+
 ## 独立训练短窗
 
 以下命令供后续获得授权并已有匹配的维护确认后执行，每条等上一条终态再启动。Phase 4 全部终态时可省略维护参数。启动器在两层锁内确认原队列已停止派发、两个物理 GPU 空闲。实验目录均在独立检出，诊断对原队列只读。配对固定同一张物理 GPU。Gate 保留原始兼容初始化、训练 epoch 和 OneCycle 更新预算，短试验在第 1 个 epoch 内停止。默认按 loader 实效回执、资源派发设置、任务协议的顺序取得 workers/prefetch，并核验新 DataLoader 参数。稳定模式保留正常日志节奏，禁用遗留 CUDA Event 明细，采用无训练权重保存的短窗。
@@ -40,7 +62,7 @@ bash scripts/start_throughput.sh "$run" ditr_gate_torch_r01 \
   --maintenance-id "$maint" --job "$job" --gpu 0 --mode torch --warmup-steps 40 --steps 5
 ~~~
 
-`protocol_comparison.json` 登记冻结配置、实效 loader 来源和显式覆盖。只有登记了独立 loader 对照时才加 `--workers 16 --prefetch-factor 2`。Phase 4 的 Gate 长训窗口另列为历史观测。有了匹配的独立 checkout 基线，再从同一起点、同卡、同 protocol 比较一个实测支持的改动。
+`protocol_comparison.json` 登记冻结配置、实效 loader 来源和显式覆盖。用户已从实际 experiment.json 和派发回执确认 Gate 为 10 epochs、Batch 6、workers 16、prefetch 2、seed 20261101、AMP、pin memory、persistent workers、无训练解码缓存和 Torch 2.5.1+cu124。按上述命令自动沿用这些设置，首轮省略 workers 4 对照。Phase 4 的 Gate 长训窗口另列为历史观测。有了匹配的独立 checkout 基线，再从同一起点、同卡、同 protocol 比较一个实测支持的改动。
 
 同 GPU 和协议按顺序测 Center Select 时改用 `EXP-L-RECOVERY__medium_center_select_train` 和新输出 ID。`--record-shapes` 用于确认动态形状，单独开短 PyTorch 窗。普通吞吐以 120–200 步测量。阶段、PyTorch 或 Nsight 窗限 5–20 步。20 步窗会覆盖一次原正常日志同步，较短窗口的退出日志同步独立标识。多层 module 采集有额外开销。`--checkpoint-probe` 可选加入训练 `modules` 并重设输出 ID。它在窗口后按训练原保存函数原子写一次临时组合 checkpoint，计 wall 和字节后清除。需要为 checkpoint 临时文件留足空间。断点恢复验证另走真实恢复流程。
 

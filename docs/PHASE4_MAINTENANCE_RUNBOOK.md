@@ -2,6 +2,33 @@
 
 适用于旧冻结控制器仍在派发、需要留出独立性能诊断窗口的情况。以下命令供收到本次服务器操作授权后执行。从独立检出启动，使用原 Phase 4 的同一 Conda/Python 环境。维护只管理派发，继续保留原 run 的代码、配置、任务状态、既有产物和断点。活动任务不接收暂停或结束信号。
 
+## 维护前的安全预检
+
+在独立检出、同一个 Phase 4 Conda 环境及容器中执行。两个预检均可在原队列运行时单独执行。它们不读取 GPU、不接管控制器、不写维护回执。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_perf
+run=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+job=EXP-L-RECOVERY__medium_gate_train
+python -B -m pointcloud_lab.pidfd_compat
+python -B -m pointcloud_lab.throughput --run "$run" --job "$job" --audit-upstream
+~~~
+
+pidfd 预检对它自己启动的临时子进程验证 open、信号 0、STOP、CONT、TERM、KILL、poll 和回收。分别记录 Python 与 Libc 是否暴露 open/send。接口优先级为原生 Python、Libc 封装和已核实的 Linux x86-64/arm64 系统调用。正式交接前会再次执行预检，结果为 `ok` 才能对已登记身份的调度器发信号。 [Linux pidfd_open](https://man7.org/linux/man-pages/man2/pidfd_open.2.html) · [Linux pidfd_send_signal](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html)
+
+| 预检结果 | 现场判读 |
+| --- | --- |
+| `status=ok` | 所选 open/send 后端及实际信号流程可用。Python 或 Libc 字段为 false 时，查看 `backend` 判明实际走了哪一层 |
+| `no_reviewed_userspace_interface` | 缺少可用的 Python、Libc 或当前 ABI 的已核实系统调用入口。内核能力尚未测得 |
+| `kernel_syscall_unavailable_no_seccomp` | 本次实际调用返回 `ENOSYS`，进程报告 `Seccomp=0` |
+| `syscall_unavailable_or_filtered` | 实际调用返回 `ENOSYS`，存在过滤或状态未知。容器内无法仅凭该 errno 区分宿主内核缺失和过滤器伪装 |
+| `permission_or_process_policy` / `syscall_filter_sigsys` | 实际调用被拒绝或触发 SIGSYS。请授权管理员核对容器 syscall 策略、PID 命名空间与进程权限后，在相同环境重跑 |
+| 其余 `blocked` | 以 `stage`、`errno_name` 和错误详情核对临时进程创建、等待或本地运行条件 |
+
+若预检始终受限，保留旧控制器继续派发。可由管理员核实宿主是否支持 pidfd，并只在获准的相同运行环境中确认针对这两个调用的权限，再跑同一预检。若仍不可用，当前冻结控制器继续使用已有终态诊断门槛。未来启动接续控制器时可增加无信号的协作排空协议，由控制器在同一队列锁及项目锁内读取授权请求、停止派发、收齐指定任务回执后签发暂停确认，再以模拟竞态和真实子进程测试验证。该方案需要支持协作的控制器，当前已运行的冻结进程不会消费这类请求。 [Linux seccomp 过滤规则](https://docs.kernel.org/userspace-api/seccomp_filter.html)
+
+上游预检和独立检出的选法见 [DITR 来源检查](DITR_PERFORMANCE_RUNBOOK.md#维护前的上游-ditr-来源检查)。两个预检通过后，再发起下方排空。
+
 ## 停止派发与等待任务
 
 在独立检出设置路径和唯一维护 ID。先读现有回执，核对所需评测 ID、依赖和已登记任务。

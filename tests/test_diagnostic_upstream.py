@@ -1,0 +1,117 @@
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from pointcloud_lab.diagnostic_upstream import audit_upstream, runtime_audit, verify_imports
+
+
+class UpstreamAuditTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name).resolve()
+        self.root = self.directory / "DITR"
+        self.root.mkdir()
+        self.git("init", "-q")
+        self.package = self.root / "pointcept"
+        self.package.mkdir()
+        (self.package / "__init__.py").write_text("version = 'registered'\n", encoding="utf-8")
+        (self.root / ".gitignore").write_text("__pycache__/\nignored_shadow.py\n", encoding="utf-8")
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "pin")
+        self.commit = self.git("rev-parse", "HEAD")
+        for name in ("_weights", "_logs", "_eval", "hub"):
+            directory = self.root / name
+            directory.mkdir()
+            (directory / "record.bin").write_bytes(b"retain")
+        self.weight = self.root / "_weights" / "model_best_compat.pth"
+        self.weight.write_bytes(b"frozen checkpoint identity")
+        self.config = self.root / "_weights" / "config.py"
+        self.config.write_text("model = {}\n", encoding="utf-8")
+        self.cache = self.root / "hub"
+        (self.root / "core").write_bytes(b"retain")
+        pycache = self.package / "__pycache__"
+        pycache.mkdir()
+        (pycache / "ignored.pyc").write_bytes(b"unused")
+        self.paths = {"expected_upstream_commit": self.commit, "ditr_root": str(self.root),
+                      "weight": str(self.weight), "config": str(self.config), "hf_cache": str(self.cache)}
+
+    def git(self, *args):
+        env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        result = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def test_accepts_known_outputs_and_verifies_loaded_package(self):
+        before = self.git("status", "--porcelain")
+        receipt, tracked = audit_upstream(self.paths, hash_weight=True)
+        self.assertEqual(receipt["sha"], self.commit)
+        self.assertTrue(receipt["tracked_clean"])
+        self.assertIn("_weights/", receipt["known_artifact_paths"])
+        self.assertIn("core", receipt["known_artifact_paths"])
+        self.assertIn("pointcept/__pycache__/", receipt["known_artifact_paths"])
+        self.assertEqual(receipt["inputs"]["weight"]["path"], str(self.weight))
+        self.assertEqual(len(receipt["weight_sha256"]), 64)
+        spec = importlib.util.spec_from_file_location("pointcept", self.package / "__init__.py")
+        loaded = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(loaded)
+        verified = verify_imports((receipt, tracked), {"pointcept": loaded})
+        self.assertEqual(verified["loaded_pointcept_files"], {"pointcept": "pointcept/__init__.py"})
+        self.assertEqual(self.git("status", "--porcelain"), before)
+        self.assertTrue(self.weight.is_file())
+
+    def test_declines_tracked_changes_and_hidden_index_flags(self):
+        package_entry = self.package / "__init__.py"
+        package_entry.write_text("modified = True\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "tracked changes"):
+            audit_upstream(self.paths)
+        self.git("update-index", "--assume-unchanged", "pointcept/__init__.py")
+        with self.assertRaisesRegex(ValueError, "index hides"):
+            audit_upstream(self.paths, hash_weight=False)
+
+    def test_declines_untracked_import_and_ignored_shadow_file(self):
+        shadow = self.package / "shadow.py"
+        shadow.touch()
+        with self.assertRaisesRegex(ValueError, "pointcept/shadow.py"):
+            audit_upstream(self.paths)
+        shadow.unlink()
+        (self.root / "ignored_shadow.py").touch()
+        with self.assertRaisesRegex(ValueError, "ignored_shadow.py"):
+            audit_upstream(self.paths)
+
+    def test_runtime_refuses_imports_from_other_checkouts_or_artifacts(self):
+        receipt, tracked = audit_upstream(self.paths)
+        external = self.directory / "sideload.py"
+        external.touch()
+        with self.assertRaisesRegex(ValueError, "external import origin"):
+            verify_imports((receipt, tracked), {"pointcept": SimpleNamespace(__file__=external)})
+        expected = SimpleNamespace(__file__=self.package / "__init__.py")
+        with self.assertRaisesRegex(ValueError, "external import origin for hub"):
+            verify_imports((receipt, tracked), {"pointcept": expected,
+                                                "hub": SimpleNamespace(__file__=self.cache / "other.py")})
+
+    def test_separate_checkout_must_match_pin_and_reuses_original_input_files(self):
+        clean = self.directory / "clean"
+        self.git("clone", "-q", str(self.root), str(clean))
+        receipt, _ = audit_upstream(self.paths, root_override=clean)
+        self.assertEqual(receipt["root"], str(clean))
+        self.assertEqual(receipt["inputs"]["config"]["path"], str(self.config))
+        self.assertEqual(receipt["inputs"]["weight"]["path"], str(self.weight))
+        receipt["frozen_root"] = str(self.root)
+        with self.assertRaisesRegex(ValueError, "fell back to the original"):
+            verify_imports((receipt, set()), {"unexpected": SimpleNamespace(__file__=self.root / "helper.py")})
+        with self.assertRaisesRegex(ValueError, "full registered commit"):
+            audit_upstream({**self.paths, "expected_upstream_commit": "0" * 40}, root_override=clean)
+
+    def test_runtime_detects_frozen_checkpoint_replacement_after_launch(self):
+        receipt, _ = audit_upstream(self.paths)
+        self.weight.write_bytes(b"replacement checkpoint with a different size")
+        with patch("pointcloud_lab.diagnostic_upstream.sys") as fake_sys, patch.object(os, "environ", dict(os.environ)):
+            with self.assertRaisesRegex(ValueError, "changed since launch"):
+                runtime_audit({**self.paths, "diagnostic_input_identity": receipt["inputs"]}, self.directory)
+            self.assertTrue(fake_sys.dont_write_bytecode)

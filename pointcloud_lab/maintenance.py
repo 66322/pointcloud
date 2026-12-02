@@ -9,7 +9,7 @@ import signal
 import subprocess
 import sys
 
-from . import campaign, queue_resources as resources
+from . import campaign, pidfd_compat, queue_resources as resources
 from .common import read_json, sha256, timestamp
 
 
@@ -197,8 +197,7 @@ def check_quiescent(run, record):
 
 def pause_dispatch(run, maintenance_id, requested):
     check_phase4(run)
-    if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
-        raise RuntimeError("Maintenance handoff requires Linux pidfd support")
+    pidfd_preflight = pidfd_compat.require_pidfd()
     home = marker_path(run).parent
     home.mkdir(exist_ok=True)
     with campaign.controller_lock(home, "operations.lock"):
@@ -216,6 +215,7 @@ def pause_dispatch(run, maintenance_id, requested):
             record = {"id": maintenance_id, "status": "requested", "requested_at": timestamp(),
                       "requested_evals": sorted(set(requested)), "original_controller": original_controller(run),
                       "before_status": before_status,
+                      "pidfd_preflight": pidfd_preflight,
                       "tracked_processes": {}}
             publish(run, record)
         elif record["id"] != maintenance_id or record["requested_evals"] != sorted(set(requested)):
@@ -289,6 +289,7 @@ def release_dispatch(run, maintenance_id, *, abandon=False):
             original = record["original_controller"]
             if read_json(run / "controller.json") != original["registration"]:
                 raise RuntimeError("A different controller registered during maintenance")
+            pidfd_compat.require_pidfd()
             with ExitStack() as stack:
                 fd = resources.open_pid(stack, original["pid"], original["identity"])
                 resources.send(fd, signal.SIGCONT)

@@ -93,6 +93,11 @@ def main():
     print(f"BOOT {timestamp()}: method={args.method}, GPU={args.gpu}, output={output}", flush=True)
     instrumentation = ExitStack()
     try:
+        diagnostic_source = None
+        if args.performance_mode:
+            from .diagnostic_upstream import runtime_audit, verify_imports
+
+            diagnostic_source = runtime_audit(paths, output)
         os.environ.setdefault("HF_HOME", paths["hf_cache"])
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
         os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
@@ -190,6 +195,8 @@ def main():
 
         image_module = importlib.import_module(
             "pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
+        if diagnostic_source is not None:
+            verify_imports(diagnostic_source)
         logger.info("Building model structure with checkpoint-only DINO initialization")
         with checkpoint_only_dino_init(timm):
             model = build_model(cfg.model)
@@ -263,6 +270,7 @@ def main():
                 read_json(Path(__file__).resolve().parents[1] / "snapshot.json")
                 if (Path(__file__).resolve().parents[1] / "snapshot.json").is_file() else None),
             "upstream_git": upstream,
+            **({"diagnostic_upstream": verify_imports(diagnostic_source)} if diagnostic_source is not None else {}),
             "torch": str(torch.__version__), "gpu_model": torch.cuda.get_device_name(0),
             "initial_checkpoint": None if args.method in FRESH_POINT_METHODS else paths["weight"],
             "physical_gpu": args.gpu,

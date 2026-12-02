@@ -1,0 +1,130 @@
+"""Audit the pinned DITR source and the frozen experiment's external inputs."""
+from importlib.machinery import PathFinder
+import os
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+
+from .common import sha256
+
+
+KNOWN_OUTPUTS = {"_eval", "_logs", "_weights", "hub"}
+IGNORED_OUTPUTS = {"data", "image", "exp", "weights", "log", "outputs", "wandb", ".idea", ".vscode"}
+ENTRY_MODULE = "pointcept/__init__.py"
+
+
+def _git(root, *args):
+    # Inspect the nominated worktree even if a caller inherited Git path overrides.
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    command = ["git", "--no-optional-locks", "-C", str(root), "-c", "core.fsmonitor=false", *args]
+    return os.fsdecode(subprocess.run(command, env=env, capture_output=True, check=True, timeout=30).stdout)
+
+
+def _entries(root, *args):
+    return _git(root, *args, "-z").split("\0")[:-1]
+
+
+def _artifact(entry, ignored):
+    path = PurePosixPath(entry)
+    if path.parts[0] in KNOWN_OUTPUTS and entry.endswith("/"):
+        return True
+    if entry == "core":
+        return True
+    return ignored and (path.parts[0] in IGNORED_OUTPUTS or "__pycache__" in path.parts)
+
+
+def _input(path, *, digest=False):
+    resolved = Path(path).resolve(strict=True)
+    if not resolved.is_file():
+        raise ValueError(f"Frozen diagnostic input is not a regular file: {resolved}")
+    stat = resolved.stat()
+    record = {"path": str(resolved), "bytes": stat.st_size, "device": stat.st_dev,
+              "inode": stat.st_ino, "mtime_ns": stat.st_mtime_ns}
+    if digest:
+        record["sha256"] = sha256(resolved)
+    return record
+
+
+def audit_upstream(paths, *, root_override=None, hash_weight=False):
+    root = Path(root_override or paths["ditr_root"]).resolve(strict=True)
+    expected = paths.get("expected_upstream_commit", "")
+    if not re.fullmatch(r"[a-f0-9]{40}", expected) or _git(root, "rev-parse", "--verify", "HEAD").strip() != expected:
+        raise ValueError("DITR upstream HEAD does not match the full registered commit")
+    if Path(_git(root, "rev-parse", "--show-toplevel").strip()).resolve() != root:
+        raise ValueError("DITR path is not the audited Git worktree root")
+    tracked = _entries(root, "ls-files", "-v")
+    hidden = [entry[2:] for entry in tracked if entry[0].islower() or entry[0] == "S"]
+    if hidden:
+        raise ValueError(f"DITR index hides tracked paths from status: {hidden[:8]}")
+    tracked_status = _entries(root, "status", "--porcelain=v1", "-uno", "--ignore-submodules=none")
+    if tracked_status:
+        raise ValueError(f"DITR has tracked changes against its registered checkout: {tracked_status[:8]}")
+    known, unexpected = [], []
+    for ignored in (False, True):
+        mode = ("--ignored",) if ignored else ()
+        entries = _entries(root, "ls-files", "--others", "--exclude-standard", "--directory", *mode)
+        for entry in entries:
+            (known if _artifact(entry, ignored) else unexpected).append(entry)
+    if unexpected:
+        raise ValueError(f"DITR has unreviewed untracked or ignored paths: {sorted(unexpected)[:8]}")
+    tracked_paths = {entry[2:] for entry in tracked}
+    spec = PathFinder.find_spec("pointcept", [str(root)])
+    if (ENTRY_MODULE not in tracked_paths or spec is None or not spec.origin
+            or Path(spec.origin).resolve(strict=True) != root / ENTRY_MODULE):
+        raise ValueError("Pointcept would not import from the tracked DITR package entry")
+    inputs = {"config": _input(paths["config"], digest=True), "weight": _input(paths["weight"]),
+              "hf_cache": str(Path(paths["hf_cache"]).resolve(strict=True))}
+    if not Path(inputs["hf_cache"]).is_dir():
+        raise ValueError("Frozen HF cache path is not a directory")
+    receipt = {"root": str(root), "sha": expected, "tracked_clean": True,
+               "known_artifact_count": len(known), "known_artifact_paths": sorted(known)[:32],
+               "pointcept_entry": ENTRY_MODULE, "inputs": inputs}
+    if hash_weight:
+        receipt["weight_sha256"] = sha256(inputs["weight"]["path"])
+        if _input(paths["weight"]) != inputs["weight"]:
+            raise ValueError("Frozen weight changed while computing its SHA-256")
+    return receipt, tracked_paths
+
+
+def runtime_audit(paths, output):
+    """The child rechecks provenance before config parsing or model loading."""
+    sys.pycache_prefix = os.environ["PYTHONPYCACHEPREFIX"] = str(output / "isolated-pycache")
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+    sys.dont_write_bytecode = True
+    receipt, tracked = audit_upstream(paths)
+    if receipt["inputs"] != paths.get("diagnostic_input_identity", receipt["inputs"]):
+        raise ValueError("Frozen config, checkpoint or cache path changed since launch")
+    receipt["frozen_root"] = paths.get("diagnostic_frozen_upstream_root", receipt["root"])
+    return receipt, tracked
+
+
+def verify_imports(audit, modules=None):
+    receipt, tracked = audit
+    root = Path(receipt["root"])
+    frozen_root = Path(receipt.get("frozen_root", root))
+    modules = sys.modules if modules is None else modules
+    verified = {}
+    for name, module in tuple(modules.items()):
+        pointcept = name == "pointcept" or name.startswith("pointcept.")
+        if module is None:
+            continue
+        origin = getattr(module, "__file__", None)
+        if not origin:
+            if pointcept:
+                raise ValueError(f"Pointcept package has no tracked file origin: {name}")
+            continue
+        source = Path(origin).resolve()
+        if root != frozen_root and not source.is_relative_to(root) and source.is_relative_to(frozen_root):
+            raise ValueError(f"Import fell back to the original DITR worktree for {name}: {source}")
+        if not pointcept and not source.is_relative_to(root):
+            continue
+        if not source.is_relative_to(root) or source.relative_to(root).as_posix() not in tracked:
+            raise ValueError(f"Untracked or external import origin for {name}: {source}")
+        if pointcept:
+            verified[name] = source.relative_to(root).as_posix()
+    if verified.get("pointcept") != ENTRY_MODULE:
+        raise ValueError("Loaded Pointcept did not come from the registered package entry")
+    receipt["loaded_pointcept_files"] = verified
+    return receipt

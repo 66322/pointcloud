@@ -210,7 +210,7 @@ def main():
                                  for k, v in (("camera_order", "normal"), ("dx", 0), ("dy", 0))):
         raise ValueError("Official assignment cannot silently apply an intervention")
     upstream = git_state(paths["ditr_root"])
-    if (deploy or args.sparse_unpooling or performance_steps) and (
+    if (deploy or args.sparse_unpooling) and (
             upstream["sha"] != paths["expected_upstream_commit"] or upstream["dirty"]):
         raise ValueError("The fixed-weight intervention requires the clean registered DITR checkout")
     output = Path(args.out).resolve() if args.resume_temporal else fresh_dir(args.out)
@@ -218,6 +218,11 @@ def main():
         raise ValueError("Only an interrupted ordered evaluation can be resumed")
     write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
     try:
+        diagnostic_source = None
+        if performance_steps:
+            from .diagnostic_upstream import runtime_audit, verify_imports
+
+            diagnostic_source = runtime_audit(paths, output)
         os.environ.setdefault("HF_HOME", paths["hf_cache"])
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
         os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
@@ -274,6 +279,8 @@ def main():
         original = importlib.import_module(
             "pointcept.models.point_transformer_v3.point_transformer_v3m1_image"
         )
+        if diagnostic_source is not None:
+            verify_imports(diagnostic_source)
         image_cache = FrameImageCache(original.get_image_feat) if args.image_cache and not point_only else None
         if image_cache is not None and trained is None:
             original.get_image_feat = image_cache
@@ -530,6 +537,8 @@ def main():
             },
         })
         tester = LabTester(cfg=cfg)
+        if diagnostic_source is not None:
+            write_json(output / "upstream_runtime.json", verify_imports(diagnostic_source))
         if audit["dino_trainable_elements"] or audit["dino_training_flag"]:
             raise RuntimeError("DINO freeze audit failed")
         torch.cuda.reset_peak_memory_stats()
