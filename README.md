@@ -23,7 +23,7 @@
 | 两轮微调，固定三路，control → camera_dropout | 60.79% → 73.13% |
 | 上一行同一对模型，正常六路 | 82.20% → 82.04% |
 
-Phase 4 首批十轮回执中，正常六路 control 为 82.58%，mean 为 82.70%，两种已评测的 dropout 为 82.26% 和 82.27%。十轮缺相机配对成绩待回传。[Phase 4 回执](records/experiments/phase4_full_20261130_r01/README.md)
+Phase 4 首批十轮回执中，正常六路 control 为 82.58%，mean 为 82.70%，两种已评测的 dropout 为 82.26% 和 82.27%。12月2日第二次回执已收齐四种dropout的固定3/1/0路结果，uniform 0路73.29%相对control37.27%提升36.02pp，clean82.03%（−0.55pp）。单种子固定子集，独立纯点基线待测。[Phase 4 回执](records/experiments/phase4_full_20261130_r01/README.md)
 
 表中为此前的服务器回执。[原权重推理](records/experiments/view_assignment_fullval_20261101_r02/README.md) · [四组微调](records/experiments/finetune_stage1_20261101_r02/README.md) · [缺失实验](records/experiments/multi_route_20261101_r01/README.md)
 
