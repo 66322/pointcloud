@@ -81,3 +81,28 @@ bash scripts/resume_campaign.sh "$run"
 ~~~
 
 在恢复日志中核对原 run ID、原有 task ID 和下一次正常派发。保留暂停回执、原任务日志及剩余队列。另行优化、切换正式版本或调整资源配置需要单独登记对照。
+
+
+## 将已运行的旧排空改为仅等待训练（授权操作）
+
+新请求默认不传 --eval 即可。已在运行的维护 CLI 不会热加载源码。若旧维护仍在排空、所有指定评测从未启动，使用新的独立检出执行以下受控替换。不要更新旧活动检出，不要手工修改 queue.json 或 maintenance.json，不要直接 kill 训练 PID。
+
+~~~bash
+cd /home/jovyan/zzx
+git clone https://github.com/66322/pointcloud.git pointcloud_perf_defer
+cd /home/jovyan/zzx/pointcloud_perf_defer
+conda activate pointcept-torch2.5.0-cu12.4
+run=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+maint=ditr_gate_maint_r01
+old=/home/jovyan/zzx/pointcloud_perf
+old_pid=$(cat "$old/runs/_launch/$maint/drain.pid")
+launch="$PWD/runs/_launch/$maint"
+mkdir -p "$launch"
+CUDA_VISIBLE_DEVICES=0,1 TMPDIR="$launch" PYTHONDONTWRITEBYTECODE=1 \\
+  nohup python -u -m pointcloud_lab.maintenance_defer --run "$run" \\
+  --id "$maint" --old-pid "$old_pid" --old-checkout "$old" --authorize \\
+  > "$launch/defer.log" 2>&1 < /dev/null &
+printf '%s\\n' "$!" > "$launch/defer.pid"
+~~~
+
+检查新日志和维护状态。旧 CLI 已退出且 maintenance.json 中 requested_evals/allowed_evals 均为空、eval_deferral 已登记才表示调整生效。待训练自然完成且 status=paused 后才可诊断。若拒绝或失败，先核对日志与 maintenance/<ID>.defer-evals.json；无意图或旧 CLI 仍存活时不可自行结束旧 CLI；若旧 CLI 已退出且有意图，可用同 PID、同旧检出和同维护 ID 重试。原 queue 任务状态不会由延期操作改写。若评测已启动，保留原排空路径，不停止评测。此入口新增的测试和真实服务器替换待核验。
