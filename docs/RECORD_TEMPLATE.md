@@ -23,3 +23,18 @@
 按records/experiments/<run_id>/归档，分析放records/analyses/，同时更新docs/HANDOFF.md、EXPERIMENT_MASTER.md和必要的路线状态。没有完整服务器原件时使用reported_results.json、summary.reported.json等明确名称，不伪造export_record的status/provenance。
 
 不例行要求数据/权重/点数组SHA；不把6019帧当6019次独立训练重复；不以训练loss取代最终验证结果。新模型/特征/投影/TTA设置使用新输出目录。
+
+## DITR 性能诊断记录
+
+| 字段 | 填写内容 |
+| --- | --- |
+| 对照 | 两个 run ID、唯一变量、假设与反证、各自执行 commit、冻结及上游 commit、权重标识、同卡序号及硬件/软件版本 |
+| 协议 | 时间和时区、真实数据 split、顺序配置/token、seed、方法、Batch、实际 workers/prefetch、有效更新预算、精度、增强/TTA/缓存、预热及稳定/插桩窗口 |
+| 吞吐 | 秒/步或秒/完整帧、帧/s、进入模型的点/s、原始点/fragment 数、host 平均/P50/P95、窗口末 GPU 排空、数据等待 |
+| 资源 | Torch allocated/reserved 峰值、NVML 采样显存和 GPU 利用率、样本数、CPU 预算及各类压力 |
+| 细节 | 阶段调用数、流内与 host 的 inclusive/exclusive、模块显存、实际点数、周期/退出同步、AMP 成功/跳步、缓存 hit/compute、checkpoint 计时 |
+| 时间线 | trace 窗口及工具版本和权限、关键 CPU launch/GPU 空窗、关注算子、自耗时、可复现位置、失败原因 |
+| 正确性 | 输入/增强、forward、Loss、梯度、更新、溢出、LR、断点、同点预测、完整 mIoU/逐类及各自证据 |
+| 结论 | 观察及误差、支持或反证哪条假设、未验证项、下一组唯一变量、轻量回执链接 |
+
+优先归档脱敏后的 summary、采样简表和对照分析。完整 trace、权重、预测及机器绝对路径留服务器；GPU 实测缺失时根因、收益、精度写待验证。

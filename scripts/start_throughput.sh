@@ -2,14 +2,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$(pwd -P)"
-if [[ "$root" != /home/jovyan/zzx/* || $# -lt 2 ||
-      ! "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ || ! "$2" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]; then
-  echo "Usage: bash scripts/start_throughput.sh QUEUE_ID TRIAL_ID [--gpu 0|1] [--workers 16] [--steps 120]" >&2
+if [[ "$root" != /home/jovyan/zzx/* || $# -lt 2 || ! "$2" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]; then
+  echo "Usage: bash scripts/start_throughput.sh QUEUE_ID_OR_ABSOLUTE_PATH TRIAL_ID [--mode throughput|modules|torch|nsys]" >&2
   exit 2
 fi
-queue="$root/runs/$1"
-output="$root/runs/$2"
-launch="$root/runs/_launch/$2"
+if [[ "$1" = /* ]]; then
+  queue="$(realpath -e -- "$1")"
+elif [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]; then
+  queue="$(realpath -e -- "$root/runs/$1")"
+else
+  exit 2
+fi
+output="$(realpath -m -- "$root/runs/$2")"
+launch="$(realpath -m -- "$root/runs/_launch/$2")"
+if [[ "$queue" != /home/jovyan/zzx/* || "$output" != "$root/runs/"* ||
+      "$launch" != "$root/runs/_launch/"* || "$output" = "$queue" ||
+      "$output" = "$queue/"* || "$launch" = "$queue/"* ]]; then
+  echo "Use diagnostic outputs under the checkout runs directory and outside the queue" >&2
+  exit 2
+fi
 shift 2
 test -f "$queue/queue.json"
 if [[ -e "$output" || -e "$launch" ]]; then

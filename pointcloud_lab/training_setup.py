@@ -1,6 +1,35 @@
 """Apply fine-tuning overrides using the upstream configuration container types."""
 
 
+def forward_phase_modules(model, *, detailed=False):
+    import torch
+
+    backbone = model.backbone
+    point = getattr(backbone, "point", backbone)
+    decoder = getattr(point, "dec", None)
+    encoder = getattr(point, "enc", None)
+    modules = {"image_encoder": backbone.img_enc, "point_embedding": getattr(point, "embedding", None),
+               "point_encoder": encoder, "point_decoder": decoder}
+    for ordinal, stage in enumerate(decoder.modules() if decoder is not None else ()):
+        if hasattr(stage, "proj_image_feat"):
+            modules[f"fusion_projection_{ordinal}"] = stage.proj_image_feat
+    method = getattr(model, "lab_phase4", None)
+    if isinstance(method, torch.nn.ModuleDict):
+        modules.update((f"method_{name}", layer) for name, layer in method.items()
+                       if name not in {"teacher", "teacher_head"})
+    elif method is not None:
+        modules["method"] = method
+    if detailed:
+        for path, layer in point.named_modules():
+            if layer.__class__.__name__ in {"SerializedPooling", "SerializedUnpooling", "SerializedAttention"} or (
+                    layer.__class__.__module__.startswith("spconv.") and hasattr(layer, "kernel_size")):
+                modules[f"{layer.__class__.__name__}/{path}"] = layer
+        for group, prefix in ((encoder, "encoder"), (decoder, "decoder")):
+            if group is not None:
+                modules.update((f"{prefix}/{name}", layer) for name, layer in group.named_children())
+    return modules
+
+
 class ForwardPhaseProfile:
     """CUDA events for the short existing training profile window."""
 
@@ -14,21 +43,7 @@ class ForwardPhaseProfile:
         self._starts = defaultdict(list)
         self._events = defaultdict(list)
         self._totals = defaultdict(float)
-        backbone = model.backbone
-        point = getattr(backbone, "point", backbone)
-        decoder = getattr(point, "dec", None)
-        modules = {"image_encoder": backbone.img_enc, "point_embedding": getattr(point, "embedding", None),
-                   "point_encoder": getattr(point, "enc", None), "point_decoder": decoder}
-        for ordinal, stage in enumerate(decoder.modules() if decoder is not None else ()):
-            if hasattr(stage, "proj_image_feat"):
-                modules[f"fusion_projection_{ordinal}"] = stage.proj_image_feat
-        method = getattr(model, "lab_phase4", None)
-        if isinstance(method, torch.nn.ModuleDict):
-            modules.update((f"method_{name}", layer) for name, layer in method.items()
-                           if name not in {"teacher", "teacher_head"})
-        elif method is not None:
-            modules["method"] = method
-        for name, layer in modules.items():
+        for name, layer in forward_phase_modules(model).items():
             if isinstance(layer, torch.nn.Module):
                 self._handles.append(layer.register_forward_pre_hook(
                     lambda _mod, _args, name=name: self._begin(name)))

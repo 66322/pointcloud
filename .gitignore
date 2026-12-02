@@ -17,6 +17,9 @@ _weights/
 *.pkl
 *.bin
 *.log
+*.nsys-rep
+*.qdrep
+*.ncu-rep
 .env
 *.pem
 *.key

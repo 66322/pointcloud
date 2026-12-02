@@ -10,11 +10,13 @@ import shutil
 import signal
 import statistics
 import subprocess
+import sys
 import time
 
 from . import campaign
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .queue_resources import option, validate_cache
+from .performance import MODES, TRACE_BYTES, validate_window
 from .resource_monitor import inventory
 from .run_training import training_command
 
@@ -145,6 +147,7 @@ def summarize_resources(samples, gpu, result):
         if pressure:
             cpu_pressure.append(float(pressure[1]))
     return {"resource_samples_in_window": len(stable), "gpu_samples_in_window": len(values),
+            "mean_gpu_utilization_pct": statistics.mean(values) if values else None,
             "median_gpu_utilization_pct": statistics.median(values) if values else None,
             "peak_gpu_used_mib": max(vram, default=None),
             "cpu_budget": stable[-1]["cpu_budget"] if stable else None,
@@ -152,26 +155,239 @@ def summarize_resources(samples, gpu, result):
             "min_available_memory_bytes": min(available, default=None)}
 
 
+def source_audit(run, checkout):
+    def manifest(src):
+        return {path.relative_to(src).as_posix(): source_hash(path)
+                for path in sorted((src / "pointcloud_lab").rglob("*.py"))}
+
+    frozen = run / "code"
+    if not (frozen / "pointcloud_lab/train.py").is_file():
+        raise ValueError("Frozen adapter snapshot is unavailable")
+    left, right = manifest(frozen), manifest(checkout)
+    return {"frozen_snapshot": campaign.optional_json(frozen / "snapshot.json"),
+            "checkout_git": git_state(checkout), "frozen_trainer_sha256": left["pointcloud_lab/train.py"],
+            "frozen_only": sorted(left.keys() - right.keys()), "checkout_only": sorted(right.keys() - left.keys()),
+            "changed": {key: [left[key], right[key]] for key in sorted(left.keys() & right.keys())
+                        if left[key] != right[key]}}
+
+
+def collect_trial(cmd, output, cwd, env, *, file_limit=False):
+    def limit_files():
+        import resource
+
+        _, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+        cap = TRACE_BYTES if hard == resource.RLIM_INFINITY else min(hard, TRACE_BYTES)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (cap, hard))
+
+    samples = []
+    with (output / "console.log").open("x", encoding="utf-8") as log, (
+            output / "resources.jsonl").open("x", encoding="utf-8", buffering=1) as telemetry:
+        proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=log,
+                                stderr=subprocess.STDOUT, start_new_session=True,
+                                preexec_fn=limit_files if file_limit else None)
+        try:
+            while proc.poll() is None:
+                sample = inventory()
+                samples.append(sample)
+                telemetry.write(json.dumps(sample) + "\n")
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+    return proc.returncode, samples
+
+
+def trial_environment(output, gpu):
+    tmp = output / "tmp"
+    tmp.mkdir()
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES=gpu, TMPDIR=str(tmp), PYTHONDONTWRITEBYTECODE="1")
+    env.update({key: "1" for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+                                     "BLIS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")})
+    return env
+
+
+def profiler_command(executable, command, report):
+    return [executable, "profile", "--trace=cuda,nvtx,osrt", "--sample=none", "--cpuctxsw=none",
+            "--capture-range=cudaProfilerApi", "--capture-range-end=stop",
+            "--output", str(report), *command]
+
+
+def run_diagnostic(args, run, output):
+    checkout = campaign.ROOT
+    campaign.validate_server_output(checkout)
+    if checkout.is_relative_to(run) or output.is_relative_to(run):
+        raise ValueError("Use an independent code checkout and output outside the frozen run")
+    audit = source_audit(run, checkout)
+    if not audit["checkout_git"]["sha"] or audit["checkout_git"]["dirty"] != "":
+        raise ValueError("Use a clean diagnostic checkout to record an exact commit")
+    finish = args.warmup_steps + args.steps
+    task = "evaluation" if args.eval_tokens else "training"
+    with campaign.project_gpu_lock(output):
+        queue = read_json(run / "queue.json")
+        state = read_json(run / "status.json")["status"]
+        if state not in {"completed", "failed", "completed_with_failures"} or any(
+                job["status"] not in campaign.TERMINAL for job in queue["jobs"]):
+            raise RuntimeError("Phase 4 must be terminal before independent GPU diagnostics")
+        if not all(campaign.gpu_idle(gpu) for gpu in ("0", "1")):
+            raise RuntimeError("Both project GPUs must be idle before the short trial")
+        executable = shutil.which("nsys") if args.mode == "nsys" else None
+        version = (subprocess.run([executable, "--version"], text=True, capture_output=True, check=True).stdout.strip()
+                   if executable else None)
+        if args.mode == "nsys" and not executable:
+            raise RuntimeError("nsys executable is unavailable in this environment")
+        uuid = subprocess.run(["nvidia-smi", "-i", args.gpu, "--query-gpu=uuid",
+                               "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                              check=True, timeout=10).stdout.strip()
+        if not re.fullmatch(r"GPU-[\da-fA-F-]+", uuid):
+            raise RuntimeError("Selected physical GPU did not return exactly one UUID")
+        if task == "training":
+            job = training_job(queue["jobs"], args.job)
+            job_out = Path(job["output"])
+            saved = campaign.optional_json(job_out / "experiment.json")
+            command = job.get("command", [])
+            protocol = saved["protocol"] if saved else read_json(
+                option(command, "--protocol") or run / f"{job['phase']}_protocol.json")
+            if (protocol["batch_size"], protocol["seed"]) != (6, 20261101):
+                raise ValueError("Select a frozen job with batch 6 and seed 20261101")
+            paths_file = Path(option(command, "--paths") or run / "paths.json")
+        else:
+            paths_file = run / "paths.json"
+            tokens = read_json(args.eval_tokens)
+            if (not isinstance(tokens, list) or len(tokens) < finish
+                    or any(not isinstance(token, str) for token in tokens)
+                    or len(set(tokens)) != len(tokens)):
+                raise ValueError("Use a registered ordered list of at least warmup plus measured unique tokens")
+        paths = read_json(paths_file)
+        campaign.validate_server_output(paths["hf_cache"])
+        upstream = git_state(paths["ditr_root"])
+        if not paths.get("expected_upstream_commit") or upstream != {
+                "sha": paths["expected_upstream_commit"], "dirty": ""}:
+            raise ValueError("Diagnostics require the clean registered upstream DITR checkout")
+        fresh_dir(output)
+        write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
+        try:
+            if task == "training":
+                write_json(output / "protocol.json", {**protocol, "workers": args.workers,
+                           "prefetch_factor": 2, "profile_steps": 0})
+                child = training_command(paths_file, output / "protocol.json", job["method"], args.gpu, output / task)
+                child.extend(("--benchmark-stop-step", str(finish)))
+                if args.checkpoint_probe:
+                    child.append("--checkpoint-probe")
+            else:
+                write_json(output / "tokens.json", tokens[:finish])
+                child = [sys.executable, "-u", "-m", "pointcloud_lab.evaluate", "--paths", str(paths_file),
+                         "--experiment", str(checkout / "configs/experiments/default_assignment.json"),
+                         "--tokens", str(output / "tokens.json"), "--gpu", args.gpu, "--out", str(output / task)]
+                if args.no_image_cache:
+                    child.append("--no-image-cache")
+            child.extend(("--performance-mode", args.mode, "--performance-warmup", str(args.warmup_steps),
+                          "--performance-steps", str(args.steps)))
+            if args.record_shapes:
+                child.append("--performance-record-shapes")
+            report = output / "timeline"
+            env = trial_environment(output, uuid)
+            env.pop("PYTHONPATH", None)
+            env.update(DITR_DIAGNOSTIC_GPU_UUID=uuid, HF_HOME=str(Path(paths["hf_cache"]).resolve()))
+            for option_name in ("XDG_CACHE_HOME", "XDG_CONFIG_HOME", "TORCH_HOME", "TORCH_EXTENSIONS_DIR",
+                                "CUDA_CACHE_PATH", "TRITON_CACHE_DIR", "PYTORCH_KERNEL_CACHE_PATH"):
+                cache = output / "tmp" / option_name.lower()
+                cache.mkdir()
+                env[option_name] = str(cache)
+            write_json(output / "trial.json", {"mode": args.mode, "task": task,
+                       "started_at": timestamp(), "queue": run.name,
+                       "job": job["id"] if task == "training" else None,
+                       "physical_gpu": args.gpu, "initial_weight": Path(paths["weight"]).name,
+                       "initial_weight_bytes": Path(paths["weight"]).stat().st_size,
+                       "upstream_git": upstream,
+                       "paths_sha256": source_hash(paths_file), "nsys_version": version,
+                       "frozen_comparison": audit})
+            cmd = profiler_command(executable, child, report) if executable else child
+            exit_code, samples = collect_trial(cmd, output, checkout, env,
+                                               file_limit=args.mode in {"torch", "nsys"})
+            status = campaign.optional_json(output / task / "status.json") or {}
+            expected = "benchmark_completed" if task == "training" else "completed"
+            if exit_code or status.get("status") != expected:
+                raise RuntimeError(f"Diagnostic child failed (exit={exit_code}, status={status.get('status')})")
+            receipt = read_json(output / task / "performance.json")
+            if task == "training":
+                loader = receipt["loader"]
+                if (loader["batch_size"], loader["num_workers"], loader["prefetch_factor"]) != (6, args.workers, 2):
+                    raise RuntimeError("Effective DataLoader settings differ from the requested protocol")
+            window = {key: value for key, value in receipt.items() if key != "rows"}
+            artifacts = {}
+            if executable:
+                for path in (*output.glob("timeline*.nsys-rep"), *output.glob("timeline*.qdrep")):
+                    artifacts[path.name] = path.stat().st_size
+                if not artifacts or any(size <= 0 or size >= TRACE_BYTES for size in artifacts.values()):
+                    raise RuntimeError("Expected a nonempty Nsight Systems report below the artifact limit")
+            write_json(output / "summary.json", {"status": "completed", "task": task, "physical_gpu": args.gpu,
+                       "window": window, "resources": summarize_resources(samples, args.gpu, receipt),
+                       "nsys_artifacts_bytes": artifacts})
+            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+        except BaseException as error:
+            write_json(output / "status.json", {"status": "failed", "ended_at": timestamp(), "error": str(error)})
+            raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out")
     parser.add_argument("--job", help="Exact training job ID; default is the started Control")
     parser.add_argument("--gpu", default="0", choices=("0", "1"))
     parser.add_argument("--workers", type=int, default=16, choices=(8, 16, 24, 32))
     parser.add_argument("--warmup-steps", type=int, default=40)
-    parser.add_argument("--steps", type=int, default=120)
+    parser.add_argument("--steps", type=int)
     parser.add_argument("--reference-end-step", type=int, default=1560)
     parser.add_argument("--decoded-train-cache", help="Optional, already built compatible decoded cache")
     parser.add_argument("--checkout-code", action="store_true",
                         help="Explicitly benchmark the checkout if the frozen trainer differs")
+    parser.add_argument("--audit-frozen", action="store_true", help="Read-only frozen/checkout package comparison")
+    parser.add_argument("--mode", choices=MODES, help="Run one independent, complete-checkout diagnostic")
+    parser.add_argument("--eval-tokens", type=Path, help="Ordered nuScenes validation tokens for full TTA")
+    parser.add_argument("--no-image-cache", action="store_true", help="Disable the existing evaluation frame cache")
+    parser.add_argument("--record-shapes", action="store_true", help="Include shapes in PyTorch Profiler only")
+    parser.add_argument("--checkpoint-probe", action="store_true", help="Time a temporary training checkpoint")
     args = parser.parse_args()
+    run = Path(args.run).resolve()
+    if args.audit_frozen:
+        if args.mode or args.out:
+            parser.error("A frozen source audit reads the run and prints JSON without a trial output")
+        print(json.dumps(source_audit(run, campaign.ROOT), indent=2))
+        return
+    if not args.out:
+        parser.error("A trial requires a fresh output path")
+    output = Path(args.out).resolve()
+    for path in (run, output):
+        campaign.validate_server_output(path)
+    if output.is_relative_to(run):
+        parser.error("Trial output must be outside the existing run")
+    if args.mode:
+        if args.checkout_code or args.decoded_train_cache or (args.eval_tokens and args.job):
+            parser.error("Diagnostics use the full checkout, frozen paths and one task")
+        if (args.no_image_cache and not args.eval_tokens) or (
+                args.checkpoint_probe and (args.eval_tokens or args.mode != "modules")):
+            parser.error("Image cache applies to evaluation and checkpoint probe to training modules")
+        try:
+            args.steps = validate_window(args.mode, args.warmup_steps, args.steps, args.record_shapes)
+        except ValueError as error:
+            parser.error(str(error))
+        run_diagnostic(args, run, output)
+        return
+    if args.eval_tokens or args.no_image_cache or args.record_shapes or args.checkpoint_probe:
+        parser.error("These options require a diagnostic mode")
+    args.steps = 120 if args.steps is None else args.steps
     if (args.warmup_steps < 20 or args.warmup_steps % 20 or not 100 <= args.steps <= 200
             or args.reference_end_step < 121):
         parser.error("Use warm-up in multiples of 20 and 100–200 measured steps")
-    run, output = Path(args.run).resolve(), Path(args.out).resolve()
-    for path in (run, output):
-        campaign.validate_server_output(path)
     with campaign.controller_lock(run), campaign.project_gpu_lock(run):
         if not all(campaign.gpu_idle(gpu) for gpu in ("0", "1")):
             raise RuntimeError("Both GPUs must be idle before the short trial")
@@ -194,8 +410,6 @@ def main():
         if not args.checkout_code and train_sha not in {FROZEN_TRAIN, source_hash(checkout / trainer)}:
             raise ValueError("Frozen trainer differs from the reviewed version. See the runbook before using --checkout-code.")
         fresh_dir(output)
-        tmp = output / "tmp"
-        tmp.mkdir()
         snapshot = output / "code"
         source = checkout if args.checkout_code else frozen
         shutil.copytree(source / "pointcloud_lab", snapshot / "pointcloud_lab",
@@ -217,37 +431,13 @@ def main():
         finish = args.warmup_steps + args.steps
         cmd = training_command(paths_file, output / "protocol.json", job["method"], args.gpu, output / "training")
         cmd.extend(("--benchmark-stop-step", str(finish)))
-        env = dict(os.environ, CUDA_VISIBLE_DEVICES=args.gpu, TMPDIR=str(tmp), PYTHONDONTWRITEBYTECODE="1")
-        env.update({key: "1" for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
-                                         "BLIS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")})
-        samples = []
-        with (output / "console.log").open("x", encoding="utf-8") as log, (
-                output / "resources.jsonl").open("x", encoding="utf-8", buffering=1) as telemetry:
-            proc = subprocess.Popen(cmd, cwd=snapshot, env=env, stdin=subprocess.DEVNULL, stdout=log,
-                                    stderr=subprocess.STDOUT, start_new_session=True)
-            try:
-                while proc.poll() is None:
-                    sample = inventory()
-                    samples.append(sample)
-                    telemetry.write(json.dumps(sample) + "\n")
-                    try:
-                        proc.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        continue
-            finally:
-                if proc.poll() is None:
-                    os.killpg(proc.pid, signal.SIGTERM)
-                    try:
-                        proc.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(proc.pid, signal.SIGKILL)
-                        proc.wait()
+        exit_code, samples = collect_trial(cmd, output, snapshot, trial_environment(output, args.gpu))
         status = campaign.optional_json(output / "training/status.json") or {}
         result = measured_window(read_trajectory(output / "training"), args.warmup_steps, finish, 6)
-        complete = proc.returncode == 0 and status.get("status") == "benchmark_completed" and result is not None
+        complete = exit_code == 0 and status.get("status") == "benchmark_completed" and result is not None
         if complete:
             result.update(summarize_resources(samples, args.gpu, result))
-        summary = {"status": "completed" if complete else "failed", "exit_code": proc.returncode,
+        summary = {"status": "completed" if complete else "failed", "exit_code": exit_code,
                    "workers": args.workers, "prefetch_factor": 2, "batch_size": 6, "seed": protocol["seed"],
                    "physical_gpu": args.gpu, "window": result,
                    "target_met": bool(complete and result["seconds_per_step"] <= .465

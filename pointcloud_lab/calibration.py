@@ -1,14 +1,17 @@
 """B20 fit/evaluate positive temperatures on disjoint nuScenes scenes."""
 import argparse
+from contextlib import closing
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 
 from .common import fresh_dir, read_json, write_json
 from .metrics import confusion, scores
+from .performance import OFF, point_count
 
 
-def original_point_scores(tester, start=0, *, pre_propagation=False, point_reference=False):
+def original_point_scores(tester, start=0, *, pre_propagation=False, point_reference=False, performance=None):
     import torch
     from pointcept.datasets.utils import collate_fn
 
@@ -18,37 +21,92 @@ def original_point_scores(tester, start=0, *, pre_propagation=False, point_refer
                      "point_reference_logits" if point_reference else None)
     classes = tester.cfg.data.num_classes
     tester.model.eval()
+    scope = performance.scope if performance is not None else lambda *_args, **_kwargs: OFF
+
+    def frames():
+        with closing(iter(tester.test_loader)) as iterator:
+            for _ in range(len(tester.test_loader)):
+                start_wait = perf_counter()
+                with scope("data_loader_wait", cuda=False):
+                    pack = next(iterator)
+                performance.eval_wait_ms = (perf_counter() - start_wait) * 1000
+                yield pack
+
     with torch.inference_mode():
-        for ordinal, pack in enumerate(tester.test_loader, start):
+        for ordinal, pack in enumerate(tester.test_loader if performance is None else frames(), start):
             frame = pack[0]
             name, labels = frame["name"], frame["segment"]
+            if performance is not None:
+                performance.cpu_samples_for_step(frame.get("_lab_frame_profile", ()))
+                performance.eval_model_points = 0
+                performance.eval_fragments = len(frame["fragment_list"])
             probabilities = torch.zeros((len(labels), classes), device="cuda")
             prior = torch.zeros_like(probabilities) if reference_key else None
             for fragment in frame["fragment_list"]:
-                data = {k: v.cuda(non_blocking=True) if isinstance(v, torch.Tensor) else v
-                        for k, v in collate_fn([fragment]).items()}
+                with scope("fragment_collate", cuda=False):
+                    collated = collate_fn([fragment])
+                points = point_count(collated) if performance is not None else None
+                if performance is not None:
+                    performance.eval_model_points += points
+                with scope("host_to_device", points=points):
+                    data = {k: v.cuda(non_blocking=True) if isinstance(v, torch.Tensor) else v
+                            for k, v in collated.items()}
+                del collated
                 if pre_propagation:
                     data["lab_capture_pre_propagation"] = True
                 if point_reference:
                     data["lab_capture_point_reference"] = True
-                result = tester.model(data)
-                logits = result["seg_logits"].float()
-                probabilities.index_add_(0, data["index"].long(), logits.softmax(-1))
+                with scope("forward", points=points):
+                    result = tester.model(data)
+                with scope("tta_accumulate", points=points):
+                    logits = result["seg_logits"].float()
+                    probabilities.index_add_(0, data["index"].long(), logits.softmax(-1))
+                    if prior is not None:
+                        prior.index_add_(0, data["index"].long(), result[reference_key].float().softmax(-1))
+            with scope("tta_finalize", points=len(labels)):
+                masses = probabilities.sum(-1, keepdim=True)
+                if not masses.gt(0).all():
+                    raise ValueError(f"Uncovered TTA points in {name}")
+                probabilities = probabilities / masses
                 if prior is not None:
-                    prior.index_add_(0, data["index"].long(), result[reference_key].float().softmax(-1))
-            masses = probabilities.sum(-1, keepdim=True)
-            if not masses.gt(0).all():
-                raise ValueError(f"Uncovered TTA points in {name}")
-            probabilities = probabilities / masses
-            if prior is not None:
-                prior = prior / prior.sum(-1, keepdim=True)
-            if "origin_segment" in frame:
-                probabilities = probabilities[frame["inverse"]]
-                labels = frame["origin_segment"]
-                if prior is not None:
-                    prior = prior[frame["inverse"]]
+                    prior = prior / prior.sum(-1, keepdim=True)
+                if "origin_segment" in frame:
+                    probabilities = probabilities[frame["inverse"]]
+                    labels = frame["origin_segment"]
+                    if prior is not None:
+                        prior = prior[frame["inverse"]]
             row = (ordinal, str(name), probabilities, np.asarray(labels, dtype=np.int64).reshape(-1))
             yield (*row, prior) if reference_key else row
+
+
+def measure_tta(tester, tokens, performance, image_cache):
+    """Exercise the existing streaming TTA path with full fragments and no shards."""
+    if len(tester.test_loader) != len(tokens):
+        raise ValueError("Performance evaluation loader must contain exactly the registered frames")
+    classes = tester.cfg.data.num_classes
+    total = np.zeros((classes, classes), dtype=np.int64)
+    cache_before = None
+    with closing(original_point_scores(tester, performance=performance)) as stream:
+        for ordinal, token in enumerate(tokens):
+            performance.begin(ordinal)
+            if ordinal == performance.warmup and image_cache is not None:
+                cache_before = image_cache.stats()
+            _, observed, probabilities, labels = next(stream)
+            if observed != token:
+                raise ValueError("Performance evaluation changed registered token order")
+            with performance.scope("prediction_and_d2h", points=len(labels)):
+                prediction = probabilities.argmax(-1).cpu().numpy()
+            with performance.scope("confusion_update", cuda=False, points=len(labels)):
+                measured = confusion(prediction, labels, classes)
+                if performance.active:
+                    total += measured
+            performance.end(frames=1, raw_points=len(labels), model_points=performance.eval_model_points,
+                            fragments=performance.eval_fragments, blocking_data_wait_ms=performance.eval_wait_ms)
+    cache_delta = ({key: image_cache.stats()[key] - cache_before[key]
+                    for key in ("calls", "hits", "computations")} if cache_before is not None else None)
+    performance.save(unit="complete_tta_frame", image_cache=cache_delta)
+    return {**scores(total), "frames": performance.steps, "confusion": total.tolist(),
+            "source": "measured frames only, original-point streaming TTA"}
 
 
 def export_tta(tester, output, samples, condition, identity):

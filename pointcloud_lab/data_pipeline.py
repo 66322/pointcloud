@@ -7,13 +7,20 @@ from threading import Event, Thread
 
 class OrderedRawReader:
     """Read deterministic NuScenes get_data in parallel; never run transforms here."""
-    def __init__(self, get_data, frames, workers=2):
+    def __init__(self, get_data, frames, workers=2, *, measure=False):
         if workers < 1:
             raise ValueError("positive raw I/O workers required")
         self.original, self.frames, self.workers = get_data, frames, workers
         self.executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="raw-io")
         self.pending = {}
         self.submitted = self.expected = 0
+        self.read = self._timed_read if measure else get_data
+        self.measure = measure
+
+    def _timed_read(self, index):
+        start = time.perf_counter()
+        data = self.original(index)
+        return data, (time.perf_counter() - start) * 1000
 
     def __call__(self, index):
         if index != self.expected:
@@ -21,10 +28,13 @@ class OrderedRawReader:
         self.expected += 1
         while self.submitted < min(self.frames, index + self.workers):
             key = self.submitted
-            self.pending[key] = self.executor.submit(self.original, key)
+            self.pending[key] = self.executor.submit(self.read, key)
             self.submitted += 1
         # Consume in the original order regardless of I/O completion order.
-        return self.pending.pop(index).result()
+        data = self.pending.pop(index).result()
+        if self.measure:
+            data, self.elapsed_ms = data
+        return data
 
     def close(self):
         for future in self.pending.values():
@@ -206,3 +216,27 @@ class TimedFrameLoader:
         return {"completed_frames": self.completed, "blocking_data_wait_seconds": self.wait_seconds,
                 "wall_seconds": self.wall_seconds,
                 "wall_seconds_per_frame": self.wall_seconds / self.completed if self.completed else None}
+
+
+class ProfiledFrameDataset:
+    """Carry timings with the actual TTA frame across the CPU prefetch boundary."""
+    def __init__(self, dataset, raw_reader):
+        from .training_data import TimedRead
+
+        self.dataset, self.raw_reader = dataset, raw_reader
+        self.read = TimedRead(dataset.get_data)
+        dataset.get_data = self.read
+
+    def __len__(self):
+        return len(self.dataset)
+
+    def __getitem__(self, index):
+        start = time.perf_counter()
+        frame = self.dataset[index]
+        total = (time.perf_counter() - start) * 1000
+        raw_ms = self.raw_reader.elapsed_ms if self.raw_reader else self.read.elapsed_ms
+        frame["_lab_frame_profile"] = (
+            ("get_data", raw_ms), ("get_data_consumer", self.read.elapsed_ms),
+            ("frame_cpu_exclusive_of_get_data", max(0., total - self.read.elapsed_ms)),
+        )
+        return frame

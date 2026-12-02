@@ -6,6 +6,7 @@ reducers. The main pin-memory thread restores the exact tensor values/dtypes.
 from contextlib import contextmanager
 from dataclasses import dataclass
 import random
+from time import perf_counter
 
 import numpy as np
 import torch
@@ -42,10 +43,25 @@ def seed_image_transforms(transform, seed):
             seed_image_transforms(item, sample_seed(seed, index))
 
 
+class TimedRead:
+    def __init__(self, reader):
+        self.reader = reader
+        self.elapsed_ms = 0.
+
+    def __call__(self, index):
+        start = perf_counter()
+        data = self.reader(index)
+        self.elapsed_ms = (perf_counter() - start) * 1000
+        return data
+
+
 class PairedDataset:
-    def __init__(self, dataset, epoch, seed, raw_cache=None):
+    def __init__(self, dataset, epoch, seed, raw_cache=None, *, measure_cpu=False):
         self.dataset, self.epoch, self.seed = dataset, epoch, seed
         self.raw_cache = raw_cache
+        self.timed_read = TimedRead(dataset.get_data) if measure_cpu else None
+        if self.timed_read is not None:
+            dataset.get_data = self.timed_read
 
     def __len__(self):
         return len(self.dataset)
@@ -54,9 +70,13 @@ class PairedDataset:
         epoch = self.epoch.value
         seed = sample_seed(self.seed, epoch, index)
         hits_before = self.raw_cache.hits if self.raw_cache is not None else None
+        started = perf_counter() if self.timed_read is not None else None
         with isolated_seed(seed):
             seed_image_transforms(self.dataset.transform, seed)
             data = dict(self.dataset[index])
+        if started is not None:
+            raw_ms = self.timed_read.elapsed_ms
+            data["_lab_worker_profile"] = (raw_ms, max(0., (perf_counter() - started) * 1000 - raw_ms))
         data["_lab_sample"] = (epoch, index)
         if hits_before is not None:
             data["_lab_decoded_cache_hit"] = self.raw_cache.hits > hits_before
@@ -127,13 +147,19 @@ class PairedCollator:
         self.original, self.mix_probability, self.seed = original, mix_probability, seed
 
     def __call__(self, batch):
+        timings = [item.pop("_lab_worker_profile") for item in batch if "_lab_worker_profile" in item]
         identities = [item.pop("_lab_sample") for item in batch]
         hits = [value for item in batch if (value := item.pop("_lab_decoded_cache_hit", None)) is not None]
         epoch = identities[0][0]
         if any(item[0] != epoch for item in identities):
             raise ValueError("Mixed epochs in training batch")
+        started = perf_counter() if timings else None
         with isolated_seed(sample_seed(self.seed, epoch, *(item[1] for item in identities), 313)):
             result = self.original(batch, mix_prob=self.mix_probability)
+        if timings:
+            result["_lab_worker_profile"] = [("get_data", raw) for raw, _ in timings] + [
+                ("sample_cpu_exclusive_of_get_data", preprocess) for _, preprocess in timings]
+            result["_lab_worker_profile"].append(("point_collate", (perf_counter() - started) * 1000))
         if hits:
             result["_lab_decoded_cache"] = (sum(hits), len(hits))
         return PipeBatch(result)

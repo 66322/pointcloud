@@ -75,13 +75,27 @@ def main():
     parser.add_argument("--allow-upstream-drift", action="store_true",
                         help="Compatibility option; upstream commit is now recorded, not gated")
     from .inference_profile import MODES, NO_RGB, POINT_RUNS, PROJECTED_MODE, SKIP_FUSION_MODE
+    from .performance import PerformanceWindow, add_arguments, set_visible_gpu, validate_window
 
     parser.add_argument("--deployment-profile", choices=(*MODES, PROJECTED_MODE, SKIP_FUSION_MODE),
                         help="Used by locked EXP-EFF-1 entry")
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--repeats", type=int, default=1)
+    add_arguments(parser)
     args = parser.parse_args()
+    try:
+        performance_steps = validate_window(args.performance_mode, args.performance_warmup,
+                                            args.performance_steps, args.performance_record_shapes)
+    except ValueError as error:
+        parser.error(str(error))
     deploy = args.deployment_profile
+    if performance_steps and (
+            deploy or args.trained_run or args.metrics_only or args.het_condition or args.proposal_condition
+            or args.single_augmentation or args.camera_count != 6 or args.pixel_shift_x
+            or args.injection_stages != "all" or args.local_occlusion or args.counterfactual
+            or args.ordered_memory_config or args.feature_audit or args.reference_predictions
+            or args.calibration_samples_per_frame is not None):
+        parser.error("Performance measurement uses the compatible original checkpoint, six cameras and native TTA")
     if (args.propagation_strata or args.instance_strata or args.archive_paired_predictions) and not args.het_condition:
         parser.error("Paired propagation evidence uses a named evaluation condition")
     if deploy and (not args.metrics_only or args.het_condition or args.proposal_condition
@@ -124,8 +138,10 @@ def main():
             or args.pixel_shift_x or args.injection_stages != "all" or args.counterfactual):
         parser.error("Calibration export requires a nonnegative sample cap and fixed nuScenes camera conditions")
     # Must happen before ANY import of torch, timm, or upstream pointcept.
-    os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
+    set_visible_gpu(args.gpu, args.performance_mode)
     paths, experiment, tokens = read_json(args.paths), read_json(args.experiment), read_json(args.tokens)
+    if performance_steps and len(tokens) != args.performance_warmup + performance_steps:
+        parser.error("The token list must cover exactly the warmup and measured TTA frames")
     trained = None
     if args.trained_run:
         trained_root = Path(args.trained_run).resolve()
@@ -186,7 +202,7 @@ def main():
     if set(experiment) - allowed:
         raise ValueError("Unrecognized experiment keys")
     mode = experiment.get("assignment", "official")
-    if (args.het_condition or deploy) and mode != "official":
+    if (args.het_condition or deploy or performance_steps) and mode != "official":
         raise ValueError("Phase 5 uses official image assignment with a named camera mask")
     if mode not in {"official", "last", "first", "mean", "zero_features"}:
         raise ValueError("Unsupported assignment")
@@ -194,7 +210,7 @@ def main():
                                  for k, v in (("camera_order", "normal"), ("dx", 0), ("dy", 0))):
         raise ValueError("Official assignment cannot silently apply an intervention")
     upstream = git_state(paths["ditr_root"])
-    if (deploy or args.sparse_unpooling) and (
+    if (deploy or args.sparse_unpooling or performance_steps) and (
             upstream["sha"] != paths["expected_upstream_commit"] or upstream["dirty"]):
         raise ValueError("The fixed-weight intervention requires the clean registered DITR checkout")
     output = Path(args.out).resolve() if args.resume_temporal else fresh_dir(args.out)
@@ -449,8 +465,13 @@ def main():
                 if args.io_workers:
                     if not external and type(dataset).__name__ != "NuScenesDataset":
                         raise ValueError("Raw I/O prefetch has only been audited for NuScenesDataset")
-                    raw_reader = OrderedRawReader(dataset.get_data, len(dataset), args.io_workers)
+                    raw_reader = OrderedRawReader(dataset.get_data, len(dataset), args.io_workers,
+                                                  measure=args.performance_mode == "modules")
                     dataset.get_data = raw_reader
+                if args.performance_mode == "modules":
+                    from .data_pipeline import ProfiledFrameDataset
+
+                    dataset = ProfiledFrameDataset(dataset, raw_reader)
                 loader = torch.utils.data.DataLoader(
                     dataset, collate_fn=self.__class__.collate_fn,
                     batch_size=1, shuffle=False, num_workers=0, pin_memory=True,
@@ -486,7 +507,8 @@ def main():
             **({"visual_pool_intervention": args.visual_pool_intervention} if args.visual_pool_intervention else {}),
             **({"sparse_unpooling": args.sparse_unpooling} if args.sparse_unpooling else {}),
             **({"autonomous_profile": True} if args.autonomous_profile else {}),
-            "dense_prediction_cache": not args.metrics_only or args.archive_paired_predictions,
+            "dense_prediction_cache": (not args.metrics_only and not performance_steps)
+            or args.archive_paired_predictions,
             "original_point_pred_cache": args.archive_paired_predictions,
             "propagation_strata": args.propagation_strata,
             **({"instance_strata": True} if args.instance_strata else {}),
@@ -512,6 +534,20 @@ def main():
             raise RuntimeError("DINO freeze audit failed")
         torch.cuda.reset_peak_memory_stats()
         import time
+        if performance_steps:
+            from contextlib import ExitStack
+            from .calibration import measure_tta
+
+            perf = PerformanceWindow(torch, args.performance_mode, args.performance_warmup,
+                                     performance_steps, output, args.performance_record_shapes)
+            with ExitStack() as stack:
+                stack.callback(perf.close)
+                model = tester.model.module if hasattr(tester.model, "module") else tester.model
+                perf.install(stack, model, original)
+                result = measure_tta(tester, tokens, perf, image_cache)
+            write_json(output / "summary.json", result)
+            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+            return
         if deploy:
             from .inference_profile import run_profile
 

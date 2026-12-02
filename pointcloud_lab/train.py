@@ -1,6 +1,6 @@
 """Fine-tune the existing DITR checkpoint; the first real update checks gradients."""
 import argparse
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 import importlib
 import multiprocessing as mp
 import os
@@ -13,6 +13,7 @@ from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .phase4_methods import (INCIDENCE_METHODS, LIDAR_DISTILL_METHODS, AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, AUTONOMOUS_LITE, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
                              RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 from .training_protocol import METHODS, validate_protocol
+from .performance import PerformanceWindow, add_arguments, set_visible_gpu, validate_window
 
 
 def build_train_loader(torch, protocol, *, dataset, sampler, context, collate_fn, worker_init_fn):
@@ -54,7 +55,19 @@ def main():
                         help="Trace the first batch and exit after the first successful update, without weights")
     parser.add_argument("--legacy-visual-csr", action="store_true",
                         help="Use the historical visual Max implementation in a first-update audit")
+    add_arguments(parser)
+    parser.add_argument("--checkpoint-probe", action="store_true",
+                        help="Time one temporary real checkpoint after a module window")
     args = parser.parse_args()
+    try:
+        performance_steps = validate_window(args.performance_mode, args.performance_warmup,
+                                            args.performance_steps, args.performance_record_shapes)
+    except ValueError as error:
+        parser.error(str(error))
+    if performance_steps and args.benchmark_stop_step != args.performance_warmup + performance_steps:
+        parser.error("Performance windows require a matching fresh benchmark stop step")
+    if args.checkpoint_probe and (args.performance_mode != "modules" or args.split_checkpoint):
+        parser.error("The checkpoint probe requires a module window and writes a temporary combined checkpoint")
     benchmark_stop = args.benchmark_stop_step
     if benchmark_stop is not None and (benchmark_stop < 2 or args.resume):
         parser.error("A benchmark needs a fresh output and at least two attempted steps")
@@ -63,10 +76,12 @@ def main():
         parser.error("The first-update audit needs a fresh control, valid_pool, or valid_both run")
     if args.legacy_visual_csr and (not args.audit_first_update or args.method == "control"):
         parser.error("The legacy visual CSR comparison requires a masked-pool first-update audit")
-    os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
+    set_visible_gpu(args.gpu, args.performance_mode)
     paths, protocol = read_json(args.paths), validate_protocol(read_json(args.protocol))
     if args.method not in protocol["methods"]:
         raise ValueError("Method is absent from the selected training protocol")
+    if args.performance_mode and protocol.get("profile_steps", 0):
+        parser.error("Disable legacy Event profiling in the diagnostic protocol")
     output = Path(args.out).resolve() if args.resume else fresh_dir(args.out)
     if args.resume:
         saved = read_json(output / "experiment.json")
@@ -76,6 +91,7 @@ def main():
         write_json(output / "experiment.json", {"method": args.method, "protocol": protocol})
     write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
     print(f"BOOT {timestamp()}: method={args.method}, GPU={args.gpu}, output={output}", flush=True)
+    instrumentation = ExitStack()
     try:
         os.environ.setdefault("HF_HOME", paths["hf_cache"])
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -157,7 +173,8 @@ def main():
             dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
                                                read_images=args.method in PAST_IMAGE_METHODS,
                                                point_history=args.method != "b21_previous_image_persistent")
-        paired = PairedDataset(dataset, epoch_value, protocol["seed"], cached)
+        paired = PairedDataset(dataset, epoch_value, protocol["seed"], cached,
+                               measure_cpu=args.performance_mode == "modules")
         loader = build_train_loader(
             torch, protocol, dataset=paired,
             sampler=EpochSampler(paired, epoch_value, protocol["seed"]), context=context,
@@ -305,6 +322,10 @@ def main():
         loaded_frames = processed_points = cache_hits = cache_requests = 0
         phase_profile = ForwardPhaseProfile(model) if protocol.get("profile_steps", 0) else None
         last_log_time, last_log_step, last_log_wait = started, attempts, 0.0
+        perf = PerformanceWindow(torch, args.performance_mode, args.performance_warmup,
+                                 performance_steps, output, args.performance_record_shapes)
+        instrumentation.callback(perf.close)
+        perf.install(instrumentation, model, image_module, training=True, optimizer=optimizer)
         profile_events, profiled_steps = [], 0
         profile_ms = {key: 0.0 for key in ("h2d", "forward", "backward", "optimizer")}
         torch.cuda.reset_peak_memory_stats()
@@ -317,33 +338,42 @@ def main():
                 model.train()
                 iterator = iter(loader)
                 for batch_index in range(len(loader)):
+                    perf.begin(attempts)
+                    sync_ms = None
+                    final_log_sync_ms = None
                     waiting = time.perf_counter()
-                    batch = next(iterator).tensors()
-                    wait_seconds += time.perf_counter() - waiting
+                    with perf.scope("data_loader_wait", cuda=False):
+                        batch = next(iterator).tensors()
+                    step_wait = time.perf_counter() - waiting
+                    wait_seconds += step_wait
                     if epoch == start_epoch and batch_index < next_batch:
                         continue
+                    perf.cpu_samples_for_step(batch.pop("_lab_worker_profile", ()))
                     frame_hits, frame_requests = batch.pop("_lab_decoded_cache", (0, 0))
                     cache_hits += frame_hits
                     cache_requests += frame_requests
                     loaded_frames += protocol["batch_size"]
-                    processed_points += len(batch["coord"])
+                    step_points = len(batch["coord"])
+                    processed_points += step_points
                     profiling = 20 <= attempts - resumed_attempts < 20 + protocol.get("profile_steps", 0)
                     if profiling:
                         events = [torch.cuda.Event(enable_timing=True) for _ in range(5)]
                         events[0].record()
-                    for key, value in batch.items():
-                        if isinstance(value, torch.Tensor):
-                            batch[key] = value.cuda(non_blocking=True)
+                    with perf.scope("host_to_device", points=step_points):
+                        for key, value in batch.items():
+                            if isinstance(value, torch.Tensor):
+                                batch[key] = value.cuda(non_blocking=True)
                     if profiling:
                         events[1].record()
-                    optimizer.zero_grad()
+                    with perf.scope("zero_grad"):
+                        optimizer.zero_grad()
                     if args.method == "b19_progressive_independent":
                         model.lab_training_fraction = attempts / total_attempts
                     if phase_profile:
                         phase_profile.active = profiling
                     trace = (trace_first_forward(model, image_module, batch, output)
                              if args.audit_first_update and attempts == 0 else nullcontext())
-                    with trace, torch.autocast("cuda", enabled=cfg.enable_amp):
+                    with perf.scope("forward", points=step_points), trace, torch.autocast("cuda", enabled=cfg.enable_amp):
                         result = model(batch)
                         loss = result["loss"]
                     if phase_profile:
@@ -352,9 +382,11 @@ def main():
                         events[2].record()
                     if not checked and not torch.isfinite(loss.detach()):
                         raise RuntimeError("Non-finite first training loss")
-                    backward_treatment(model, result, scaler)
+                    with perf.scope("backward", points=step_points):
+                        backward_treatment(model, result, scaler)
                     if scaler:
-                        scaler.unscale_(optimizer)
+                        with perf.scope("amp_unscale"):
+                            scaler.unscale_(optimizer)
                     if profiling:
                         events[3].record()
                     if not checked:
@@ -380,20 +412,27 @@ def main():
                     else:
                         finite = True
                     if cfg.clip_grad is not None:
-                        torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.clip_grad)
+                        with perf.scope("gradient_clip"):
+                            torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.clip_grad)
                     successful = True
                     if scaler:
-                        before_scale = scaler.get_scale()
-                        scaler.step(optimizer)
-                        scaler.update()
-                        successful = before_scale <= scaler.get_scale()
+                        with perf.scope("amp_get_scale_before", cuda=False):
+                            before_scale = scaler.get_scale()
+                        with perf.scope("amp_step"):
+                            scaler.step(optimizer)
+                        with perf.scope("amp_update"):
+                            scaler.update()
+                        with perf.scope("amp_get_scale_after", cuda=False):
+                            successful = before_scale <= scaler.get_scale()
                     else:
                         if not finite:
                             raise RuntimeError("Non-finite first training gradients")
                         optimizer.step()
                     if successful:
-                        after_treatment_update(model)
-                        scheduler.step()
+                        with perf.scope("treatment_after_update"):
+                            after_treatment_update(model)
+                        with perf.scope("scheduler", cuda=False):
+                            scheduler.step()
                         updates += 1
                     attempts += 1
                     if profiling:
@@ -425,71 +464,100 @@ def main():
                             else:
                                 save_checkpoint(epoch, batch_index + 1)
                     if cfg.empty_cache:
-                        torch.cuda.empty_cache()
+                        with perf.scope("empty_cache", cuda=False):
+                            torch.cuda.empty_cache()
                     if attempts == 1 or attempts % 20 == 0 or attempts in (total_attempts, benchmark_stop):
                         sync_start = time.perf_counter() if benchmark_stop is not None else None
-                        torch.cuda.synchronize()
+                        boundary_log = attempts == benchmark_stop and attempts % 20 != 0
+                        label = "benchmark_exit_log_sync" if boundary_log else "periodic_cuda_sync"
+                        with perf.scope(label, cuda=False):
+                            torch.cuda.synchronize()
                         sync_seconds = time.perf_counter() - sync_start if sync_start is not None else None
-                        for events in profile_events:
-                            for key, start, end in zip(profile_ms, events, events[1:]):
-                                profile_ms[key] += start.elapsed_time(end)
-                            profiled_steps += 1
-                        profile_events.clear()
-                        elapsed = time.perf_counter() - started
-                        rate = elapsed / max(1, attempts - resumed_attempts)
-                        now = time.perf_counter()
-                        window_steps = max(1, attempts - last_log_step)
-                        row = {"epoch": epoch + 1, "step": attempts, "updates": updates,
-                               "loss": float(loss.detach()), "wall_seconds": elapsed,
-                               "data_wait_seconds": wait_seconds,
-                               "seconds_per_step": rate, "eta_minutes": (total_attempts - attempts) * rate / 60,
-                               "window_seconds_per_step": (now - last_log_time) / window_steps,
-                               "window_data_wait_seconds_per_step": (wait_seconds - last_log_wait) / window_steps,
-                               "profiled_steps": profiled_steps,
-                               "profile_h2d_ms_per_step": profile_ms["h2d"] / profiled_steps if profiled_steps else None,
-                               "profile_model_stream_ms_per_step": sum(profile_ms[k] for k in ("forward", "backward", "optimizer")) / profiled_steps if profiled_steps else None,
-                               "profile_cuda_ms_per_step": {key: value / profiled_steps for key, value in profile_ms.items()}
-                               if profiled_steps else None,
-                               "profile_forward_modules_ms_per_step": phase_profile.summary(profiled_steps) if phase_profile else {},
-                               "samples_per_second": loaded_frames / elapsed,
-                               "sampled_points_per_second": processed_points / elapsed,
-                               "decoded_cache_hits": cache_hits if cache_requests else None,
-                               "decoded_cache_requests": cache_requests if cache_requests else None}
-                        if "lab_distillation_loss" in result:
-                            row["distillation_loss"] = float(result["lab_distillation_loss"])
-                            row["distillation_points"] = int(result["lab_distillation_points"])
-                        if benchmark_stop is not None:
-                            row.update(at=timestamp(), sampled_cuda_sync_seconds=sync_seconds,
-                                       peak_allocated_bytes=torch.cuda.max_memory_allocated())
-                        cosine = result.get("lab_gradient_cosine")
-                        if cosine is not None:
-                            row["shared_head_gradient_cosine"] = float(cosine) if cosine.isfinite() else None
-                        if "lab_modality_gradient_cosines" in result:
-                            row["modality_gradient_cosines"] = {
-                                key: float(value) if value.isfinite() else None
-                                for key, value in result["lab_modality_gradient_cosines"].items()}
-                        if "lab_sam_weights" in result:
-                            row["modality_contributions"] = {
-                                key: float(value) for key, value in result["lab_sam_weights"].items()}
-                        if "lab_calibration_loss" in result:
-                            value = result["lab_calibration_loss"]
-                            row["camera_calibration_loss"] = float(value) if value.isfinite() else None
-                        trajectory.write(json.dumps(row) + "\n")
-                        last_log_time, last_log_step, last_log_wait = now, attempts, wait_seconds
-                        logger.info("Train %s: [%d/%d] loss=%.5f wall/step=%.3fs wait/step=%.3fs ETA=%.1fmin",
-                                    args.method, attempts, total_attempts, row["loss"], rate,
-                                    wait_seconds / max(1, attempts - resumed_attempts), row["eta_minutes"])
-                        logger.info("Recent: wall/step=%.3fs wait/step=%.3fs; profile=%d H2D=%s model_stream=%s ms",
-                                    row["window_seconds_per_step"], row["window_data_wait_seconds_per_step"],
-                                    profiled_steps, row["profile_h2d_ms_per_step"],
-                                    row["profile_model_stream_ms_per_step"])
-                        if attempts == benchmark_stop:
-                            if not checked:
-                                raise RuntimeError("No successful optimizer update in performance trial")
-                            write_json(output / "status.json", {
-                                "status": "benchmark_completed", "ended_at": timestamp(),
-                                "attempts": attempts, "optimizer_updates": updates})
-                            return
+                        if sync_seconds is not None:
+                            if boundary_log:
+                                final_log_sync_ms = sync_seconds * 1000
+                            else:
+                                sync_ms = sync_seconds * 1000
+                        with perf.scope("training_log", cuda=False):
+                            for events in profile_events:
+                                for key, start, end in zip(profile_ms, events, events[1:]):
+                                    profile_ms[key] += start.elapsed_time(end)
+                                profiled_steps += 1
+                            profile_events.clear()
+                            elapsed = time.perf_counter() - started
+                            rate = elapsed / max(1, attempts - resumed_attempts)
+                            now = time.perf_counter()
+                            window_steps = max(1, attempts - last_log_step)
+                            row = {"epoch": epoch + 1, "step": attempts, "updates": updates,
+                                   "loss": float(loss.detach()), "wall_seconds": elapsed,
+                                   "data_wait_seconds": wait_seconds,
+                                   "seconds_per_step": rate, "eta_minutes": (total_attempts - attempts) * rate / 60,
+                                   "window_seconds_per_step": (now - last_log_time) / window_steps,
+                                   "window_data_wait_seconds_per_step": (wait_seconds - last_log_wait) / window_steps,
+                                   "profiled_steps": profiled_steps,
+                                   "profile_h2d_ms_per_step": profile_ms["h2d"] / profiled_steps if profiled_steps else None,
+                                   "profile_model_stream_ms_per_step": sum(profile_ms[k] for k in ("forward", "backward", "optimizer")) / profiled_steps if profiled_steps else None,
+                                   "profile_cuda_ms_per_step": {key: value / profiled_steps for key, value in profile_ms.items()}
+                                   if profiled_steps else None,
+                                   "profile_forward_modules_ms_per_step": phase_profile.summary(profiled_steps) if phase_profile else {},
+                                   "samples_per_second": loaded_frames / elapsed,
+                                   "sampled_points_per_second": processed_points / elapsed,
+                                   "decoded_cache_hits": cache_hits if cache_requests else None,
+                                   "decoded_cache_requests": cache_requests if cache_requests else None}
+                            if "lab_distillation_loss" in result:
+                                row["distillation_loss"] = float(result["lab_distillation_loss"])
+                                row["distillation_points"] = int(result["lab_distillation_points"])
+                            if benchmark_stop is not None:
+                                row.update(at=timestamp(), sampled_cuda_sync_seconds=sync_seconds,
+                                           peak_allocated_bytes=max(perf.peak_allocated, torch.cuda.max_memory_allocated()))
+                            cosine = result.get("lab_gradient_cosine")
+                            if cosine is not None:
+                                row["shared_head_gradient_cosine"] = float(cosine) if cosine.isfinite() else None
+                            if "lab_modality_gradient_cosines" in result:
+                                row["modality_gradient_cosines"] = {
+                                    key: float(value) if value.isfinite() else None
+                                    for key, value in result["lab_modality_gradient_cosines"].items()}
+                            if "lab_sam_weights" in result:
+                                row["modality_contributions"] = {
+                                    key: float(value) for key, value in result["lab_sam_weights"].items()}
+                            if "lab_calibration_loss" in result:
+                                value = result["lab_calibration_loss"]
+                                row["camera_calibration_loss"] = float(value) if value.isfinite() else None
+                            trajectory.write(json.dumps(row) + "\n")
+                            last_log_time, last_log_step, last_log_wait = now, attempts, wait_seconds
+                            logger.info("Train %s: [%d/%d] loss=%.5f wall/step=%.3fs wait/step=%.3fs ETA=%.1fmin",
+                                        args.method, attempts, total_attempts, row["loss"], rate,
+                                        wait_seconds / max(1, attempts - resumed_attempts), row["eta_minutes"])
+                            logger.info("Recent: wall/step=%.3fs wait/step=%.3fs; profile=%d H2D=%s model_stream=%s ms",
+                                        row["window_seconds_per_step"], row["window_data_wait_seconds_per_step"],
+                                        profiled_steps, row["profile_h2d_ms_per_step"],
+                                        row["profile_model_stream_ms_per_step"])
+                    perf.end(frames=protocol["batch_size"], model_points=step_points,
+                             updates=int(successful), amp_skips=int(not successful),
+                             decoded_cache_hits=frame_hits, decoded_cache_requests=frame_requests,
+                             periodic_cuda_sync_ms=sync_ms, benchmark_exit_log_sync_ms=final_log_sync_ms,
+                             blocking_data_wait_ms=step_wait * 1000)
+                    if attempts == benchmark_stop:
+                        if not checked:
+                            raise RuntimeError("No successful optimizer update in performance trial")
+                        if args.performance_mode:
+                            checkpoint = None
+                            if args.checkpoint_probe:
+                                start = time.perf_counter()
+                                try:
+                                    save_checkpoint(epoch, batch_index + 1)
+                                    checkpoint = {"wall_ms": (time.perf_counter() - start) * 1000,
+                                                  "bytes": resume_path.stat().st_size, "calls": 1,
+                                                  "scope": "one atomic combined checkpoint after measurement"}
+                                finally:
+                                    resume_path.unlink(missing_ok=True)
+                                    Path(str(resume_path) + ".tmp").unlink(missing_ok=True)
+                            perf.save(unit="attempted_training_step", loader=loader_details,
+                                      method=args.method, checkpoint_probe=checkpoint)
+                        write_json(output / "status.json", {
+                            "status": "benchmark_completed", "ended_at": timestamp(),
+                            "attempts": attempts, "optimizer_updates": updates})
+                        return
                 next_batch = 0
                 if not args.audit_first_update:
                     save_checkpoint(epoch + 1, 0)
@@ -521,6 +589,8 @@ def main():
     except BaseException as error:
         write_json(output / "status.json", {"status": "failed", "ended_at": timestamp(), "error": str(error)})
         raise
+    finally:
+        instrumentation.close()
 
 
 if __name__ == "__main__":
