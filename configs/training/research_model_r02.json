@@ -40,6 +40,25 @@
       }
     },
     {
+      "id": "EXP-R02-C33-ANCHORUP",
+      "b_id": "B1,C33,P223",
+      "task": "het_training",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/phase5_autonomous_training.json",
+      "deps": [],
+      "single_augmentation": true,
+      "training_condition": null,
+      "tests": [
+        "clean",
+        "only_front"
+      ],
+      "pairs": {
+        "b1_grid_2x_linear": "control",
+        "b1_anchorup_l14_official": "b1_grid_2x_linear"
+      }
+    },
+    {
       "id": "EXP-R02-C36-PMM",
       "b_id": "C36,P234",
       "task": "het_training",

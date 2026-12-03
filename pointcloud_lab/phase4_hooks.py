@@ -100,6 +100,15 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         _wrap_get_image_feat(image_module, lambda m, _rgb: F.interpolate(
             m, scale_factor=2, mode="bilinear", align_corners=False), scale=2)
         return policy
+    if method == "b1_anchorup_l14_official":
+        from .anchorup import anchorup_grid, load_anchorup
+        from .training_models import frozen_train
+
+        upsampler = load_anchorup(resources or {}, initialize=not reloading)
+        upsampler.train = MethodType(frozen_train, upsampler)
+        model.add_module("lab_phase4", upsampler)
+        _wrap_get_image_feat(image_module, lambda maps, rgb: anchorup_grid(upsampler, maps, rgb), scale=2)
+        return policy
     if method == "b1_diveup_l14_official":
         from .official_upsamplers import diveup_grid, load_diveup
 
