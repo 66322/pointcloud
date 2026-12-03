@@ -11,7 +11,7 @@ from torch.nn import functional as F
 from .camera_layout import projected_batch, projected_feature_maps, require_finite_visual
 from .common import git_state
 from .phase4_methods import (AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_PMM, AUTONOMOUS_POINT,
-                             AUTONOMOUS_QUERY, AUTONOMOUS_SHARED)
+                             AUTONOMOUS_PROPAGATION, AUTONOMOUS_QUERY, AUTONOMOUS_SHARED)
 from .phase4_multimodal import masked_ce, model_result, partial_camera_data, validate_fusion_layers
 from .point_lineage import C0_METHODS
 from .proposal_model import point_only_unpool
@@ -285,6 +285,11 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
         freeze_dino(backbone)
     else:
         point_width, image_width = model.seg_head.in_features, backbone.img_enc.output_channels
+        if method in AUTONOMOUS_PROPAGATION:
+            from .propagation import VisualEvidencePropagation
+
+            model.lab_visual_propagation = VisualEvidencePropagation(image_width, point_width, method.rsplit("_", 1)[-1])
+            image_width = point_width
         if method in AUTONOMOUS_B:
             model.lab_phase4 = DualExpert(point_width, image_width, classes)
         else:
@@ -358,6 +363,13 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
             audit["max_dense_grid_bytes"] = max(audit["max_dense_grid_bytes"], dense_bytes)
             audit["max_assigned_bytes"] = max(audit["max_assigned_bytes"], visual.numel() * visual.element_size())
         visible = valid.any(-1)
+        if method in AUTONOMOUS_PROPAGATION:
+            visual, support = self.lab_visual_propagation(visual, point.feat, data["coord"], visible, sample.frame_offsets)
+            if not self.training:
+                transferred = (support & ~visible).sum().detach()
+                total = self.lab_visual_audit.get("propagated_points", 0)
+                self.lab_visual_audit["propagated_points"] = total + transferred
+            visible = support
         targets = data.get("segment") if self.training else None
         if method in AUTONOMOUS_B:
             combined, visual_logits = self.lab_phase4(point.feat, visual, method)

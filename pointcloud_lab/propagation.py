@@ -341,6 +341,49 @@ class RegionPropagation(nn.Module):
         return output
 
 
+class VisualEvidencePropagation(nn.Module):
+    """Send only projected image evidence to nearby, unobserved points in a single scan."""
+
+    def __init__(self, image_channels, channels, mode):
+        super().__init__()
+        if mode not in {"off", "fixed", "reliable"}:
+            raise ValueError("Unknown visual propagation mode")
+        self.mode = mode
+        self.project = nn.Linear(image_channels, channels, bias=False)
+
+    def forward(self, visual, point, xyz, visible, offsets):
+        features = self.project(visual.masked_fill(~visible[:, None], 0))
+        if self.mode == "off":
+            return features, visible
+        ends = offsets.tolist()
+        if not ends or ends[-1] != len(xyz) or ends != sorted(ends) or ends[0] < 0:
+            raise ValueError("Visual propagation requires the original frame offsets")
+        propagated = features.clone()
+        has_evidence = visible.clone()
+        # Search and gates use detached geometry. Their source rows are real projections only.
+        xyz, point = xyz.detach().float(), point.detach().float()
+        for start, end in zip([0, *ends[:-1]], ends, strict=True):
+            local = visible[start:end]
+            sources = local.nonzero(as_tuple=True)[0] + start
+            targets = (~local).nonzero(as_tuple=True)[0] + start
+            if not len(sources) or not len(targets):
+                continue
+            distance, index = exact_neighbors(xyz[targets], xyz[sources], 4)
+            for rows, distances, neighbors in zip(targets.split(2048), distance.split(2048), index.split(2048),
+                                                  strict=True):
+                source_rows = sources[neighbors]
+                keep = distances <= 2.
+                if self.mode == "reliable":
+                    radial_gap = (xyz[source_rows].norm(dim=-1) - xyz[rows].norm(dim=-1)[:, None]).abs()
+                    match = F.cosine_similarity(point[source_rows], point[rows, None], dim=-1)
+                    keep &= (radial_gap <= .75) & (match >= .5)
+                weight = keep / (1 + distances)
+                weight = weight / weight.sum(1, keepdim=True).clamp_min(1e-8)
+                propagated[rows] = (features[source_rows] * weight[..., None]).sum(1).to(features.dtype)
+                has_evidence[rows] = keep.any(1)
+        return propagated, has_evidence
+
+
 def propagate_frames(module, feat, xyz, visible, offsets, *, classifier=None, labels=None):
     """Do not mix points across scans even when the point backbone mixes batches."""
     parts, losses = [], []

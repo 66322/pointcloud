@@ -15,6 +15,7 @@ from . import semantic_kitti as sk
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .geometry import project
 from .het_coverage import Coverage, SEED
+from .phase4_methods import AUTONOMOUS_PROPAGATION
 from .sensor_profile import SEMANTICKITTI
 
 UPSTREAM = "f66d1dadb82e97ded7750567a043e4783305b01c"
@@ -126,7 +127,7 @@ def native_worker_budget(requested, batch, observed):
 
 
 AUTONOMOUS_TREATMENTS = ("autonomy_b_shared", "autonomy_b_bidirectional", "autonomy_c",
-                         "autonomy_c_fast", "autonomy_lite_only")
+                         "autonomy_c_fast", "autonomy_lite_only", *AUTONOMOUS_PROPAGATION)
 
 
 def native_autonomous_model(cfg, paths, method, *, training, visual_weight=None):
@@ -326,7 +327,8 @@ def main():
                 result = inspect(root, color, args.limit)
             else:
                 result = sk.layout_inventory(root, color, args.split or tuple(sk.SPLITS), require_rgb=args.mode != "ptv3")
-            result.update(experiment="EXP-HET-P2-SK", action=args.action, mode=args.mode, treatment=args.treatment,
+            experiment = "EXP-R02-HET-VISPROP-SK" if args.treatment in AUTONOMOUS_PROPAGATION else "EXP-HET-P2-SK"
+            result.update(experiment=experiment, action=args.action, mode=args.mode, treatment=args.treatment,
                           visual_weight=args.visual_weight.name if args.visual_weight else None, seed=SEED,
                           execution=lab, upstream=upstream if gpu else None, weight=str(args.weight) if args.weight else None,
                           physical_gpu=args.gpu, wall_seconds=perf_counter() - started)

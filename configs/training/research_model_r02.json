@@ -59,6 +59,28 @@
       "pairs": {
         "autonomy_c_pmm": "autonomy_c_pmm_zero"
       }
+    },
+    {
+      "id": "EXP-R02-HET-VISPROP",
+      "b_id": "B6,B27",
+      "task": "het_training",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/phase5_autonomous_training.json",
+      "deps": [],
+      "single_augmentation": true,
+      "training_condition": "only_front",
+      "propagation_strata": true,
+      "tests": [
+        "clean",
+        "only_front",
+        "none",
+        "stf_val"
+      ],
+      "pairs": {
+        "autonomy_c_prop_fixed": "autonomy_c_prop_off",
+        "autonomy_c_prop_reliable": "autonomy_c_prop_fixed"
+      }
     }
   ]
 }
