@@ -243,11 +243,24 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
                 point_features = point_features + detail.to(point_features.dtype)
             logits = self.seg_head(point_features)
             if method == "ptv3_b34_boundary" and self.training and "segment" in data:
+                from time import perf_counter
                 from .unimodal import boundary_contrast
 
-                extra = .1 * boundary_contrast(point_features, data["coord"], data["segment"].reshape(-1), offsets)
+                stats = {} if data.get("lab_mechanism_stats") else None
+                if stats is not None and point_features.is_cuda:
+                    torch.cuda.synchronize(point_features.device)
+                started = perf_counter() if stats is not None else None
+                extra = .1 * boundary_contrast(point_features, data["coord"], data["segment"].reshape(-1), offsets,
+                                              research=True, statistics=stats)
                 result = model_result(self, logits, data, extra)
                 result["lab_boundary_loss"] = extra.detach()
+                if stats is not None:
+                    if point_features.is_cuda:
+                        torch.cuda.synchronize(point_features.device)
+                    stats["boundary_forward_ms"] = 1000 * (perf_counter() - started)
+                    result["lab_mechanism_stats"] = stats
+                if data.get("lab_boundary_gradient_probe"):
+                    result["lab_boundary_graph"] = (extra, point_features)
                 return result
             if method not in LIDAR_DISTILL_METHODS:
                 return model_result(self, logits, data)

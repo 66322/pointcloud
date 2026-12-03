@@ -6,6 +6,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .point_branch import BlindZonePropagator, chunked_nearest_neighbor, exact_neighbors
+from .neighbors import research_neighbors
 from .sampling import point_validity
 from .phase4_multimodal import model_result
 
@@ -368,7 +369,7 @@ class VisualEvidencePropagation(nn.Module):
             targets = (~local).nonzero(as_tuple=True)[0] + start
             if not len(sources) or not len(targets):
                 continue
-            distance, index = exact_neighbors(xyz[targets], xyz[sources], 4)
+            distance, index = research_neighbors(xyz[targets], xyz[sources], 4)
             for rows, distances, neighbors in zip(targets.split(2048), distance.split(2048), index.split(2048),
                                                   strict=True):
                 source_rows = sources[neighbors]
