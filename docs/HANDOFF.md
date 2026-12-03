@@ -1,5 +1,13 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-03 r03 当前交接
+
+- Draft PR #1 的相机补丁仍为 `bb47f391d0d59e12a7edb88500de66646e0b5a58`。r03 更新 [Draft PR #2](https://github.com/66322/pointcloud/pull/2) 的 `codex/research-model-dev-r02`。PR #2 仍以 PR #1 分支为目标。r02 起点 `354a0ac3887477e2327f11d2f0886e6a6c07f581` 是历史实现提交。
+- 纯点、作者视觉恢复、PMM 与传播的真实冒烟入口读取各臂实际训练协议。保留基线共享与外部权重血缘。纯点、自主传播和 C0 PMM 配对的 max LR 为 `0.002`，继承完整 DITR 的两组图像恢复配对为 `0.0002`。所有可比较训练仍使用 Batch 6、seed 20261101、两轮。
+- PointOps 仅用于显式真机诊断，正式训练继续使用 cKDTree。专项训练与评测保存轻量计数和原点混淆矩阵。冻结 Phase 4 原记录、服务器和其他评测效率专项均未操作。 [本轮执行命令、资格与资源](CODE_IMPLEMENTATION_ROADMAP.md#r03-研究网络验收与执行) · [配对和复用边界](EXPERIMENT_MATRIX.md#2026-12-03-r03-当前执行口径)
+- Windows Torch 2.5.1+CPU 全量 328 项，317 通过、11 按平台或资源跳过。独立 Linux 6.12 本地虚拟机维护专项 7 项全部通过，包括双卡互斥、失效回执、断点接管、重复启动、控制器被杀后孤儿进程持锁至退出。GPU 探针在测试中用占位实现。文档三段命令通过 Bash 语法检查。
+- 获批后按维护 ID 排空，再执行单卡冒烟或独立短训。保留 `maintenance_execution.json`。Phase 4 恢复由用户重新批准。AnchorUp NATTEN、FreqFusion CARAFE、匹配 C0、真实数据、AMP 和 PointOps 同输入邻域／梯度仍需 H800 回执。
+
 ## 2026-12-03 r02 实际研究网络
 
 - PR #1 相机修正已推到 `bb47f39`，保持 Draft。r02 由此分叉，评审目标为 PR #1 的分支，独立审查时只查看 r02 增量。新计划固定 Batch 6、seed 20261101 和两轮，冻结队列、历史结果及评测效率专项均通过差异保护检查。
