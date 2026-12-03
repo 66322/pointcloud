@@ -332,14 +332,15 @@ class NamedCameraReader:
         names = tuple(self.dataset.data_list[index % len(self.dataset.data_list)]["cams"])
         epoch = self.epoch.value if self.epoch is not None else None
         chosen = selected_views(names, self.condition, str(frame["name"]), epoch)
-        if frame["image_mask"].shape[1] != len(names) or set(names) != set(RING):
+        if frame["image_mask"].shape[1] != len(names):
             raise ValueError("Raw image-mask columns must match the named nuScenes cameras")
-        keep = np.array([name in chosen for name in names], dtype=bool)
+        layout = NUSCENES.camera_layout.frame(order=names).select(chosen)
+        keep = np.asarray(layout.available, dtype=bool)
         result = dict(frame, image_mask=frame["image_mask"] & keep)
         if self.route_cameras:
             result["lab_camera_keep"] = np.broadcast_to(keep, result["image_mask"].shape).copy()
         if self.condition == "front_center_50":
-            index = names.index(NUSCENES.front)
+            index = layout.front_index
             images = frame["image"].copy()
             left, right = center_columns(images.shape[2])
             x = frame["image_coord"][:, index, 0]

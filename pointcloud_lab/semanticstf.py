@@ -120,8 +120,10 @@ def read_frame(root, name, cameras, hw, *, label_space="common9", with_images=Tr
              "segment": train_labels(raw, label_space)}
     if not with_images:
         return frame
+    front = SEMANTICSTF.front
+    layout = SEMANTICSTF.camera_layout.frame(order=cameras, sizes_hw={front: hw})
     with Image.open(folder / "images" / (name + ".png")) as im:
-        if im.size != hw[::-1]:
+        if im.size[::-1] != layout.sizes_hw[layout.front_index]:
             raise ValueError("Image dimensions differ from the left-camera calibration")
         frame["image"] = np.asarray(im.convert("RGB"))[None]
     return prepare_frame(frame, cameras, "clean")

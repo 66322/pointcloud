@@ -8,6 +8,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .camera_layout import finite_visual, projected_batch, projected_feature_maps
 from .common import git_state
 from .phase4_methods import AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_POINT, AUTONOMOUS_QUERY, AUTONOMOUS_SHARED
 from .phase4_multimodal import masked_ce, model_result, partial_camera_data, validate_fusion_layers
@@ -39,37 +40,8 @@ class UnifiedSample:
                    data.get("unmix3d_offset", data["offset"]))
 
     def projected_inputs(self, data, patch):
-        image = self.images
-        if image is None or image.numel() == 0 or "image_mask" not in data:
-            return None
-        if image.ndim != 5 or self.image_coord is None or self.geometric_mask is None:
-            raise ValueError("Use B x V x C x H x W images and aligned point projections")
-        batch, views, _, height, width = image.shape
-        if (self.image_coord.shape != (len(self.points["feat"]), views, 2)
-                or self.geometric_mask.shape != self.image_coord.shape[:2]
-                or data["image_mask"].shape != self.geometric_mask.shape or len(self.frame_offsets) != batch):
-            raise ValueError("Point projections must match the point and camera axes")
-        xy = self.image_coord
-        valid = data["image_mask"].bool() & self.geometric_mask.bool() & torch.isfinite(xy).all(-1)
-        valid &= (xy[..., 0] >= 0) & (xy[..., 0] < width) & (xy[..., 1] >= 0) & (xy[..., 1] < height)
-        if self.available is not None or self.image_sizes is not None:
-            lengths = self.frame_offsets.diff(prepend=self.frame_offsets.new_zeros(1))
-            frames = torch.arange(batch, device=lengths.device).repeat_interleave(lengths, output_size=len(xy))
-            if self.available is not None:
-                if self.available.shape != (batch, views):
-                    raise ValueError("Camera availability requires a B x V boolean mask")
-                valid &= self.available[frames].bool()
-            if self.image_sizes is not None:
-                if self.image_sizes.shape != (batch, views, 2):
-                    raise ValueError("Image sizes require a B x V x 2 array in height-width order")
-                sizes = self.image_sizes[frames]
-                valid &= (xy[..., 0] < sizes[..., 1]) & (xy[..., 1] < sizes[..., 0])
-        if not valid.any():
-            return None
-        pad_h, pad_w = -height % patch, -width % patch
-        if pad_h or pad_w:
-            image = F.pad(image, (0, pad_w, 0, pad_h))
-        return dict(data, image=image, image_mask=valid)
+        return projected_batch(data, self.images, self.image_coord, self.geometric_mask, self.available,
+                               self.image_sizes, self.frame_offsets, len(self.points["feat"]), patch)
 
 
 class AutonomousTiming:
@@ -185,9 +157,14 @@ def query_tokens(data, maps, patch, api, mode, upsampler=None):
             dense = F.interpolate(source, scale_factor=2, mode="bilinear", align_corners=False)
         else:
             with torch.no_grad(), torch.autocast(device_type=source.device.type, enabled=False):
-                rgb = data["image"].flatten(0, 1).float()
-                dense = torch.cat([upsampler(image[None], features[None], (2 * height, 2 * width))
-                                   for image, features in zip(rgb, source, strict=True)])
+                rgb = data["image"].flatten(0, 1)
+                active = set(data["lab_projected_camera_indices"].tolist())
+                size = (2 * height, 2 * width)
+                dense = torch.cat([
+                    finite_visual(upsampler(finite_visual(image[None].float()), features[None], size))
+                    if slot in active else source.new_zeros((1, source.shape[1], *size))
+                    for slot, (image, features) in enumerate(zip(rgb, source, strict=True))
+                ])
         dense = dense.to(maps.dtype).reshape(*maps.shape[:3], 2 * height, 2 * width)
         dense_bytes = dense.numel() * dense.element_size()
         values = api.assign_image_feat(dict(data, image_mask=valid), dense, patch / 2, None)
@@ -332,7 +309,7 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
             return result
         timing = getattr(self, "lab_autonomous_timing", None)
         with timing.measure("visual_extract") if timing else nullcontext():
-            maps, _, patch = api.get_image_feat(encoder, inputs)
+            maps, patch = projected_feature_maps(encoder, inputs, api.get_image_feat)
         with timing.measure("assignment") if timing else nullcontext():
             if method in AUTONOMOUS_QUERY:
                 visual, valid, dense_bytes = query_tokens(inputs, maps, patch, api, method, upsampler)

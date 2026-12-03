@@ -165,12 +165,17 @@ def read_frame(scan, *, color_root=None, with_images=True, image_off=False, labe
     target = labels(scan, len(points)) if labelled else np.full(len(points), -1, dtype=np.int32)
     frame = {"name": scan.name, "coord": points[:, :3], "strength": points[:, 3:4], "segment": target}
     if with_images:
-        cam = calibration(scan.lidar.parents[1] / "calib.txt")
+        calibration_path = scan.lidar.parents[1] / "calib.txt"
+        cam = calibration(calibration_path)
+        front = SEMANTICKITTI.front
         with Image.open(scan.image(color_root)) as image:
-            uv, visible = project(frame["coord"], cam, image.size[::-1])
+            layout = SEMANTICKITTI.camera_layout.frame(sizes_hw={front: image.size[::-1]},
+                                                       calibration_refs={front: calibration_path},
+                                                       available=() if image_off else (front,))
+            uv, visible = project(frame["coord"], cam, layout.sizes_hw[layout.front_index])
             frame["image"] = np.asarray(image.convert("RGB"))[None]
         frame["image_coord"] = np.where(visible[:, None], uv, 0).astype(np.float32)[:, None]
-        frame["image_mask"] = (visible & (not image_off))[:, None]
+        frame["image_mask"] = visible[:, None] & np.asarray(layout.available)
     return frame
 
 
