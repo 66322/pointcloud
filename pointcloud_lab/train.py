@@ -443,6 +443,11 @@ def main():
                     trace = (trace_first_forward(model, image_module, batch, audit_output,
                                                  audit_assignment=args.visual_candidate_audit)
                              if args.audit_first_update else nullcontext())
+                    mechanism_logged = (args.method == "ptv3_b34_boundary" or args.method.startswith(
+                        ("autonomy_c_pmm", "autonomy_c_prop_"))) and (
+                            attempts == 0 or (attempts + 1) % 20 == 0 or attempts + 1 == total_attempts)
+                    if mechanism_logged:
+                        batch["lab_mechanism_stats"] = True
                     with perf.scope("forward", points=step_points), trace as first_forward, torch.autocast("cuda", enabled=cfg.enable_amp):
                         result = model(batch)
                         loss = result["loss"]
@@ -652,6 +657,20 @@ def main():
                             if "lab_distillation_loss" in result:
                                 row["distillation_loss"] = float(result["lab_distillation_loss"])
                                 row["distillation_points"] = int(result["lab_distillation_points"])
+                            if "lab_mechanism_stats" in result:
+                                stats = {key: float(value) for key, value in result["lab_mechanism_stats"].items()}
+                                for kind in ("same", "different"):
+                                    if stats.get(kind + "_pairs"):
+                                        stats[kind + "_cosine_mean"] = stats[kind + "_cosine_sum"] / stats[kind + "_pairs"]
+                                if "lab_pmm_loss" in result:
+                                    stats["pmm_loss_weighted"] = float(result["lab_pmm_loss"])
+                                    norms = [p.grad.detach().float().norm() for name, p in model.backbone.named_parameters()
+                                             if p.grad is not None and not name.startswith("img_enc.")]
+                                    stats["point_backbone_total_gradient_l2_after_clip"] = (
+                                        torch.stack(norms).norm().item() if norms else 0.)
+                                if "lab_boundary_loss" in result:
+                                    stats["boundary_loss_weighted"] = float(result["lab_boundary_loss"])
+                                row["mechanism"] = stats
                             if benchmark_stop is not None:
                                 row.update(at=timestamp(), sampled_cuda_sync_seconds=sync_seconds,
                                            peak_allocated_bytes=max(perf.peak_allocated, torch.cuda.max_memory_allocated()))

@@ -5,6 +5,7 @@ so `train.py` and `evaluate.py` (`load_full_state(..., strict=True)`) save and r
 all trainable parameters identically.
 """
 from types import MethodType
+from time import perf_counter
 
 import torch
 from torch import nn
@@ -24,6 +25,22 @@ from .phase4_methods import (AUTONOMOUS_METHODS, BACKBONE_METHODS, BLOCKED_METHO
                              SMALL_UPSAMPLING_METHODS, PROPAGATION_METHODS, UNIMODAL_METHODS, VISUAL_POOL_METHODS)
 
 
+def record_recovery(encoder, maps, transform):
+    audit = getattr(encoder, "lab_recovery_audit", None)
+    if audit is None or torch.is_grad_enabled() or len(audit) >= 5:
+        return transform()
+    if maps.is_cuda:
+        torch.cuda.synchronize(maps.device)
+    started = perf_counter()
+    output = transform()
+    if maps.is_cuda:
+        torch.cuda.synchronize(maps.device)
+    audit.append({"input_hw": list(maps.shape[-2:]), "output_hw": list(output.shape[-2:]),
+                  "recovery_ms": 1000 * (perf_counter() - started),
+                  "process_peak_allocated_bytes": torch.cuda.max_memory_allocated(maps.device) if maps.is_cuda else None})
+    return output
+
+
 def _wrap_get_image_feat(image_module, transform_fn, scale=1):
     orig_get = image_module.get_image_feat
 
@@ -34,11 +51,28 @@ def _wrap_get_image_feat(image_module, transform_fn, scale=1):
         if patch % scale:
             raise ValueError(f'Patch size {patch} is not divisible by scale {scale}')
         rgb = data["image"].flatten(0, 1) if "image" in data else None
-        out = transform_fn(maps.flatten(0, 1), rgb).reshape(b, v, c, h * scale, w * scale)
+        out = record_recovery(encoder, maps, lambda: transform_fn(maps.flatten(0, 1), rgb))
+        out = out.reshape(b, v, c, h * scale, w * scale)
         new_patch = patch // scale
         return out, aux, new_patch
 
     image_module.get_image_feat = wrapped_get
+
+
+def audit_original_visual_grid(encoder, extract):
+    """Record the untreated grid using the same shape fields as the recovery arms."""
+    encoder.lab_recovery_audit = []
+
+    def original(encoder, data):
+        maps, auxiliary, patch = extract(encoder, data)
+        if not torch.is_grad_enabled() and len(encoder.lab_recovery_audit) < 5:
+            hw = list(maps.shape[-2:])
+            encoder.lab_recovery_audit.append({"input_hw": hw, "output_hw": hw, "recovery_ms": 0.,
+                                               "process_peak_allocated_bytes": torch.cuda.max_memory_allocated(maps.device)
+                                               if maps.is_cuda else None})
+        return maps, auxiliary, patch
+
+    return original
 
 
 def install_phase4_treatment(model, image_module, method, protocol, policy, resources=None, reloading=False,
@@ -97,6 +131,7 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
             data, maps, patch, missing, mode="bilinear")
         return policy
     if method == "b1_grid_2x_linear":
+        backbone.img_enc.lab_recovery_audit = []
         _wrap_get_image_feat(image_module, lambda m, _rgb: F.interpolate(
             m, scale_factor=2, mode="bilinear", align_corners=False), scale=2)
         return policy
@@ -107,6 +142,7 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         upsampler = load_anchorup(resources or {}, initialize=not reloading)
         upsampler.train = MethodType(frozen_train, upsampler)
         model.add_module("lab_phase4", upsampler)
+        backbone.img_enc.lab_recovery_audit = []
         _wrap_get_image_feat(image_module, lambda maps, rgb: anchorup_grid(upsampler, maps, rgb), scale=2)
         return policy
     if method == "b1_diveup_l14_official":
@@ -201,6 +237,7 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         layers = (None, False) if method == "b3_freqfusion_pair_control" else load_freqfusion(resources or {})
         mod = PyramidalImageFusion(img_c, *layers)
         model.add_module("lab_phase4", mod)
+        backbone.img_enc.lab_recovery_audit = []
         if method == "b3_freqfusion_projection_guard":
             original = image_module.get_image_feat
 
@@ -208,8 +245,11 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
                 maps, aux, patch = original(encoder, data)
                 if patch % 2:
                     raise ValueError("FreqFusion projection guard needs a divisible 2× patch grid")
-                gate = depth_boundary_gate(data, maps, patch, scale=2, suppress=True)
-                restored = mod(maps.flatten(0, 1), data["image"].flatten(0, 1), gate)
+                def restore():
+                    gate = depth_boundary_gate(data, maps, patch, scale=2, suppress=True)
+                    return mod(maps.flatten(0, 1), data["image"].flatten(0, 1), gate)
+
+                restored = record_recovery(encoder, maps, restore)
                 return restored.reshape(*maps.shape[:3], *restored.shape[-2:]), aux, patch // 2
 
             image_module.get_image_feat = guarded_extract

@@ -228,24 +228,36 @@ def load_c0(model, resources):
     model.load_state_dict({**model.state_dict(), **state}, strict=True)
 
 
-def missing_visual_loss(predictor, point_features, reference, inputs, encoder, api):
+def missing_visual_loss(predictor, point_features, reference, inputs, encoder, api, *, statistics=None):
     """Predict detached full-input DINO targets at points with no student RGB support."""
     full = UnifiedSample.from_pointcept(reference).projected_inputs(reference, encoder.patch_size)
+    if statistics is not None:
+        statistics.update(pmm_full_projection_points=0, pmm_missing_student_evidence_points=0,
+                          pmm_teacher_valid_points=0, pmm_target_points=0, pmm_teacher_calls=0)
     if full is None:
-        return None, None
-    eligible = full["image_mask"].any(-1)
-    if inputs is not None:
-        eligible &= ~inputs["image_mask"].any(-1)
+        if statistics is not None:
+            statistics["pmm_missing_student_evidence_points"] = len(point_features)
+        return None, None, 0
+    has_reference = full["image_mask"].any(-1)
+    missing = torch.ones_like(has_reference) if inputs is None else ~inputs["image_mask"].any(-1)
+    eligible = has_reference & missing
+    if statistics is not None:
+        statistics.update(pmm_full_projection_points=has_reference.sum(), pmm_missing_student_evidence_points=missing.sum())
     if not eligible.any():
-        return None, None
+        return None, None, 0
     with torch.no_grad():
         maps, patch = projected_feature_maps(encoder, full, api.get_image_feat)
         valid = point_validity(full, maps, patch)
         eligible &= valid.any(-1)
+        if statistics is not None:
+            statistics.update(pmm_teacher_calls=1, pmm_teacher_valid_points=valid.any(-1).sum(),
+                              pmm_target_points=eligible.sum())
+        if not eligible.any():
+            return None, None, 1
         target = api.assign_image_feat(dict(full, image_mask=valid & eligible[:, None]), maps, patch, None)[eligible]
     predicted = predictor(point_features[eligible]).float()
     loss = (1 - F.cosine_similarity(predicted, target.float(), dim=-1)).sum() / eligible.sum().clamp_min(1)
-    return loss, eligible.sum().detach()
+    return loss, eligible.sum().detach(), 1
 
 
 def install_autonomous(model, api, method, resources, *, reloading, generator):
@@ -300,6 +312,7 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
                                   "max_dense_grid_bytes": 0, "max_assigned_bytes": 0}
         if method in AUTONOMOUS_PMM:
             model.lab_pmm = nn.Sequential(nn.Linear(point_width, 64), nn.GELU(), nn.Linear(64, image_width))
+            model.lab_pmm_teacher_calls = 0
 
     def forward(self, data):
         withheld = None
@@ -333,17 +346,50 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
         encoder = backbone.img_enc
         inputs = sample.projected_inputs(data, encoder.patch_size)
         capture = data.get("lab_capture_point_reference", False)
-        pmm_loss, pmm_count = (missing_visual_loss(self.lab_pmm, point.feat, reference, inputs, encoder, api)
-                               if pmm else (None, None))
+        pre_propagation = method in AUTONOMOUS_PROPAGATION and data.get("lab_capture_pre_propagation", False)
+        stats = {} if data.get("lab_mechanism_stats") else None
+        pmm_loss, pmm_count, teacher_calls = (missing_visual_loss(self.lab_pmm, point.feat, reference, inputs, encoder, api,
+                                                                 statistics=stats)
+                                             if pmm else (None, None, 0))
+        if pmm:
+            self.lab_pmm_teacher_calls += teacher_calls
+            if stats is not None:
+                stats["pmm_teacher_calls_this_invocation"] = self.lab_pmm_teacher_calls
         if pmm_loss is not None:
-            extra = .1 * pmm_loss if method == "autonomy_c_pmm" else 0. * pmm_loss
-        if inputs is None:
-            result = model_result(self, base, data, extra)
+            extra = .1 * pmm_loss if method == "autonomy_c_pmm" else None
+
+        def attach_evidence(result):
             if pmm_loss is not None:
-                result.update(lab_pmm_loss=extra.detach(), lab_pmm_points=pmm_count)
+                result.update(lab_pmm_loss=(extra if extra is not None else pmm_loss.new_zeros(())).detach(),
+                              lab_pmm_points=pmm_count)
+                if extra is not None and data.get("lab_pmm_gradient_probe"):
+                    result["lab_pmm_graph"] = (extra, point.feat)
+            if stats:
+                result["lab_mechanism_stats"] = stats
             if capture:
                 result["point_reference_logits"] = base
+            if method in AUTONOMOUS_PROPAGATION and data.get("lab_propagation_gradient_probe"):
+                result["lab_propagation_features"] = point.feat
             return result
+
+        def propagation_counts(direct, transferred):
+            counts = {"direct_projection_points": direct, "blind_points": len(base) - direct,
+                      "propagated_points": transferred}
+            if stats is not None:
+                stats.update(counts)
+            if not self.training:
+                for key, count in counts.items():
+                    self.lab_visual_audit[key] = self.lab_visual_audit.get(key, 0) + count
+
+        if inputs is None:
+            result = model_result(self, base, data, extra)
+            if method in AUTONOMOUS_PROPAGATION:
+                propagation_counts(0, 0)
+            if pre_propagation:
+                result["pre_propagation_logits"] = base
+                if data.get("lab_capture_propagation_support"):
+                    result["lab_direct_support"] = result["lab_propagated_support"] = base.new_zeros(len(base), dtype=torch.bool)
+            return attach_evidence(result)
         timing = getattr(self, "lab_autonomous_timing", None)
         with timing.measure("visual_extract") if timing else nullcontext():
             maps, patch = projected_feature_maps(encoder, inputs, api.get_image_feat)
@@ -364,11 +410,10 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
             audit["max_assigned_bytes"] = max(audit["max_assigned_bytes"], visual.numel() * visual.element_size())
         visible = valid.any(-1)
         if method in AUTONOMOUS_PROPAGATION:
+            direct = visible
             visual, support = self.lab_visual_propagation(visual, point.feat, data["coord"], visible, sample.frame_offsets)
-            if not self.training:
-                transferred = (support & ~visible).sum().detach()
-                total = self.lab_visual_audit.get("propagated_points", 0)
-                self.lab_visual_audit["propagated_points"] = total + transferred
+            if stats is not None or not self.training:
+                propagation_counts(direct.sum(), (support & ~direct).sum())
             visible = support
         targets = data.get("segment") if self.training else None
         if method in AUTONOMOUS_B:
@@ -383,10 +428,10 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
             if method in {"autonomy_c_aux", "autonomy_c_protected"} and targets is not None:
                 extra = .25 * masked_ce(base, targets.reshape(-1), torch.ones_like(visible))
         result = model_result(self, torch.where(visible[:, None], combined, base), data, extra)
-        if pmm_loss is not None:
-            result.update(lab_pmm_loss=extra.detach(), lab_pmm_points=pmm_count)
-        if capture:
-            result["point_reference_logits"] = base
-        return result
+        if pre_propagation:
+            result["pre_propagation_logits"] = torch.where(direct[:, None], combined, base)
+            if data.get("lab_capture_propagation_support"):
+                result.update(lab_direct_support=direct, lab_propagated_support=support & ~direct)
+        return attach_evidence(result)
 
     model.forward = MethodType(forward, model)
