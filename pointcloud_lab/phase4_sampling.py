@@ -52,6 +52,18 @@ def view_consensus(features, support):
     return (2 * agreement.masked_fill(neutral, 0)).exp().masked_fill(~support, 0)
 
 
+def finite_bilinear_support(grid, pixel_finite, view):
+    """Require the full border-padded stencil, including zero-weight neighbours."""
+    _, height, width = pixel_finite.shape
+    with torch.no_grad():
+        x = (((grid[..., 0] + 1) * width - 1) / 2).clamp(0, width - 1)
+        y = (((grid[..., 1] + 1) * height - 1) / 2).clamp(0, height - 1)
+        left, top = x.long(), y.long()
+        right, bottom = (left + 1).clamp_max(width - 1), (top + 1).clamp_max(height - 1)
+        return (pixel_finite[view, top, left] & pixel_finite[view, top, right]
+                & pixel_finite[view, bottom, left] & pixel_finite[view, bottom, right])
+
+
 class CorrespondenceAssignment(nn.Module):
     def __init__(self, method, channels, point_inputs, classes, chunk_size=256):
         super().__init__()
@@ -81,16 +93,18 @@ class CorrespondenceAssignment(nn.Module):
             self.views = MultiViewAggregator(
                 channels, mode="mean" if method == "b23_valid_mean" else "quality_weighted")
 
-    def sample(self, maps, raw, uv, visible, z, depth, targets, quality, patch):
+    def sample(self, maps, raw, uv, visible, z, depth, targets, quality, patch, pixel_finite=None):
         cameras, height, width, channels = maps.shape
         view = torch.arange(cameras, device=uv.device)[None, :, None]
         shift = self.anchors
         if self.method == "b12_dynamic":
             shift = shift + 2 * self.offset(raw).float().tanh().reshape(len(uv), 1, -1, 2)
 
-        def grid_values(x, y):
-            grid = torch.stack(((x + .5) / (width * patch) * 2 - 1,
+        def normalized_grid(x, y):
+            return torch.stack(((x + .5) / (width * patch) * 2 - 1,
                                 (y + .5) / (height * patch) * 2 - 1), -1)
+
+        def grid_values(grid):
             return F.grid_sample(maps.permute(0, 3, 1, 2).float(), grid.transpose(0, 1),
                                  padding_mode="border", align_corners=False).permute(2, 0, 3, 1).to(maps.dtype)
 
@@ -102,7 +116,7 @@ class CorrespondenceAssignment(nn.Module):
                         & (y_coarse >= 0) & (y_coarse < height * patch))
             x_coarse = x_coarse.masked_fill(~eligible, 0)
             y_coarse = y_coarse.masked_fill(~eligible, 0)
-            keys = F.normalize(self.key(grid_values(x_coarse, y_coarse)).float(), dim=-1)
+            keys = F.normalize(self.key(grid_values(normalized_grid(x_coarse, y_coarse))).float(), dim=-1)
             query = F.normalize(self.query(raw).float(), dim=-1)
             logits = (keys * query[:, None, None]).sum(-1) / .2
             posterior = logits.masked_fill(~eligible, -1e4).softmax(-1).masked_fill(~eligible, 0)
@@ -130,7 +144,16 @@ class CorrespondenceAssignment(nn.Module):
 
         # Flatten camera and point for bilinear sampling, which also trains offsets.
         if self.method in SEARCH:
-            values = grid_values(x, y)
+            grid = normalized_grid(x, y)
+            if self.method == "b12_dynamic":
+                if pixel_finite is None:
+                    pixel_finite = maps.isfinite().all(-1)
+                    maps = maps.masked_fill(~pixel_finite[..., None], 0)
+                valid = valid & finite_bilinear_support(grid, pixel_finite, view)
+                # Grid backward reads the input stencil even with zero upstream
+                # gradient. Give it finite maps and disconnect rejected coordinates.
+                grid = grid.masked_fill(~valid[..., None], 0)
+            values = grid_values(grid)
         else:
             x_idx = (x / patch).long().clamp(0, width - 1)
             y_idx = (y / patch).long().clamp(0, height - 1)
@@ -275,11 +298,15 @@ class CorrespondenceAssignment(nn.Module):
                     (1 - (2 * intensity - 1).abs()).clamp_min(.02), frame.shape[-2:])[:, 0]
             indices = torch.arange(end - start, device=maps.device)
             frame_maps = frame.permute(0, 2, 3, 1)
+            pixel_finite = None
+            if self.method == "b12_dynamic":
+                pixel_finite = frame_maps.isfinite().all(-1)
+                frame_maps = frame_maps.masked_fill(~pixel_finite[..., None], 0)
             for idx in indices.split(self.chunk_size):
                 if not len(idx):
                     continue
                 args = (frame_maps, raw[start:end][idx], uv[idx], frame_valid[idx],
-                        xyz_depth[idx], depth, targets[start:end][idx], quality, patch)
+                        xyz_depth[idx], depth, targets[start:end][idx], quality, patch, pixel_finite)
                 if self.training and torch.is_grad_enabled() and self.method not in OCCLUSION:
                     result, mask, aux = checkpoint(self.sample, *args, use_reentrant=False,
                                                    preserve_rng_state=False)

@@ -6,6 +6,7 @@ import random
 import sys
 
 from .common import fresh_dir, load_infos, read_json, resolve_raw, timestamp, write_json
+from .visual_numeric import METHODS as VISUAL_METHODS, STAGE as VISUAL_STAGE
 
 
 def split_scenes(infos, samples, config, seed):
@@ -35,7 +36,7 @@ def split_scenes(infos, samples, config, seed):
             "frame_scenes": dict(fit + evaluation)}
 
 
-def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None):
+def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None, audit_steps=1):
     jobs = []
     def add(suffix, task, kind, deps=(), **settings):
         identifier = f"{stage}__{suffix}"
@@ -73,6 +74,16 @@ def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None):
                 jobs[-1]["method"] = treatment
                 if treatment != "control":
                     add(treatment + "_legacy_csr", "first_update", "gpu_diag", legacy_visual_csr=True)
+                    jobs[-1]["method"] = treatment
+        return jobs
+    if stage == VISUAL_STAGE:
+        if type(audit_steps) is not int or not 1 <= audit_steps <= 3:
+            raise ValueError("Visual numeric audit allows one to three attempted updates")
+        for treatment in VISUAL_METHODS:
+            if method in (None, treatment):
+                for variant in ("frozen", "current"):
+                    add(f"{treatment}_{variant}", "first_update", "gpu_diag",
+                        visual_candidate_audit=True, visual_variant=variant, audit_steps=audit_steps)
                     jobs[-1]["method"] = treatment
         return jobs
     if stage == "EXP-UNI-2-WEIGHTS":
@@ -148,6 +159,10 @@ def command(job, output, by_id):
         cmd.append("--audit-first-update")
         if job.get("legacy_visual_csr"):
             cmd.append("--legacy-visual-csr")
+        if job.get("visual_candidate_audit"):
+            cmd.extend(("--visual-candidate-audit", "--audit-steps", str(job["audit_steps"])))
+            if job["visual_variant"] == "frozen":
+                cmd.append("--frozen-visual-source")
         return cmd
     if task == "het_eval":
         cmd = base + ["pointcloud_lab.evaluate", "--paths", str(run_paths),

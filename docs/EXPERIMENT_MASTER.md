@@ -6,6 +6,8 @@
 
 冻结旧视觉路径的 74 项在最新快照均待执行。已回传的独立实现成绩继续引用原回执。保留 Gate/Center clean 回收、有效池化首步、视觉风险代表性核查、独立纯点锚点。Batch Size 专项结果可更新后续批次的批量，固定历史协议按各自预算解释。 [风险与后续补跑条件](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [专项手册](BATCH_STUDY_RUNBOOK.md)
 
+B12 Dynamic 的插值反传隔离已通过 CPU 合成回归。后续 `STAGE1-DIAG-05-VISUAL` 比较 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 的同输入冻结/修复配对，默认只做首个真实更新尝试。原 Control 和有效池化仍走 `STAGE1-DIAG-05`。两组真实 CUDA 与 AMP 数值结论待回执。 [方案和判读](PROPOSAL_RUNBOOK.md#视觉候选数值验证)
+
 ## 2026-12-03 阶段证据与后续选择
 
 硕士论文以明确的问题、可解释的改动和同协议结果为目标。DITR、自主融合、图像或点云分支及训练策略都可作为候选。SOTA、最新模型和首次提出的问题作为文献参照。性能收益可来自逐类、边界、小目标、缺图、跨库或效率，需同时登记代价与退化。

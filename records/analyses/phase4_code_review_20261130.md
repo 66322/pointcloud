@@ -28,6 +28,8 @@
 
 影响范围为使用该赋值和聚合器的 B12/B13/B14/B23 候选及调用同一代码的路线。最新冻结回执没有这些候选的正式完成分数，L1 原 Mean、RECOVERY 的 Bilinear/Center Select/Local Attention 使用独立入口。没有证据表明这次缺陷导致 `valid_pool` / `valid_both` 首步失败。CPU 回归覆盖部分/全部缺失、NaN 哨兵、输出、图像梯度和 scorer 梯度。实际 GPU AMP 下应以首次有效训练通过为准。若后续旧版产物包含同一候选并发现非有限无效视角，再按同协议评估补跑必要性。 [聚合修复](../../pointcloud_lab/extensions_b23_b25.py) · [候选修复](../../pointcloud_lab/phase4_sampling.py) · [回归测试](../../tests/test_batches_7_8_9.py)
 
+后续复核定位了 B12 Dynamic 的独立采样反传边界。新开发版先隔离非有限 token，再对四点邻域判定支持。CPU 已验证冻结版的非有限网格和偏移梯度，以及修复版在全有限输入下的数值和梯度容差。真实 CUDA 配对诊断已准备，等待执行回执。 [B12 因果链与最小验证](phase4_invalid_visual_risk_20261203.md#本地代表性检查)
+
 复审基准为项目 943dc4e 与上游 DITR f66d1da。对照第一轮 584de67 及研究规划 635ae75。上游的上采样、图像赋值、点特征池化、四级注入与训练态返回结构均按固定代码审查。训练态 DefaultSegmentorV2 只暴露 loss。原模拟模型分别调用图像函数与点分类函数，无法验证图像到预测的依赖。复审从模型正常前向验证依赖、有效监督、更新和严格重载。[固定上游](https://github.com/RWTHVision/ditr/tree/f66d1dadb82e97ded7750567a043e4783305b01c)
 
 ## 每个研究问题的证据界限

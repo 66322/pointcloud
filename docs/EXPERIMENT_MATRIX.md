@@ -27,6 +27,7 @@ P201–P248 与 C27–C42 的可复用、部分适配、未实现、资源缺口
 | `STAGE2-PT-01` / `STAGE2-PT-01-FULL` | 从零 `b9_fresh_lidar` ↔ 从零 `autonomy_lite_only`，变更点主干。2 轮 no-TTA 初筛，50 轮完整 TTA 候选 | 配对入口、CPU 替身和过滤/冻结回归通过 | PTv3 真帧待验。LitePT 还缺官方固定源码及 CUDA ABI 回执 | 无新结果 |
 | `STAGE2-DIST-01` | 同源 DITR 继承学生对照，变更训练期教师监督。Linear/MLP 有同监督的头部对照 | 既有模拟验证、纯点推理路径复核 | 真实教师、有效覆盖及共享点增强待验 | 无新结果 |
 | `STAGE1-DIAG-05` | 共用 control。各方法内部比较历史 CSR 和现 masked Max，实际仅首批 | 真实固定源码片段及 CPU 替身、首步 AMP 和支持范围判定通过 | 五臂均待新回执 | 两项冻结失败仍为失败。修复后的训练和精度待验 |
+| `STAGE1-DIAG-05-VISUAL` | B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 各做同输入冻结/修复配对 | B12 CPU 合成输入和梯度回归通过，十个首步诊断臂已准备 | 未派发，真实 CUDA/AMP 和真实覆盖待回执 | 属于独立可选数值诊断。Phase 4 的 74 项仍按条件性风险登记 |
 | A/B/C/C-Fast | A1↔A0 稀疏同步。B 共享→单向→双向。C 围绕独立点头做残差/保护对照。C-Fast↔C 只换点主干 | 核心原型已实现和 CPU 验证。组合增强保留设计项 | 基础资源满足后逐项冒烟，C-Fast 同 LitePT 门槛 | 无据选定最终架构 |
 
 本节的匹配训练沿用 seed 20261101、Batch 6、相同划分、点增强、预算和评测。作者公开预训练、项目 DITR 权重继承、训练期图像蒸馏单独登记。未来批次可使用专项验证后的批量，并建立新同协议锚点。 [四层状态与资源清单](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) · [五专题与候选 `C27–C42`](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md) · [后续命令](PROPOSAL_RUNBOOK.md#纯点云两轮与充分训练)

@@ -178,6 +178,48 @@ bash scripts/start_campaign.sh "$run" --plan "$suite" --group STAGE1-DIAG-05 --a
 
 用新诊断批次的 `first_update_audit.json`、`first_step_trace.json`、`first_step.json`、`summary.json` 和 `status.json` 对照。单选 `--method valid_pool` 或 `--method valid_both` 时共用 control。先确认首批输入指纹一致、control 通过，再读每臂第一异常边界。两组掩码均需覆盖有效和无效位置，`valid_pool` 检查四级池化，`valid_both` 另检查四级投影后遮罩的即时残差。训练态投影 BN 仍用整层输入。本次诊断无无效点样本时，隔离证据不足。若仅旧臂失败且首个异常位于目标归约附近，可支持 CSR 边界假设。若新旧均通过、共同失败或指纹不一致，先核实复现条件及最早失败阶段。两轮稳定性与指标使用独立 Phase 5 新队列，优先复用匹配的既有 control。十轮 `valid_both` 继续依赖两轮修复证据及十轮匹配对照。 [原失败与依赖](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-补充公开纯点云参照及失败日志)
 
+### 视觉候选数值验证
+
+`STAGE1-DIAG-05-VISUAL` 复用首步训练入口和 RECOVERY 的 Batch 6、seed 20261101、初始化与学习率日程。它单独登记 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 的十臂配对。同一方法仅替换候选赋值和多视角聚合源码，冻结臂由 Git 提取实际执行版本 `5154324` 的两个文件到新诊断快照中。其余用同一独立检出的训练、数据、融合及上游，校验 DITR 来源与 checkpoint 身份，并记录语义头、候选模块和实际 batch 指纹。两臂对六路真实图像保留 RGB，仅屏蔽第六路的投影有效性。B13 配对还核对光轴深度指纹。无合成污染注入。
+
+要区分三个可能观察。若旧臂在采样、学习模块或反传首次污染，且修复臂在相同输入下完成更新，可支持相应遮罩边界解释。若两臂都通过，登记这一真实窗口未触发。若两臂同失败或创建配对时条件不匹配，先查共同输入、算子、AMP 或覆盖。Control 与两种池化在原 `STAGE1-DIAG-05` 单独解释。
+
+以下命令供后续获允且前序安全终态后从 Phase 5 独立检出执行。选择当前最后一批项目 GPU 任务作为 `prior`。一个控制器持有项目 GPU 0/1 的既有锁，每卡最多一个独立任务，并使用既有共享 CPU 预算。冻结 Git 对象须在独立检出可用。
+
+~~~bash
+cd /home/jovyan/zzx/pointcloud_phase5
+git pull --ff-only origin main
+git cat-file -e '515432451d4eba5c5e5e1a7a4e6df55680294c42^{commit}'
+suite=configs/training/phase5_heterogeneous_suite.json
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+run=phase5_visual_numeric_first_update_r01
+bash scripts/start_campaign.sh "$run" --plan "$suite" \
+  --group STAGE1-DIAG-05 --group STAGE1-DIAG-05-VISUAL --preview --preview-details
+bash scripts/start_campaign.sh "$run" --plan "$suite" \
+  --group STAGE1-DIAG-05 --group STAGE1-DIAG-05-VISUAL --after "$prior"
+~~~
+
+已有匹配池化回执时只选 `--group STAGE1-DIAG-05-VISUAL`。优先逐方法时加 `--method b12_dynamic`，将只生成该方法的冻结/当前两臂。首步覆盖不足才复制计划到独立输出位置，只把该诊断项的 `audit_steps` 改成 2 或 3，并用新 run ID、相同方法和最新前序路径。后续步两臂仍使用同 seed、初始化和 batch 序列，权重随各自实际更新演化。数值失败当步停止。默认每臂只尝试一步，完整协议轮数只用于原学习率日程，诊断不保存训练权重。
+
+~~~bash
+pair="$PWD/runs/$run/jobs/STAGE1-DIAG-05-VISUAL__b12_dynamic"
+python -m pointcloud_lab.visual_numeric \
+  "${pair}_frozen/first_update_audit.json" "${pair}_current/first_update_audit.json"
+~~~
+
+每对先看 `matched`。检查 `first_step_trace.json` 的原始视觉特征、几何/深度/最终掩码计数、采样前后有效和无效行、融合、logits 和 loss。对照首个非有限边界、进入学习或融合的首个异常边界、B12 按反传顺序记录的网格 VJP、未缩放梯度的参数名、AMP 是否跳步，以及语义头和方法参数是否实际更新。loss 已非有限时，反向和 AMP 更新会被明确记为未观察。B13 要覆盖深度拒绝，B23 Attention 要覆盖同一点多视角。窗口无该支持时 `summary.json` 返回 `coverage_insufficient`。后续步记录在 `step_002/` 等独立子目录。保留两臂的 `status.json` 和可能的失败日志。CPU 合成回归与 CUDA/AMP 完成情况分别登记。 [数值边界与风险清单](../records/analyses/phase4_invalid_visual_risk_20261203.md)
+
+### 只读风险队列检查
+
+从独立检出指定 Phase 4 的实际 `queue.json`。可以加 `--receipt`，指向同批次的 `records/server_uploads/<run_id>/<观察时间>/progress.json`，以便索引先前及当次回传的终态单项。离线演练可直接把该 `progress.json` 传给 `--queue`。
+
+~~~bash
+python -m scripts.check_visual_risk_queue \
+  --queue /home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01/queue.json
+~~~
+
+输出区分已完成、复用、运行、等待、暂停、失败和阻塞。待执行按快照队列顺序显示依赖就绪、等待或阻塞。实际派发还取决于当时的 GPU、资源预算及维护状态。权重、日志及轻量回执只判断可用性，离线回执无法核对服务器文件。脚本只读文件，不查看进程或设备。快照标签和涉险任务数量不代表历史结果有效性判定。
+
 ### 纯点云两轮与充分训练
 
 两臂的输入都是 nuScenes-lidarseg 16 类、XYZ+强度，使用相同 train/val 划分、点增强、seed 20261101 和 Batch 6。短训选择现有 `STAGE2-PT-01` 的两臂，比两轮预算和全量 val 原点 single-augmentation 结果，保留单个几何增强的全部点分片。50 轮是后续可选预算，按相同完整原点 TTA 成对评测。两组都是从零初始化。作者公开权重、DITR 继承和训练期图像教师分别登记。 [执行程度与血缘核查](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md)

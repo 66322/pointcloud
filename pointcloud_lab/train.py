@@ -52,7 +52,13 @@ def main():
     parser.add_argument("--benchmark-stop-step", type=int,
                         help="Stop a fresh performance trial at this attempted training step without saving weights")
     parser.add_argument("--audit-first-update", action="store_true",
-                        help="Trace the first batch and exit after the first successful update, without weights")
+                        help="Trace the first attempted update and exit without weights")
+    parser.add_argument("--audit-steps", type=int, choices=(1, 2, 3), default=1,
+                        help="Maximum attempted updates in a visual candidate audit")
+    parser.add_argument("--visual-candidate-audit", action="store_true",
+                        help="Trace geometry, sampling and assignment in the first-update audit")
+    parser.add_argument("--frozen-visual-source", action="store_true",
+                        help="Use the Phase 4 assignment modules archived with this diagnostic run")
     parser.add_argument("--legacy-visual-csr", action="store_true",
                         help="Use the historical visual Max implementation in a first-update audit")
     add_arguments(parser)
@@ -71,10 +77,18 @@ def main():
     benchmark_stop = args.benchmark_stop_step
     if benchmark_stop is not None and (benchmark_stop < 2 or args.resume):
         parser.error("A benchmark needs a fresh output and at least two attempted steps")
-    if args.audit_first_update and (args.resume or benchmark_stop is not None
-                                    or args.method not in ("control", "valid_pool", "valid_both")):
-        parser.error("The first-update audit needs a fresh control, valid_pool, or valid_both run")
-    if args.legacy_visual_csr and (not args.audit_first_update or args.method == "control"):
+    if args.visual_candidate_audit:
+        from .visual_numeric import METHODS as visual_methods
+
+        if not args.audit_first_update or args.method not in visual_methods:
+            parser.error("The visual candidate audit needs --audit-first-update and a registered method")
+    elif args.frozen_visual_source or args.audit_steps != 1:
+        parser.error("Frozen assignment and multi-step audit require --visual-candidate-audit")
+    if args.audit_first_update and (args.resume or benchmark_stop is not None or
+                                    (not args.visual_candidate_audit
+                                     and args.method not in ("control", "valid_pool", "valid_both"))):
+        parser.error("The first-update audit needs a fresh registered diagnostic run")
+    if args.legacy_visual_csr and (not args.audit_first_update or args.method not in ("valid_pool", "valid_both")):
         parser.error("The legacy visual CSR comparison requires a masked-pool first-update audit")
     set_visible_gpu(args.gpu, args.performance_mode)
     paths, protocol = read_json(args.paths), validate_protocol(read_json(args.protocol))
@@ -95,7 +109,7 @@ def main():
     batch_observation = None
     try:
         diagnostic_source = None
-        if args.performance_mode:
+        if args.performance_mode or args.visual_candidate_audit:
             from .diagnostic_upstream import runtime_audit, verify_imports
 
             diagnostic_source = runtime_audit(paths, output)
@@ -191,6 +205,8 @@ def main():
         write_json(output / ("loader_resume.json" if args.resume else "loader.json"), loader_details)
         if not len(loader):
             raise ValueError("Training split is smaller than the configured batch")
+        if args.audit_first_update and args.audit_steps > len(loader):
+            raise ValueError("The numerical audit window must fit within the first epoch")
         if benchmark_stop is not None and benchmark_stop >= len(loader):
             raise ValueError("The performance trial must finish inside the first epoch")
 
@@ -206,23 +222,47 @@ def main():
         if distilling or (not args.resume and args.method not in FRESH_POINT_METHODS):
             logger.info("Loading initial checkpoint strictly")
             load_full_state(model, paths["weight"])
-        policy = install_treatment(model, image_module, args.method, protocol,
-                                   resources=paths, reloading=args.resume, teacher_training=distilling)
+        with ExitStack() as install:
+            if args.visual_candidate_audit:
+                from unittest.mock import patch
+
+                from . import phase4_hooks
+                from .visual_numeric import assignment_for_audit, mask_diagnostic_camera
+
+                frozen = (Path(__file__).with_name("_frozen_visual") if args.frozen_visual_source else None)
+                assignment, visual_source = assignment_for_audit(frozen)
+                install.enter_context(patch.object(phase4_hooks, "CorrespondenceAssignment", assignment))
+            policy = install_treatment(model, image_module, args.method, protocol,
+                                       resources=paths, reloading=args.resume, teacher_training=distilling)
         if args.audit_first_update:
-            from .first_update import first_batch_fingerprint, first_update_failure, trace_first_forward
+            from .first_update import (candidate_coverage_failure, first_batch_fingerprint,
+                                       first_update_failure, grid_gradient_audit, tensor_fingerprints,
+                                       trace_first_forward)
 
             backend = "csr" if args.method == "control" or args.legacy_visual_csr else "torch.scatter_reduce"
+            if args.visual_candidate_audit:
+                backend = "shared_native"
             if args.legacy_visual_csr:
                 for layer in model.backbone.modules():
                     if isinstance(layer, image_module.SerializedPooling):
                         layer.lab_legacy_visual_csr = True
-            audit_path = output / "first_update_audit.json"
-            first_audit = {
+            audit_metadata = {
                 "method": args.method, "visual_max_backend": backend,
                 "amp": bool(cfg.enable_amp), "initial_seed": protocol["seed"],
-                "attempt": 1, "backward_observed": False,
             }
-            write_json(audit_path, first_audit)
+            if args.visual_candidate_audit:
+                audit_metadata.update(
+                    visual_source=visual_source, camera_mask_disabled_indices=[5],
+                    checkpoint_identity=diagnostic_source[0]["inputs"]["weight"],
+                    upstream_config=diagnostic_source[0]["inputs"]["config"],
+                    upstream_commit=diagnostic_source[0]["sha"],
+                    training_protocol=protocol,
+                    torch_version=str(torch.__version__), torch_cuda_version=torch.version.cuda,
+                    cuda_device=torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+                    initial_head=tensor_fingerprints(model.seg_head.state_dict()),
+                    initial_assignment=tensor_fingerprints(model.lab_phase4.state_dict()))
+            audit_path = output / "first_update_audit.json"
+            write_json(audit_path, dict(audit_metadata, attempt=1, backward_observed=False))
         weights_path = output / "model/model_last.pth"
         resume_path = output / "model/model_resume.pth" if args.split_checkpoint else weights_path
         resume_checkpoint = load_full_state(model, resume_path) if args.resume else None
@@ -330,6 +370,7 @@ def main():
             os.replace(str(resume_path) + ".tmp", resume_path)
 
         checked = (output / "first_step.json").is_file() if args.resume else False
+        covered_attempts = []
         started = time.perf_counter()
         resumed_attempts, wait_seconds = attempts, 0.0
         loaded_frames = processed_points = cache_hits = cache_requests = 0
@@ -373,7 +414,16 @@ def main():
                                              "model_points": step_points, "batch_size": protocol["batch_size"]}
                     processed_points += step_points
                     if args.audit_first_update:
-                        first_audit["input_fingerprint"] = first_batch_fingerprint(batch)
+                        audit_output = output
+                        if attempts:
+                            audit_output = output / f"step_{attempts + 1:03}"
+                            audit_output.mkdir()
+                        audit_path = audit_output / "first_update_audit.json"
+                        if args.visual_candidate_audit:
+                            mask_diagnostic_camera(batch)
+                        first_audit = dict(audit_metadata, attempt=attempts + 1, backward_observed=False,
+                                           optimizer_step_observed=False, amp_skipped=None,
+                                           input_fingerprint=first_batch_fingerprint(batch))
                         write_json(audit_path, first_audit)
                     profiling = 20 <= attempts - resumed_attempts < 20 + protocol.get("profile_steps", 0)
                     if profiling:
@@ -391,8 +441,9 @@ def main():
                         model.lab_training_fraction = attempts / total_attempts
                     if phase_profile:
                         phase_profile.active = profiling
-                    trace = (trace_first_forward(model, image_module, batch, output)
-                             if args.audit_first_update and attempts == 0 else nullcontext())
+                    trace = (trace_first_forward(model, image_module, batch, audit_output,
+                                                 audit_assignment=args.visual_candidate_audit)
+                             if args.audit_first_update else nullcontext())
                     with perf.scope("forward", points=step_points), trace as first_forward, torch.autocast("cuda", enabled=cfg.enable_amp):
                         result = model(batch)
                         loss = result["loss"]
@@ -400,14 +451,20 @@ def main():
                         phase_profile.active = False
                     if profiling:
                         events[2].record()
-                    if not checked:
+                    if not checked or args.audit_first_update:
                         finite_loss = bool(torch.isfinite(loss.detach()))
                         if args.audit_first_update:
                             first_audit.update(
                                 finite_loss=finite_loss,
-                                first_forward_finite=first_forward["first_nonfinite_boundary"] is None,
+                                loss=float(loss.detach()) if finite_loss else None,
+                                first_forward_finite=first_forward["first_uncontained_boundary"] is None,
                                 first_nonfinite_boundary=first_forward["first_nonfinite_boundary"],
+                                first_uncontained_boundary=first_forward["first_uncontained_boundary"],
                                 visual_boundaries=first_forward["visual_boundaries"])
+                            if args.visual_candidate_audit:
+                                first_audit["candidate_boundaries"] = first_forward["candidate_boundaries"]
+                            if not finite_loss:
+                                first_audit["failure"] = first_update_failure(first_audit)
                             write_json(audit_path, first_audit)
                         if not finite_loss:
                             raise RuntimeError("Non-finite first training loss")
@@ -418,7 +475,7 @@ def main():
                             scaler.unscale_(optimizer)
                     if profiling:
                         events[3].record()
-                    if not checked:
+                    if not checked or args.audit_first_update:
                         dino = model.backbone.img_enc
                         frozen_dino = args.method not in DINO_TRAINABLE_METHODS
                         if frozen_dino and (dino.training or any(
@@ -427,20 +484,45 @@ def main():
                         if not frozen_dino and not any(
                                 p.requires_grad and p.grad is not None for p in dino.parameters()):
                             raise RuntimeError("Trainable vision adaptation is disconnected from the task")
-                        trainable_grads = [p.grad for p in model.parameters() if p.requires_grad and p.grad is not None]
-                        finite = bool(trainable_grads) and all(bool(torch.isfinite(g).all()) for g in trainable_grads)
+                        trainable_grads = [(name, p.grad) for name, p in model.named_parameters()
+                                           if p.requires_grad and p.grad is not None]
                         if args.audit_first_update:
+                            grad_finite = (torch.stack([grad.isfinite().all() for _, grad in trainable_grads]).tolist()
+                                           if trainable_grads else [])
+                            bad = [name for (name, _), good in zip(trainable_grads, grad_finite) if not good]
+                            finite = bool(trainable_grads) and not bad
+                            target_prefixes = {"b12_dynamic": ("offset.",),
+                                               "b14_semantic_only": ("image_classes.", "point_classes."),
+                                               "b23_attn": ("views.scorer.",)}
+                            prefixes = target_prefixes.get(args.method, ())
+                            targets = {name: param for name, param in model.lab_phase4.named_parameters()
+                                       if name.startswith(prefixes)} if prefixes else {}
+                            target_before = {name: param.detach().clone() for name, param in targets.items()}
                             head = model.seg_head.weight
                             head_before = head.detach().clone()
                             first_audit.update(
                                 backward_observed=True, finite_unscaled_gradients=finite,
+                                nonfinite_unscaled_gradient_parameters=bad,
                                 unscaled_gradient_tensors=len(trainable_grads),
                                 point_backbone_gradient=any(
                                     p.grad is not None and bool(p.grad.detach().any())
                                     for name, p in model.backbone.named_parameters()
                                     if not name.startswith("img_enc.") and ".proj_image_feat." not in name),
-                                head_gradient_nonzero=head.grad is not None and bool(head.grad.detach().ne(0).any()))
+                                head_gradient_nonzero=head.grad is not None and bool(head.grad.detach().ne(0).any()),
+                                candidate_parameters={name: {
+                                    "gradient_present": param.grad is not None,
+                                    "finite_gradient": (bool(param.grad.isfinite().all())
+                                                        if param.grad is not None else None),
+                                    "nonzero_gradient": param.grad is not None and bool(
+                                        (param.grad.isfinite() & param.grad.ne(0)).any()),
+                                    "changed": None,
+                                } for name, param in targets.items()})
+                            if args.visual_candidate_audit:
+                                first_audit["grid_gradient"] = grid_gradient_audit(first_forward)
                             write_json(audit_path, first_audit)
+                        else:
+                            finite = bool(trainable_grads) and all(bool(torch.isfinite(grad).all())
+                                                                  for _, grad in trainable_grads)
                         if args.method == "gate" and not any(
                             p.grad is not None for name, p in model.named_parameters() if "lab_gate" in name
                         ):
@@ -478,10 +560,20 @@ def main():
                     attempts += 1
                     if args.audit_first_update:
                         first_audit.update(first_attempt_updated=bool(successful),
+                                           optimizer_step_observed=True,
+                                           amp_skipped=not successful if scaler else None,
                                            segmentation_head_changed=not torch.equal(head_before, head.detach()),
                                            amp_scale_before=before_scale if scaler else None,
                                            amp_scale_after=scaler.get_scale() if scaler else None)
+                        for name, param in targets.items():
+                            first_audit["candidate_parameters"][name]["changed"] = not torch.equal(
+                                target_before[name], param.detach())
                         failure = first_update_failure(first_audit)
+                        if args.visual_candidate_audit and failure is None:
+                            coverage = candidate_coverage_failure(first_audit)
+                            first_audit["coverage_failure"] = coverage
+                            if coverage is None:
+                                covered_attempts.append(attempts)
                         first_audit["failure"] = failure
                         write_json(audit_path, first_audit)
                         if failure:
@@ -498,22 +590,25 @@ def main():
                             "kind": "first actual optimizer update; no extra smoke training pass",
                         })
                         checked = True
-                        if args.audit_first_update:
-                            write_json(output / "summary.json", {
-                                "kind": "first_optimizer_update_audit", "method": args.method,
-                                "visual_max_backend": backend,
-                                "counts": {"attempts": attempts, "optimizer_updates": updates,
-                                           "amp_skipped_steps": attempts - updates},
-                            })
-                            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
-                            return
                         logger.info("First actual update passed: forward/backward connected, DINO frozen/eval%s",
-                                    "; saving checkpoint" if benchmark_stop is None else "")
-                        if benchmark_stop is None:
+                                    "; saving checkpoint" if benchmark_stop is None and not args.audit_first_update else "")
+                        if benchmark_stop is None and not args.audit_first_update:
                             if batch_index + 1 == len(loader):
                                 save_checkpoint(epoch + 1, 0)
                             else:
                                 save_checkpoint(epoch, batch_index + 1)
+                    if args.audit_first_update and attempts == args.audit_steps:
+                        write_json(output / "summary.json", {
+                            "kind": "first_optimizer_update_audit", "method": args.method,
+                            "visual_max_backend": backend,
+                            **({"coverage_verified_on_attempts": covered_attempts,
+                                "verdict": "passed" if covered_attempts else "coverage_insufficient"}
+                               if args.visual_candidate_audit else {}),
+                            "counts": {"attempts": attempts, "optimizer_updates": updates,
+                                       "amp_skipped_steps": attempts - updates},
+                        })
+                        write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+                        return
                     if cfg.empty_cache:
                         with perf.scope("empty_cache", cuda=False):
                             torch.cuda.empty_cache()

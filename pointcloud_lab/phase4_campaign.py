@@ -94,7 +94,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 continue
             if stage.get("task") in {"diagnostics", "view_coverage"}:
                 selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN", "EXP-UNI-2-WEIGHTS",
-                                          "STAGE1-DIAG-04", "STAGE1-DIAG-05"}
+                                          "STAGE1-DIAG-04", "STAGE1-DIAG-05", diagnostic_campaign.VISUAL_STAGE}
                 if (method and not selectable) or any(dep in pending for dep in deps):
                     pending[stage_id] = "独立诊断或前置依赖不可用"
                     continue
@@ -111,10 +111,14 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                             continue
                 prior = [key for dep in deps for key in terminal[dep]]
                 config = read_json(root / stage["config"]) if "config" in stage else {}
-                batch = diagnostic_campaign.diagnostic_jobs(stage_id, config, output, prior, method=method)
-                if stage_id == "STAGE1-DIAG-05" and batch:
+                batch = diagnostic_campaign.diagnostic_jobs(stage_id, config, output, prior, method=method,
+                                                             audit_steps=stage.get("audit_steps", 1))
+                if stage_id in {"STAGE1-DIAG-05", diagnostic_campaign.VISUAL_STAGE} and batch:
                     protocol = dict(config["screen_protocol"], workers=stage["workers"],
                                     prefetch_factor=stage["prefetch_factor"])
+                    if stage_id == diagnostic_campaign.VISUAL_STAGE:
+                        protocol.update(id="phase5_visual_numeric_audit", profile_steps=0,
+                                        methods=["control", *diagnostic_campaign.VISUAL_METHODS])
                     if protocol["seed"] != suite["seed"]:
                         raise ValueError(f"{stage_id} has a different screening seed")
                     protocols[stage_id] = protocol
@@ -779,6 +783,10 @@ def run(args, suite):
         (output / "logs").mkdir()
         shutil.copytree(campaign.ROOT / "pointcloud_lab", output / "code/pointcloud_lab",
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        if any(job.get("visual_variant") == "frozen" for job in jobs):
+            from .visual_numeric import archive_frozen_sources
+
+            archive_frozen_sources(campaign.ROOT, output / "code/pointcloud_lab/_frozen_visual")
         experiment = Path("configs/experiments/default_assignment.json")
         (output / "code" / experiment.parent).mkdir(parents=True)
         shutil.copy2(campaign.ROOT / experiment, output / "code" / experiment)
