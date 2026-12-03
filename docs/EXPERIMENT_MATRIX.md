@@ -1,5 +1,9 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-03 独立双卡评测效率
+
+Control 六路、Gate 十轮六路、Local Attention 十轮六路和 P-Asym 的 clean/only_front/none 按各自权重与协议登记。只用完成的已有训练。200 帧初筛 → 单项通过后组合 → 同卡基准和交换 GPU 复测 → 最优候选完整 6019 帧。主变量分别为指标 I/O、图像 H2D、DINO 命中、相机裁剪和满足固定序列化合同时的分片/帧合批。已实现独立队列和验收，真实 CUDA 与正式收益待回执。 [配置和验收](EVAL_STUDY_RUNBOOK.md)
+
 ## 2026-12-03 增量候选与冻结风险
 
 P201–P248 与 C27–C42 的可复用、部分适配、未实现、资源缺口与等待条件见增量核查。八项候选保留设计身份。Phase 4 已登记的 74 个旧视觉路径任务在最新快照均待执行。代表性核查优先于批量补跑。 [增量映射](research/autonomous_baseline_202612/15_incremental_evidence_20261203.md) · [冻结风险 ID 和依赖](../records/analyses/phase4_invalid_visual_risk_20261203.md)

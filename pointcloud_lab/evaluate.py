@@ -82,13 +82,25 @@ def main():
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--repeats", type=int, default=1)
     add_arguments(parser)
+    parser.add_argument("--eval-study-spec", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    study = read_json(args.eval_study_spec) if args.eval_study_spec else None
     try:
         performance_steps = validate_window(args.performance_mode, args.performance_warmup,
                                             args.performance_steps, args.performance_record_shapes)
     except ValueError as error:
         parser.error(str(error))
     deploy = args.deployment_profile
+    if study:
+        from .eval_study import verify_worker_admission
+
+        verify_worker_admission(study["admission"])
+        if args.gpu != study["physical_gpu"] or os.environ.get("DITR_DIAGNOSTIC_GPU_UUID") != study["device_uuid"]:
+            raise ValueError("Worker physical device does not match the dispatch registration")
+    if study and (not args.trained_run or args.metrics_only or deploy or performance_steps or args.single_augmentation
+                  or args.het_condition or args.pixel_shift_x or args.ordered_memory_config
+                  or args.injection_stages != "all" or args.counterfactual or args.local_occlusion):
+        parser.error("Evaluation study requires a registered trained checkpoint and native full TTA")
     if performance_steps and (
             deploy or args.trained_run or args.metrics_only or args.het_condition or args.proposal_condition
             or args.single_augmentation or args.camera_count != 6 or args.pixel_shift_x
@@ -138,7 +150,7 @@ def main():
             or args.pixel_shift_x or args.injection_stages != "all" or args.counterfactual):
         parser.error("Calibration export requires a nonnegative sample cap and fixed nuScenes camera conditions")
     # Must happen before ANY import of torch, timm, or upstream pointcept.
-    set_visible_gpu(args.gpu, args.performance_mode)
+    set_visible_gpu(args.gpu, args.performance_mode or ("study" if study else None))
     paths, experiment, tokens = read_json(args.paths), read_json(args.experiment), read_json(args.tokens)
     if performance_steps and len(tokens) != args.performance_warmup + performance_steps:
         parser.error("The token list must cover exactly the warmup and measured TTA frames")
@@ -151,6 +163,13 @@ def main():
         paths = dict(paths, weight=str(trained_root / "model/model_last.pth"))
         if experiment.get("assignment", "official") != "official":
             raise ValueError("Trained-run evaluation installs its own saved assignment treatment")
+    if study:
+        from .eval_study import token_digest
+
+        expected = study["identity"]
+        if (trained != expected["training_experiment"] or token_digest(tokens) != study["token_digest"]
+                or (args.proposal_condition or "clean") != expected["condition"] or args.camera_count != 6):
+            raise ValueError("Study worker inputs differ from the registered model, condition or token order")
     if args.sparse_unpooling and (trained or args.het_condition != "clean" or not args.metrics_only
                                    or args.visual_pool_intervention):
         raise ValueError("Sparse unpooling uses the official checkpoint and clean camera protocol")
@@ -219,7 +238,7 @@ def main():
     write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
     try:
         diagnostic_source = None
-        if performance_steps:
+        if performance_steps or study:
             from .diagnostic_upstream import runtime_audit, verify_imports
 
             diagnostic_source = runtime_audit(paths, output)
@@ -281,9 +300,32 @@ def main():
         )
         if diagnostic_source is not None:
             verify_imports(diagnostic_source)
-        image_cache = FrameImageCache(original.get_image_feat) if args.image_cache and not point_only else None
-        if image_cache is not None and trained is None:
-            original.get_image_feat = image_cache
+        if (study and max(study["options"]["fragment_batch"], study["options"]["frame_batch"]) > 1
+                and cfg.model.backbone.get("shuffle_orders", True)):
+            from .eval_study_worker import IncompatibleEvaluation
+
+            raise IncompatibleEvaluation("native PTv3 draws serialization permutations per forward, including during evaluation")
+        extract = original.get_image_feat
+        cache_type = FrameImageCache
+        camera_counts = {"encoded": 0, "skipped": 0}
+        if study:
+            from .eval_study_worker import HostVerifiedCache
+
+            if study["options"]["skip_views"]:
+                if trained["method"] not in {"control", "gate"}:
+                    from .eval_study_worker import IncompatibleEvaluation
+
+                    raise IncompatibleEvaluation("camera compaction is unverified for this graph or already handled by the proposal")
+            if study["options"]["host_cache"]:
+                cache_type = HostVerifiedCache
+        image_cache = cache_type(extract) if args.image_cache and not point_only else None
+        evaluated_extract = image_cache
+        if study and study["options"]["skip_views"]:
+            from .eval_study_worker import visible_camera_extractor
+
+            evaluated_extract = visible_camera_extractor(image_cache, camera_counts)
+        if evaluated_extract is not None and trained is None:
+            original.get_image_feat = evaluated_extract
         if mode != "official":
             def intervention(data, feats, patch, missing=None):
                 return assign_variant(
@@ -310,7 +352,7 @@ def main():
                             from .training_models import install_treatment
 
                             install_treatment(model, original, args.visual_pool_intervention,
-                                              {"seed": 20261101, "camera_dropout": .2}, extract=image_cache,
+                                              {"seed": 20261101, "camera_dropout": .2}, extract=evaluated_extract,
                                               reloading=True)
                     else:
                         from pointcept.models import build_model
@@ -324,7 +366,7 @@ def main():
                         else:
                             condition_adapter = None
                         install_treatment(model, original, trained["method"], trained["protocol"],
-                                          extract=image_cache, assign=assign, resources=paths, reloading=True)
+                                          extract=evaluated_extract, assign=assign, resources=paths, reloading=True)
                         load_full_state(model, paths["weight"])
                         if (phase4 and not point_only and not args.het_condition) or condition_adapter is not None:
                             from .eval_conditions import EvaluationAssignment
@@ -543,6 +585,14 @@ def main():
             raise RuntimeError("DINO freeze audit failed")
         torch.cuda.reset_peak_memory_stats()
         import time
+        if study:
+            from .eval_study_worker import evaluate_trial
+
+            result = evaluate_trial(tester, paths, tokens, condition, image_cache, study, output)
+            result["effective"]["camera_compaction"] = camera_counts if study["options"]["skip_views"] else None
+            write_json(output / "summary.json", result)
+            write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+            return
         if performance_steps:
             from contextlib import ExitStack
             from .calibration import measure_tta

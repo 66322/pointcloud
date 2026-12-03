@@ -1,0 +1,20 @@
+{
+  "schema": "ditr_eval_study_v1",
+  "frozen_sha": "515432451d4eba5c5e5e1a7a4e6df55680294c42",
+  "screen_frames": 200,
+  "validation_frames": 6019,
+  "seed": 20261101,
+  "minimum_gain": 0.03,
+  "gpus": [0, 1],
+  "io_workers": 2,
+  "prefetch_frames": 1,
+  "fragment_batches": [2, 4, 8, 16],
+  "cases": {
+    "control": {"train": "EXP-L1__screen_control_train", "eval": "EXP-L1__screen_control_clean", "method": "control", "condition": "clean"},
+    "gate": {"train": "EXP-L-RECOVERY__medium_gate_train", "eval": "EXP-L-RECOVERY__medium_gate_clean", "method": "gate", "condition": "clean", "epochs": 10},
+    "local_attention": {"train": "EXP-L-RECOVERY__medium_local_attention_train", "eval": "EXP-L-RECOVERY__medium_local_attention_clean", "method": "local_attention", "condition": "clean", "epochs": 10},
+    "p_asym_clean": {"train": "EXP-L2__seed_20261101_p_asym_train", "eval": "EXP-L2__seed_20261101_p_asym_clean", "method": "p_asym", "condition": "clean"},
+    "p_asym_front": {"train": "EXP-L2__seed_20261101_p_asym_train", "eval": "EXP-L2__seed_20261101_p_asym_only_front", "method": "p_asym", "condition": "only_front"},
+    "p_asym_missing": {"train": "EXP-L2__seed_20261101_p_asym_train", "eval": "EXP-L2__seed_20261101_p_asym_none", "method": "p_asym", "condition": "none"}
+  }
+}

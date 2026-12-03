@@ -37,7 +37,8 @@ if libc.prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
 for signum in (signal.SIGTERM, signal.SIGINT):
     signal.signal(signum, lambda *_args: None)
 try:
-    exit_code = subprocess.call(sys.argv[1:])
+    inherited = tuple(map(int, filter(None, os.environ.get("POINTCLOUD_EVAL_LOCK_FDS", "").split(","))))
+    exit_code = subprocess.call(sys.argv[1:], pass_fds=inherited)
 finally:
     while True:
         try:
@@ -265,6 +266,7 @@ def trial_environment(output, gpu):
     tmp = output / "tmp"
     tmp.mkdir()
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=gpu, TMPDIR=str(tmp), PYTHONDONTWRITEBYTECODE="1")
+    env.pop("POINTCLOUD_EVAL_LOCK_FDS", None)
     env.update({key: "1" for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
                                      "BLIS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")})
     return env

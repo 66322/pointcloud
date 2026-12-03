@@ -120,43 +120,61 @@ def semanticstf_predictions(directory, tokens):
         yield token, np.load(path, allow_pickle=False), None
 
 
-def evaluate_predictions(paths, tokens, predictions, condition):
-    from PIL import Image
-    if condition == "stf_val":
-        return semanticstf_metrics(paths["semanticstf_root"], tokens,
-                                   semanticstf_predictions(predictions, tokens), "common9",
-                                   source="existing original-point predictions")
-    classes = range(16)
-    sums, frame_counts = {}, Counter()
-    infos = select_infos(load_infos(paths["info"]), tokens=tokens)
-    entries = [(str(info["lidar_token"]), info) for info in infos]
-    for token, info in entries:
-        pred = np.load(Path(predictions) / (token + "_pred.npy"), allow_pickle=False)
-        raw = paths["data_root"]
+class NuScenesPredictionMetrics:
+    """Accumulate the existing original-point and geometry metrics frame by frame."""
+    def __init__(self, paths, tokens, condition):
+        self.paths, self.condition = paths, condition
+        self.infos = {str(info["lidar_token"]): info for info in
+                      select_infos(load_infos(paths["info"]), tokens=tokens)}
+        self.sums, self.frame_counts = {}, Counter()
+
+    def add(self, token, pred):
+        from PIL import Image
+
+        info = self.infos[token]
+        raw = self.paths["data_root"]
         all_xyz = np.fromfile(resolve_raw(raw, info["lidar_path"]), np.float32).reshape(-1, 5)[:, :3]
         raw_labels = np.fromfile(resolve_raw(raw, info["gt_segment_path"]), np.uint8)
         if len(raw_labels) != len(all_xyz):
             raise ValueError(f"Original point/label mismatch in {token}")
-        keep = retained_indices(all_xyz, token, condition)
+        keep = retained_indices(all_xyz, token, self.condition)
         xyz, label = all_xyz[keep], LEARNING_MAP[raw_labels[keep]]
         first = next(iter(info["cams"].values()))
         with Image.open(resolve_raw(raw, first["data_path"])) as im:
-            geom = camera_geometry(xyz, info["cams"], im.size[::-1], condition)
+            geom = camera_geometry(xyz, info["cams"], im.size[::-1], self.condition)
         groups = route_groups(geom)
         distance = np.linalg.norm(xyz, axis=1)
         groups.update(range_lt20=distance < 20, range_20_40=(distance >= 20) & (distance < 40),
                       range_ge40=distance >= 40)
-        if condition == "clean":
+        if self.condition == "clean":
             groups["sparse_support"] = retained_indices(xyz, token, "sparse")
         if pred.shape != label.shape:
             raise ValueError(f"Prediction count differs from scored original points in {token}")
         for group, mask in {"all": slice(None), **groups}.items():
             cm = confusion(pred[mask], label[mask])
-            if group not in sums:
-                sums[group] = np.zeros((16, 16), dtype=np.int64)
-            sums[group] += cm
-            frame_counts[group] += 1
-    result = {name: dict(describe(cm, classes), frames=frame_counts[name]) for name, cm in sums.items()}
-    return {**result.pop("all"), "groups": result,
-            "scope": "nuScenes lidarseg16 val",
-            "source": "original-point confusion counts; absent union contributes zero to fixed-class mIoU"}
+            if group not in self.sums:
+                self.sums[group] = np.zeros((16, 16), dtype=np.int64)
+            self.sums[group] += cm
+            self.frame_counts[group] += 1
+        return xyz, label
+
+    def result(self, *, include_confusion=False):
+        result = {name: dict(describe(cm, range(16)), frames=self.frame_counts[name])
+                  for name, cm in self.sums.items()}
+        if include_confusion:
+            for name, row in result.items():
+                row["confusion"] = self.sums[name].tolist()
+        return {**result.pop("all"), "groups": result,
+                "scope": "nuScenes lidarseg16 val",
+                "source": "original-point confusion counts; absent union contributes zero to fixed-class mIoU"}
+
+
+def evaluate_predictions(paths, tokens, predictions, condition):
+    if condition == "stf_val":
+        return semanticstf_metrics(paths["semanticstf_root"], tokens,
+                                   semanticstf_predictions(predictions, tokens), "common9",
+                                   source="existing original-point predictions")
+    metrics = NuScenesPredictionMetrics(paths, tokens, condition)
+    for token in metrics.infos:
+        metrics.add(token, np.load(Path(predictions) / (token + "_pred.npy"), allow_pickle=False))
+    return metrics.result()

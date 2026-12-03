@@ -1,5 +1,9 @@
 # 点云与图像语义分割实验总表
 
+## 2026-12-03 双卡评测效率专项
+
+固定 Phase 4 已有权重和完整 TTA，从 200 帧单机制筛选、组合与换卡复测晋级到 6019 帧。对照分别登记 Control、Gate、Local Attention 和 P-Asym 的 clean、only_front、none。主要指标为原点预测一致性、混淆及分层、墙钟、frames/s 与 points/s。授权维护只排空已运行的训练与评测，两卡按依赖动态派发。真实 CUDA 和收益待回执。 [专项方案和操作步骤](EVAL_STUDY_RUNBOOK.md)
+
 ## 2026-12-03 调研整合与风险验收
 
 新增 P201–P248、C27–C42 及五专题八方案均已保留。现有分支独立研究有各自对照资格。以已有研究改进、跨域迁移和任务适配为候选，按同协议的总体、类别、边界、鲁棒性、效率与代价决定方向。0.5、0.8、1.0、1.5 pp 等为阶段参考。组合方案先验证单因素。 [五专题](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md) · [增量映射](research/autonomous_baseline_202612/15_incremental_evidence_20261203.md)
