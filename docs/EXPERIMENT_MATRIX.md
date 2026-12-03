@@ -1,5 +1,9 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-03 r01 实施口径
+
+新建可比较训练统一 Batch 6 和共同种子 20261101，训练 Batch Size 专项暂停。相机适配、独立纯点和研究候选按 A–F 综合验收，以下历史条目的预算与回执照原协议解释。 [本轮覆盖审计](CODE_COVERAGE_AUDIT.md#本轮状态口径) · [候选次序](CODE_IMPLEMENTATION_ROADMAP.md#r01-实施顺序)
+
 ## 2026-12-03 执行增量
 
 `STAGE2-PT-01` 通过独立冒烟协议做随机纯点资格检查，50 轮单臂按生成器独立建计划。 `STAGE2-C-TRANSFER` 两臂绑定同一个真实两轮父任务及 SHA。 `EXP-B28-FEATURE` 的固定权重有序特征回放与独立 RGB 的 `pixel_prior / dino_linear` 各有直接对照。GPU 回执待验证，2D 原生标签待提供。两轮资格通过后可按依赖安排独立任务，50 轮前优先验证训练 Batch Size 专项。 [命令和比较协议](NEXT_PHASE_EXECUTION_PLAN.md)
