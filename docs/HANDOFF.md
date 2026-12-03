@@ -1,5 +1,13 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-03 r01 相机适配与代码验收
+
+- 开发基准为 `3efd466a7484d3016c9fdb203aed752daebd48bb`，独立分支 `codex/next-stage-code-dev-r01`。新可比较训练固定 Batch 6、共同 seed 20261101。训练 Batch Size 专项暂停。评测 frame/fragment 合批独立记账。正式服务器更新、训练和评测须独立审核批准。 [实施标准](EXPERIMENT_IMPLEMENTATION_STANDARD.md)
+- 已接原生相机布局和自主模型训练／评测共用投影张量合同。nuScenes 为六路，SemanticKITTI 为 `image_2`，SemanticSTF 为已标定的左相机 `CAM_FRONT`。投影校验保持点序，无有效视觉时自动走纯点路径。STF 本地一张真帧在 CPU 核对了 111,392 原点与 8,070 有效投影。KITTI/STF 的整条真实模型训评仍待 GPU 验证。 [相机和样本证据](CODE_COVERAGE_AUDIT.md#r01-代码与记录增量)
+- Windows Python 3.11、Torch 2.5.1+CPU 全量回归 292 项，285 通过、7 跳过。相机专项 8 项全过，含固定 DITR 源码的提取和赋值合同。跳过项涉及 Linux 锁及 pidfd、Windows 符号链接权限、额外固定源码目录和可选作者模型资源。
+- 纯 PTv3 的 2/50 轮单臂各离线展开一训一评，专用 CPU 回归 7 项通过。LitePT-S 官方源码及配置指纹通过，H800 Torch/CUDA ABI 回执待补。先按 r01 路线核对相机真帧及纯点资格，再选图像两项、点云两项或融合三项中证据最匹配的单机制。 [PTv3/LitePT-S 复核](PTV3_OFFICIAL_PARITY_AUDIT.md#r01-训练入口与依赖验收) · [候选路线](CODE_IMPLEMENTATION_ROADMAP.md)
+- 本轮仅做本地开发、CPU 检查和 GitHub 分支评审准备。Phase 4 冻结源码、队列、历史实验配置和原始回执的文件内容与开发基准一致。
+
 ## 2026-12-03 执行入口与资源准备
 
 - 修复两份手册的纯 PTv3/LitePT-S 真实冒烟协议。独立 50 轮使用 `scripts.prepare_ptv3`；原配对语义保留。真实纯点冒烟记录非零点梯度、点主干和头的有效更新、严格重载和恢复后再更新。CPU 跨断点比较下一步随机采样、损失、参数与优化器/调度。 [命令](NEXT_PHASE_EXECUTION_PLAN.md)

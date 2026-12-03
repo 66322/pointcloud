@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 
 from .common import read_json
+from .camera_layout import camera_asset
 from .geometry import project
 from .proposal_data import prepare_frame
 from .sensor_profile import SEMANTICSTF
@@ -70,7 +71,9 @@ def calibration(root):
 
 
 def raw_labels(root, name, split="val"):
-    raw = np.fromfile(Path(root) / split / "labels" / (name + ".label"), dtype="<u4") & 0xffff
+    if split not in SPLITS:
+        raise ValueError(f"Unsupported SemanticSTF split: {split}")
+    raw = np.fromfile(camera_asset(Path(root) / split / "labels", name + ".label"), dtype="<u4") & 0xffff
     if raw.size and raw.max() > 20:
         raise ValueError("SemanticSTF label outside the supplied 0–20 dictionary")
     return raw
@@ -94,7 +97,7 @@ def labels(root, name):
 def raw_scan(root, name, split="val"):
     if split not in SPLITS:
         raise ValueError(f"Unsupported SemanticSTF split: {split}")
-    points = SEMANTICSTF.read_points(Path(root) / split / "velodyne" / (name + ".bin"))
+    points = SEMANTICSTF.read_points(camera_asset(Path(root) / split / "velodyne", name + ".bin"))
     raw = raw_labels(root, name, split)
     if len(points) != len(raw) or not len(points):
         raise ValueError(f"{name}: SemanticSTF point/label length mismatch or empty frame")
@@ -105,7 +108,7 @@ def frame_geometry(root, name, cameras, hw):
     from PIL import Image
 
     points, raw = raw_scan(root, name)
-    with Image.open(Path(root) / "val/images" / (name + ".png")) as image:
+    with Image.open(camera_asset(Path(root) / "val/images", name + ".png")) as image:
         if image.size[::-1] != hw:
             raise ValueError(f"{name}: image dimensions differ from rectified calibration")
     _, visible = project(points[:, :3], cameras[SEMANTICSTF.front], hw)
@@ -120,11 +123,15 @@ def read_frame(root, name, cameras, hw, *, label_space="common9", with_images=Tr
              "segment": train_labels(raw, label_space)}
     if not with_images:
         return frame
-    with Image.open(folder / "images" / (name + ".png")) as im:
-        if im.size != hw[::-1]:
+    front = SEMANTICSTF.front
+    layout = SEMANTICSTF.camera_layout.frame(order=cameras, sizes_hw={front: hw})
+    with Image.open(camera_asset(folder / "images", name + ".png")) as im:
+        if im.size[::-1] != layout.sizes_hw[layout.front_index]:
             raise ValueError("Image dimensions differ from the left-camera calibration")
         frame["image"] = np.asarray(im.convert("RGB"))[None]
-    return prepare_frame(frame, cameras, "clean")
+    result = prepare_frame(frame, cameras, "clean")
+    result["cam_valid_mask"] = np.asarray(layout.available)[None]
+    return result
 
 
 def heading_alignment(stf_front, source_front):

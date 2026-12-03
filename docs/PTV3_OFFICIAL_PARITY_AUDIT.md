@@ -2,6 +2,20 @@
 
 审计基准为项目 GitHub `main` 的 `c0bd4b35f120f1610190c6a9f4eda1e04feb2831`。本轮在本地读取源码、配置和已归档回执，检查 CPU 回归与队列展开。新的真实帧 CUDA、断点续跑和科研精度仍待验证。
 
+## r01 训练入口与依赖验收
+
+2026-12-03，复核开发基点 `3efd466a` 的正常入口和本地证据。
+
+| 检查 | 现场代码与 CPU 证据 | 真实执行仍需核对 |
+|---|---|---|
+| `b9_fresh_lidar` 从零训练 | `STAGE2-PT-01` 可单选。从零分支跳过 DITR 初始权重，临时 DINO 壳抑制载权，随后去除视觉编码和投影。`configure_phase4_data` 设置 `with_images=False` 并移除图像变换及 Collect 字段。替身验证输入只含点字段、RGB 扰动无效、点主干非零梯度和语义头更新。 [训练](../pointcloud_lab/train.py) · [纯点替身测试](../tests/test_pure_point_execution.py) | 固定真实 nuScenes 数据配置、点标签映射和一帧 CUDA/AMP 更新。 |
+| 计划及对照 | 两轮单臂 `STAGE2-PT-01__b9_fresh_lidar_{train,point_only}` 离线为一训一评，两轮使用一个恒等增强。`scripts.prepare_ptv3` 写入独立 `STAGE2-PT-01-FULL-PTV3`，50 轮同样一训一评，原静态 `STAGE2-PT-01-FULL` 的 PTv3/LitePT-S 配对继续保留。 [计划生成器](../scripts/prepare_ptv3.py) · [实用入口](NEXT_PHASE_EXECUTION_PLAN.md#50-epoch-充分训练) | 50 轮的评测继承生效配置。采用十视图 TTA 时显式覆盖，核对 `test_aug_count=10`。新训练继续统一 Batch 6。 |
+| 严格重载及断点 | `load_full_state` 使用严格 state dict，独立末轮权重供 `evaluate` 加载。`training_checkpoint` 保存优化器、调度器、AMP、位置、实际更新与 RNG。CPU 使用与训练相同的保存／恢复函数，验证后续 loss、参数和优化器更新一致。 [断点](../pointcloud_lab/training_checkpoint.py) · [评测](../pointcloud_lab/evaluate.py) | 真实 CUDA 断点重启后检查同批输入、AMP 步进和严格原点复评。 |
+| 纯点评测 | `point_only` 使用完整体素分片和原点 inverse，以 16 类混淆矩阵计分。几何分层从 RGB 文件头获取尺寸，模型推理不读取 RGB 像素。完全无图文件时采用 `--metrics-only --trained-run …` 路线取总体指标。 [原点评测实现](../pointcloud_lab/calibration.py) · [覆盖分层](../pointcloud_lab/het_coverage.py) | 报告真实 token 顺序、原点数、标签一致性、mIoU 与各类。单增强和十增强分别登记。 |
+| `autonomy_lite_only` 与 C-Fast | `scripts.check_litept_resources` 实跑通过。作者 MIT 源码为 `436d04801c8151faebe66a1b2d368a9711e7e6aa`，官方 nuScenes 配置 SHA-256 `9cf4aafc4955cb3356b9ff124fd325a142148a52cd37d113620a47b7a9ca826b`。从零训练不加载作者分割权重。CPU 以接口替身验证四通道输入、72 通道点输出、点路更新及无图兜底。 [源码校验](../scripts/check_litept_resources.py) · [加载器](../pointcloud_lab/point_backbones.py) | 作者环境以 Torch 2.4.1/cu124 为参考，项目目标 Torch 2.5.1/cu124。需在隔离环境核对 Python/Torch/CUDA ABI、FlashAttention、spconv/cumm、torch-scatter 和 PointROPE（sm_90 扩展或作者纯 Torch 回退）。待真实前反向、AMP、重载及短训回执。 [依赖手册](PROPOSAL_RUNBOOK.md#litept-算子检查与真实单帧冒烟) |
+
+项目纯 PTv3 的完整训练与评测入口已经接通，状态 E。LitePT-S 实现随外部 CUDA ABI 资格放行，状态 D。当前 CPU 证据支持复用既有实现。这轮没有新增纯点评测成绩。官方 80.3% 仍作为下文协议对应的外部参照。
+
 ## 结论
 
 `b9_fresh_lidar` 可以复用为**项目内从零训练的独立纯点 PTv3 基线**。它保留 PTv3 的点云编码器、解码器与语义头，从随机权重开始，训练和网络推理均不读取 RGB 像素、不加载 DITR 权重、不接入图像教师。标准分层评测为定义固定几何分组会读取图像头部尺寸。它与官方发布配置的网络规格一致，实际点算子来自固定 DITR 分支，训练更新数和评测协议也有实质差异。当前成绩只能以“项目纯点 PTv3，单 H800，Batch 6，项目协议”署名。

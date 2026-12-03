@@ -10,7 +10,7 @@ import time
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .phase4_methods import (INCIDENCE_METHODS, LIDAR_DISTILL_METHODS, AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, AUTONOMOUS_LITE, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
-                             RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
+                             CAMERA_LAYOUT_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 from .point_lineage import C0_METHODS, PARENT, completed_point_receipt, point_inputs, validate_c0
 from .training_protocol import METHODS, validate_protocol
 from .performance import PerformanceWindow, add_arguments, set_visible_gpu, validate_window
@@ -203,11 +203,12 @@ def main():
             raise ValueError("Training split is empty")
         context = mp.get_context("spawn")
         epoch_value = context.Value("q", 0)
-        if named:
+        if named or args.method in CAMERA_LAYOUT_METHODS:
             from .het_coverage import NamedCameraReader
 
-            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, named, epoch_value,
-                                                 route_cameras=args.method in NAMED_ROUTE_METHODS)
+            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, named or "clean", epoch_value,
+                                                 route_cameras=args.method in NAMED_ROUTE_METHODS,
+                                                 camera_metadata=args.method in CAMERA_LAYOUT_METHODS)
         if args.method in TEMPORAL_METHODS:
             dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
                                                read_images=args.method in PAST_IMAGE_METHODS,
