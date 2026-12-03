@@ -9,7 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .fusion_correspondence import MSCRSynergyLoss, PathConsistencyLoss
-from .phase4_methods import LIDAR_DISTILL_METHODS, PAST_IMAGE_METHODS
+from .phase4_methods import LIDAR_DISTILL_METHODS, PAST_IMAGE_METHODS, PURE_DETAIL_METHODS
 from .proposal_model import point_only_unpool
 from .quality_missing import (
     DynamicEvidentialFusion, SimMLMMoFeLoss, TrueBidirectionalInteraction, UnsharedMissingDecoder, UPFuseDriftHead,
@@ -19,7 +19,7 @@ from .sampling import point_validity
 from .training_models import frozen_train, run_point_backbone
 from .validity import install_isolated_injection
 
-PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", *LIDAR_DISTILL_METHODS}
+PATH = {"b9_path_consistency", "b9_lidar_only", "b9_fresh_lidar", *LIDAR_DISTILL_METHODS, *PURE_DETAIL_METHODS}
 SYNERGY = {"b10_mscr_synergy", "b16_projected_grad"}
 FACTORIZED = {"b10_shared_private", "b10_factorized_control"}
 SAM_PAIR = {"b16_sam_joint", "b16_msam"}
@@ -233,7 +233,15 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
         def lidar_only(self, data):
             payload = {key: data[key] for key in ("coord", "grid_coord", "feat", "offset")}
             point_features = run_point_backbone(backbone, api.Point, payload).feat
+            offsets = data.get("unmix3d_offset", data["offset"])
             logits = self.seg_head(point_features)
+            if method == "ptv3_b34_boundary" and self.training and "segment" in data:
+                from .unimodal import boundary_contrast
+
+                extra = .1 * boundary_contrast(point_features, data["coord"], data["segment"].reshape(-1), offsets)
+                result = model_result(self, logits, data, extra)
+                result["lab_boundary_loss"] = extra.detach()
+                return result
             if method not in LIDAR_DISTILL_METHODS:
                 return model_result(self, logits, data)
             extra = None

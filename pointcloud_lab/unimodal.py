@@ -195,7 +195,11 @@ class ContinuousDetail(nn.Module):
 
 def boundary_contrast(feat, coord, target, offsets):
     """Training-only CBL-inspired same/different class neighborhood contrast."""
-    total, count = feat.sum() * 0, feat.new_zeros(())
+    ends = offsets.tolist()
+    if (coord.shape != (len(feat), 3) or target.shape != (len(feat),) or offsets.ndim != 1
+            or (ends[-1] if ends else 0) != len(feat) or ends != sorted(ends) or (ends and ends[0] < 0)):
+        raise ValueError("Boundary labels and frame offsets must match decoded points")
+    total, count = feat.float().sum() * 0, feat.new_zeros((), dtype=torch.int64)
     start = 0
     for end in offsets.tolist():
         if end <= start:

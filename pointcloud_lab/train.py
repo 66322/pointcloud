@@ -10,7 +10,7 @@ import time
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .phase4_methods import (INCIDENCE_METHODS, LIDAR_DISTILL_METHODS, AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, AUTONOMOUS_LITE, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
-                             CAMERA_LAYOUT_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
+                             CAMERA_LAYOUT_METHODS, PURE_DETAIL_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 from .point_lineage import C0_METHODS, PARENT, completed_point_receipt, point_inputs, validate_c0
 from .training_protocol import METHODS, validate_protocol
 from .performance import PerformanceWindow, add_arguments, set_visible_gpu, validate_window
@@ -300,7 +300,7 @@ def main():
         if args.method in FRESH_POINT_METHODS:
             point_initialization = {"kind": "random", "seed": protocol["seed"],
                                     "family": "litept_s" if args.method in AUTONOMOUS_LITE or "_litept_" in args.method
-                                    else "ptv3" if args.method in AUTONOMOUS_FUSED or args.method == "b9_fresh_lidar"
+                                    else "ptv3" if args.method in (*AUTONOMOUS_FUSED, *PURE_DETAIL_METHODS, "b9_fresh_lidar")
                                     or "_ptv3_" in args.method else args.method}
         if parent_source is not None:
             point_initialization = {"kind": "independent_c0_checkpoint", "run": parent_source["run_id"],

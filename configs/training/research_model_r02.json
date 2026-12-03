@@ -1,0 +1,27 @@
+{
+  "schema": "phase4_suite_v1",
+  "seed": 20261101,
+  "gpus": [
+    0,
+    1
+  ],
+  "max_jobs_per_gpu": 1,
+  "shared_cpu_budget": true,
+  "stages": [
+    {
+      "id": "EXP-R02-B34-PTV3",
+      "b_id": "B34",
+      "task": "het_training",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/phase5_autonomous_training.json",
+      "deps": [],
+      "single_augmentation": true,
+      "training_condition": null,
+      "propagation_strata": true,
+      "pairs": {
+        "ptv3_b34_boundary": "b9_fresh_lidar"
+      }
+    }
+  ]
+}

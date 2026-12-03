@@ -118,8 +118,10 @@ AUTONOMOUS_METHODS = (*AUTONOMOUS_FUSED, *AUTONOMOUS_POINT, "autonomy_a_sync")
 CAMERA_LAYOUT_METHODS = frozenset(AUTONOMOUS_FUSED) - {"autonomy_a_fresh"}
 LIDAR_DISTILL_METHODS = frozenset({"het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp"})
 COMPETITIVE_CORRESPONDENCE = ("b13_adaptive_depth", "b23_consensus", "b23_incidence", "b23_center_weighted")
+PURE_DETAIL_METHODS = frozenset({"ptv3_b34_boundary"})
 PHASE5_METHODS = (*COMPETITIVE_CORRESPONDENCE, "het_b19_shared_decoder", "het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp", *PROPAGATION_METHODS,
-                  *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS, *AUTONOMOUS_METHODS)
+                  *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS, *AUTONOMOUS_METHODS,
+                  *sorted(PURE_DETAIL_METHODS))
 NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS
 
 # These historical IDs remain discoverable while the required inputs are developed.
@@ -141,9 +143,11 @@ TEMPORAL_METHODS = HISTORY_METHODS | PAST_IMAGE_METHODS
 
 DINO_TRAINABLE_METHODS = frozenset({"b4_backbone_lora", "b4_full_finetune", "b4_backbone_adapter", "b2_spectral_qkv"})
 BACKBONE_METHODS = frozenset(m for m in PHASE4_METHODS if m.startswith("b8_cross_")) | set(REGION_BACKBONES)
-POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", *LIDAR_DISTILL_METHODS, *POINT_PROBE_METHODS, *AUTONOMOUS_POINT})
+POINT_ONLY_METHODS = frozenset({"b9_lidar_only", "b9_fresh_lidar", *LIDAR_DISTILL_METHODS, *POINT_PROBE_METHODS,
+                                 *AUTONOMOUS_POINT, *PURE_DETAIL_METHODS})
 NAMED_ROUTE_METHODS = PAST_IMAGE_METHODS | {"b18_isolated_control", "b19_unshared", "het_b19_shared_decoder"}
-FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar", *POINT_PROBE_METHODS, *AUTONOMOUS_FUSED, *AUTONOMOUS_POINT}) | BACKBONE_METHODS
+FRESH_POINT_METHODS = frozenset({"b9_fresh_lidar", *POINT_PROBE_METHODS, *AUTONOMOUS_FUSED, *AUTONOMOUS_POINT,
+                                 *PURE_DETAIL_METHODS}) | BACKBONE_METHODS
 SMALL_UPSAMPLER_CONTROL = "b1_dinov2s_grid_2x"
 SMALL_UPSAMPLER_SOURCES = {f"b1_{name}_s14_official": name for name in ("uplift", "jafar", "loftup")}
 SMALL_UPSAMPLING_METHODS = frozenset({SMALL_UPSAMPLER_CONTROL, *SMALL_UPSAMPLER_SOURCES, DIVEUP_METHODS[0]})
@@ -172,6 +176,7 @@ EXTERNAL_METHODS = {
 }
 
 DIRECT_CONTROLS = {
+    **dict.fromkeys(PURE_DETAIL_METHODS, "b9_fresh_lidar"),
     "b27_cross_ptv3_dinov2": "b8_cross_ptv3_dinov2",
     "b27_cross_litept_dinov2": "b8_cross_litept_dinov2",
     "p_offset": "p_center",
