@@ -1,5 +1,12 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-03 r02 实际研究网络
+
+- PR #1 相机修正已推到 `bb47f39`，保持 Draft。r02 由此分叉，评审目标为 PR #1 的分支，独立审查时只查看 r02 增量。新计划固定 Batch 6、seed 20261101 和两轮，冻结队列、历史结果及评测效率专项均通过差异保护检查。
+- 纯点新增 B34 边界对比和 B33 绝对／相对补偿。图像接入作者 AnchorUp，并在作者 FreqFusion 上添加投影光轴深度门。融合实现 C0-PMM 等容量零损失对照及有限视野关／固定／可靠传播。离线展开 15 训 36 评，主计划外另有原生 KITTI 三种训练和评测入口。 [计划、准确命令和源码](CODE_IMPLEMENTATION_ROADMAP.md#r02-实际网络与执行入口)
+- Windows Torch 2.5.1+CPU 全量 312 项，305 通过、7 跳过。r02 新增 16 项全通过，覆盖额外损失、优化步与恢复、作者接口、点序与梯度隔离、真实命令生成。PR #1 相机复核 12 项通过。
+- AnchorUp 的官方权重和源码已核验。真实 NATTEN、MMCV CARAFE、PMM 的匹配完成 C0、原生多库资料及全部真实 CUDA 回执仍待验。优先确认纯点的坐标顺序、AMP、CPU 邻域往返，再审查传播的单／六路真帧。 [资源与 CPU 实测](CODE_IMPLEMENTATION_ROADMAP.md#实测代价及资源口径)
+
 ## 2026-12-03 r01 相机适配与代码验收
 
 - 开发基准为 `3efd466a7484d3016c9fdb203aed752daebd48bb`，独立分支 `codex/next-stage-code-dev-r01`。新可比较训练固定 Batch 6、共同 seed 20261101。训练 Batch Size 专项暂停。评测 frame/fragment 合批独立记账。正式服务器更新、训练和评测须独立审核批准。 [实施标准](EXPERIMENT_IMPLEMENTATION_STANDARD.md)

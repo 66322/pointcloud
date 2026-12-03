@@ -1,5 +1,11 @@
 # 实验规划与代码覆盖审计
 
+## r02 实施增量
+
+新增纯点 B34、B33 的绝对／相对两臂，接通作者 AnchorUp、作者 FreqFusion 的深度边界保护、等容量 C0-PMM 对照和等容量有限视野传播三臂。用现有训练、评测和严格 checkpoint 接口展开，入口和唯一变量见[r02 路线](CODE_IMPLEMENTATION_ROADMAP.md#r02-实际网络与执行入口)。现有 CSV 追加 r02 分组和展开节点，保持历史原件的 ID 与状态。r02 正式实测仍为空。
+
+B33/B34 保留独立纯点路径，历史 DITR 融合结果各归原方法。AnchorUp 与 FreqFusion 均记录作者实现和后端资格。PMM 两臂等待真实 C0，传播共同九类 STF 迁移与原生 KITTI 19 类原点协议分开登记。 [跨库和资源状态](CODE_IMPLEMENTATION_ROADMAP.md#实测代价及资源口径)
+
 审计日期为 2026-12-03（北京时间）。源码基点为 GitHub `main` 的 `efdfb9a02cf235bb1c503f6b43d8b9c81dbdd677`。正式队列源码为 `515432451d4eba5c5e5e1a7a4e6df55680294c42`，最新稳定快照为 2026-12-03 10:23:06。两棵源码树以及各自的任务图分开核对。 [逐 ID 明细](../records/analyses/experiment_code_coverage.csv) · [冻结快照](../records/server_uploads/phase4_full_20261130_r01/20261203_022306_437729_UTC/progress.json) · [实施路线图](CODE_IMPLEMENTATION_ROADMAP.md)
 
 ## r01 代码与记录增量

@@ -1,5 +1,9 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-03 r02 网络代码与配对
+
+`EXP-R02-B34-PTV3` 与 `EXP-R02-B33-PTV3` 共用一项从零纯 PTv3。`EXP-R02-C33-ANCHORUP` 和 `EXP-R02-B3-PROJECTION` 共用一项同协议 DITR。`EXP-R02-C36-PMM` 使用同 C0 与同缺图抽样的零损失控制。`EXP-R02-HET-VISPROP` 使用同容量的关／固定／可靠传播。主计划 15 训 36 评，包含 3 项 STF 共同九类评测。原生 KITTI 通过独立的 `EXP-R02-HET-VISPROP-SK` CLI。已有同协议产物先查重，B32、B17、B15 和已有主干继续复用。 [精确方法、配置和资源门槛](CODE_IMPLEMENTATION_ROADMAP.md#r02-实际网络与执行入口)
+
 ## 2026-12-03 r01 实施口径
 
 新建可比较训练统一 Batch 6 和共同种子 20261101，训练 Batch Size 专项暂停。相机适配、独立纯点和研究候选按 A–F 综合验收，以下历史条目的预算与回执照原协议解释。 [本轮覆盖审计](CODE_COVERAGE_AUDIT.md#本轮状态口径) · [候选次序](CODE_IMPLEMENTATION_ROADMAP.md#r01-实施顺序)
