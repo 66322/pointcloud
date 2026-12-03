@@ -195,13 +195,26 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         return policy
 
     # --- B3: Frequency Enhancement ---
-    if method in {"b3_freqfusion_pair_control", "b3_official_freqfusion"}:
-        from .image_branch import PyramidalImageFusion, load_freqfusion
+    if method in {"b3_freqfusion_pair_control", "b3_official_freqfusion", "b3_freqfusion_projection_guard"}:
+        from .image_branch import PyramidalImageFusion, depth_boundary_gate, load_freqfusion
 
-        layers = load_freqfusion(resources or {}) if method == "b3_official_freqfusion" else (None, False)
+        layers = (None, False) if method == "b3_freqfusion_pair_control" else load_freqfusion(resources or {})
         mod = PyramidalImageFusion(img_c, *layers)
         model.add_module("lab_phase4", mod)
-        _wrap_get_image_feat(image_module, mod, scale=2)
+        if method == "b3_freqfusion_projection_guard":
+            original = image_module.get_image_feat
+
+            def guarded_extract(encoder, data):
+                maps, aux, patch = original(encoder, data)
+                if patch % 2:
+                    raise ValueError("FreqFusion projection guard needs a divisible 2× patch grid")
+                gate = depth_boundary_gate(data, maps, patch, scale=2, suppress=True)
+                restored = mod(maps.flatten(0, 1), data["image"].flatten(0, 1), gate)
+                return restored.reshape(*maps.shape[:3], *restored.shape[-2:]), aux, patch // 2
+
+            image_module.get_image_feat = guarded_extract
+        else:
+            _wrap_get_image_feat(image_module, mod, scale=2)
         return policy
     if method in {"b3_uniform_detail", "b3_geometry_depth_detail"}:
         from .image_branch import depth_boundary_gate

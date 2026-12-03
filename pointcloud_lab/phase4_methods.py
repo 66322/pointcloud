@@ -123,7 +123,7 @@ COMPETITIVE_CORRESPONDENCE = ("b13_adaptive_depth", "b23_consensus", "b23_incide
 PURE_DETAIL_METHODS = frozenset({"ptv3_b34_boundary", "ptv3_b33_absolute", "ptv3_b33_relative"})
 PHASE5_METHODS = (*COMPETITIVE_CORRESPONDENCE, "het_b19_shared_decoder", "het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp", *PROPAGATION_METHODS,
                   *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS, *AUTONOMOUS_METHODS,
-                  *sorted(PURE_DETAIL_METHODS), "b1_anchorup_l14_official")
+                  *sorted(PURE_DETAIL_METHODS), "b1_anchorup_l14_official", "b3_freqfusion_projection_guard")
 NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS
 
 # These historical IDs remain discoverable while the required inputs are developed.
@@ -134,7 +134,7 @@ BLOCKED_METHODS = {
 
 DEPTH_METHODS = frozenset(m for m in (*PHASE4_METHODS, *COMPETITIVE_CORRESPONDENCE)
                           if ((m.startswith(("b13_", "b14_")) and m not in {"b13_unchecked", "b14_semantic_only"})
-                              or m in {"b23_depth_weighted", "b3_geometry_depth_detail"}))
+                              or m in {"b23_depth_weighted", "b3_geometry_depth_detail"})) | {"b3_freqfusion_projection_guard"}
 INCIDENCE_METHODS = frozenset({"b23_incidence"})
 RING_METHODS = frozenset({"b7_frnet_1x3_ring", "b7_point_voxel_range", "autonomy_lite_ring_id"})
 RAW_DEPTH_METHODS = frozenset({"b13_raw_depth_3x3"})
@@ -155,6 +155,7 @@ SMALL_UPSAMPLER_SOURCES = {f"b1_{name}_s14_official": name for name in ("uplift"
 SMALL_UPSAMPLING_METHODS = frozenset({SMALL_UPSAMPLER_CONTROL, *SMALL_UPSAMPLER_SOURCES, DIVEUP_METHODS[0]})
 EXTERNAL_METHODS = {
     "b1_anchorup_l14_official": ("anchorup_repo", "anchorup_commit", "anchorup_weight"),
+    "b3_freqfusion_projection_guard": ("freqfusion_repo", "freqfusion_commit"),
     "autonomy_dinov2_g": ("dinov2_repo", "dinov2_commit", "dinov2_vitg14_reg_weight"),
     "autonomy_dinov3_l": ("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
     "autonomy_naf": ("naf_repo", "naf_commit", "naf_weight"),
@@ -180,6 +181,7 @@ EXTERNAL_METHODS = {
 
 DIRECT_CONTROLS = {
     "b1_anchorup_l14_official": "b1_grid_2x_linear",
+    "b3_freqfusion_projection_guard": "b3_official_freqfusion",
     "autonomy_c_pmm": "autonomy_c_pmm_zero",
     "autonomy_c_prop_fixed": "autonomy_c_prop_off",
     "autonomy_c_prop_reliable": "autonomy_c_prop_fixed",
