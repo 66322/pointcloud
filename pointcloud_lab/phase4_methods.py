@@ -118,7 +118,7 @@ AUTONOMOUS_METHODS = (*AUTONOMOUS_FUSED, *AUTONOMOUS_POINT, "autonomy_a_sync")
 CAMERA_LAYOUT_METHODS = frozenset(AUTONOMOUS_FUSED) - {"autonomy_a_fresh"}
 LIDAR_DISTILL_METHODS = frozenset({"het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp"})
 COMPETITIVE_CORRESPONDENCE = ("b13_adaptive_depth", "b23_consensus", "b23_incidence", "b23_center_weighted")
-PURE_DETAIL_METHODS = frozenset({"ptv3_b34_boundary"})
+PURE_DETAIL_METHODS = frozenset({"ptv3_b34_boundary", "ptv3_b33_absolute", "ptv3_b33_relative"})
 PHASE5_METHODS = (*COMPETITIVE_CORRESPONDENCE, "het_b19_shared_decoder", "het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp", *PROPAGATION_METHODS,
                   *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS, *AUTONOMOUS_METHODS,
                   *sorted(PURE_DETAIL_METHODS))

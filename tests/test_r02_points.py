@@ -10,7 +10,7 @@ from pointcloud_lab.point_branch import exact_neighbors
 from pointcloud_lab.training_checkpoint import restore_training_checkpoint, save_training_checkpoint
 from pointcloud_lab.training_models import install_treatment
 from pointcloud_lab.unified_runner import mock_ditr
-from pointcloud_lab.unimodal import boundary_contrast
+from pointcloud_lab.unimodal import ContinuousDetail, boundary_contrast
 
 
 PROTOCOL = {"seed": 20261101, "camera_dropout": .2}
@@ -68,6 +68,48 @@ class BoundaryPTv3Tests(unittest.TestCase):
 
     def test_pure_point_boundary_checkpoint_continues_same_optimizer_step(self):
         check_resume(self, "ptv3_b34_boundary")
+
+
+class ContinuousPTv3Tests(unittest.TestCase):
+    def test_detail_modes_preserve_base_order_and_affect_trained_logits(self):
+        data = batch()
+        baseline, _ = model("b9_fresh_lidar")
+        outputs = []
+        for method in ("ptv3_b33_absolute", "ptv3_b33_relative"):
+            with self.subTest(method=method):
+                network, _ = model(method)
+                hook = network.lab_phase4["point_detail"]
+                self.assertIn(method, FRESH_POINT_METHODS & POINT_ONLY_METHODS)
+                before = network.eval()(data)["seg_logits"].detach()
+                torch.testing.assert_close(before, baseline.eval()(data)["seg_logits"])
+                optimizer = torch.optim.SGD(hook.parameters(), lr=.1)
+                network.train()(dict(data, image=torch.full((1, 1, 3, 2, 2), torch.nan)))["loss"].backward()
+                self.assertGreater(float(hook.mlp[-1].weight.grad.abs().sum()), 0.)
+                optimizer.step()
+                after = network.eval()(data)["seg_logits"].detach()
+                self.assertFalse(after.equal(before))
+                order = torch.tensor([2, 1, 0, 3, 5, 4])
+                expected = hook(data["coord"], data["feat"], data["unmix3d_offset"])
+                reordered = hook(data["coord"][order], data["feat"][order], data["unmix3d_offset"])
+                torch.testing.assert_close(reordered, expected[order])
+                outputs.append(after)
+        self.assertFalse(outputs[0].equal(outputs[1]))
+
+    def test_relative_detail_centroid_isolated_by_original_frame(self):
+        module = ContinuousDetail(4, relative=True)
+        module.mlp = torch.nn.Identity()
+        data = batch()
+        offsets = data["unmix3d_offset"]
+        actual = module(data["coord"], data["feat"], offsets)
+        expected = torch.cat([module(data["coord"][row], data["feat"][row], torch.tensor([len(data["coord"][row])]))
+                              for row in (slice(0, 4), slice(4, 6))])
+        torch.testing.assert_close(actual, expected)
+        self.assertFalse(actual.equal(module(data["coord"], data["feat"], data["offset"])))
+
+    def test_pure_point_detail_checkpoints_continue_same_optimizer_step(self):
+        for method in ("ptv3_b33_absolute", "ptv3_b33_relative"):
+            with self.subTest(method=method):
+                check_resume(self, method)
 
 
 def check_resume(test, method):

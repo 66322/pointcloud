@@ -216,6 +216,10 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
         from .training_models import freeze_dino
 
         teacher, teacher_head, teacher_encoder = None, None, None
+        if method in {"ptv3_b33_absolute", "ptv3_b33_relative"}:
+            from .unimodal import ContinuousDetail
+
+            modules["point_detail"] = ContinuousDetail(pt_c, relative=method == "ptv3_b33_relative")
         if method in LIDAR_DISTILL_METHODS and teacher_training:
             teacher_encoder = backbone.img_enc
             if method == "het_lidar_distill":
@@ -234,6 +238,9 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
             payload = {key: data[key] for key in ("coord", "grid_coord", "feat", "offset")}
             point_features = run_point_backbone(backbone, api.Point, payload).feat
             offsets = data.get("unmix3d_offset", data["offset"])
+            if "point_detail" in modules:
+                detail = modules["point_detail"](data["coord"], data["feat"], offsets)
+                point_features = point_features + detail.to(point_features.dtype)
             logits = self.seg_head(point_features)
             if method == "ptv3_b34_boundary" and self.training and "segment" in data:
                 from .unimodal import boundary_contrast
