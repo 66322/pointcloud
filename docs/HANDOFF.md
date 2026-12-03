@@ -1,5 +1,11 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-03 官方 PTv3 基线核验与 P0–P2 计划
+
+- `b9_fresh_lidar` 可作为随机初始化、从训练到推理不读 RGB 像素的项目独立纯点 PTv3。官方网络规格相同，固定 DITR 的 Block 稀疏特征赋回与官方历史 tag 有差别。官方 80.3% 归档为 4 卡全局 Batch 12、50 轮、十组 TTA、best checkpoint，项目每个任务单卡 Batch 6、实际更新预算不同，固定配置只继承一次恒等增强并评末轮。正式报告将公开结果列为外部参照。 [逐项核验](PTV3_OFFICIAL_PARITY_AUDIT.md) · [差异 CSV](../records/analyses/ptv3_official_parity.csv)
+- P0 先核准真实首步和纯点资产，P1 两轮复用 `STAGE2-PT-01`，独立五十轮可复制成单臂计划。原 `STAGE2-PT-01-FULL` 保留完整配对要求。实际十组 TTA 单独覆盖、核对生效值及原点协议后登记。LitePT-S 等固定源码和 ABI。P2 先做 A0/A1 与融合配对，再按结果选 ARCH-CORE/MVP，二者共同节点复用。 [审批与双卡执行顺序](NEXT_PHASE_EXECUTION_PLAN.md)
+- 本地定位回归 36 项，35 通过、1 跳过，纯点替身更新、视觉隔离与严格重载单独通过。两轮计划和隔离五十轮计划均展开 1 训 1 评。真实 CUDA、资产、断点续跑和正式纯点精度待回执。本轮未访问服务器或派发 GPU。
+
 ## 2026-12-03 全体系实现覆盖审计
 
 以 `efdfb9a` 审计 2,932 行实验/索引，其中 Phase 4 全组静态 858、Phase 5 全组 1,383、冻结实登记 695。71 个冻结任务有正式训练或评分回执。B28 空间特征缓存仍为原型，C0 转移需补血缘核查。两套静态计划入口、已声明依赖及明确评测对照已核。CPU 264 通过、8 跳过。本轮没有修改实验实现、没有访问服务器。 [审计报告](CODE_COVERAGE_AUDIT.md) · [逐项 CSV](../records/analyses/experiment_code_coverage.csv) · [路线图](CODE_IMPLEMENTATION_ROADMAP.md)

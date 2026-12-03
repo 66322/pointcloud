@@ -1,5 +1,9 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-03 官方 PTv3 参照与下一阶段
+
+`STAGE2-PT-01` 的两轮纯 PTv3 已可单选。原 `STAGE2-PT-01-FULL` 的 50 轮须满足 LitePT 配对，单独充分训练使用另获批准的隔离计划。先核验项目 legacy nuScenes 数据，保留 16 类原点协议。官方 80.3% 使用 4 GPU、全局 Batch 12 和十组 TTA。项目 Batch 6 且当前配置只继承一组恒等增强，归档分数单列。P0 `STAGE1-DIAG-05` 与纯点资格，P1 两轮/五十轮，P2 按单机制证据选择 A1、FUS 和 ARCH；CORE/MVP 共同节点复用。 [官方配置核验](PTV3_OFFICIAL_PARITY_AUDIT.md) · [双卡分批计划](NEXT_PHASE_EXECUTION_PLAN.md)
+
 ## 2026-12-03 独立双卡评测效率
 
 Control 六路、Gate 十轮六路、Local Attention 十轮六路和 P-Asym 的 clean/only_front/none 按各自权重与协议登记。只用完成的已有训练。200 帧初筛 → 单项通过后组合 → 同卡基准和交换 GPU 复测 → 最优候选完整 6019 帧。主变量分别为指标 I/O、图像 H2D、DINO 命中、相机裁剪和满足固定序列化合同时的分片/帧合批。已实现独立队列和验收，真实 CUDA 与正式收益待回执。 [配置和验收](EVAL_STUDY_RUNBOOK.md)
@@ -28,7 +32,7 @@ P201–P248 与 C27–C42 的可复用、部分适配、未实现、资源缺口
 
 | 路线 | 直接对照与主要变量 | 代码和本地验证 | 服务器 CUDA | 正式科研证据 |
 |---|---|---|---|---|
-| `STAGE2-PT-01` / `STAGE2-PT-01-FULL` | 从零 `b9_fresh_lidar` ↔ 从零 `autonomy_lite_only`，变更点主干。2 轮 no-TTA 初筛，50 轮完整 TTA 候选 | 配对入口、CPU 替身和过滤/冻结回归通过 | PTv3 真帧待验。LitePT 还缺官方固定源码及 CUDA ABI 回执 | 无新结果 |
+| `STAGE2-PT-01` / `STAGE2-PT-01-FULL` | 从零 `b9_fresh_lidar` ↔ 从零 `autonomy_lite_only`，变更点主干。2 轮单增强初筛，50 轮原点评测候选，TTA 组数看有效配置 | 配对入口、CPU 替身和过滤/冻结回归通过 | PTv3 真帧待验。LitePT 还缺官方固定源码及 CUDA ABI 回执 | 无新结果 |
 | `STAGE2-DIST-01` | 同源 DITR 继承学生对照，变更训练期教师监督。Linear/MLP 有同监督的头部对照 | 既有模拟验证、纯点推理路径复核 | 真实教师、有效覆盖及共享点增强待验 | 无新结果 |
 | `STAGE1-DIAG-05` | 共用 control。各方法内部比较历史 CSR 和现 masked Max，实际仅首批 | 真实固定源码片段及 CPU 替身、首步 AMP 和支持范围判定通过 | 五臂均待新回执 | 两项冻结失败仍为失败。修复后的训练和精度待验 |
 | `STAGE1-DIAG-05-VISUAL` | B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 各做同输入冻结/修复配对 | B12 CPU 合成输入和梯度回归通过，十个首步诊断臂已准备 | 未派发，真实 CUDA/AMP 和真实覆盖待回执 | 属于独立可选数值诊断。Phase 4 的 74 项仍按条件性风险登记 |
