@@ -394,7 +394,7 @@ def queue_summary(job, result):
 
 
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
-                  managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None):
+                  managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None, lock_fds=()):
     command_builder = command_builder or job_command
     reporter = reporter or write_reports
     draining = drain_evals is not None
@@ -541,10 +541,18 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 append = managed_resources or ready.get("resume_checkpoint") or ready.get("resume_temporal")
                 stream = Path(ready["log"]).open("a" if append else "w", encoding="utf-8")
                 try:
-                    env = {"env": dict(os.environ, CUDA_VISIBLE_DEVICES="")} if gpu == "cpu" else {}
+                    env = dict(os.environ, CUDA_VISIBLE_DEVICES="") if gpu == "cpu" else dict(os.environ)
+                    if lock_fds:
+                        from .research_window import supervised_command
+
+                        launch_command, env = supervised_command(command, lock_fds, env)
+                    else:
+                        launch_command = command
                     launch_options = dict(cwd=output / "code", stdout=stream, stderr=subprocess.STDOUT,
-                                          stdin=subprocess.DEVNULL, **env)
-                    with launch_gate(command, managed_resources or draining, launch_options) as (process, release):
+                                          stdin=subprocess.DEVNULL, env=env)
+                    gate_options = {"lock_fds": lock_fds} if lock_fds else {}
+                    with launch_gate(launch_command, managed_resources or draining or bool(lock_fds), launch_options,
+                                     **gate_options) as (process, release):
                         ready.update(status="running", pid=process.pid, started_at=timestamp(), command=command)
                         if managed_resources or draining:
                             from .queue_resources import proc_identity
@@ -581,7 +589,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
 
 
 @contextmanager
-def launch_gate(command, enabled, options):
+def launch_gate(command, enabled, options, *, lock_fds=()):
     if not enabled or sys.platform != "linux":
         yield subprocess.Popen(command, **options), lambda: None
         return
@@ -599,7 +607,7 @@ def launch_gate(command, enabled, options):
                                          "BLIS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")})
         options.update(env=env)
         child = subprocess.Popen([sys.executable, "-c", gate, str(read_fd), *command],
-                                 pass_fds=(read_fd,), **options)
+                                 pass_fds=(read_fd, *lock_fds), **options)
         yield child, lambda: os.write(write_fd, b"1")
     finally:
         os.close(read_fd)
@@ -630,10 +638,13 @@ def wait_for_prior(prior, output, poll_seconds=15):
 
 
 def main():
+    from .research_window import add_arguments, request
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paths", default="configs/paths.local.json")
     parser.add_argument("--plan", default="configs/training/multi_route_queue.json")
     parser.add_argument("--after", help="Wait for this existing batch; reuse completed same-budget work")
+    add_arguments(parser)
     parser.add_argument("--out")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--restart-paused", action="store_true",
@@ -662,6 +673,8 @@ def main():
         if args.restart_paused and not args.resume:
             parser.error("--restart-paused requires --resume")
         return run(args, plan)
+    if request(args):
+        parser.error("Independent maintenance execution requires an approved research suite")
     if (args.group or args.method or args.retention_review or args.restart_paused
             or args.workers is not None or args.prefetch_factor is not None or args.archive_paired_predictions):
         parser.error("--group/--method require a phase4_suite_v1 plan")

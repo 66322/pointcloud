@@ -9,23 +9,26 @@
       "id": "EXP-R02-B34-PTV3", "b_id": "B34", "task": "het_training", "matrix": "mechanisms",
       "tier": "train_2ep", "config": "configs/training/phase5_autonomous_training.json", "deps": [],
       "single_augmentation": true, "training_condition": null, "propagation_strata": true,
+      "instance_strata": true, "autonomous_profile": true,
       "pairs": {"ptv3_b34_boundary": "b9_fresh_lidar"}
     },
     {
       "id": "EXP-R02-B33-PTV3", "b_id": "B33", "task": "het_training", "matrix": "mechanisms",
       "tier": "train_2ep", "config": "configs/training/phase5_autonomous_training.json", "deps": [],
       "single_augmentation": true, "training_condition": null, "propagation_strata": true,
+      "instance_strata": true, "autonomous_profile": true,
       "pairs": {"ptv3_b33_absolute": "b9_fresh_lidar", "ptv3_b33_relative": "b9_fresh_lidar"}
     },
     {
       "id": "EXP-R02-C33-ANCHORUP", "b_id": "B1,C33,P223", "task": "het_training", "matrix": "mechanisms",
-      "tier": "train_2ep", "config": "configs/training/phase5_autonomous_training.json", "deps": [],
+      "tier": "train_2ep", "config": "configs/training/phase5_view_training.json", "deps": [],
       "single_augmentation": true, "training_condition": null, "tests": ["clean", "only_front"],
+      "propagation_strata": true,
       "pairs": {"b1_grid_2x_linear": "control", "b1_anchorup_l14_official": "b1_grid_2x_linear"}
     },
     {
       "id": "EXP-R02-B3-PROJECTION", "b_id": "B3", "task": "het_training", "matrix": "mechanisms",
-      "tier": "train_2ep", "config": "configs/training/phase5_autonomous_training.json", "deps": [],
+      "tier": "train_2ep", "config": "configs/training/phase5_view_training.json", "deps": [],
       "single_augmentation": true, "training_condition": null, "tests": ["clean", "only_front"],
       "propagation_strata": true,
       "pairs": {"b3_freqfusion_pair_control": "control", "b3_official_freqfusion": "b3_freqfusion_pair_control",

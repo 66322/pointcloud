@@ -1,6 +1,6 @@
 """Compose the Phase 4 inventory using the existing campaign controller."""
 from collections import Counter
-from contextlib import nullcontext
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -510,6 +510,33 @@ def same_runtime_snapshot(output, prior):
             and all(same_file(name) for name in current | {comparison}))
 
 
+def evaluation_groups(metrics):
+    return metrics.get("groups") or metrics.get("reference_conditions", {}).get("clean", {}).get("groups", {})
+
+
+def research_evidence_matches(job, metrics):
+    groups = set(job.get("groups", ()))
+    if {"EXP-R02-B33-PTV3", "EXP-R02-B34-PTV3", "EXP-R02-C33-ANCHORUP", "EXP-R02-B3-PROJECTION"} & groups:
+        if not {"semantic_boundary", "semantic_non_boundary", "small_objects"} <= evaluation_groups(metrics).keys():
+            return False
+    if {"EXP-R02-C33-ANCHORUP", "EXP-R02-B3-PROJECTION"} & groups and not metrics.get("visual_feature_recovery"):
+        return False
+    if "EXP-R02-HET-VISPROP" in groups and not metrics.get("pre_post_propagation", {}).get("support_definition"):
+        return False
+    return True
+
+
+def matching_research_budget(train, source, receipt, protocol):
+    if not any(group.startswith("EXP-R02-") for group in train.get("groups", ())):
+        return True
+    provenance = campaign.optional_json(source / "provenance.json") or {}
+    steps = provenance.get("steps_per_epoch")
+    attempts, updates = receipt.get("attempts"), receipt.get("optimizer_updates")
+    return (isinstance(steps, int) and steps > 0 and receipt.get("epochs") == protocol["epochs"]
+            and attempts == steps * protocol["epochs"] and isinstance(updates, int) and 0 < updates <= attempts
+            and receipt.get("amp_skipped_steps") == attempts - updates)
+
+
 def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=True):
     from .artifact_cleanup import cleanup_receipts
 
@@ -518,8 +545,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
     provenance_fields = {"ditr_root", "data_root", "info", "config", "weight", "expected_upstream_commit"}
     if not old or not old_paths or any(old_paths.get(key) != paths.get(key) for key in provenance_fields):
         return []
-    if campaign.optional_json(prior / "tokens.json") != tokens:
-        return []
+    same_tokens = campaign.optional_json(prior / "tokens.json") == tokens
     snapshots = [campaign.optional_json(p / "code/snapshot.json") or {} for p in (output, prior)]
     new, previous = [snapshot.get("source_git", {}) for snapshot in snapshots]
     same_commit = new.get("sha") and new == previous and not new.get("dirty")
@@ -529,10 +555,12 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
               "local_attention", "camera_dropout_half", "uniform_camera_dropout"}
     prior_jobs = [job for job in old["jobs"] if job["status"] in campaign.DONE]
     prior_removed = cleanup_receipts(prior)
-    reused = reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens)
+    reused = reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens) if same_tokens else []
     for train in jobs:
         if (train["kind"] != "train" or train["status"] != "pending"
                 or train.get("resume_checkpoint") or train.get("started_at")):
+            continue
+        if not same_tokens and not any(group.startswith("EXP-R02-") for group in train.get("groups", ())):
             continue
         method = train["method"]
         compatible = same_runtime or (not train["proposal"] and method in legacy)
@@ -557,7 +585,8 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             receipt = campaign.optional_json(source / "summary.json")
             status = campaign.optional_json(source / "status.json") or {}
             if (not old_spec or not receipt or status.get("status") != "completed"
-                    or old_spec["method"] != method or not campaign.same_budget(protocol, old_spec["protocol"])):
+                    or old_spec["method"] != method or not campaign.same_budget(protocol, old_spec["protocol"])
+                    or not matching_research_budget(train, source, receipt, protocol)):
                 continue
             weight = (source / "model/model_last.pth").is_file()
             relative = source.relative_to(prior) / "model/model_last.pth" if source.is_relative_to(prior) else None
@@ -597,13 +626,13 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                         required_tokens = external_tokens
                         if not required_tokens or paths.get("semanticstf_root") != old_paths.get("semanticstf_root"):
                             continue
-                    if (metrics and prov and prov.get("tokens") == required_tokens
+                    if (metrics and prov and prov.get("tokens") == required_tokens and research_evidence_matches(eval_job, metrics)
                             and bool(prov.get("single_augmentation")) == bool(eval_job.get("single_augmentation"))
                             and (not eval_job.get("autonomous_profile") or prov.get("autonomous_profile"))
                             and (not eval_job.get("propagation_strata") or prov.get("propagation_strata"))
                             and (not eval_job.get("instance_strata")
                                  or prov.get("instance_strata")
-                                 and "small_instance_below_1m3" in metrics.get("groups", {}))
+                                 and "small_instance_below_1m3" in evaluation_groups(metrics))
                             and (not eval_job.get("archive_paired_predictions")
                                  or prov.get("original_point_pred_cache") and (evaluated / "result").is_dir())
                             and prov.get("evaluation_condition") == cond
@@ -701,8 +730,12 @@ def reuse_registered(output, preferred, jobs, paths, tokens, runs):
 def run(args, suite):
     from .artifact_cleanup import SERVER_RUNS, finalize_queue
     from .queue_resources import prepare_resume
+    from . import research_window
 
     output = Path(args.out or ".").resolve()
+    window = research_window.request(args)
+    if window:
+        research_window.verify_location(window, output)
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
         raise ValueError("Suite uses its registered seed. Select EXP-B-WEATHER to run SemanticSTF.")
     phase5 = suite.get("shared_cpu_budget", False)
@@ -748,14 +781,18 @@ def run(args, suite):
             raise ValueError("Resume uses the original stage selection and protocol snapshots")
         paths = read_json(output / "paths.json")
         selection = read_json(output / "selection.json")
+        if selection.get("maintenance") != window:
+            raise ValueError("Resume must use the original explicit maintenance authorization")
         tokens = read_json(output / "tokens.json")
     else:
         paths = read_json(args.paths)
         protocols, jobs, pending = expand(suite, campaign.ROOT, output, args.group, paths, args.method)
+        if window:
+            research_window.validate_selection(suite, args.group, jobs, protocols)
         c0_job = next((job for job in jobs if job["kind"] == "train" and job["method"] in C0_METHODS), None)
         if c0_job:
             paths["c0_source"] = validate_c0(paths, protocols[c0_job["phase"]])
-        if (phase5 or suite.get("requires_prior_run")) and any(job["kind"] != "cpu_diag" for job in jobs):
+        if not window and (phase5 or suite.get("requires_prior_run")) and any(job["kind"] != "cpu_diag" for job in jobs):
             if not args.after:
                 raise ValueError("GPU dispatch requires --after with the previous project GPU run")
             prior = Path(args.after).resolve(strict=True)
@@ -783,6 +820,8 @@ def run(args, suite):
             external = validation_tokens(paths["semanticstf_root"])
         selection = {"after": str(Path(args.after).resolve()) if args.after else None,
                      "groups": args.group, "method": args.method, "pending": pending}
+        if window:
+            selection["maintenance"] = window
         from .artifact_cleanup import validate_training_review
 
         review = validate_training_review(read_json(args.retention_review), jobs) if args.retention_review else None
@@ -826,13 +865,19 @@ def run(args, suite):
         pause = campaign.optional_json(output / "resources/pause.json") or {}
         if pause.get("status") == "stopping":
             raise RuntimeError("Finish the targeted performance pause before resuming this queue")
-        campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
+        if not window:
+            campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
         try:
             if selection["after"]:
                 campaign.wait_for_prior(Path(selection["after"]), output)
-            gpu_session = (campaign.project_gpu_lock(output)
-                           if any(job["kind"] != "cpu_diag" for job in jobs) else nullcontext())
-            with gpu_session:
+            with ExitStack() as session:
+                lock_fds, receipt = (), None
+                if window:
+                    proof, lock_fds = session.enter_context(research_window.admit(window, output))
+                    receipt = session.enter_context(research_window.record_execution(output, proof))
+                    campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
+                elif any(job["kind"] != "cpu_diag" for job in jobs):
+                    session.enter_context(campaign.project_gpu_lock(output))
                 if args.resume:
                     resumed = prepare_resume(output, jobs, args.restart_paused)
                     if resumed:
@@ -841,7 +886,8 @@ def run(args, suite):
                 if suite.get("reuse_prior_runs", True) and any(
                         job["status"] == "pending" and
                         (job["kind"] == "train" or job.get("diagnostic") == "het_eval") for job in jobs):
-                    reused = reuse_registered(output, selection["after"], jobs, paths, tokens, SERVER_RUNS)
+                    prior = window["run"] if window else selection["after"]
+                    reused = reuse_registered(output, prior, jobs, paths, tokens, SERVER_RUNS)
                     campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                     campaign.atomic_json(output / "reuse.json", reused)
                 campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
@@ -855,8 +901,11 @@ def run(args, suite):
                         if paths.get(key) and Path(paths[key]).exists()
                     ]))
                 state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report,
-                                               managed_resources=True, shared_cpu=shared_cpu)
+                                               managed_resources=True, shared_cpu=shared_cpu,
+                                               **({"lock_fds": lock_fds} if lock_fds else {}))
                 campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})
+                if receipt is not None:
+                    receipt.update(status=state, job_status_counts=dict(Counter(job["status"] for job in jobs)))
                 if state in {"completed", "completed_with_failures"}:
                     try:
                         result = finalize_queue(output, jobs, SERVER_RUNS)
