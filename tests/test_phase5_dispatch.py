@@ -144,7 +144,7 @@ class DispatchTests(unittest.TestCase):
         from pointcloud_lab import phase4_campaign
 
         with TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             paths = {}
             for key in ("data_root", "ditr_root", "hf_cache"):
                 directory = root / key

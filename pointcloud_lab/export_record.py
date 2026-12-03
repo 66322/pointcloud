@@ -15,7 +15,7 @@ ALLOWED = (
     "report.md", "provenance.json", "model_audit.json", "runtime.json", "tokens.json",
     "comparison.csv", "coverage_curve.csv",
     "smoke_equivalence.json",
-    "protocol.json", "experiment.json", "first_step.json", "first_step_trace.json", "first_update_audit.json",
+    "protocol.json", "experiment.json", "point_source.json", "first_step.json", "first_step_trace.json", "first_update_audit.json",
     "config.py", "trajectory.jsonl",
     "loader.json", "loader_resume.json",
     "plan.json", "screen_protocol.json", "medium_protocol.json", "queue.json", "reuse.json",

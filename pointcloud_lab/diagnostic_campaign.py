@@ -101,7 +101,7 @@ def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None, aud
         task = "instance_size" if stage == "EXP-B-INSTANCE-SIZE" else "overlap_gain"
         add(task, task, "cpu_diag")
         return jobs
-    if stage in {"EXP-B-TIME-ONLINE", "EXP-B-MOTION-EMA", "EXP-UNI-5"}:
+    if stage in {"EXP-B-TIME-ONLINE", "EXP-B-MOTION-EMA", "EXP-UNI-5", "EXP-B28-FEATURE"}:
         split = add("order", "ordered_partition", "cpu_diag", diagnostic_config=config)
         for count in config["camera_counts"]:
             add(f"cam{count}", "ordered_memory", "gpu_diag", (split,), partition=split, camera_count=count)

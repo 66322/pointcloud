@@ -1,5 +1,14 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-03 执行入口与资源准备
+
+- 修复两份手册的纯 PTv3/LitePT-S 真实冒烟协议。独立 50 轮使用 `scripts.prepare_ptv3`；原配对语义保留。真实纯点冒烟记录非零点梯度、点主干和头的有效更新、严格重载和恢复后再更新。CPU 跨断点比较下一步随机采样、损失、参数与优化器/调度。 [命令](NEXT_PHASE_EXECUTION_PLAN.md)
+- `STAGE1-DIAG-05` 五臂和 `STAGE1-DIAG-05-VISUAL` 十臂独立复核。74 个冻结风险 ID 在 GitHub 最后归档快照仍均 pending，直接依赖映射在线下复放一致，正式运行需要真回执。没有改冻结代码和活动队列。 [补跑边界](NEXT_PHASE_EXECUTION_PLAN.md#独立数值诊断及后续补跑)
+- LitePT-S 已核作者 MIT 源码、配置和可选官方分割权重元数据。从零训练用固定源码和 CUDA 扩展。权重未下载，Torch 2.5.1/cu124 的实际 FlashAttention、spconv、torch-scatter、PointROPE 与 H800 尚待验证。 [资源准备](PROPOSAL_RUNBOOK.md#litept-算子检查与真实单帧冒烟)
+- C0 父任务、划分、seed、预算、实际更新和最终 SHA 已绑定。先生产并保留本版纯 PTv3 两轮父回执，再放行冻结/联合两臂。B28 已接原生语义头特征回放的真实模型入口，骨干跳算待后续。独立 RGB 已接像素先验与冻结 DINOv2-S/14 配对，缺真实原生 16 类像素标签。 [代码状态](CODE_IMPLEMENTATION_ROADMAP.md)
+- 最终 Windows CPU 全量 284 项，276 通过、8 项按平台/可选资源跳过。12 项新增测试覆盖实际手册 CLI、短训恢复、C0 篡改拒绝、B28 因果隔离、2D 严格重载和同一 epoch 断点续训、LitePT 权重可选。原两项断言固定临时目录的 Windows 长路径后复测通过。离线预览两套诊断共 15 个 GPU 节点，B28 为 1 个排序和 2 个 GPU 节点。
+- 两轮资格通过后按依赖放行其他独立任务，50 轮前优先确认训练 Batch Size 专项结果。本轮未访问服务器、未查询 GPU、未触碰评测效率专用代码。正式训练、真实 CUDA 和科研结果均待验证。
+
 ## 2026-12-03 官方 PTv3 基线核验与 P0–P2 计划
 
 - `b9_fresh_lidar` 可作为随机初始化、从训练到推理不读 RGB 像素的项目独立纯点 PTv3。官方网络规格相同，固定 DITR 的 Block 稀疏特征赋回与官方历史 tag 有差别。官方 80.3% 归档为 4 卡全局 Batch 12、50 轮、十组 TTA、best checkpoint，项目每个任务单卡 Batch 6、实际更新预算不同，固定配置只继承一次恒等增强并评末轮。正式报告将公开结果列为外部参照。 [逐项核验](PTV3_OFFICIAL_PARITY_AUDIT.md) · [差异 CSV](../records/analyses/ptv3_official_parity.csv)

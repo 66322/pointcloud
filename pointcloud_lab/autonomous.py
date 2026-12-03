@@ -8,7 +8,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .common import git_state, read_json
+from .common import git_state
 from .phase4_methods import AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_POINT, AUTONOMOUS_QUERY, AUTONOMOUS_SHARED
 from .phase4_multimodal import masked_ce, model_result, partial_camera_data, validate_fusion_layers
 from .proposal_model import point_only_unpool
@@ -224,14 +224,27 @@ def load_vision_backbone(method, resources, initialize):
 
 def load_c0(model, resources):
     run = Path(resources["autonomy_c0_pt_run"])
-    if (read_json(run / "status.json").get("status") != "completed"
-            or read_json(run / "experiment.json").get("method") != "b9_fresh_lidar"):
-        raise ValueError("Use a completed independent fresh PTv3 run for C0 transfer")
-    state = torch.load(run / "model/model_last.pth", map_location="cpu", weights_only=True)["state_dict"]
-    state = {name.removeprefix("module."): value for name, value in state.items()}
+    import hashlib
+
+    proof = resources["c0_source"]
+    if proof["train_id"] != run.name or proof["run_id"] != run.parents[1].name:
+        raise ValueError("C0 parent path and validated job identity differ")
+    with (run / "model/model_last.pth").open("rb") as stream:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+        if digest.hexdigest() != proof["weight_sha256"]:
+            raise ValueError("C0 checkpoint SHA-256 differs from the queue snapshot")
+        stream.seek(0)
+        checkpoint = torch.load(stream, map_location="cpu", weights_only=True)
+    if (checkpoint.get("lab") != {"method": "b9_fresh_lidar", "protocol": proof["protocol"],
+                                  "layout": "weights_only_final"}
+            or checkpoint.get("epoch") != proof["protocol"]["epochs"]):
+        raise ValueError("C0 checkpoint metadata disagrees with the qualified training receipt")
+    state = {name.removeprefix("module."): value for name, value in checkpoint["state_dict"].items()}
     parameters = {name for name in model.state_dict() if name.startswith(("backbone.", "seg_head."))
                   and not name.startswith("backbone.img_enc.")}
-    if state.keys() != parameters:
+    if len(state) != len(checkpoint["state_dict"]) or state.keys() != parameters:
         raise ValueError("C0 has different point-path or segmentation parameters")
     model.load_state_dict({**model.state_dict(), **state}, strict=True)
 

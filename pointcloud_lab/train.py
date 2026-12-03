@@ -5,13 +5,13 @@ import importlib
 import multiprocessing as mp
 import os
 from pathlib import Path
-import random
 import sys
 import time
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .phase4_methods import (INCIDENCE_METHODS, LIDAR_DISTILL_METHODS, AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, AUTONOMOUS_LITE, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
                              RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
+from .point_lineage import C0_METHODS, PARENT, completed_point_receipt, point_inputs, validate_c0
 from .training_protocol import METHODS, validate_protocol
 from .performance import PerformanceWindow, add_arguments, set_visible_gpu, validate_window
 
@@ -109,7 +109,11 @@ def main():
     batch_observation = None
     try:
         diagnostic_source = None
-        if args.performance_mode or args.visual_candidate_audit:
+        saved_provenance = read_json(output / "provenance.json") if args.resume and args.method in (
+            C0_METHODS | {PARENT}) else {}
+        track_point_source = (args.method == PARENT and not (args.audit_first_update or benchmark_stop)
+                              and (not args.resume or saved_provenance.get("point_inputs") is not None))
+        if args.performance_mode or args.visual_candidate_audit or track_point_source or args.method in C0_METHODS:
             from .diagnostic_upstream import runtime_audit, verify_imports
 
             diagnostic_source = runtime_audit(paths, output)
@@ -120,7 +124,6 @@ def main():
             os.environ.setdefault(name, "1")
         sys.path.insert(0, paths["ditr_root"])
         os.chdir(paths["ditr_root"])
-        import numpy as np
         import torch
         import timm
         from pointcept.engines.defaults import default_config_parser, default_setup
@@ -130,6 +133,7 @@ def main():
         from pointcept.datasets import build_dataset, point_collate_fn
         from pointcept.utils.optimizer import build_optimizer
         from .model_init import checkpoint_only_dino_init
+        from .training_checkpoint import restore_training_checkpoint, save_training_checkpoint
         from .training_models import after_treatment_update, backward_treatment, install_treatment, load_full_state
         from .training_data import PairedDataset, EpochSampler, PairedCollator, initialize_worker
         from .training_setup import ForwardPhaseProfile, build_training_scheduler, configure_optimizer
@@ -165,6 +169,21 @@ def main():
         from .raw_cache import attach_raw_cache
         read_rgb = args.method not in POINT_ONLY_METHODS or distilling
         upstream = git_state(paths["ditr_root"])
+        parent_input = None
+        if track_point_source:
+            if dataset.split != "train" or dataset.with_images:
+                raise ValueError("Pure PTv3 requires the registered image-free train split")
+            parent_input = point_inputs(paths, train_info=dataset.get_info_path("train"))
+            if args.resume and saved_provenance["point_inputs"] != parent_input:
+                raise ValueError("Pure PTv3 resume requires the same data and upstream config inputs")
+        parent_source = None
+        if args.method in C0_METHODS:
+            parent_source = saved_provenance.get("c0_source") if args.resume else validate_c0(paths, protocol)
+            if not parent_source or paths.get("c0_source", parent_source) != parent_source:
+                raise ValueError("C0 parent differs from the recorded training identity")
+            if parent_source["inputs"] != point_inputs(paths, train_info=dataset.get_info_path("train")):
+                raise ValueError("C0 comparison data differs from the qualified parent")
+            paths["c0_source"] = parent_source
         if args.method == "autonomy_a_sync" and (upstream["sha"] != paths["expected_upstream_commit"]
                                                  or upstream["dirty"]):
             raise ValueError("A1 requires the clean registered DITR v1m1 source")
@@ -265,29 +284,16 @@ def main():
             write_json(audit_path, dict(audit_metadata, attempt=1, backward_observed=False))
         weights_path = output / "model/model_last.pth"
         resume_path = output / "model/model_resume.pth" if args.split_checkpoint else weights_path
-        resume_checkpoint = load_full_state(model, resume_path) if args.resume else None
         model = model.cuda()
         optimizer = build_optimizer(cfg.optimizer, model, cfg.param_dicts)
         cfg.scheduler.total_steps = len(loader) * protocol["epochs"]
         scheduler = build_training_scheduler(cfg.scheduler, optimizer)
         scaler = torch.amp.GradScaler("cuda") if cfg.enable_amp else None
         start_epoch = next_batch = attempts = updates = 0
-        if resume_checkpoint:
-            optimizer.load_state_dict(resume_checkpoint["optimizer"])
-            scheduler.load_state_dict(resume_checkpoint["scheduler"])
-            if scaler:
-                scaler.load_state_dict(resume_checkpoint["scaler"])
-            start_epoch, next_batch = resume_checkpoint["epoch"], resume_checkpoint["next_batch"]
-            attempts, updates = resume_checkpoint["attempts"], resume_checkpoint["updates"]
-            rng = resume_checkpoint["rng"]
-            random.setstate(rng["python"])
-            np.random.set_state(rng["numpy"])
-            torch.set_rng_state(rng["torch"])
-            torch.cuda.set_rng_state(rng["cuda"])
-            policy.generator.set_state(resume_checkpoint["camera_rng"])
-            policy.calls = resume_checkpoint.get("camera_calls", 0)
-            policy.dropped = resume_checkpoint.get("cameras_dropped", 0)
-            del resume_checkpoint
+        if args.resume:
+            start_epoch, next_batch, attempts, updates = restore_training_checkpoint(
+                resume_path, model, optimizer, scheduler, scaler, policy, method=args.method, protocol=protocol,
+            )
         total_attempts = len(loader) * protocol["epochs"]
         point_initialization = None
         if args.method in FRESH_POINT_METHODS:
@@ -295,10 +301,9 @@ def main():
                                     "family": "litept_s" if args.method in AUTONOMOUS_LITE or "_litept_" in args.method
                                     else "ptv3" if args.method in AUTONOMOUS_FUSED or args.method == "b9_fresh_lidar"
                                     or "_ptv3_" in args.method else args.method}
-        if args.method in {"autonomy_c_transfer", "autonomy_c_frozen"}:
-            parent = Path(paths["autonomy_c0_pt_run"])
-            point_initialization = {"kind": "independent_c0_checkpoint", "run": parent.name,
-                                    "bytes": (parent / "model/model_last.pth").stat().st_size}
+        if parent_source is not None:
+            point_initialization = {"kind": "independent_c0_checkpoint", "run": parent_source["run_id"],
+                                    "train_id": parent_source["train_id"], "bytes": parent_source["weight_bytes"]}
         visual_initialization = None
         if args.method in AUTONOMOUS_FUSED:
             key = {"autonomy_dinov3_l": "dinov3_vitl16_weight", "autonomy_dinov2_g": "dinov2_vitg14_reg_weight"}.get(args.method, "weight")
@@ -316,6 +321,8 @@ def main():
             "upstream_git": upstream,
             **({"diagnostic_upstream": verify_imports(diagnostic_source)} if diagnostic_source is not None else {}),
             "torch": str(torch.__version__), "gpu_model": torch.cuda.get_device_name(0),
+            **({"point_inputs": parent_input} if parent_input is not None else {}),
+            **({"c0_source": parent_source} if parent_source is not None else {}),
             "initial_checkpoint": None if args.method in FRESH_POINT_METHODS else paths["weight"],
             "physical_gpu": args.gpu,
             **({"point_initialization": point_initialization} if point_initialization else {}),
@@ -355,19 +362,10 @@ def main():
         })
 
         def save_checkpoint(epoch, batch):
-            payload = {
-                "epoch": epoch, "next_batch": batch, "state_dict": model.state_dict(),
-                "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
-                "scaler": scaler.state_dict() if scaler else None,
-                "attempts": attempts, "updates": updates,
-                "lab": {"method": args.method, "protocol": protocol},
-                "rng": {"python": random.getstate(), "numpy": np.random.get_state(),
-                        "torch": torch.get_rng_state(), "cuda": torch.cuda.get_rng_state()},
-                "camera_rng": policy.generator.get_state(),
-                "camera_calls": policy.calls, "cameras_dropped": policy.dropped,
-            }
-            torch.save(payload, str(resume_path) + ".tmp")
-            os.replace(str(resume_path) + ".tmp", resume_path)
+            save_training_checkpoint(
+                resume_path, model, optimizer, scheduler, scaler, policy, method=args.method,
+                protocol=protocol, epoch=epoch, next_batch=batch, attempts=attempts, updates=updates,
+            )
 
         checked = (output / "first_step.json").is_file() if args.resume else False
         covered_attempts = []
@@ -716,6 +714,10 @@ def main():
                        "lab": {"method": args.method, "protocol": protocol, "layout": "weights_only_final"}}
             torch.save(payload, str(weights_path) + ".tmp")
             os.replace(str(weights_path) + ".tmp", weights_path)
+        if parent_input is not None and args.split_checkpoint:
+            write_json(output / "point_source.json", completed_point_receipt(
+                weights_path, parent_input, frames=len(dataset), steps=len(loader),
+            ))
         write_json(output / "summary.json", {
             "kind": "training_completed_pending_full_validation", "method": args.method,
             "epochs": protocol["epochs"], "attempts": attempts, "optimizer_updates": updates,

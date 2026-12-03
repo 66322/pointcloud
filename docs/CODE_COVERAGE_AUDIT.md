@@ -2,6 +2,16 @@
 
 审计日期为 2026-12-03（北京时间）。源码基点为 GitHub `main` 的 `efdfb9a02cf235bb1c503f6b43d8b9c81dbdd677`。正式队列源码为 `515432451d4eba5c5e5e1a7a4e6df55680294c42`，最新稳定快照为 2026-12-03 10:23:06。两棵源码树以及各自的任务图分开核对。 [逐 ID 明细](../records/analyses/experiment_code_coverage.csv) · [冻结快照](../records/server_uploads/phase4_full_20261130_r01/20261203_022306_437729_UTC/progress.json) · [实施路线图](CODE_IMPLEMENTATION_ROADMAP.md)
 
+## 2026-12-03 实施增量
+
+- 现有 PTv3 真实单帧命令现在用独立协议。已接回滚动断点、严格重载和恢复后更新；可生成独立 50 轮计划。原静态配对不变。
+- C0 外置父权重加入队列 ID、数据、seed、预算、实际更新、源码与原件哈希校验。训练入口绑定父证明，真实 GPU 待验。
+- B28 新增 `EXP-B28-FEATURE` 分割头回放支线，已接真实模型评测入口和独立队列。稀疏骨干跳算仍是待实现项。
+- 2D RGB 已有 `image_segmentation` 独立训练和原像素评测。冻结 DINOv2-S/14 与像素先验成对，现缺合格原生像素标签和 CUDA 结果。
+- LitePT-S 通过作者固定源码和配置检查，训练不需要作者分割权重。FlashAttention、spconv、torch-scatter 与 PointROPE 的 H800 ABI 需回执。既有 A/B/C/C-Fast、图像和点云候选复用已有入口。
+
+下表保留原审计快照的统计，后增的独立入口未计入原默认队列。 [完整执行入口](NEXT_PHASE_EXECUTION_PLAN.md#本批新增训练和评测入口)
+
 ## 覆盖总表
 
 | 统计层次 | 数量 | 代码成熟度或范围 |
@@ -43,9 +53,9 @@ CSV 用 `scope` 区分冻结任务、静态配置、方法臂和设计。用 `im
 
 1. **派发至实际入口**。从 `phase4_campaign.expand` 重建两套全组清单。逐项调用 `phase4_campaign.command`、检查 `train`、`evaluate`、`diagnostic_campaign`、`view_coverage` 与 `het_coverage` 的参数定义，并核对点专用、命名视图、原生天气、proposal 及诊断时序约束。两套配置分别展开 243 / 226 个正式训练，560 / 1,119 个正式评测，55 / 38 个诊断。在本轮核对的生成节点中，未发现未注册命令参数、缺失的显式父节点、已编译训练缺后续评测、或命名条件触发可静态判明的评测拒绝。检查范围是命令、配置和可见守卫，真实 CUDA 行为由回执判定。 [计划编译与命令](../pointcloud_lab/phase4_campaign.py#L29) · [训练方法校验](../pointcloud_lab/training_protocol.py) · [评测守卫](../pointcloud_lab/evaluate.py#L175)
 2. **发现两种不可执行的历史时序模型名**。`b21_ema_memory`、`b21_lact_4d_memory` 留在方法名空间，`validate_protocol` 和 `install_treatment` 明确拒绝。 `CausalTemporalMemory` 和 B28 的 `CausalSpatialCache` 有 CPU 测试，尚未接到对应真实训练/缓存跳算路径。真正已接的是上一关键帧的读取、固定几何与 `OrderedScoreMemory` 的逐帧分数融合。另一对旧方法 `center_weighted`、`local_average` 可通过旧 `multi_route_queue`，不在两套当前 suite 中。 [方法登记](../pointcloud_lab/phase4_methods.py#L125) · [时序原型](../pointcloud_lab/temporal_memory.py) · [有序预测](../pointcloud_lab/ordered_memory.py) · [旧队列](../configs/training/multi_route_queue.json)
-3. **外部 C0 依赖不在队列图上**。`STAGE2-C-TRANSFER` 的 `deps=[]`，由 `autonomy_c0_pt_run` 指向已完成的 `b9_fresh_lidar`。当前检查终态、方法、权重文件、点路径和头的键与严格加载。相同训练划分、seed、预算、输入合同与源码血缘仍需显式核验。匹配评测可复用的运行证明应先绑定到该外部依赖。 [配置](../configs/training/phase5_heterogeneous_suite.json) · [资源门](../pointcloud_lab/phase4_campaign.py#L261) · [权重入口](../pointcloud_lab/autonomous.py#L225)
+3. **外部 C0 依赖不在队列图上**。`STAGE2-C-TRANSFER` 的 `deps=[]`，由 `autonomy_c0_pt_run` 指向已完成的 `b9_fresh_lidar`。当前检查终态、方法、权重文件、点路径和头的键与严格加载。现已通过 `point_lineage.validate_c0` 校验训练划分、seed、预算、输入合同与源码血缘。两臂绑定同一已证明的外置父任务和最终权重。 [配置](../configs/training/phase5_heterogeneous_suite.json) · [资源门](../pointcloud_lab/phase4_campaign.py#L261) · [权重入口](../pointcloud_lab/autonomous.py#L225)
 4. **代码代理与独立研究分开**。Depth-Splat/B14 是项目光轴规则与拒配策略，B7 的 FRNet 是局部 1×3 适配，B27 为网格区域，B15 的证据/质量、B18 的 MoFe 及 C 的缺图 CE 都有各自控制。项目没有用这些分支宣称完成 SEA-RAFT、FRNet、SPCNet/EZ-SP、原 D-DITR、CoRiM、AMD/MCRM 或 DAPL 分箱。官方 AnyUp、S14、DiveUp、NAF、Rein、FreqFusion、LitePT、Pointcept 探针以及 VFM 入口按各自 pin 和权重登记。 [采样安装](../pointcloud_lab/phase4_hooks.py#L288) · [骨干与作者资源](../pointcloud_lab/phase4_methods.py#L150) · [原型与区域传播](../pointcloud_lab/propagation.py)
-5. **独立图像、点云和融合的完成程度不同**。 `b9_fresh_lidar` 训练和推理只将点字段交给骨干，构建外壳和项目预检仍依赖兼容 DITR。纯 LitePT-S 另需官方源码及 CUDA ABI。有视觉辅助的点级监督、图像特征调试和末端视觉专家可执行，尚无原生 2D 标签与独立图像语义头的完整训评入口。跨模态融合可单独研究，不因纯图像缺口推迟各自的同项目控制。 [纯点及蒸馏路径](../pointcloud_lab/phase4_multimodal.py#L192) · [视觉辅助](../pointcloud_lab/unimodal.py) · [自主结构](../pointcloud_lab/autonomous.py)
+5. **独立图像、点云和融合的完成程度不同**。 `b9_fresh_lidar` 训练和推理只将点字段交给骨干，构建外壳和项目预检仍依赖兼容 DITR。纯 LitePT-S 另需官方源码及 CUDA ABI。有视觉辅助的点级监督、图像特征调试和末端视觉专家可执行，独立 2D 语义头、像素损失和原分辨率评测已接通，尚缺登记的合格原生像素标签。跨模态融合可单独研究，不因纯图像缺口推迟各自的同项目控制。 [纯点及蒸馏路径](../pointcloud_lab/phase4_multimodal.py#L192) · [视觉辅助](../pointcloud_lab/unimodal.py) · [自主结构](../pointcloud_lab/autonomous.py)
 6. **共享节点与权重复用已经存在**。Phase 4 有 24 个静态 ID 属于多组，补足 49 个组成员关系。Phase 5 为 384 个和 667 个。`STAGE4-ARCH-CORE` 的 24 个节点全部属于 MVP。两套当前计划以及冻结计划的重复预算核对使用真实 ID、初始化、覆盖/TTA、前序权重和原点顺序。正式旧十轮 DITR、Mean、dropout 及固定权重反事实可以在协议相同处复用。同名 `Control`、同一方法类或同一候选文献不能单独证明重复。 [归并与复用实现](../pointcloud_lab/phase4_campaign.py) · [预算和血缘核查](../pointcloud_lab/receipt_index.py)
 7. **评测效率要按实际合同验收**。双卡维护专项的 6 个条件分出 60 个初筛请求。34 个请求在当前固定模型合同下标为 C，其中 30 个合批请求受评测态序列随机排列限制，4 个跳相机请求未接同一图合同。见 CSV 每臂状态，后续只由已验证单项晋级。Batch Size 专项使用前序批次终态门槛，评测效率专项使用授权维护排空门槛。前者 6/8/12/16/18/24 仅为候选，真实吞吐、显存及同轮数精度仍缺新原件。 [评测效率代码](../pointcloud_lab/eval_study_worker.py#L22) · [评测运行手册](EVAL_STUDY_RUNBOOK.md) · [Batch Size 入口](../pointcloud_lab/batch_study.py)
 
@@ -82,7 +92,7 @@ CSV 用 `scope` 区分冻结任务、静态配置、方法臂和设计。用 `im
 | B25 | 有效视觉池化/投影遮罩 | `validity.install_visual_pool`, `validity.validity_pool_forward`, `validity.validity_unpool_forward` [validity.py](../pointcloud_lab/validity.py) · [phase4_hooks.py](../pointcloud_lab/phase4_hooks.py) | A | 冻结两失败/四阻塞仍在。scatter 修复 CUDA/AMP、valid_both 的整层 BN 影响待验 |
 | B26 | 视觉读图与投影效率 | `phase4_hooks.install_phase4_treatment`, `image_branch.local_hires_tokens`, `autonomous.install_autonomous` [phase4_hooks.py](../pointcloud_lab/phase4_hooks.py) · [image_branch.py](../pointcloud_lab/image_branch.py) | A | 目前主要是采样和 ROI 路径。稀疏采样不保证 DINO/H2D 调用减少 |
 | B27 | 网格区域/可学习超点传播 | `propagation.install_decoder_propagation`, `propagation.RegionPropagation`, `phase4_multimodal.install_backbone_comparison` [propagation.py](../pointcloud_lab/propagation.py) · [phase4_multimodal.py](../pointcloud_lab/phase4_multimodal.py) | A | 网格区域可运行，SPCNet/EZ-SP 的作者超点与无 RGB 适配待做 |
-| B28 | 空间缓存与真实跳算 | `temporal_memory.CausalSpatialCache` [temporal_memory.py](../pointcloud_lab/temporal_memory.py) | C | CausalSpatialCache 只在模块与 CPU 测试。ordered_memory 是预测分数后融合，未接模型缓存命中/跳算 |
+| B28 | 空间缓存与真实跳算 | `temporal_memory.CausalSpatialCache` [temporal_memory.py](../pointcloud_lab/temporal_memory.py) | C | 分割头特征回放已连到真实 DITR 和独立有序入口，已做 CPU 验证。骨干跳算仍待实现 |
 | B29 | 缺失视觉短路 | `inference_profile.deploy_path`, `inference_profile.DeploymentDataset`, `inference_profile.run_profile` [inference_profile.py](../pointcloud_lab/inference_profile.py) | A | 可运行的固定策略部署分析。学习式短路与真拔设备测试未实现 |
 | B30 | 边界门与固定 K | `propagation.install_decoder_propagation`, `propagation.BoundaryKPropagation` [propagation.py](../pointcloud_lab/propagation.py) | A | 先固定 K/访问点数，真实 CUDA/点序/跨界误伤待验 |
 | B31 | 全局和在线原型拒配 | `propagation.install_decoder_propagation`, `propagation.PrototypeCandidatePropagation`, `propagation.PrototypePropagation` [propagation.py](../pointcloud_lab/propagation.py) | A | 全局、在线和在线 Top-K 已接。动态距离分箱/新内存预算另做 |
@@ -113,7 +123,7 @@ C01、C03、C05、C06 的直接路径为 B，其中 C01 的 DINOv3 路与 INSID3
 | Plan B | A | `DualExpert` 与共享/单向/双向/detach。完整跨阶段 DA-FSS/CoRiM 蓝图未接 |
 | Plan C | A | `install_autonomous` 的独立点头与条件视觉残差，选择从零、C0 转移、保护或缺失策略。完整 ConD/CBC-SLP 未接 |
 | Plan C-Fast | B | 同规则的 C 搭配官方 LitePT-S。VaViT-B/BEV 原生版尚为设计 |
-| 原生独立图像 | D | 已有图像特征、适配与投影点级辅助监督。缺原生图像标签/头/损失/评测的闭环 |
+| 原生独立图像 | B | `image_segmentation` 已接冻结 DINOv2-S/14、独立像素头/损失和原像素评测。原生标签、作者编码器权重及 CUDA 验证待齐 |
 | 独立纯点 | A / B | PTv3 从零入口为 A。LitePT-S 为 B。官方从零、公开预训探针、DITR 继承和图像蒸馏是不同初始化 |
 | 跨数据集 | A–D | nuScenes 主基准 A。SemanticKITTI 原生 CLI 和 SemanticSTF 共同九类需完整数据/权重/CUDA（B）。Waymo、ScanNet200/++、多库联合训练为 D |
 | 模态缺失、质量和时间 | A–D | 已接 fixed/random/0 相机、投影位置、暗化、分层和预测分数层历史。物理多传感破坏、时序训练缓存和新质量作者方案各自保持待补 |

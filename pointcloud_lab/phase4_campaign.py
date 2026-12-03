@@ -9,6 +9,7 @@ import sys
 
 from . import campaign, diagnostic_campaign, proposal_queue
 from .common import fresh_dir, git_state, load_infos, read_json, timestamp, write_json
+from .point_lineage import C0_METHODS, validate_c0
 from .eval_conditions import (HET_CONDITIONS, HET_COVERAGE_LEVELS, condition_description,
                               local_occlusion_description, proposal_condition_description)
 from .phase4_methods import (LIDAR_DISTILL_METHODS, DIRECT_CONTROLS, EXTERNAL_METHODS, NAMED_ROUTE_METHODS, POINT_ONLY_METHODS,
@@ -73,7 +74,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 spec = read_json(root / stage["config"])
                 if "epochs" in stage:
                     spec = dict(spec, epochs=stage["epochs"], id=stage.get("protocol_id", spec["id"]))
-                variants, missing = het_variants(stage, method, resources)
+                variants, missing = het_variants(stage, method, resources, spec=spec)
                 if missing:
                     pending[stage_id] = missing
                 if (stage_id == "STAGE5-ARCH-STF" and missing.get("stf_val")) or (
@@ -258,7 +259,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
     return protocols, jobs, pending
 
 
-def het_variants(stage, method, paths):
+def het_variants(stage, method, paths, *, spec=None):
     matrix = stage.get("matrix")
     if matrix == "mechanisms":
         pairs = stage["pairs"]
@@ -277,12 +278,12 @@ def het_variants(stage, method, paths):
                             Path(paths[key]).is_absolute() and Path(paths[key]).exists())):
                         missing[name] = f"缺少本地资源 {key}"
                         break
-                if name not in missing and "autonomy_c0_pt_run" in EXTERNAL_METHODS.get(name, ()):
-                    run = Path(paths["autonomy_c0_pt_run"])
-                    if (campaign.optional_json(run / "status.json") or {}).get("status") != "completed" or (
-                            campaign.optional_json(run / "experiment.json") or {}).get("method") != "b9_fresh_lidar" or (
-                            not (run / "model/model_last.pth").is_file()):
-                        missing[name] = "需要终态独立 PTv3 训练和最终权重"
+            transfer = C0_METHODS.intersection(chosen) - missing.keys()
+            if transfer:
+                try:
+                    validate_c0(paths, spec or read_json(campaign.ROOT / stage["config"]))
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    missing.update({name: f"C0 来源未通过核验: {error}" for name in transfer})
         if paths is not None and any(name in TEMPORAL_METHODS for name in chosen):
             source = Path(paths.get("nuscenes_samples") or
                           Path(paths.get("data_root", ".")) / "raw/v1.0-trainval/sample.json")
@@ -536,6 +537,10 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
         method = train["method"]
         compatible = same_runtime or (not train["proposal"] and method in legacy)
         resources = set(EXTERNAL_METHODS.get(method, ()))
+        if method in C0_METHODS:
+            if not paths.get("c0_source"):
+                continue
+            resources.add("c0_source")
         if method.startswith(("b21_", "b22_")):
             resources.add("nuscenes_samples")
         if any(paths.get(key) != old_paths.get(key) for key in resources):
@@ -747,6 +752,9 @@ def run(args, suite):
     else:
         paths = read_json(args.paths)
         protocols, jobs, pending = expand(suite, campaign.ROOT, output, args.group, paths, args.method)
+        c0_job = next((job for job in jobs if job["kind"] == "train" and job["method"] in C0_METHODS), None)
+        if c0_job:
+            paths["c0_source"] = validate_c0(paths, protocols[c0_job["phase"]])
         if (phase5 or suite.get("requires_prior_run")) and any(job["kind"] != "cpu_diag" for job in jobs):
             if not args.after:
                 raise ValueError("GPU dispatch requires --after with the previous project GPU run")

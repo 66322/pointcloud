@@ -1,6 +1,6 @@
 # 下一阶段实验执行计划
 
-本轮只审查与规划。执行须另获批准，使用独立检出及独立运行目录。当前 Phase 4 冻结任务继续执行。现有 Phase 5 训练控制器要求 `--after` 指向实际前序项目批次的终态回执，再按项目锁准入。评测效率专项的授权维护排空适用其自身流程。本计划不使用该专项的权限启动训练。 [复用及锁检查](../pointcloud_lab/phase4_campaign.py#L737) · [PTv3 核验](PTV3_OFFICIAL_PARITY_AUDIT.md)
+服务器执行须另获批准，使用独立检出及独立运行目录。当前 Phase 4 冻结任务继续执行。现有 Phase 5 训练控制器要求 `--after` 指向实际前序项目批次的终态回执，再按项目锁准入。评测效率专项的授权维护排空适用其自身流程。本计划不使用该专项的权限启动训练。 [复用及锁检查](../pointcloud_lab/phase4_campaign.py#L737) · [PTv3 核验](PTV3_OFFICIAL_PARITY_AUDIT.md)
 
 ## P0　基础可靠性
 
@@ -17,7 +17,7 @@
 | 条目 | 直接对照与唯一主要变化 | 放行证据 |
 |---|---|---|
 | `STAGE1-DIAG-05` | 共用 Control、`valid_pool` 历史 CSR/当前 masked Max、`valid_both` 历史 CSR/当前 masked Max，共五臂。各方法内部只改变 masked Max 后端 | 记录相同首批样本及输入摘要。见证非空合法视觉与隔离的非法视觉。不接受只有前向成功或全部不可见的空验证。Control 和待放行的当前后端须有有限 loss、AMP unscale 后有限梯度、实际成功更新和可见/无效视觉隔离证据。历史 CSR 臂用于复现及定位，首次失败也作为对照结果如实保留。若唯一问题是覆盖不足或出现一次可解释 AMP 跳步，只为对应配对批准至多三次尝试，按首个成功更新及首个尝试分别记录。冻结两项失败及其阻塞关系留在冻结队列。 |
-| `b9_fresh_lidar` 资格 | 固定 DITR 配置下的随机 PTv3，真实训练不接图像及教师。记录冻结源码 SHA、发布配置哈希、实际 split/token、原始点标签对齐 | 复用 legacy info 前先按审计数据清单验明身份。使用现成 `real_ditr_smoke` 检查一个真实帧的点标签、有限 loss、点主干梯度及语义头更新和严格重载。RGB 扰动隔离已有 CPU 模拟证据。真实烟测通过才派发两轮，首个实际 Batch 6 的训练回执要核对初始权重为空、DINO 可训练参数为 0。 |
+| `b9_fresh_lidar` 资格 | 固定 DITR 配置下的随机 PTv3，真实训练不接图像及教师。记录冻结源码 SHA、发布配置哈希、实际 split/token、原始点标签对齐 | 复用 legacy info 前先按审计数据清单验明身份。使用专用协议的 `real_ditr_smoke` 检查一个真实帧的标签、有限 loss、点主干梯度、语义头更新、严格重载和一次恢复后更新。RGB 扰动隔离已有 CPU 模拟证据。真实烟测通过才派发两轮，首个实际 Batch 6 的训练回执要核对初始权重为空、DINO 可训练参数为 0。 |
 
 离线预览和获批后的真实冒烟入口如下。命令在独立 `/home/jovyan/zzx` 检出运行，沿用已经核准的服务端 Python 环境及路径配置。 `prior` 只是首个前序示例，后续使用实际前序正式终态批次。
 
@@ -36,11 +36,11 @@ bash scripts/start_campaign.sh phase5_p0_first_update_r01 --plan "$suite" \
 # 正式 Phase 5 控制器使用全局项目保护锁，真实冒烟在其释放后执行。
 prior="$PWD/runs/phase5_p0_first_update_r01"
 python -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
-  --paths configs/paths.local.json --protocol configs/training/phase5_autonomous_training.json \
+  --paths configs/paths.local.json --protocol configs/training/phase5_pure_point_smoke.json \
   --method b9_fresh_lidar --gpu 0 --after "$prior" --out "$PWD/runs/phase5_ptv3_smoke_r01"
 ~~~
 
-冒烟是资格检查，不是二轮结果。若首步诊断有单个失败，先复核是否影响纯点路径。P0 诊断结果仅决定相关视觉机制是否进入 P2。 [有效池化现有手册](PROPOSAL_RUNBOOK.md#视觉候选数值验证)
+冒烟是资格检查，不是二轮结果。视觉数值风险另用 `STAGE1-DIAG-05-VISUAL` 的五组冻结/当前配对，沿用 74 项风险映射。若首步诊断有单个失败，先复核是否影响纯点路径。P0 诊断结果仅决定相关视觉机制是否进入 P2。 [有效池化现有手册](PROPOSAL_RUNBOOK.md#视觉候选数值验证)
 
 ## P1　独立纯点云
 
@@ -72,24 +72,7 @@ bash scripts/start_campaign.sh phase5_ptv3_2ep_r01 --plan "$suite" \
 # 只有在选择单臂 50 轮时，才在独立检出生成配置。此段不派发 GPU。
 mkdir -p runs/_plans
 solo="$PWD/runs/_plans/phase5_ptv3_50ep_r01.json"
-python - "$suite" "$solo" <<'PY'
-import copy
-import json
-from pathlib import Path
-import sys
-
-suite = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-full = copy.deepcopy(next(stage for stage in suite["stages"] if stage["id"] == "STAGE2-PT-01-FULL"))
-full.update(
-    id="STAGE2-PT-01-FULL-PTV3",
-    protocol_id="autonomous_ptv3_scratch_50ep",
-    pairs={"b9_fresh_lidar": "b9_fresh_lidar"},
-    require_complete_pairs=False,
-)
-with Path(sys.argv[2]).open("x", encoding="utf-8") as output:
-    json.dump({**suite, "stages": [full]}, output, ensure_ascii=False, indent=2)
-    output.write("\n")
-PY
+python -m scripts.prepare_ptv3 --out "$solo"
 python -m pointcloud_lab.campaign --plan "$solo" --group STAGE2-PT-01-FULL-PTV3 \
   --method b9_fresh_lidar --preview --preview-details
 
@@ -102,7 +85,7 @@ bash scripts/start_campaign.sh phase5_ptv3_50ep_r01 --plan "$solo" \
 
 ## P2　融合与自主架构
 
-P2 从 P0 的真实首步和 P1 的独立基线资格取得放行证据。先前已有的匹配短训、缺图评测和足以判定的单机制结果应先复用。50 轮之后若 GPU 和控制器可用，按以下顺序提交少量配对。每轮复核后再批准后续。
+P2 从 P0 的真实首步和 P1 的独立基线资格取得放行证据。先前已有的匹配短训、缺图评测和足以判定的单机制结果应先复用。两轮资格通过后，独立的 P2 实验可在同一控制器按已满足依赖并行，不以五十轮训练完成为前置条件。五十轮前优先完成训练 Batch Size 专项，采用新 batch 时另立匹配锚点与协议。按以下顺序提交少量配对。每轮复核后再批准后续。
 
 | 次序 | 待选实验 | 直接配对、权重与选择条件 |
 |---|---|---|
@@ -120,6 +103,78 @@ A/B/C 的训练路径不同，ARCH 组给出架构竞争结果，单机制归因
 - 记录 `queue.json` 中的 `resources.dispatches`、`progress.json`、各任务 `provenance.json`、`summary.json`、训练 `trajectory.jsonl`、评测 `runtime.json` 及运行 stdout。至少取物理 GPU、候选与并行任务、起止/终态、实际加载资源、峰值显存、秒/step、训练帧/s 与采样点/s、评测原点数和墙钟、成功及跳步。原样保留失败和阻塞记录。混合并行期间关注共享 CPU、内存和 I/O。之后若比较速度，再用相同批量和协议配对换卡，保留单卡参考。
 - 中断用 `bash scripts/resume_campaign.sh <run_id>` 读取原运行快照，接管存活进程和可恢复的同协议断点。确认 `model_resume.pth` 与末轮 `model_last.pth` 的用途、哈希及落盘状态。不要用同 ID 创建第二个控制器或把两轮 checkpoint 接成五十轮。所有运行文件保存在 `/home/jovyan/zzx` 内独立目录。 [项目运行恢复](CAMPAIGN_RUNBOOK.md)
 
+## 本批新增训练和评测入口
+
+以下启动示例均在已获批准、实际前序队列终态后执行。各任务独立 ID、独立输出。相同协议只复用现有已完成权重与回执。
+
+### 独立数值诊断及后续补跑
+
+`STAGE1-DIAG-05` 保留有效池化五臂。 `STAGE1-DIAG-05-VISUAL` 保留 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only 和 B23 两组的冻结/当前十臂。最新已归档快照的 74 项风险行离线复查仍全为 pending。该快照不是服务器当前状态。两套诊断的真实回执应各自收集。首步配对不能覆盖所有旧任务输入，不自动重跑既有节点。 [74 项映射](../records/analyses/phase4_invalid_visual_risk_20261203.md)
+
+~~~bash
+python -m scripts.check_visual_risk_queue --queue "$prior/queue.json"
+python -m pointcloud_lab.campaign --plan "$suite" --group STAGE1-DIAG-05 \
+  --group STAGE1-DIAG-05-VISUAL --preview --preview-details
+bash scripts/start_campaign.sh phase5_visual_numeric_r01 --plan "$suite" \
+  --group STAGE1-DIAG-05-VISUAL --after "$prior"
+# 若回执证实当前候选修复且对应历史训练不可复用，预览新批次的直接对照。
+python -m pointcloud_lab.campaign --plan configs/training/phase4_b1_b25_suite.json \
+  --group EXP-B-POINT --method b12_dynamic --preview --preview-details
+~~~
+
+旧/新真实首步需比较 batch 指纹、固定初始权重、有限性边界、非零梯度及 AMP 有效更新。若旧 checkpoint 干净可读，优先以同权重补评。若需比较冻结和当前推理，使用两个独立、经过核验的源码目录和同权重、点集、TTA；运行目录分别保存。若存在首损、梯度或权重污染，只提交受影响候选最短同初始化对照和必要评测。执行旧分支评测也须按项目锁准入。
+
+### C0 冻结与联合微调
+
+现有 `STAGE2-C-TRANSFER` 的两个候选共享一个完成的 `STAGE2-PT-01` 纯 PTv3 父训练。唯一主要变量是点主干及其头冻结或共同微调。先完成本版两轮实际训练并保留受保护的终态权重与 `point_source.json`。只凭旧权重文件或没有生效协议的元数据无法证明比较匹配。五十轮父权重只有另立预算匹配方案后才可比较。
+
+在独立检出忽略提交的 `configs/paths.local.json` 设置 `autonomy_c0_pt_run` 为原始 `<run>/jobs/STAGE2-PT-01__b9_fresh_lidar_train` 的绝对目录。预检验证父队列 ID、实际完成状态、原始数据索引/配置、源版本、种子、预算、无图像随机初始化、实际有效次数及最终权重 SHA。正式父摘要绑定到新队列，两臂加载同一原件并严格核对参数键及形状。中断恢复时从本臂断点恢复及读取已绑定的父身份。
+
+~~~bash
+python -m pointcloud_lab.point_lineage --paths configs/paths.local.json
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --plan "$suite" \
+  --group STAGE2-C-TRANSFER --preview --preview-details
+bash scripts/start_campaign.sh phase5_c0_transfer_r01 --plan "$suite" \
+  --group STAGE2-C-TRANSFER --after "$prior"
+~~~
+
+### B28 真实分割头特征回放
+
+`EXP-B28-FEATURE` 在两个固定按时间排序的完整场景内，分别对零路和六路相机运行。每个条件在同一个固定 DITR checkpoint 上直接比较原模型与因果历史特征两路预测。唯一变化是原生语义头处的点特征在空间命中时换成过去观测。竞争假设是静态背景能保留可用信息，也可能因错误对应引入新误差。保留完整体素分片，只使用恒等几何增强。仅在帧全部分片结束后写入当帧有限的本地特征，基于模型置信度和预测动态类别过滤，跨场景清空，使用相同原点集报告命中、变化点及混淆矩阵。
+
+这一版执行真实 DITR 点特征和语义头，仍完整计算骨干。可验证特征复用是否改善或损害预测，暂不能用作跳算或速度结论。初次固定两场景，小评测中断重新用新 ID，既有分数记忆的续跑路径继续保留。
+
+~~~bash
+b28=configs/training/phase5_b28_suite.json
+python -m pointcloud_lab.campaign --plan "$b28" --group EXP-B28-FEATURE --preview --preview-details
+bash scripts/start_campaign.sh phase5_b28_features_r01 --plan "$b28" \
+  --group EXP-B28-FEATURE --after "$prior"
+~~~
+
+### 独立 RGB 像素分割
+
+`pointcloud_lab.image_segmentation` 接通原生 RGB 与像素标签的训练、严格重载及原始像素评测。第一组只改变 2D 头是否使用冻结 DINOv2-S/14 的局部图像特征，`pixel_prior` 学习同类别的常数像素先验，与 `dino_linear` 用同 split、seed、标签、训练更新和评测指标。若固定图像特征提供空间定位信息，原像素 mIoU 和逐类指标应优于先验。保留可能的稀有类及边界负例。该阶段尚无登记的原生 16 类 2D mask 数据集。本地合成测试只验证代码，不冒充 nuScenes 相机语义标注。也不使用 LiDAR 投影伪装成原生 2D 标签。
+
+`--manifest` 使用 JSON 对象，`annotation` 为 `native_dense`，`classes` 为 `pointcloud_lab.metrics.CLASS_NAMES` 的 16 类顺序。`train` 和 `val` 各为含 `id`、`scene`、`image`、`mask` 的数组，场景独立。图像和单通道类别 PNG 路径相对于 `--data-root`，标签 0–15，255 代表 ignore。用 224×224 输入训练，验证将 logits 恢复至原 mask 尺寸。使用现有 `dinov2_s14_weight` 原件。保存末轮头、最近完整 epoch 的优化器与采样器断点、标注与编码器哈希、支撑数和混淆矩阵。中断后用同一训练命令、输出和协议加 `--resume`。此 2D 基线独立执行，当前使用单任务项目锁。
+
+~~~bash
+image_root=/home/jovyan/zzx/pointcloud_image_labels
+manifest="$image_root/manifest.json"
+python -m pointcloud_lab.image_segmentation train --data-root "$image_root" --manifest "$manifest" \
+  --method dino_linear --preview
+# 两臂各用独立输出，顺序等待已登记的前序任务。预算默认 2 轮、Batch 6。
+for method in pixel_prior dino_linear; do
+  python -m pointcloud_lab.image_segmentation train --data-root "$image_root" --manifest "$manifest" \
+    --method "$method" --gpu 0 --after "$prior" --out "$PWD/runs/phase5_rgb_${method}_r01" || break
+  prior="$PWD/runs/phase5_rgb_${method}_r01"
+done
+# 对 dino_linear 既有权重单独做严格重载复评。
+train="$PWD/runs/phase5_rgb_dino_linear_r01"
+python -m pointcloud_lab.image_segmentation evaluate --data-root "$image_root" --manifest "$manifest" \
+  --method dino_linear --gpu 0 --after "$train" --checkpoint "$train/head_last.pth" \
+  --out "$PWD/runs/phase5_rgb_dino_linear_reload_r01"
+~~~
+
 ## 本地验证与待验收
 
 | 离线预览 | 已验证展开 |
@@ -131,4 +186,6 @@ A/B/C 的训练路径不同，ARCH 组给出架构竞争结果，单机制归因
 | `STAGE1-A-SYNC --method autonomy_a_sync` 与 `STAGE2-FUS-01 --method autonomy_b_oneway` | 各 2 训 10 评 |
 | `STAGE4-ARCH-CORE` | 4 训 20 评，含资源就绪后的 C-Fast |
 
-四套定位用 CPU 测试（`test_autonomous`、`test_phase5_behavior`、`test_competitive`、`test_training`）共 36 项，35 通过、1 项因其指定的独立冻结源码 fixture 目录缺失而跳过。另跑 `pointcloud_lab.unified_runner --mode mock_ditr_e2e --method b9_fresh_lidar` 通过，观察到点主干非零梯度、语义头更新、RGB 扰动无差异和严格重载一致。这些是模块、调度和模拟梯度证据。正式执行仍需用户批准，真实 CUDA、实际资产身份、恢复、十组 TTA 及 2/50 轮结果待真实回执。
+本批最终 Windows CPU 全量回归 276 通过、8 跳过。新增 12 例均通过，包括真实 CLI 的无 GPU 协议预览、纯点随机状态恢复、C0 不匹配拒绝、B28 因果回放、2D 断点及原像素指标和 LitePT 校验。
+
+前次审计的四套定位用 CPU 测试（`test_autonomous`、`test_phase5_behavior`、`test_competitive`、`test_training`）共 36 项，35 通过、1 项因其指定的独立冻结源码 fixture 目录缺失而跳过。另跑 `pointcloud_lab.unified_runner --mode mock_ditr_e2e --method b9_fresh_lidar` 通过，观察到点主干非零梯度、语义头更新、RGB 扰动无差异和严格重载一致。这些是模块、调度和模拟梯度证据。正式执行仍需用户批准，真实 CUDA、实际资产身份、恢复、十组 TTA 及 2/50 轮结果待真实回执。

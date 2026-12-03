@@ -245,12 +245,12 @@ python -m pointcloud_lab.unified_runner --mode real_litept_backbone \
   --out "$PWD/runs/litept_s_ops_r01"
 for method in b9_fresh_lidar autonomy_lite_only; do
   python -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
-    --paths configs/paths.local.json --protocol configs/training/phase5_autonomous_training.json \
+    --paths configs/paths.local.json --protocol configs/training/phase5_pure_point_smoke.json \
     --method "$method" --gpu 0 --after "$prior" --out "$PWD/runs/${method}_smoke_r01" || break
 done
 ~~~
 
-真帧回执需含有限 loss、点主干有效梯度、语义头更新及严格重载。复核冒烟与资源后将对应短训预览的 `--preview --preview-details` 替换为 `--after "$prior"`。LitePT 尚未就绪时，可改用 `--method b9_fresh_lidar` 单独验证 PTv3 就绪；此时没有主干比较结果。两臂两轮全部训练和评测完成、实际有效更新和保留权重核对后，再单独批准 50 轮预览所示队列并更新 `prior`。后者缺任何一臂时显示整组待补。
+冒烟单帧独立协议覆盖两种纯点主干。回执需含有限 loss、点主干有效梯度、语义头更新、严格重载及恢复后成功更新。复核冒烟与资源后将对应短训预览的 `--preview --preview-details` 替换为 `--after "$prior"`。LitePT 尚未就绪时，可改用 `--method b9_fresh_lidar` 单独验证 PTv3 就绪；此时没有主干比较结果。两臂两轮全部训练和评测完成、实际有效更新和保留权重核对后，再单独批准 50 轮预览所示队列并更新 `prior`。后者缺任何一臂时显示整组待补。纯 PTv3 独跑五十轮用 `python -m scripts.prepare_ptv3 --out <新计划.json>`，预览方法见[下一阶段命令](NEXT_PHASE_EXECUTION_PLAN.md#50-epoch-充分训练)。
 
 ### 自主基础网络实验
 
@@ -269,7 +269,7 @@ bash scripts/start_campaign.sh phase5_autonomy_20261202_r01 --plan "$suite" \
   --group STAGE2-FUS-01 --group STAGE4-ARCH-MVP --after "$prior"
 ~~~
 
-`STAGE2-PT-01 --method autonomy_lite_only` 选独立纯 PTv3 与 LitePT-S 两臂。`STAGE4-ARCH-CORE` 单选 A/B/C/C-Fast，复用 MVP 的同协议节点。`STAGE2-FUS-01` 为 B 的共享、单向、双向、梯度隔离和辅助监督。`STAGE4-ARCH-MVP` 包含 C 的点云监督、保护与缺失训练。C-Fast 使用官方 LitePT-S，先取得下文的 LitePT 算子兼容回执。`STAGE4-ARCH-TTA` 和 `STAGE5-ARCH-STF` 共用匹配的训练，分开无 TTA、TTA 和官方 STF 名单。`STAGE2-C-TRANSFER` 将 `autonomy_c0_pt_run` 指向完成的 `b9_fresh_lidar` 训练目录，初始化严格核对状态键、点云头及参数形状。
+`STAGE2-PT-01 --method autonomy_lite_only` 选独立纯 PTv3 与 LitePT-S 两臂。`STAGE4-ARCH-CORE` 单选 A/B/C/C-Fast，复用 MVP 的同协议节点。`STAGE2-FUS-01` 为 B 的共享、单向、双向、梯度隔离和辅助监督。`STAGE4-ARCH-MVP` 包含 C 的点云监督、保护与缺失训练。C-Fast 使用官方 LitePT-S，先取得下文的 LitePT 算子兼容回执。`STAGE4-ARCH-TTA` 和 `STAGE5-ARCH-STF` 共用匹配的训练，分开无 TTA、TTA 和官方 STF 名单。`STAGE2-C-TRANSFER` 将 `autonomy_c0_pt_run` 指向完成的 `b9_fresh_lidar` 训练目录，初始化还要求队列父 ID、固定输入和实际更新回执，按[父权重检查](NEXT_PHASE_EXECUTION_PLAN.md#c0-冻结与联合微调)操作。
 
 ~~~bash
 python -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
@@ -718,35 +718,67 @@ python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/p
 
 ### LitePT 算子检查与真实单帧冒烟
 
-在激活的 Pointcept 环境核对现有 Torch、FlashAttention、spconv 和 torch-scatter 是否兼容。依赖需要重编译时，使用同一 Torch/CUDA ABI 的独立环境，保留现有队列环境。作者的 PointROPE 支持已编译 CUDA 实现和官方 PyTorch 回退，冒烟回执会记录实际选用的实现。[LitePT 官方安装](https://github.com/prs-eth/LitePT/tree/436d04801c8151faebe66a1b2d368a9711e7e6aa#environment)
+从零训练的 `autonomy_lite_only` 和 `autonomy_c_fast` 共用作者独立版 `litept.model.LitePT`。固定代码 `prs-eth/LitePT@436d04801c8151faebe66a1b2d368a9711e7e6aa`，MIT。官方配置 `configs/nuscenes/semseg-litept-small-v1m1.py` 定义四通道和 72 通道点输出。项目复用此骨干，以项目 Batch 6、共同增强和独立语义头从零训练。作者 82.2% 以及官方 Batch 12、50 轮、十组 TTA 另列外部参照。 [MIT](https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/LICENSE) · [官方配置](https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py)
+
+作者安装说明给出 Torch 2.4.1+cu124。项目继续用现有 Torch 2.5.1+cu124；这个组合与目标 FlashAttention、spconv-cu124、torch-scatter 的实际 ABI 尚须在 H800 验证。纯 PyTorch PointROPE 是官方回退，CUDA 编译的起点为固定 `setup.py` 里的 sm_90。先记录实际包版本和回退类型。如果要替换包或自行编译，只在同一 Torch/CUDA 的独立 Conda 副本和单独构建目录做。保留另一份源码检出供导入审计。 [官方环境](https://github.com/prs-eth/LitePT#environment) · [固定 PointROPE 构建](https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/libs/pointrope/setup.py)
 
 ~~~bash
+# 只在独立检出下运行，第一段不查询 GPU。
+mkdir -p external
 litept_repo="$PWD/external/litept"
 litept_pin=436d04801c8151faebe66a1b2d368a9711e7e6aa
-if [[ ! -d "$litept_repo/.git" ]]; then
-  mkdir -p external
-  git clone https://github.com/prs-eth/LitePT.git "$litept_repo"
+if [[ ! -e "$litept_repo" ]]; then
+  git clone --no-checkout https://github.com/prs-eth/LitePT.git "$litept_repo"
+  git -C "$litept_repo" switch --detach "$litept_pin"
 fi
-git -C "$litept_repo" switch --detach "$litept_pin"
-python - "$litept_repo" "$litept_pin" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-target = Path("configs/paths.local.json")
-cfg = json.loads(target.read_text())
-cfg.update(litept_repo=sys.argv[1], litept_commit=sys.argv[2])
-temp = target.with_suffix(".json.tmp")
-temp.write_text(json.dumps(cfg, indent=2) + "\n")
-temp.replace(target)
-PY
+python -m scripts.check_litept_resources --repo "$litept_repo"
+# 在本独立检出的 configs/paths.local.json 中登记 litept_repo 与 litept_commit。
 python -c 'import torch, flash_attn, spconv.pytorch, torch_scatter; print(torch.__version__, torch.version.cuda)'
-python -m pointcloud_lab.unified_runner --mode real_litept_backbone --paths configs/paths.local.json --gpu 0
-python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/paths.local.json \
-  --protocol configs/training/b_suite/b8_cross_backbones_50ep.json --method b8_cross_litept_dinov2 --gpu 0
 ~~~
 
-第一条冒烟仅用合成点检查作者骨干的 CUDA 算子、AMP、梯度和严格重载。第二条使用真实 nuScenes 一帧和正式融合头。选择 `EXP-B-BACKBONE` 并预览后用原控制器启动 50 轮。
+~~~bash
+# 仅在现有依赖不兼容或需要对照 CUDA PointROPE 时执行。
+env_path=/home/jovyan/zzx/envs/pointcloud_litept_t251
+conda create -p "$env_path" --clone "$CONDA_PREFIX"
+conda activate "$env_path"
+python -c 'import torch; assert torch.__version__ == "2.5.1+cu124"; print(torch.version.cuda)'
+nvcc --version
+mkdir -p runs/_plans
+pointrope_build=$(mktemp -d "$PWD/runs/_plans/pointrope.XXXXXX")
+cp -R "$litept_repo/libs/pointrope" "$pointrope_build/src"
+python -m pip wheel --no-deps --no-build-isolation --wheel-dir "$pointrope_build/wheels" "$pointrope_build/src"
+python -m pip install --no-deps "$pointrope_build"/wheels/pointrope-*.whl
+~~~
+
+若克隆环境的扩展缺失，可以仅在该环境获取对应构建。spconv 与 cumm 每次只保留一套 CUDA 变体。不要把下载命令用于已通过导入的扩展。先根据 pip 的平台结果、Python ABI、`torch._C._GLIBCXX_USE_CXX11_ABI` 和 CUDA 工具链选轮子。下面三个下载/构建项各自独立，根据缺项执行。安装所选包后再次运行真实冒烟。 [spconv-cu124](https://pypi.org/project/spconv-cu124/2.3.8/) · [PyG Torch 2.5/cu124 wheel](https://data.pyg.org/whl/torch-2.5.0%2Bcu124.html) · [FlashAttention 固定发布](https://github.com/Dao-AILab/flash-attention/releases/tag/v2.7.4.post1)
+
+~~~bash
+wheel_dir="$PWD/external/litept_wheels"
+mkdir -p "$wheel_dir"
+python -m pip download --only-binary=:all: --dest "$wheel_dir" 'spconv-cu124==2.3.8'
+python -m pip download --only-binary=:all: --no-deps --no-index \
+  --find-links 'https://data.pyg.org/whl/torch-2.5.0%2Bcu124.html' \
+  --dest "$wheel_dir" 'torch-scatter==2.1.2+pt25cu124'
+python -m pip wheel --no-deps --no-build-isolation --wheel-dir "$wheel_dir" 'flash-attn==2.7.4.post1'
+~~~
+
+将 `prior` 设置为当前实际前序项目批次。在该批次终态并获批后按[纯点冒烟段](#纯点云两轮与充分训练)验证。先跑 `--mode real_litept_backbone` 的合成点 CUDA 正反向、AMP、更新和严格加载。记录 Torch、GPU 计算能力、扩展版本及实际编译/回退路径。再跑 `autonomy_lite_only` 的真实纯点单帧恢复及 `autonomy_c_fast` 的真实融合单帧。后者复用[自主结构的按方法冒烟入口](#自主基础网络实验)。真实回执通过后才放行 PT-01 或 C-Fast；Torch ABI 或回退路径变更须重新核对效果。
+
+作者分割权重只用于另行核准的官方权重复评。模型库修订 `a8e76e92efbb2061639f5c683968bc5d248ee002` 标为 MIT。原件 152,723,619 字节，哈希与许可证登记在校验脚本。该修订的模型目录只发布 checkpoint，配置从上述固定 Git 提交取。作者权重头和键的公开复评入口仍按作者仓库执行。 [作者模型库](https://huggingface.co/prs-eth/LitePT) · [发布文件身份](https://huggingface.co/api/models/prs-eth/LitePT/tree/a8e76e92efbb2061639f5c683968bc5d248ee002/nuscenes-semseg-litept-small-v1m1/model)
+
+~~~bash
+# 可选，独立下载作者复评原件。项目随机训练可跳过。
+mkdir -p external/litept_reference
+revision=a8e76e92efbb2061639f5c683968bc5d248ee002
+reference="$PWD/external/litept_reference/nuscenes_litept_s_best.pth"
+if [[ ! -e "$reference" ]]; then
+  curl --fail --location --output "$reference.part" \
+    "https://huggingface.co/prs-eth/LitePT/resolve/$revision/nuscenes-semseg-litept-small-v1m1/model/model_best.pth"
+  python -m scripts.check_litept_resources --repo "$litept_repo" --author-weight "$reference.part"
+  mv -n "$reference.part" "$reference"
+fi
+python -m scripts.check_litept_resources --repo "$litept_repo" --author-weight "$reference"
+~~~
 
 ### SemanticSTF 真实天气验证
 

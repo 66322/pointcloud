@@ -1,0 +1,15 @@
+{
+  "schema": "phase4_suite_v1",
+  "seed": 20261101,
+  "gpus": [0, 1],
+  "max_jobs_per_gpu": 1,
+  "shared_cpu_budget": true,
+  "stages": [{
+    "id": "EXP-B28-FEATURE",
+    "b_id": "B28",
+    "task": "diagnostics",
+    "tier": "eval_only",
+    "config": "configs/training/phase5_b28_features.json",
+    "deps": []
+  }]
+}

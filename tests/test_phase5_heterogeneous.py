@@ -66,7 +66,7 @@ class Phase5Tests(unittest.TestCase):
 
     def test_finished_job_export_does_not_modify_active_batch(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             run = root / "run"
             output = run / "jobs" / "done"
             output.mkdir(parents=True)

@@ -1,0 +1,13 @@
+{
+  "id": "autonomous_pure_point_smoke",
+  "seed": 20261101,
+  "epochs": 2,
+  "batch_size": 1,
+  "workers": 0,
+  "prefetch_factor": 1,
+  "max_lr": 0.002,
+  "block_lr_ratio": 0.1,
+  "gate_hidden": 32,
+  "camera_dropout": 0.2,
+  "methods": ["control", "b9_fresh_lidar", "autonomy_lite_only"]
+}

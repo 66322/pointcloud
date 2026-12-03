@@ -270,11 +270,16 @@ def prepare(paths, tokens, output, config, condition, resume):
         files.append(track_path)
         tracks = read_tracking(track_path, (row["token"] for row in infos), config["tracking_min_confidence"])
     identity = [(str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns) for p in files]
-    source_hashes = [hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
-                     for name in ("ordered_memory.py", "tracked_motion.py", "calibration.py", "evaluate.py")]
+    sources = ("ordered_memory.py", "tracked_motion.py", "calibration.py", "evaluate.py")
+    spatial = "spatial_features" in config
+    if spatial:
+        if resume:
+            raise ValueError("B28 feature replay restart requires a fresh chronological run")
+        sources += ("spatial_feature_eval.py", "temporal_memory.py")
+    source_hashes = [hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in sources]
     signature = hashlib.sha256(json.dumps([tokens, config, condition, identity, source_hashes,
                                            paths["data_root"], paths["ditr_root"]], sort_keys=True).encode()).hexdigest()
-    memory = OrderedScoreMemory(config, classes=16)
+    memory = config if spatial else OrderedScoreMemory(config, classes=16)
     state = output / "temporal_state.npz"
     if resume:
         memory.restore(state, signature)
@@ -287,6 +292,11 @@ def evaluate(tester, prepared, paths, tokens):
     from .calibration import original_point_scores
 
     memory, signature, state, infos, metadata, tracks = prepared
+    if isinstance(memory, dict):
+        from .spatial_feature_eval import evaluate as compare_features
+
+        result = compare_features(tester, infos, metadata, tokens, memory["spatial_features"], DYNAMIC_CAPABLE)
+        return {**result, "protocol": memory, "checkpoint_signature": signature}
     for index, token, posterior, labels in original_point_scores(tester, start=memory.cursor):
         if token != tokens[index]:
             raise ValueError("Ordered tester returned an unexpected lidar frame")

@@ -1,5 +1,9 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-03 执行增量
+
+`STAGE2-PT-01` 通过独立冒烟协议做随机纯点资格检查，50 轮单臂按生成器独立建计划。 `STAGE2-C-TRANSFER` 两臂绑定同一个真实两轮父任务及 SHA。 `EXP-B28-FEATURE` 的固定权重有序特征回放与独立 RGB 的 `pixel_prior / dino_linear` 各有直接对照。GPU 回执待验证，2D 原生标签待提供。两轮资格通过后可按依赖安排独立任务，50 轮前优先验证训练 Batch Size 专项。 [命令和比较协议](NEXT_PHASE_EXECUTION_PLAN.md)
+
 ## 2026-12-03 官方 PTv3 参照与下一阶段
 
 `STAGE2-PT-01` 的两轮纯 PTv3 已可单选。原 `STAGE2-PT-01-FULL` 的 50 轮须满足 LitePT 配对，单独充分训练使用另获批准的隔离计划。先核验项目 legacy nuScenes 数据，保留 16 类原点协议。官方 80.3% 使用 4 GPU、全局 Batch 12 和十组 TTA。项目 Batch 6 且当前配置只继承一组恒等增强，归档分数单列。P0 `STAGE1-DIAG-05` 与纯点资格，P1 两轮/五十轮，P2 按单机制证据选择 A1、FUS 和 ARCH；CORE/MVP 共同节点复用。 [官方配置核验](PTV3_OFFICIAL_PARITY_AUDIT.md) · [双卡分批计划](NEXT_PHASE_EXECUTION_PLAN.md)

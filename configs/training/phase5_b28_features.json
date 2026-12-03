@@ -1,0 +1,10 @@
+{
+  "scenes": 2,
+  "camera_counts": [0, 6],
+  "spatial_features": {
+    "cell_size": 0.4,
+    "max_age": 1.0,
+    "confidence": 0.65,
+    "max_cells": 100000
+  }
+}
