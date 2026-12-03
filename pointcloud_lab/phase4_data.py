@@ -6,7 +6,7 @@ import numpy as np
 from .common import resolve_raw
 from .sensor_profile import NUSCENES
 from .phase4_methods import (
-    BACKBONE_METHODS, DEPTH_METHODS, INCIDENCE_METHODS, NAMED_ROUTE_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RAW_DEPTH_METHODS,
+    BACKBONE_METHODS, CAMERA_LAYOUT_METHODS, DEPTH_METHODS, INCIDENCE_METHODS, NAMED_ROUTE_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS, RAW_DEPTH_METHODS,
     RING_METHODS, SMALL_UPSAMPLING_METHODS, TEMPORAL_METHODS,
 )
 
@@ -25,6 +25,20 @@ def configure_point_backbone(backbone, method):
 
 def configure_phase4_data(split, methods, *, named_views=False, teacher_training=False):
     point_only = methods & POINT_ONLY_METHODS and not teacher_training
+    if methods & CAMERA_LAYOUT_METHODS and split.get("with_images", True):
+        from pointcept.datasets.transform import TRANSFORMS
+
+        from .camera_layout import CAMERA_FIELDS, CollectCameraMetadata
+
+        name = "LabCollectCameraMetadata"
+        if name not in TRANSFORMS.module_dict:
+            TRANSFORMS.register_module(name=name, module=CollectCameraMetadata)
+        steps = split["test_cfg"]["post_transform"] if split.get("test_mode") else split["transform"]
+        for position in reversed(range(len(steps))):
+            step = steps[position]
+            if step["type"] == "Collect" and "image" in step["keys"] and "cam_valid_mask" not in step["keys"]:
+                step["keys"] = (*step["keys"], *CAMERA_FIELDS)
+                steps.insert(position, {"type": name})
     if methods & RAW_DEPTH_METHODS:
         from pointcept.datasets.transform import TRANSFORMS
 

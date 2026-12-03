@@ -11,7 +11,7 @@ from .eval_conditions import (COMPETITIVE_DARK, COMPETITIVE_SHIFT_X, HET_CONDITI
                               local_occlusion_description, proposal_condition_description)
 from .phase4_methods import (INCIDENCE_METHODS, AUTONOMOUS_FUSED, DEPTH_METHODS, NAMED_ROUTE_METHODS, NATIVE_HOOK_METHODS, RING_METHODS,
                              TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS,
-                             RESTORATION_METHODS, UNIMODAL_WEATHER_METHODS, VISUAL_POOL_METHODS)
+                             CAMERA_LAYOUT_METHODS, RESTORATION_METHODS, UNIMODAL_WEATHER_METHODS, VISUAL_POOL_METHODS)
 
 
 def build_nuscenes_validation_dataset(build_dataset, config, tokens, *, point_only=False, cache=None, upstream=None):
@@ -488,11 +488,12 @@ def main():
                         dataset.get_data = ProposalReader(dataset, condition, cached, calibration=camera_calibration)
                     elif phase4 and trained["method"] in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
                         dataset.get_data = PointMetadataReader(dataset, trained["method"], cached)
-                    if args.het_condition and not point_only:
+                    camera_metadata = trained is not None and trained["method"] in CAMERA_LAYOUT_METHODS
+                    if (args.het_condition and not point_only) or camera_metadata:
                         from .het_coverage import NamedCameraReader
 
-                        dataset.get_data = NamedCameraReader(dataset, dataset.get_data, args.het_condition,
-                                                             route_cameras=named_route)
+                        dataset.get_data = NamedCameraReader(dataset, dataset.get_data, args.het_condition or "clean",
+                                                             route_cameras=named_route, camera_metadata=camera_metadata)
                     if phase4 and trained["method"] in TEMPORAL_METHODS:
                         dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
                                                            full_infos, read_images=trained["method"] in PAST_IMAGE_METHODS,

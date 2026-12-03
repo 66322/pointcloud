@@ -1,13 +1,21 @@
+import ast
 import importlib.util
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import torch
 from torch import nn
+from torch.utils.data import default_collate
 
 from pointcloud_lab.autonomous import UnifiedSample
-from pointcloud_lab.camera_layout import CameraLayout, projected_feature_maps
+from pointcloud_lab.camera_layout import CameraLayout, CollectCameraMetadata, camera_asset, projected_feature_maps
+from pointcloud_lab.eval_conditions import RING
+from pointcloud_lab.het_coverage import NamedCameraReader
+from pointcloud_lab.interventions import assign_variant
 from pointcloud_lab.sensor_profile import NUSCENES, SEMANTICKITTI, SEMANTICSTF
 from pointcloud_lab.training_models import install_treatment
 from pointcloud_lab.unified_runner import mock_ditr
@@ -36,6 +44,8 @@ class CameraLayoutTest(unittest.TestCase):
         one_remaining = six.select({NUSCENES.front})
         self.assertEqual(sum(one_remaining.available), 1)
         self.assertEqual(one_remaining.layout.native_count, 6)
+        self.assertEqual(NUSCENES.neighbors, tuple(zip(RING, (*RING[1:], RING[0]))))
+        self.assertNotEqual(six.names, RING)
         for profile, native in ((SEMANTICKITTI, "image_2"), (SEMANTICSTF, "CAM_FRONT")):
             with self.subTest(dataset=profile.name):
                 refs = {native: Path("calibration.json")}
@@ -93,6 +103,69 @@ class CameraLayoutTest(unittest.TestCase):
                 for key in ("coord", "feat", "grid_coord", "offset", "index", "unmix3d_offset"):
                     self.assertIs(inputs[key], batch[key])
 
+    def test_overlapping_camera_order_distinguishes_last_and_mean(self):
+        batch = sample(2)
+        maps = batch["image"][:, :, :1, :1, :1]
+        reordered = dict(batch, image=batch["image"].flip(1), image_mask=batch["image_mask"].flip(1),
+                         image_coord=batch["image_coord"].flip(1))
+        expected = {"last": (2., 1.), "mean": (1.5, 1.5)}
+        for mode, (before, after) in expected.items():
+            original = assign_variant(prepare(batch), maps, 16, mode=mode)
+            reversed_order = assign_variant(prepare(reordered), maps.flip(1), 16, mode=mode)
+            torch.testing.assert_close(original, torch.full_like(original, before))
+            torch.testing.assert_close(reversed_order, torch.full_like(reversed_order, after))
+
+    def test_reader_and_transformed_camera_metadata_distinguish_file_errors(self):
+        import numpy as np
+
+        with TemporaryDirectory() as root:
+            cameras = {name: {"data_path": f"samples/{name}.jpg"} for name in reversed(RING)}
+            dataset = SimpleNamespace(data_root=root, data_list=[{"cams": cameras}])
+            raw = dict(name="frame", image_mask=np.ones((2, 6), dtype=bool))
+            missing = NamedCameraReader(dataset, lambda _: raw, "none", camera_metadata=True)(0)
+            self.assertFalse(missing["cam_valid_mask"].any())
+            front = NamedCameraReader(dataset, lambda _: raw, "only_front", camera_metadata=True)(0)
+            self.assertEqual(front["cam_valid_mask"].nonzero()[1].tolist(), [5])
+            sample_fields = dict(sample(6), image=torch.ones(1, 6, 3, 7, 9),
+                                 cam_valid_mask=torch.from_numpy(front["cam_valid_mask"]))
+            transformed = CollectCameraMetadata()(sample_fields)
+            self.assertEqual(transformed["lab_image_sizes"].tolist(), [[[7, 9]] * 6])
+            self.assertEqual(prepare(transformed)["lab_projected_camera_indices"].tolist(), [5])
+            self.assertIsNone(prepare(dict(transformed, cam_valid_mask=torch.from_numpy(missing["cam_valid_mask"]))))
+            with self.assertRaises(FileNotFoundError):
+                NamedCameraReader(dataset, lambda _: camera_asset(root, "missing.png").read_bytes(),
+                                  "none", camera_metadata=True)(0)
+            cameras[RING[0]]["data_path"] = "../outside.png"
+            with self.assertRaisesRegex(ValueError, "relative path"):
+                NamedCameraReader(dataset, lambda _: self.fail("unsafe path reached reader"),
+                                  "clean", camera_metadata=True)(0)
+
+    def test_pinned_pointcept_collect_and_mix3d_preserve_frame_camera_metadata(self):
+        root = upstream_root()
+        if root is None:
+            self.skipTest("Needs pinned Pointcept Collect and collate source")
+        namespace = dict(torch=torch, Mapping=Mapping, Sequence=Sequence, random=SimpleNamespace(random=lambda: 0.),
+                         default_collate=default_collate)
+        for relative, names in (("transform.py", {"Collect"}), ("utils.py", {"collate_fn", "point_collate_fn"})):
+            path = root / "pointcept/datasets" / relative
+            nodes = [node for node in ast.parse(path.read_text(encoding="utf-8")).body
+                     if isinstance(node, (ast.ClassDef, ast.FunctionDef)) and node.name in names]
+            self.assertEqual({node.name for node in nodes}, names)
+            for node in nodes:
+                node.decorator_list = []
+            exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), namespace)
+        frames = []
+        for mask in ([True, False], [False, True]):
+            fields = dict(sample(2), cam_valid_mask=torch.tensor([mask]))
+            del fields["offset"]
+            collect = namespace["Collect"](keys=tuple(fields) + ("lab_image_sizes",))
+            frames.append(collect(CollectCameraMetadata()(fields)))
+        batch = namespace["point_collate_fn"](frames, mix_prob=1.)
+        self.assertEqual(batch["offset"].tolist(), [6])
+        self.assertEqual(batch["unmix3d_offset"].tolist(), [3, 6])
+        self.assertEqual(batch["lab_image_sizes"].shape, (2, 2, 2))
+        self.assertEqual(prepare(batch)["lab_projected_camera_indices"].tolist(), [0, 3])
+
     def test_pinned_ditr_extraction_and_last_camera_assignment(self):
         root = upstream_root()
         path = root / "pointcept/models/point_transformer_v3/utils.py" if root else None
@@ -134,7 +207,6 @@ class CameraLayoutTest(unittest.TestCase):
         available = torch.tensor([[False, True, False, False, False, False],
                                   [True, False, False, False, False, False]])
         batch["image"][~available] = torch.nan
-        batch["image"][0, 1, 0, 0, 0] = torch.inf
         batch["image"].requires_grad_()
         batch["cam_valid_mask"] = available
         inputs = prepare(batch)
@@ -147,10 +219,7 @@ class CameraLayoutTest(unittest.TestCase):
             self.assertEqual(rgb.shape[:2], (1, 2))
             self.assertTrue(torch.isfinite(rgb).all())
             maps = model(rgb.flatten(0, 1)).unsqueeze(0)
-            # Guard encoded nonfinite data as well as invalid input RGB.
-            bad_token = torch.zeros_like(maps, dtype=torch.bool)
-            bad_token[..., -1, -1] = True
-            return maps.masked_fill(bad_token, torch.nan), None, 4
+            return maps, None, 4
 
         maps, patch_size = projected_feature_maps(encoder, inputs, extract)
         self.assertTrue(torch.isfinite(maps).all())
@@ -163,6 +232,17 @@ class CameraLayoutTest(unittest.TestCase):
         self.assertTrue(torch.isfinite(grad).all())
         self.assertEqual(float(grad[~available].abs().sum()), 0.)
         self.assertGreater(float(grad[available].abs().sum()), 0.)
+
+    def test_rejects_nonfinite_values_from_active_rgb_and_encoder_before_fusion(self):
+        batch = sample(1)
+        for value in (torch.nan, torch.inf, -torch.inf):
+            with self.subTest(value=value):
+                current = dict(batch, image=batch["image"].clone())
+                current["image"][0, 0, 0, 0, 0] = value
+                with self.assertRaisesRegex(FloatingPointError, "RGB pixels"):
+                    projected_feature_maps(None, prepare(current), lambda *_: self.fail("invalid RGB reached encoder"))
+                with self.assertRaisesRegex(FloatingPointError, "visual features"):
+                    projected_feature_maps(None, prepare(batch), lambda *_: (torch.full((1, 1, 2, 2, 3), value), None, 4))
 
     def test_invalid_coordinates_geometric_mask_and_per_view_resolution(self):
         batch = sample(3)

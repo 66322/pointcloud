@@ -2,6 +2,45 @@
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from operator import index
+from pathlib import Path, PureWindowsPath
+
+
+CAMERA_FIELDS = ("cam_valid_mask", "lab_image_sizes")
+
+
+def camera_asset(root, relative):
+    """Validate index paths before opening files; let I/O and decoder errors propagate."""
+    relative = Path(relative)
+    windows = PureWindowsPath(relative)
+    if windows.anchor or relative.anchor or ".." in windows.parts or ".." in relative.parts:
+        raise ValueError("Camera asset must be a relative path inside its dataset")
+    root = Path(root).resolve()
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("Camera asset escapes its dataset")
+    return path
+
+
+class CollectCameraMetadata:
+    """Capture the actual transformed canvas immediately before Pointcept Collect."""
+
+    def __call__(self, data):
+        import torch
+
+        image = data["image"]
+        if image.ndim != 5 or image.shape[0] != 1:
+            raise ValueError("Camera metadata must be collected after Pointcept ToTensor and before collation")
+        _, views, _, height, width = image.shape
+        available = data.get("cam_valid_mask")
+        if available is None:
+            available = image.new_ones((1, views), dtype=torch.bool)
+        if available.shape != (1, views):
+            raise ValueError("Reader camera availability must have one entry per native slot")
+        data["cam_valid_mask"] = available
+        # An explicit canvas supplied by an adapter can carry smaller valid planes.
+        if "lab_image_sizes" not in data:
+            data["lab_image_sizes"] = available.long().new_tensor((height, width)).expand(1, views, 2).clone()
+        return data
 
 
 @dataclass(frozen=True)
@@ -116,10 +155,12 @@ def projected_batch(data, image, xy, geometric_mask, available, sizes_hw, offset
                 lab_projected_camera_indices=indices)
 
 
-def finite_visual(values):
+def require_finite_visual(values, boundary):
     import torch
 
-    return torch.nan_to_num(values, nan=0., posinf=0., neginf=0.)
+    if not torch.isfinite(values).all():
+        raise FloatingPointError(f"Nonfinite {boundary} in an active camera")
+    return values
 
 
 def projected_feature_maps(encoder, inputs, extract):
@@ -127,11 +168,12 @@ def projected_feature_maps(encoder, inputs, extract):
     indices = inputs["lab_projected_camera_indices"]
     images = inputs["image"]
     slots = images.shape[0] * images.shape[1]
-    if indices.numel() == slots:
-        maps, _, patch = extract(encoder, {"image": finite_visual(images)})
-        return finite_visual(maps), patch
-    compact = images.flatten(0, 1).index_select(0, indices).unsqueeze(0)
-    maps, _, patch = extract(encoder, {"image": finite_visual(compact)})
-    maps = finite_visual(maps[0])
+    complete = indices.numel() == slots
+    encoded = images if complete else images.flatten(0, 1).index_select(0, indices).unsqueeze(0)
+    maps, _, patch = extract(encoder, {"image": require_finite_visual(encoded, "RGB pixels")})
+    require_finite_visual(maps, "visual features")
+    if complete:
+        return maps, patch
+    maps = maps[0]
     full = maps.new_zeros((slots, *maps.shape[1:])).index_copy(0, indices, maps)
     return full.reshape(*images.shape[:2], *maps.shape[1:]), patch

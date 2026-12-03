@@ -8,7 +8,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .camera_layout import finite_visual, projected_batch, projected_feature_maps
+from .camera_layout import projected_batch, projected_feature_maps, require_finite_visual
 from .common import git_state
 from .phase4_methods import AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_POINT, AUTONOMOUS_QUERY, AUTONOMOUS_SHARED
 from .phase4_multimodal import masked_ce, model_result, partial_camera_data, validate_fusion_layers
@@ -161,7 +161,7 @@ def query_tokens(data, maps, patch, api, mode, upsampler=None):
                 active = set(data["lab_projected_camera_indices"].tolist())
                 size = (2 * height, 2 * width)
                 dense = torch.cat([
-                    finite_visual(upsampler(finite_visual(image[None].float()), features[None], size))
+                    require_finite_visual(upsampler(image[None].float(), features[None], size), "restored features")
                     if slot in active else source.new_zeros((1, source.shape[1], *size))
                     for slot, (image, features) in enumerate(zip(rgb, source, strict=True))
                 ])

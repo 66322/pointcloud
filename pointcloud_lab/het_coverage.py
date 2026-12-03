@@ -320,16 +320,25 @@ def condition_description(condition):
 
 class NamedCameraReader:
     """Remove only the requested image evidence while preserving camera slots and point order."""
-    def __init__(self, dataset, reader, condition, epoch=None, *, route_cameras=False):
+    def __init__(self, dataset, reader, condition, epoch=None, *, route_cameras=False, camera_metadata=False):
         from .raw_cache import spawn_safe_reader
 
         self.dataset, self.reader, self.condition = dataset, spawn_safe_reader(dataset, reader), condition
         self.epoch = epoch
         self.route_cameras = route_cameras
+        self.camera_metadata = camera_metadata
 
     def __call__(self, index):
+        cameras = self.dataset.data_list[index % len(self.dataset.data_list)]["cams"]
+        names = tuple(cameras)
+        if self.camera_metadata:
+            from pathlib import Path
+
+            from .camera_layout import camera_asset
+
+            for camera in cameras.values():
+                camera_asset(Path(self.dataset.data_root) / "raw", camera["data_path"])
         frame = self.reader(index)
-        names = tuple(self.dataset.data_list[index % len(self.dataset.data_list)]["cams"])
         epoch = self.epoch.value if self.epoch is not None else None
         chosen = selected_views(names, self.condition, str(frame["name"]), epoch)
         if frame["image_mask"].shape[1] != len(names):
@@ -337,6 +346,8 @@ class NamedCameraReader:
         layout = NUSCENES.camera_layout.frame(order=names).select(chosen)
         keep = np.asarray(layout.available, dtype=bool)
         result = dict(frame, image_mask=frame["image_mask"] & keep)
+        if self.camera_metadata:
+            result["cam_valid_mask"] = keep[None]
         if self.route_cameras:
             result["lab_camera_keep"] = np.broadcast_to(keep, result["image_mask"].shape).copy()
         if self.condition == "front_center_50":

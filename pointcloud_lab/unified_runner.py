@@ -399,7 +399,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         cfg.data.train.data_root = paths["data_root"]
         named = protocol.get("het_training")
         distilling = method in LIDAR_DISTILL_METHODS
-        from .phase4_methods import NAMED_ROUTE_METHODS
+        from .phase4_methods import CAMERA_LAYOUT_METHODS, NAMED_ROUTE_METHODS
 
         configure_phase4_data(cfg.data.train, {method}, named_views=bool(named), teacher_training=distilling)
         configure_point_backbone(cfg.model.backbone, method)
@@ -417,11 +417,12 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
                                               calibration=camera_calibration)
         elif method in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, method)
-        if named:
+        if named or method in CAMERA_LAYOUT_METHODS:
             from .het_coverage import NamedCameraReader
 
-            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, named,
-                                                 route_cameras=method in NAMED_ROUTE_METHODS)
+            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, named or "clean",
+                                                 route_cameras=method in NAMED_ROUTE_METHODS,
+                                                 camera_metadata=method in CAMERA_LAYOUT_METHODS)
         if method in TEMPORAL_METHODS:
             dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
                                                read_images=method in PAST_IMAGE_METHODS)
