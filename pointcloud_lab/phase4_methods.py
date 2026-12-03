@@ -108,9 +108,10 @@ AUTONOMOUS_EXTERNAL_VISION = ("autonomy_dinov2_g", "autonomy_dinov3_l")
 AUTONOMOUS_SHARED = (*AUTONOMOUS_EXTERNAL_VISION, "autonomy_b_shared", "autonomy_late_lite")
 AUTONOMOUS_B = (*AUTONOMOUS_SHARED, "autonomy_b_oneway", "autonomy_b_bidirectional",
                 "autonomy_b_detach", "autonomy_b_aux")
+AUTONOMOUS_PMM = ("autonomy_c_pmm_zero", "autonomy_c_pmm")
 AUTONOMOUS_C = ("autonomy_c", "autonomy_c_aux", "autonomy_c_protected", "autonomy_c_fast",
                 "autonomy_c_transfer", "autonomy_c_frozen", "autonomy_c_missing",
-                "autonomy_c_missing_aux", "autonomy_c_missing_balanced")
+                "autonomy_c_missing_aux", "autonomy_c_missing_balanced", *AUTONOMOUS_PMM)
 AUTONOMOUS_POINT = ("autonomy_lite_only", "autonomy_lite_xyz", "autonomy_lite_ring_id")
 AUTONOMOUS_LITE = ("autonomy_late_lite", "autonomy_c_fast", *AUTONOMOUS_POINT)
 AUTONOMOUS_FUSED = (*AUTONOMOUS_B, *AUTONOMOUS_C, *AUTONOMOUS_QUERY, "autonomy_a_fresh")
@@ -156,7 +157,7 @@ EXTERNAL_METHODS = {
     "autonomy_dinov3_l": ("dinov3_repo", "dinov3_commit", "dinov3_vitl16_weight"),
     "autonomy_naf": ("naf_repo", "naf_commit", "naf_weight"),
     **dict.fromkeys(AUTONOMOUS_LITE, ("litept_repo", "litept_commit")),
-    **dict.fromkeys(("autonomy_c_transfer", "autonomy_c_frozen"), ("autonomy_c0_pt_run",)),
+    **dict.fromkeys(("autonomy_c_transfer", "autonomy_c_frozen", *AUTONOMOUS_PMM), ("autonomy_c0_pt_run",)),
     **{method: ("pointcept_ptv3_repo", "pointcept_ptv3_commit") +
        ((f"{preset}_weight",) if pretrained else ())
        for method, (preset, pretrained) in POINT_PROBE_METHODS.items()},
@@ -176,6 +177,7 @@ EXTERNAL_METHODS = {
 }
 
 DIRECT_CONTROLS = {
+    "autonomy_c_pmm": "autonomy_c_pmm_zero",
     **dict.fromkeys(PURE_DETAIL_METHODS, "b9_fresh_lidar"),
     "b27_cross_ptv3_dinov2": "b8_cross_ptv3_dinov2",
     "b27_cross_litept_dinov2": "b8_cross_litept_dinov2",

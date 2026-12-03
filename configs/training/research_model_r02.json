@@ -38,6 +38,27 @@
         "ptv3_b33_absolute": "b9_fresh_lidar",
         "ptv3_b33_relative": "b9_fresh_lidar"
       }
+    },
+    {
+      "id": "EXP-R02-C36-PMM",
+      "b_id": "C36,P234",
+      "task": "het_training",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/phase5_autonomous_training.json",
+      "deps": [],
+      "single_augmentation": true,
+      "training_condition": null,
+      "require_complete_pairs": true,
+      "tests": [
+        "clean",
+        "triple_a",
+        "only_front",
+        "none"
+      ],
+      "pairs": {
+        "autonomy_c_pmm": "autonomy_c_pmm_zero"
+      }
     }
   ]
 }

@@ -10,8 +10,10 @@ from torch.nn import functional as F
 
 from .camera_layout import projected_batch, projected_feature_maps, require_finite_visual
 from .common import git_state
-from .phase4_methods import AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_POINT, AUTONOMOUS_QUERY, AUTONOMOUS_SHARED
+from .phase4_methods import (AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_PMM, AUTONOMOUS_POINT,
+                             AUTONOMOUS_QUERY, AUTONOMOUS_SHARED)
 from .phase4_multimodal import masked_ce, model_result, partial_camera_data, validate_fusion_layers
+from .point_lineage import C0_METHODS
 from .proposal_model import point_only_unpool
 from .sampling import assign_sampled, point_validity
 from .training_models import freeze_dino, frozen_train, run_point_backbone
@@ -226,6 +228,26 @@ def load_c0(model, resources):
     model.load_state_dict({**model.state_dict(), **state}, strict=True)
 
 
+def missing_visual_loss(predictor, point_features, reference, inputs, encoder, api):
+    """Predict detached full-input DINO targets at points with no student RGB support."""
+    full = UnifiedSample.from_pointcept(reference).projected_inputs(reference, encoder.patch_size)
+    if full is None:
+        return None, None
+    eligible = full["image_mask"].any(-1)
+    if inputs is not None:
+        eligible &= ~inputs["image_mask"].any(-1)
+    if not eligible.any():
+        return None, None
+    with torch.no_grad():
+        maps, patch = projected_feature_maps(encoder, full, api.get_image_feat)
+        valid = point_validity(full, maps, patch)
+        eligible &= valid.any(-1)
+        target = api.assign_image_feat(dict(full, image_mask=valid & eligible[:, None]), maps, patch, None)[eligible]
+    predicted = predictor(point_features[eligible]).float()
+    loss = (1 - F.cosine_similarity(predicted, target.float(), dim=-1)).sum() / eligible.sum().clamp_min(1)
+    return loss, eligible.sum().detach()
+
+
 def install_autonomous(model, api, method, resources, *, reloading, generator):
     if method == "autonomy_a_sync":
         install_sparse_unpool_sync(model, api)
@@ -247,7 +269,7 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
         for stage in validate_fusion_layers(backbone, api):
             stage.proj_image_feat = nn.Identity()
             stage.forward = MethodType(point_only_unpool, stage)
-    if method in {"autonomy_c_transfer", "autonomy_c_frozen"} and not reloading:
+    if method in C0_METHODS and not reloading:
         load_c0(model, resources)
     if method == "autonomy_c_frozen":
         for module in (backbone, model.seg_head):
@@ -271,10 +293,14 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
             nn.init.zeros_(model.lab_phase4[-1].bias)
         model.lab_visual_audit = {"projection_pairs": None, "forwards_with_vision": 0, "max_token_bytes": 0,
                                   "max_dense_grid_bytes": 0, "max_assigned_bytes": 0}
+        if method in AUTONOMOUS_PMM:
+            model.lab_pmm = nn.Sequential(nn.Linear(point_width, 64), nn.GELU(), nn.Linear(64, image_width))
 
     def forward(self, data):
         withheld = None
-        if self.training and method.startswith("autonomy_c_missing") and "image_mask" in data:
+        pmm = self.training and method in AUTONOMOUS_PMM and "segment" in data
+        reference = data if pmm else None
+        if self.training and (pmm or method.startswith("autonomy_c_missing")) and "image_mask" in data:
             observed = data["image_mask"].any(-1)
             data = partial_camera_data(data, generator, switched=True, available_views=data["image_mask"].shape[1])
             withheld = observed & ~data["image_mask"].any(-1)
@@ -296,14 +322,20 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
         if method in AUTONOMOUS_POINT:
             return model_result(self, base, data)
         extra = None
-        if withheld is not None and "segment" in data and method != "autonomy_c_missing":
+        if withheld is not None and "segment" in data and method.startswith("autonomy_c_missing_"):
             extra = .25 * missing_point_ce(base, data["segment"], withheld,
                                           balanced=method == "autonomy_c_missing_balanced")
         encoder = backbone.img_enc
         inputs = sample.projected_inputs(data, encoder.patch_size)
         capture = data.get("lab_capture_point_reference", False)
+        pmm_loss, pmm_count = (missing_visual_loss(self.lab_pmm, point.feat, reference, inputs, encoder, api)
+                               if pmm else (None, None))
+        if pmm_loss is not None:
+            extra = .1 * pmm_loss if method == "autonomy_c_pmm" else 0. * pmm_loss
         if inputs is None:
             result = model_result(self, base, data, extra)
+            if pmm_loss is not None:
+                result.update(lab_pmm_loss=extra.detach(), lab_pmm_points=pmm_count)
             if capture:
                 result["point_reference_logits"] = base
             return result
@@ -339,6 +371,8 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
             if method in {"autonomy_c_aux", "autonomy_c_protected"} and targets is not None:
                 extra = .25 * masked_ce(base, targets.reshape(-1), torch.ones_like(visible))
         result = model_result(self, torch.where(visible[:, None], combined, base), data, extra)
+        if pmm_loss is not None:
+            result.update(lab_pmm_loss=extra.detach(), lab_pmm_points=pmm_count)
         if capture:
             result["point_reference_logits"] = base
         return result
