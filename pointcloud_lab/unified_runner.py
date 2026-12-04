@@ -408,6 +408,8 @@ def read_smoke_protocol(protocol_file, method, named_condition=None):
         if not matches or len(matches) != 1:
             raise ValueError("Smoke plan must resolve to exactly one registered training protocol for the method")
         protocol = matches[0]
+    elif source.get("schema") == "proposal_v1":
+        protocol = validate_protocol(dict(source["protocol"], seed=source["seeds"][0]))
     else:
         protocol = read_protocol(protocol_file)
     if named_condition:

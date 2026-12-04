@@ -82,12 +82,16 @@ def original_point_scores(tester, start=0, *, pre_propagation=False, point_refer
                 if prior is not None:
                     prior = prior / prior.sum(-1, keepdim=True)
                 if "origin_segment" in frame:
-                    probabilities = probabilities[frame["inverse"]]
                     labels = frame["origin_segment"]
+                    inverse = np.asarray(frame["inverse"])
+                    if (inverse.shape != (len(labels),) or not np.issubdtype(inverse.dtype, np.integer)
+                            or (inverse < 0).any() or (inverse >= len(probabilities)).any()):
+                        raise ValueError(f"Invalid original-point inverse map in {name}")
+                    probabilities = probabilities[inverse]
                     if prior is not None:
-                        prior = prior[frame["inverse"]]
+                        prior = prior[inverse]
                     if support is not None:
-                        support = support[frame["inverse"]]
+                        support = support[inverse]
             row = (ordinal, str(name), probabilities, np.asarray(labels, dtype=np.int64).reshape(-1))
             if support is not None:
                 yield (*row, prior, support.gt(0).cpu().numpy())
