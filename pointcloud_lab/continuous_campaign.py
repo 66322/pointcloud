@@ -1,0 +1,198 @@
+"""Run the approved maintenance queue, frozen Phase 4, then ready Phase 5 work."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from . import campaign, maintenance, research_window
+from .common import read_json, timestamp, write_json
+from .phase4_campaign import continuous_diagnostics, expand
+from .point_lineage import PARENT, validate_c0
+
+
+FROZEN_RUN = "phase4_full_20261130_r01"
+PHASE5 = "configs/training/phase5_heterogeneous_suite.json"
+R02 = "configs/training/research_model_r02.json"
+EXTRA_PHASE5 = frozenset({
+    "EXP-HET-D1", "EXP-HET-P1-A", "EXP-HET-P1-B", "EXP-HET-P1-C", "EXP-UNI-4",
+    "STAGE2-PT-01", "STAGE2-PT-02", "STAGE2-IMG-03", "STAGE2-QUAL-01",
+    "STAGE2-C-TRANSFER", "STAGE2-DIST-01", "STAGE2-MISS-01", "STAGE2-PROP-01",
+    "STAGE4-ARCH-MVP", "STAGE4-ARCH-CORE", "STAGE4-ARCH-TTA", "STAGE5-ARCH-STF",
+})
+
+
+def plans():
+    phase5 = read_json(campaign.ROOT / PHASE5)
+    r02 = read_json(campaign.ROOT / R02)["stages"]
+    stages = phase5["stages"]
+    window_order = ("STAGE1-DIAG-05", "STAGE1-DIAG-05-VISUAL", "EXP-R02-B33-PTV3",
+                    "EXP-R02-B34-PTV3", "STAGE2-PT-01", "EXP-R02-C33-ANCHORUP",
+                    "EXP-R02-B3-PROJECTION", "EXP-R02-C36-PMM", "EXP-R02-HET-VISPROP")
+    by_id = {stage["id"]: stage for stage in (*stages, *r02)}
+    if EXTRA_PHASE5 - by_id.keys():
+        raise ValueError("Continuous Phase 5 selection references a stage missing from the registered plans")
+    window = [by_id[key] for key in window_order]
+    later = [stage for stage in stages if stage["id"] not in research_window.NUMERIC_DIAGNOSTIC_GROUPS
+             and (stage.get("default", True) or stage["id"] in EXTRA_PHASE5)] + r02
+    # Keep the other stage definitions available for prerequisite expansion.
+    later_ids = {stage["id"] for stage in later}
+    later_stages = [*later, *(stage for stage in stages if stage["id"] not in later_ids)]
+    return (dict(phase5, stages=window, continuous_diagnostics=True), [s["id"] for s in window],
+            dict(phase5, stages=later_stages), [s["id"] for s in later])
+
+
+def counts(jobs):
+    by_id = {job["id"]: job for job in jobs}
+    return {"total": len(jobs), **Counter(job["status"] for job in jobs),
+            "dependency_ready": sum(job["status"] == "pending" and
+                                    campaign.dependency_state(job, by_id) == "ready" for job in jobs)}
+
+
+def queue_status(run):
+    snapshot = campaign.optional_json(run / "queue.json")
+    if not snapshot:
+        return {"state": "not_started"}
+    selection = campaign.optional_json(run / "selection.json") or {}
+    state = (campaign.optional_json(run / "status.json") or {}).get("status")
+    return {"state": state, **counts(snapshot["jobs"]), "unexpanded": selection.get("pending", {}),
+            "running_jobs": [{key: job.get(key) for key in ("id", "gpu", "started_at", "log")}
+                             for job in snapshot["jobs"] if job["status"] == "running"]}
+
+
+def terminal(run):
+    info = queue_status(run)
+    return (info["state"] in {"completed", "completed_with_failures"}
+            and not any(info.get(state) for state in ("pending", "running", "paused")))
+
+
+def frozen_paths(window_run, paths):
+    result = dict(paths)
+    if result.get("autonomy_c0_pt_run"):
+        return result
+    protocol = read_json(campaign.ROOT / "configs/training/phase5_autonomous_training.json")
+    for job in read_json(window_run / "queue.json")["jobs"]:
+        if job["method"] == PARENT and job["kind"] == "train" and job["status"] == "completed":
+            candidate = dict(paths, autonomy_c0_pt_run=job["output"])
+            try:
+                validate_c0(candidate, protocol)
+            except (KeyError, OSError, ValueError) as error:
+                print(f"C0 candidate not yet qualified: {error}", flush=True)
+            else:
+                return candidate
+    return result
+
+
+def stage_runs(out):
+    return out / f"{out.name}_window", out / f"{out.name}_phase5"
+
+
+def drive(args, frozen, out):
+    window_run, phase5_run = stage_runs(out)
+    window, window_groups, phase5, phase5_groups = plans()
+    auth = ["--maintenance-run", str(frozen), "--maintenance-id", args.maintenance_id,
+            "--authorize-maintenance"]
+    identity = {"frozen": str(frozen), "maintenance_id": args.maintenance_id,
+                "paths": str(args.paths.resolve()), "official_ptv3": str(args.official_ptv3.resolve())}
+    with campaign.controller_lock(out) as lock:
+        identity_file = out / "experiment.json"
+        if identity_file.exists():
+            if read_json(identity_file) != identity:
+                raise ValueError("Restart the sequence with the original frozen run, inputs and authorization")
+        else:
+            write_json(out / "window_plan.json", window)
+            write_json(out / "phase5_plan.json", phase5)
+            write_json(out / "stage_groups.json", {"window": window_groups, "phase5": phase5_groups})
+            campaign.atomic_json(identity_file, identity)
+        plans_snapshot = read_json(out / "stage_groups.json")
+
+        def launch(run, stage, extras):
+            print(f"START {stage}: {run}", flush=True)
+            campaign.atomic_json(out / "sequence.json", {"stage": stage, "run": str(run), "at": timestamp()})
+            command = [sys.executable, "-u", "-m", "pointcloud_lab.campaign", "--continuous", "--out", str(run)]
+            subprocess.run([*command, *extras], cwd=campaign.ROOT, pass_fds=(lock.fileno(),), check=True)
+            if not terminal(run):
+                raise RuntimeError(f"{stage} stopped before terminal status: {queue_status(run)['state']}")
+
+        if not terminal(window_run):
+            if (window_run / "queue.json").is_file():
+                extras = ["--resume", *auth]
+            else:
+                with research_window.admit({"run": str(frozen), "id": args.maintenance_id}, window_run):
+                    pass
+                extras = ["--plan", str(out / "window_plan.json"), "--paths", str(args.paths.resolve()),
+                          "--official-ptv3", str(args.official_ptv3.resolve()), *auth]
+                for group in plans_snapshot["window"]:
+                    extras.extend(("--group", group))
+            launch(window_run, "maintenance_window", extras)
+
+        if not terminal(frozen):
+            record = maintenance.read_marker(frozen)
+            if record.get("id") != args.maintenance_id:
+                raise RuntimeError("Refusing to release or resume a different Phase 4 maintenance record")
+            if record.get("status") != "released":
+                maintenance.release_dispatch(frozen, args.maintenance_id)
+            launch(frozen, "frozen_phase4", ["--resume", "--hold-unqualified-visual"])
+
+        if not terminal(phase5_run):
+            if (phase5_run / "queue.json").is_file():
+                extras = ["--resume"]
+            else:
+                paths = frozen_paths(window_run, read_json(args.paths))
+                write_json(out / "phase5_paths.json", paths)
+                extras = ["--plan", str(out / "phase5_plan.json"), "--paths", str(out / "phase5_paths.json"),
+                          "--after", str(frozen)]
+                for group in plans_snapshot["phase5"]:
+                    extras.extend(("--group", group))
+            launch(phase5_run, "phase5", extras)
+        campaign.atomic_json(out / "sequence.json", {"stage": "complete", "at": timestamp()})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--frozen", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--paths", type=Path)
+    parser.add_argument("--official-ptv3", type=Path)
+    parser.add_argument("--maintenance-id")
+    parser.add_argument("--authorize-window-and-release", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--status", action="store_true")
+    mode.add_argument("--preview", action="store_true")
+    args = parser.parse_args()
+    frozen, out = args.frozen.resolve(), args.out.resolve()
+    if args.status:
+        window_run, phase5_run = stage_runs(out)
+        marker = maintenance.read_marker(frozen)
+        payload = {"sequence": campaign.optional_json(out / "sequence.json"),
+                   "maintenance": {key: marker.get(key) for key in ("id", "status", "queue_sha256")},
+                   "phase4": queue_status(frozen), "window": queue_status(window_run),
+                   "phase5": queue_status(phase5_run)}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    elif args.preview:
+        window, window_groups, phase5, phase5_groups = plans()
+        resources = read_json(args.paths) if args.paths else None
+        for name, plan, groups in (("window", window, window_groups), ("phase5", phase5, phase5_groups)):
+            _, jobs, pending = expand(plan, campaign.ROOT, out / name, groups, resources, allow_blocked=True)
+            if name == "window":
+                from .official_ptv3 import jobs as native_jobs
+
+                jobs, excluded = continuous_diagnostics(jobs)
+                print("Operator-verified CUDA skips:", excluded)
+                jobs = native_jobs(out / name) + jobs
+            print(json.dumps({"stage": name, **counts(jobs), "kinds": dict(Counter(j["kind"] for j in jobs)),
+                              "unexpanded": pending}, ensure_ascii=False, indent=2))
+    else:
+        if (not args.authorize_window_and_release or not args.paths or not args.official_ptv3
+                or not args.maintenance_id or not maintenance.SAFE_ID.fullmatch(args.maintenance_id)):
+            parser.error("Provide inputs and explicitly authorize continuous maintenance and automatic Phase 4 release")
+        if sys.platform != "linux" or frozen.name != FROZEN_RUN:
+            parser.error("Automatic transition targets the registered Linux Phase 4 run")
+        research_window.verify_location({"run": str(frozen)}, out)
+        out.mkdir(parents=True, exist_ok=True)
+        drive(args, frozen, out)
+
+
+if __name__ == "__main__":
+    main()

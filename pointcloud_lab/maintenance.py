@@ -185,14 +185,16 @@ def check_phase4(run):
         raise ValueError("Maintenance handoff supports frozen Phase 4 queues")
 
 
-def check_quiescent(run, record):
+def check_quiescent(run, record, *, gpus=("0", "1")):
     if (read_json(run / "controller.json") != record["original_controller"]["registration"]
             or same_process(record["original_controller"])):
         raise RuntimeError("Original dispatch controller has not exited at this maintenance boundary")
     if live_tasks(record):
         raise RuntimeError("Tracked project tasks are still alive")
-    if not all(campaign.gpu_idle(gpu) for gpu in ("0", "1")):
-        raise RuntimeError("GPU 0 and GPU 1 must both be idle")
+    if not all(campaign.gpu_idle(gpu) for gpu in gpus):
+        if gpus == ("0", "1"):
+            raise RuntimeError("GPU 0 and GPU 1 must both be idle")
+        raise RuntimeError(f"Required maintenance GPUs must be idle: {', '.join(gpus)}")
 
 
 def pause_dispatch(run, maintenance_id, requested):
@@ -266,7 +268,7 @@ def pause_dispatch(run, maintenance_id, requested):
         return record
 
 
-def check_pause_receipt(run, maintenance_id, record):
+def check_pause_receipt(run, maintenance_id, record, *, gpus=("0", "1")):
     status = read_json(run / "status.json")
     if (record.get("id") != maintenance_id or record.get("status") != "paused"
             or status.get("status") != PAUSED or status.get("maintenance_id") != maintenance_id
@@ -274,7 +276,10 @@ def check_pause_receipt(run, maintenance_id, record):
         raise RuntimeError("Maintenance acknowledgement is missing, stale or belongs to a different ID")
     if any(job["status"] == "running" for job in read_json(run / "queue.json")["jobs"]):
         raise RuntimeError("Queue still records running tasks")
-    check_quiescent(run, record)
+    if gpus == ("0", "1"):
+        check_quiescent(run, record)
+    else:
+        check_quiescent(run, record, gpus=gpus)
 
 
 def release_dispatch(run, maintenance_id, *, abandon=False):

@@ -4,6 +4,156 @@
 
 适用于旧冻结控制器仍在派发、需要留出独立性能诊断窗口的情况。以下命令供收到本次服务器操作授权后执行。从独立检出启动，使用原 Phase 4 的同一 Conda/Python 环境。维护只管理派发，继续保留原 run 的代码、配置、任务状态、既有产物和断点。活动任务不接收暂停或结束信号。
 
+## r03 维护准入离线复验
+
+在检出 Draft PR #2 的执行链路补丁后，从仓库根目录用项目 Python 运行下列命令。测试直接读取仓库计划，复用实际提交队列时的 `expand()` 和 `validate_selection()`。集成测试用本地临时路径运行真实队列入口、资源预检、命令拼装、训练及评测入口校验、断点任务接续和终态归档。测试在调用上游模型前停下，用替身模拟设备状态与工作进程回执。实际 Phase 4 目录、GPU 和服务器维护回执均不参与复验。
+
+无效视觉配对从 Git 历史读取 `515432451d4eba5c5e5e1a7a4e6df55680294c42` 的两个冻结模块。若是浅检出，先取得该提交，再运行离线命令。
+
+~~~bash
+CUDA_VISIBLE_DEVICES='' PYTHONPATH=tests python -B -m unittest -v \
+  test_research_window.ExpandedSelectionTests test_research_execution
+~~~
+
+| 预检选择 | 预期节点和结果 |
+| --- | --- |
+| `STAGE1-DIAG-05` | 有效池化 5 个 GPU 诊断节点，准入通过 |
+| `STAGE1-DIAG-05-VISUAL` | 无效视觉 10 个 GPU 诊断节点，准入通过 |
+| `EXP-R02-B33-PTV3` 与 `EXP-R02-B34-PTV3` | 4 个训练、4 个评估节点，准入通过 |
+| 在内存中合并两份现有计划并选择四组 | 23 个节点，准入通过 |
+
+实际 `--group` 参数填写父实验组。准入仅在选中的数值诊断阶段接受该阶段精确的 `/gpu_diag` 子组，并核对 `gpu_diag` 和 `first_update` 任务类型。回归同时核对非法子组、未授权组及外部阶段或任务依赖的拒绝行为。实际运行仍使用已授权维护回执及项目锁。 [r03 实际执行命令](CODE_IMPLEMENTATION_ROADMAP.md#r03-获批的独立维护窗口)
+
+需评估完整 nuScenes 验证集的短训队列在派发前验证 6,019 个不同的 token。恢复时用同一个输出目录和维护授权，沿用已登记的协议与断点。已终态的独立队列会拒绝重复恢复并保留状态。证据目录中的 `maintenance_execution.json` 与该次执行的终态回执一致。
+
+## r03 首步诊断修复后的独立重跑
+
+用户回执记录了 `ab0dd777f204965428692b17fa1bc9450e2fa3be` 上的 15 项失败。有效池化 5 项在训练回执写入时报 AdamW 无法序列化。无效视觉 10 项在严格源审计发现 Hugging Face 缓存标记文件时终止。保留两批旧目录及其回执。以下命令使用原 `r03-research-01` 已暂停回执和新的运行 ID。
+
+| 入口 | DITR 源检查 |
+|---|---|
+| `STAGE1-DIAG-05` 首步诊断 | 共用 `pointcloud_lab.train`。默认首步诊断没有触发严格源审计。 |
+| `STAGE1-DIAG-05-VISUAL` Current 与 Frozen | 子进程加载配置前运行 `runtime_audit()`，随后核验实际导入的上游文件。 |
+| B33/B34 正式纯点短训、LitePT-S 纯点对照 | 共用训练回执链路。普通运行下这些方法本身没有触发严格源审计。同组 `b9_fresh_lidar` 正式训练会审计并登记 C0 父权重来源。 |
+| `unified_runner` 真实纯点冒烟 | 读取并核对 DITR 完整 SHA，复用优化器及调度器构建和断点恢复。 |
+| C0 父权重预检、C0 继承训练 | `point_lineage` 校验已完成父任务的源码回执、数据、协议和最终权重身份。继承训练对子进程当前 DITR 源码再执行严格审计。 |
+
+### 独立检出与 CPU 离线复验
+
+在此前的独立诊断检出内运行，使用与原任务相同的 Conda 环境。若此前使用显式 `--paths`，将 `previous_paths` 指向该文件的绝对路径。源审计会实际读取 Git 索引、源码入口和原有配置、权重及 HF 缓存路径。
+
+```bash
+set -e
+previous_paths="$PWD/configs/paths.local.json"
+deployment=/home/jovyan/zzx/pointcloud_r03_diagnostic_repair_01
+clean_ditr=/home/jovyan/zzx/DITR_diagnostics_f66d1da
+test -f "$previous_paths"
+git fetch origin refs/heads/codex/research-model-dev-r02
+repair_sha=${POINTCLOUD_R03_REPAIR_SHA:-$(git rev-parse 'FETCH_HEAD^{commit}')}
+git merge-base --is-ancestor "$repair_sha" FETCH_HEAD
+git worktree add --detach "$deployment" "$repair_sha"
+cd "$deployment"
+paths="$PWD/configs/paths.local.json"
+python -B - "$previous_paths" "$paths" "$clean_ditr" <<'PY'
+import json
+import sys
+from pathlib import Path
+from pointcloud_lab.common import read_json
+from pointcloud_lab.diagnostic_upstream import audit_upstream
+
+previous, target, clean_ditr = sys.argv[1:]
+paths = read_json(previous)
+pin = "f66d1dadb82e97ded7750567a043e4783305b01c"
+if paths["expected_upstream_commit"] != pin:
+    raise SystemExit("Unexpected registered DITR pin")
+for key in ("data_root", "info", "config", "weight", "hf_cache"):
+    if not Path(paths[key]).is_absolute():
+        raise SystemExit(f"Expected the existing absolute path for {key}")
+paths["ditr_root"] = clean_ditr
+receipt, _ = audit_upstream(paths)
+print(json.dumps(receipt, indent=2))
+with Path(target).open("x", encoding="utf-8") as stream:
+    json.dump(paths, stream, ensure_ascii=False, indent=2)
+    stream.write("\n")
+PY
+HF_HOME=$(python -B -c 'import sys; from pointcloud_lab.common import read_json; print(read_json(sys.argv[1])["hf_cache"])' "$paths")
+export HF_HOME
+export HF_HUB_OFFLINE=1
+CUDA_VISIBLE_DEVICES="" POINTCLOUD_UPSTREAM_ROOT="$clean_ditr" \
+  PYTHONPATH="$PWD/tests${PYTHONPATH:+:$PYTHONPATH}" python -B -m unittest -v \
+  test_upstream_optimizer test_research_window.ExpandedSelectionTests test_research_execution
+heterogeneous=configs/training/phase5_heterogeneous_suite.json
+groups=(--group STAGE1-DIAG-05 --group STAGE1-DIAG-05-VISUAL)
+representatives=(--diagnostic-job STAGE1-DIAG-05__control \
+  --diagnostic-job STAGE1-DIAG-05-VISUAL__b12_dynamic_current)
+python -B -m pointcloud_lab.campaign --paths "$paths" --plan "$heterogeneous" \
+  "${groups[@]}" "${representatives[@]}" --preview --preview-details
+python -B -m pointcloud_lab.campaign --paths "$paths" --plan configs/training/research_model_r02.json \
+  --group EXP-R02-B33-PTV3 --group EXP-R02-B34-PTV3 --preview --preview-details
+```
+
+以后执行 C0 继承训练时，从同一独立检出对实际 C0 路径运行以下预检。它还会核对父权重的 SHA-256。
+
+```bash
+python -B -m pointcloud_lab.point_lineage --paths "$paths" \
+  --protocol configs/training/phase5_autonomous_training.json
+```
+
+### 获批后，先两项代表诊断，再按回执放行余下 13 项
+
+在同一 Bash 环境继续。预览应恰有两个节点。真实派发继续走原维护授权、GPU 0/1 互斥与回执机制。代表项全部通过且 B12 存在实际覆盖后，再执行余下节点的命令。若代表项失败，保留其新目录及原 15 项失败证据，先看任务的 `status.json`、`summary.json` 和 `first_update_audit.json`。
+
+```bash
+phase4=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+runbase=/home/jovyan/zzx/pointcloud/runs
+auth=(--maintenance-run "$phase4" --maintenance-id r03-research-01 --authorize-maintenance)
+pilot="$runbase/r03_schedfix_pilot_01"
+python -u -m pointcloud_lab.campaign --paths "$paths" --plan "$heterogeneous" \
+  "${groups[@]}" "${representatives[@]}" "${auth[@]}" --out "$pilot"
+
+python -B - "$pilot" <<'PY'
+import sys
+from pathlib import Path
+from pointcloud_lab.common import read_json
+
+run = Path(sys.argv[1])
+if read_json(run / "maintenance_execution.json")["status"] != "completed":
+    raise SystemExit("Pilot maintenance execution did not complete")
+for name, visual in (("STAGE1-DIAG-05__control", False),
+                     ("STAGE1-DIAG-05-VISUAL__b12_dynamic_current", True)):
+    job = run / "jobs" / name
+    summary = read_json(job / "summary.json")
+    provenance = read_json(job / "provenance.json")
+    if (read_json(job / "status.json")["status"] != "completed"
+            or read_json(job / "first_step.json")["status"] != "passed"
+            or summary["counts"]["optimizer_updates"] < 1
+            or (visual and summary.get("verdict") != "passed")
+            or provenance["protocol"]["batch_size"] != 6
+            or provenance["protocol"]["seed"] != 20261101
+            or provenance["scheduler"]["type"] != "OneCycleLR"
+            or "optimizer" in provenance["scheduler"]):
+        raise SystemExit(f"Pilot diagnostic has not passed: {name}")
+    print(f"PASS {name}")
+PY
+
+remaining=()
+for arm in valid_pool valid_pool_legacy_csr valid_both valid_both_legacy_csr; do
+  remaining+=(--diagnostic-job "STAGE1-DIAG-05__$arm")
+done
+remaining+=(--diagnostic-job STAGE1-DIAG-05-VISUAL__b12_dynamic_frozen)
+for arm in b13_min_pool_3x3 b14_semantic_only b23_valid_mean b23_attn; do
+  for version in frozen current; do
+    remaining+=(--diagnostic-job "STAGE1-DIAG-05-VISUAL__${arm}_$version")
+  done
+done
+python -B -m pointcloud_lab.campaign --paths "$paths" --plan "$heterogeneous" \
+  "${groups[@]}" "${remaining[@]}" --preview --preview-details
+python -u -m pointcloud_lab.campaign --paths "$paths" --plan "$heterogeneous" \
+  "${groups[@]}" "${remaining[@]}" "${auth[@]}" --out "$runbase/r03_schedfix_remaining_01"
+```
+
+检查新目录的任务回执和维护执行回执。Phase 4 恢复仍需用户单独批准。B33/B34 的 H800 正式短训和 CUDA/AMP 资格以实际结果登记。
+
 ## 维护前的安全预检
 
 在独立检出、同一个 Phase 4 Conda 环境及容器中执行。两个预检均可在原队列运行时单独执行。它们不读取 GPU、不接管控制器、不写维护回执。

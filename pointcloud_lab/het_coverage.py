@@ -151,10 +151,20 @@ def propagation_masks(xyz, cameras, names, visible, target, depth):
 
     groups = fixed_strata(xyz, cameras, NUSCENES.front, visible, names)
     strata = compute_strata_masks(xyz, visible, depth=depth, label=target)
-    groups.update(semantic_boundary=strata["boundary"], depth_jump=strata["depth_jump"],
+    depth_support = (visible & np.isfinite(depth) & (depth > 0)).any(1)
+    groups.update(semantic_boundary=strata["boundary"], semantic_non_boundary=strata["interior"],
+                  depth_jump=strata["depth_jump"], valid_depth_support=depth_support,
+                  no_valid_depth_support=~depth_support,
                   small_objects=np.isin(target, SMALL_OBJECT_IDS),
                   far_invisible=groups["reference_front_invisible"] & (np.linalg.norm(xyz, axis=1) >= 40.))
     return groups
+
+
+def add_semantic_boundary_strata(strata, xyz, visible, target):
+    from .diagnostics_suite import compute_strata_masks
+
+    boundary = compute_strata_masks(xyz, visible, label=target)["boundary"]
+    strata.update(semantic_boundary=boundary, semantic_non_boundary=~boundary)
 
 
 def nuscenes_statistics(paths, tokens=None, predictions=None):
@@ -210,7 +220,7 @@ def propagation_transitions(before, after, target, mask):
     was, now = a == target, b == target
     stable_wrong = valid & ~was & (a == b)
     initial_wrong = valid & ~was
-    classes = len(CLASS_NAMES)
+    classes = after.shape[1]
 
     def by_class(selected, weights=None):
         return np.bincount(target[selected], weights=None if weights is None else weights[selected],
@@ -223,14 +233,44 @@ def propagation_transitions(before, after, target, mask):
                      by_class(initial_wrong, after[row, target] - before[row, target])))
 
 
+class PropagationEvaluation:
+    """Aggregate actual original-point support and same-checkpoint prediction transitions."""
+
+    def __init__(self, classes):
+        self.classes = list(classes)
+        self.counts = defaultdict(Counter)
+        self.transitions = defaultdict(lambda: np.zeros((8, len(self.classes))))
+
+    def add(self, before, after, target, support, strata):
+        direct, propagated = support.T
+        if direct.shape != target.shape or support.dtype != np.bool_:
+            raise ValueError("Expected original-point direct and propagated TTA support")
+        for group, mask in strata.items():
+            self.counts[group].update(direct_projection_points=int((mask & direct).sum()),
+                                      blind_points=int((mask & ~direct).sum()),
+                                      propagated_points=int((mask & propagated).sum()),
+                                      blind_points_receiving_propagation=int((mask & propagated & ~direct).sum()))
+            self.transitions[group] += propagation_transitions(before, after, target, mask)
+
+    def result(self):
+        keys = ("support", "initial_wrong", "recovered", "degraded", "same_wrong", "changed_wrong",
+                "same_wrong_confidence_increased", "true_class_probability_delta_sum_on_initial_errors")
+        return {"reference": "same checkpoint with propagation disabled; one original point counted once per stratum",
+                "support_definition": "any TTA fragment with actual direct projection or propagation evidence",
+                "classes": self.classes,
+                "groups": {group: {"point_counts": dict(self.counts[group]), **dict(zip(keys, values.tolist()))}
+                           for group, values in self.transitions.items()}}
+
+
 def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=False, prediction_dir=None,
-                   pre_propagation=False, instance_strata=False, point_reference=False):
+                   pre_propagation=False, instance_strata=False, point_reference=False, visual_propagation=False):
     from .calibration import original_point_scores
 
     conditions = (*CONDITIONS, *HET_EXTRA_CONDITIONS) if condition == "point_only" else (condition,)
     tallies = {name: Coverage(CLASS_NAMES) for name in conditions}
     selected = defaultdict(Counter)
     transitions = defaultdict(lambda: np.zeros((8, len(CLASS_NAMES))))
+    visual_audit = PropagationEvaluation(CLASS_NAMES) if visual_propagation else None
     rows = select_infos(load_infos(paths["info"]), tokens=tokens)
     boxes, missing_instances = None, False
     if instance_strata:
@@ -240,7 +280,8 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
             boxes, _ = instance_annotations(paths, {row["token"] for row in rows})
         except FileNotFoundError:
             missing_instances = True
-    scorer = (original_point_scores(tester, point_reference=True) if point_reference else
+    scorer = (original_point_scores(tester, pre_propagation=True, propagation_support=True) if visual_audit else
+              original_point_scores(tester, point_reference=True) if point_reference else
               original_point_scores(tester, pre_propagation=True) if pre_propagation else original_point_scores(tester))
     for row, score in zip_longest(rows, scorer):
         if row is None or score is None or str(row["lidar_token"]) != score[1]:
@@ -268,8 +309,16 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
             _, strata = frame_masks(xyz, cameras, NUSCENES.front, visible, names, chosen, references=references,
                                     front_crop=front_crop if condition == "front_center_50" else None)
             before, after = prior[0].cpu().numpy(), probabilities.cpu().numpy()
-            for key in ("all", "reference_front_invisible", "condition_invisible"):
-                transitions[key] += propagation_transitions(before, after, target, strata[key])
+            keys = ["all", "reference_front_invisible", "condition_invisible"]
+            if pre_propagation:
+                keys.extend(key for key in strata if key.startswith("range_"))
+                if propagation_strata:
+                    keys.extend(("semantic_boundary", "semantic_non_boundary", "depth_jump", "no_valid_depth_support"))
+            if visual_audit:
+                visual_audit.add(before, after, target, prior[1], {key: strata[key] for key in keys})
+            else:
+                for key in keys:
+                    transitions[key] += propagation_transitions(before, after, target, strata[key])
         for name, acc in tallies.items():
             chosen = selected_views(names, name, token)
             selected[name].update(chosen)
@@ -288,11 +337,13 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
             result["actual_image_coverage_pct"] = 0.
     if missing_instances:
         result["instance_strata_unavailable"] = "official nuScenes annotation files missing"
+    if visual_audit:
+        result["pre_post_propagation"] = visual_audit.result()
     if transitions:
         keys = ("support", "initial_wrong", "recovered", "degraded", "same_wrong", "changed_wrong",
                 "same_wrong_confidence_increased", "true_class_probability_delta_sum_on_initial_errors")
         reference = ("same checkpoint point head, joined by original point index" if point_reference else
-                     "same decoded features before the propagation update, aggregated in original point order")
+                     "same checkpoint with the propagation update disabled, aggregated in original point order")
         groups = {group: dict(zip(keys, values.tolist())) for group, values in transitions.items()}
         if point_reference:
             for row in groups.values():

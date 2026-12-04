@@ -419,7 +419,7 @@ def automatic_policy(root, jobs, record, runs, review=None):
             "training": training, "default_class": "C"}
 
 
-def finalize_queue(root, jobs, runs):
+def finalize_queue(root, jobs, runs, *, evidence_only=False):
     from .export_record import export
 
     root = Path(root).resolve()
@@ -429,6 +429,8 @@ def finalize_queue(root, jobs, runs):
             snapshot = Path(temp) / "snapshot"
             export(root, snapshot)
             os.replace(snapshot, evidence)
+    if evidence_only:
+        return {"evidence": str(evidence), "removed": 0}
     policy_path = child(root, "retention_plan.json")
     policy = automatic_policy(root, jobs, evidence, runs)
     previous = optional_json(policy_path) or {"artifacts": []}

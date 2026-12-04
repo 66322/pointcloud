@@ -15,6 +15,7 @@ from . import semantic_kitti as sk
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .geometry import project
 from .het_coverage import Coverage, SEED
+from .phase4_methods import AUTONOMOUS_PROPAGATION
 from .sensor_profile import SEMANTICKITTI
 
 UPSTREAM = "f66d1dadb82e97ded7750567a043e4783305b01c"
@@ -65,12 +66,15 @@ def inspect(root, color_root, limit):
             "actual_previous_scan_gap_seconds_range": [min(ages), max(ages)] if ages else None}
 
 
-def stream(tester, frames, color_root, mode):
+def stream(tester, frames, color_root, mode, *, visual_propagation=False):
     from .calibration import original_point_scores
+    from .het_coverage import PropagationEvaluation, add_semantic_boundary_strata, fixed_strata
 
     report = Coverage(sk.CLASSES)
+    propagation = PropagationEvaluation(sk.CLASSES) if visual_propagation else None
     retained = SEMANTICKITTI.cameras if mode == "ditr" else ()
-    for frame, scored in zip_longest(frames, original_point_scores(tester)):
+    stream = original_point_scores(tester, pre_propagation=visual_propagation, propagation_support=visual_propagation)
+    for frame, scored in zip_longest(frames, stream):
         if frame is None or scored is None or frame.name != scored[1]:
             raise ValueError("SemanticKITTI TTA frames differ from the registered split order")
         xyz = SEMANTICKITTI.read_points(frame.lidar)[:, :3]
@@ -80,8 +84,13 @@ def stream(tester, frames, color_root, mode):
         cams, visible, _ = frame_geometry(frame, xyz, color_root)
         report.add(xyz, cams, SEMANTICKITTI.front, visible, SEMANTICKITTI.cameras, retained,
                    target, scored[2].argmax(-1).cpu().numpy())
+        if propagation is not None:
+            strata = fixed_strata(xyz, cams, SEMANTICKITTI.front, visible, SEMANTICKITTI.cameras)
+            add_semantic_boundary_strata(strata, xyz, visible, target)
+            propagation.add(scored[4].cpu().numpy(), scored[2].cpu().numpy(), target, scored[5], strata)
     groups = report.result()
     return {"frames": len(frames), "classes": list(sk.CLASSES), "groups": groups,
+            **({"pre_post_propagation": propagation.result()} if propagation is not None else {}),
             **groups["all"]["segmentation"]}
 
 
@@ -126,7 +135,7 @@ def native_worker_budget(requested, batch, observed):
 
 
 AUTONOMOUS_TREATMENTS = ("autonomy_b_shared", "autonomy_b_bidirectional", "autonomy_c",
-                         "autonomy_c_fast", "autonomy_lite_only")
+                         "autonomy_c_fast", "autonomy_lite_only", *AUTONOMOUS_PROPAGATION)
 
 
 def native_autonomous_model(cfg, paths, method, *, training, visual_weight=None):
@@ -222,7 +231,8 @@ def run(args, root, color_root, source, output, paths):
 
     frames = validation_frames(root, color_root, args.limit)
     model = native_autonomous_model(cfg, paths, args.treatment, training=False) if args.treatment else None
-    return stream(SemSegTester(cfg=cfg, model=model), frames, color_root, display_mode)
+    return stream(SemSegTester(cfg=cfg, model=model), frames, color_root, display_mode,
+                  visual_propagation=args.treatment in AUTONOMOUS_PROPAGATION)
 
 
 def main():
@@ -326,7 +336,8 @@ def main():
                 result = inspect(root, color, args.limit)
             else:
                 result = sk.layout_inventory(root, color, args.split or tuple(sk.SPLITS), require_rgb=args.mode != "ptv3")
-            result.update(experiment="EXP-HET-P2-SK", action=args.action, mode=args.mode, treatment=args.treatment,
+            experiment = "EXP-R02-HET-VISPROP-SK" if args.treatment in AUTONOMOUS_PROPAGATION else "EXP-HET-P2-SK"
+            result.update(experiment=experiment, action=args.action, mode=args.mode, treatment=args.treatment,
                           visual_weight=args.visual_weight.name if args.visual_weight else None, seed=SEED,
                           execution=lab, upstream=upstream if gpu else None, weight=str(args.weight) if args.weight else None,
                           physical_gpu=args.gpu, wall_seconds=perf_counter() - started)

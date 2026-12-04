@@ -2,9 +2,10 @@
 from pathlib import Path
 
 from .common import read_json, sha256
+from .phase4_methods import AUTONOMOUS_PMM
 
 
-C0_METHODS = frozenset({"autonomy_c_frozen", "autonomy_c_transfer"})
+C0_METHODS = frozenset({"autonomy_c_frozen", "autonomy_c_transfer", *AUTONOMOUS_PMM})
 PARENT = "b9_fresh_lidar"
 BUDGET = ("seed", "epochs", "batch_size", "max_lr", "block_lr_ratio", "gate_hidden", "camera_dropout")
 

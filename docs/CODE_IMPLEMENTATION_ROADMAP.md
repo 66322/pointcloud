@@ -1,5 +1,127 @@
 # 实验代码实施路线图
 
+## r03 研究网络验收与执行
+
+当前以 Draft PR #1 `bb47f391` 为父分支，Draft PR #2 包含 r02 实现和本节验收改动。历史预算和回执继续按原记录解释。真实训练资格使用 [unified_runner.py](../pointcloud_lab/unified_runner.py) 读取 [r02 计划](../configs/training/research_model_r02.json)，从同一队列展开逻辑取得每个方法的有效协议。真实 CUDA 冒烟读一个可指定的 nuScenes 训练样本，实际短训仍为单卡 Batch 6、seed 20261101、两轮。
+
+| 组 | 训练和直接对照 | 验收证据 |
+|---|---|---|
+| B33/B34 | 随机纯点 PTv3，共用 `b9_fresh_lidar`，AdamW / OneCycle max LR `0.002` | 纯点语义头和主干更新。B33 检查零初始化残差输出权重首步更新，首步前层零梯度符合设计。B34 对比同一次前向的总损失与去掉边界项后的解码梯度。严格重载模型、优化器、调度器、AMP 和游标，恢复后再更新。 |
+| AnchorUp/FreqFusion | 继承同一完整 DITR 权重微调，max LR `0.0002`。原 DITR 共用，另配 2× 双线性或双路双线性控制 | 原视觉网格、恢复网格、最多五次同步墙钟耗时、取样时进程峰值显存，另有全评测峰值显存。原点小目标、固定语义边界、光轴深度跳变和无正深度投影支持分层。 |
+| C36 PMM | 同一合格 C0 的点权重和冻结 DINOv2-L 子树，另起 Plan C 残差头及点域预测头。两臂均 `0.002`，直接对照为同容量、同缺图抽样的零权重 PMM | 测教师调用、合法参考及实际命中点、辅助 loss 到点特征的梯度。零权重臂保留预测头和训练目标计算，优化器不更新预测头。`clean/triple_a/only_front/none` 对应 6/3/1/0 路。验证被关相机改成 NaN 后推理结果相同，以及全缺相机时零教师调用、严格返回点头。 |
+| B6/B27 有限视野 | 等容量无／固定／可靠传播。点主干和语义头随机初始化，只继承冻结 DINOv2-L 子树，三臂均 `0.002` | nuScenes、SemanticSTF 和原生 SemanticKITTI 汇总原点直接投影、盲区和实际收到传播的点。与同权重关闭传播作配对，记录正确恢复和错误引入，按边界和距离分层。原点若在任一 TTA 分片获得支持就记一次，分片计数单独标明。 |
+
+B33 的 `point_only` 汇总含总体 mIoU、小目标类 IoU、距离、原点 1 m 固定语义边界及非边界。B34 再记录同／异类余弦和有效对数、参与点数与采样边界前向毫秒数，评测路径不执行边界搜索。所有专项只保留标量、原点对齐计数和混淆矩阵。测量耗时包含指定机制的前向。训练总开销应从配对组 `trajectory.jsonl` 的稳态窗口比较，同步测量步不用于吞吐定案。
+
+[邻域适配](../pointcloud_lab/neighbors.py) 复用 DITR 固定源码 `f66d1dadb82e97ded7750567a043e4783305b01c` 的 `pointops.knn_query`。算子按帧穷举 FP32 欧氏距离，用小堆存候选，不分配整帧距离矩阵。对前 K+1 重算欧氏距离并排序，靠近并列时用原 cKDTree 消歧。验证时逐次要求距离和索引相同，再比同帧损失及梯度。诊断命令 `--neighbor-steps 1` 做同帧验证和计时，`20` 测同帧重复前后向稳态。跨帧端到端吞吐还需实际批次和 H800 回执。即使单帧过关，当前训练和评测仍固定 SciPy。
+
+### r03 离线预检和常规真实冒烟
+
+在独立检出中执行。`--preview` 不查询 GPU，附 `--paths` 可以检查配置的资源路径。正式冒烟可切换 `--frame-index`。B34 要有有效标签边界，PMM 要有合法教师参考且至少一个点失去原有证据，传播要有合格目标。先运行项目已有的 NATTEN、CARAFE 与 C0 预检。可选后端的真实运算验证仍需 CUDA。
+
+```bash
+plan=configs/training/research_model_r02.json
+paths=configs/paths.local.json
+python -m pointcloud_lab.campaign --plan "$plan" --preview --preview-details
+for method in b9_fresh_lidar ptv3_b33_absolute ptv3_b33_relative ptv3_b34_boundary \
+  control b1_grid_2x_linear b1_anchorup_l14_official b3_freqfusion_pair_control \
+  b3_official_freqfusion b3_freqfusion_projection_guard autonomy_c_pmm_zero autonomy_c_pmm \
+  autonomy_c_prop_off autonomy_c_prop_fixed autonomy_c_prop_reliable; do
+  python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol "$plan" --method "$method" --preview
+done
+python -m scripts.check_research_upsamplers anchorup --paths "$paths"
+python -m scripts.check_research_upsamplers freqfusion --paths "$paths"
+python -m pointcloud_lab.point_lineage --paths "$paths"
+```
+
+前序 Phase 4 正常结束后，获批的任一方法使用以下命令，并为每次执行选择新输出目录。
+
+```bash
+prior=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+runbase=/home/jovyan/zzx/pointcloud/runs
+method=b1_anchorup_l14_official
+python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol "$plan" --paths "$paths" \
+  --method "$method" --gpu 0 --frame-index 0 --after "$prior" --out "$runbase/r03_smoke_$method"
+```
+
+### r03 获批的独立维护窗口
+
+在同一独立检出、同一 shell 环境中使用以下命令。先获批排空，再获批执行所选命令。排空用空评测清单，当前任务自然结束。独立入口同时验证当前和归档回执、控制器退出、队列 SHA 以及本次 GPU 空闲。单卡冒烟可分别运行于 GPU 0 和 GPU 1。短训或数值队列对两卡统一准入，再给每卡最多一个任务。`maintenance_execution.json` 保存独立结果和准入证明。正常队列仍用 `--after` 等前序终态。
+
+```bash
+phase4=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+runbase=/home/jovyan/zzx/pointcloud/runs
+mid=r03-research-01
+python -u -m pointcloud_lab.maintenance --run "$phase4" drain --id "$mid" --authorize
+auth=(--maintenance-run "$phase4" --maintenance-id "$mid" --authorize-maintenance)
+
+# 单帧邻域、梯度验证，GPU 0。另一个终端可同时用 GPU 1、不同输出目录运行 B33。
+python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol "$plan" --paths "$paths" \
+  --method ptv3_b34_boundary --gpu 0 --frame-index 0 --neighbor-steps 1 "${auth[@]}" \
+  --out "$runbase/r03_b34_neighbor_parity"
+python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol "$plan" --paths "$paths" \
+  --method ptv3_b33_relative --gpu 1 --frame-index 0 "${auth[@]}" --out "$runbase/r03_b33_relative_smoke"
+
+# 相同真实帧稳态邻域诊断，必要时更换 --frame-index。
+python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol "$plan" --paths "$paths" \
+  --method ptv3_b34_boundary --gpu 0 --frame-index 0 --neighbor-steps 20 "${auth[@]}" \
+  --out "$runbase/r03_b34_neighbor_steady"
+
+# 传播真实帧候选诊断，可靠臂可替换为 autonomy_c_prop_reliable。
+python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol "$plan" --paths "$paths" \
+  --method autonomy_c_prop_fixed --gpu 1 --frame-index 0 --neighbor-steps 20 "${auth[@]}" \
+  --out "$runbase/r03_prop_fixed_neighbor_steady"
+
+# 已登记的 B25 数值诊断。此例选 valid_pool 配对，省略 --method 展开全部五项。
+python -u -m pointcloud_lab.campaign --paths "$paths" --plan configs/training/phase5_heterogeneous_suite.json \
+  --group STAGE1-DIAG-05 --method valid_pool "${auth[@]}" --out "$runbase/r03_max_numeric"
+# 已登记的无效视觉数值诊断，全部十项。
+python -u -m pointcloud_lab.campaign --paths "$paths" --plan configs/training/phase5_heterogeneous_suite.json \
+  --group STAGE1-DIAG-05-VISUAL "${auth[@]}" --out "$runbase/r03_visual_numeric"
+# 两轮纯点匹配短训。正式队列登记前检查完整验证点集。
+screen="$runbase/r03_ptv3_detail_boundary_screen"
+python -u -m pointcloud_lab.campaign --paths "$paths" --plan "$plan" \
+  --group EXP-R02-B33-PTV3 --group EXP-R02-B34-PTV3 "${auth[@]}" --out "$screen"
+# 原控制器中断且其子进程已结束时，用同一授权恢复已登记的短训队列。
+python -u -m pointcloud_lab.campaign --resume "${auth[@]}" --out "$screen"
+
+# 独立任务终态后，收到用户明确的恢复批准再执行两条。
+python -u -m pointcloud_lab.maintenance --run "$phase4" release --id "$mid" --authorize
+bash scripts/resume_campaign.sh "$phase4"
+```
+
+## r02 实际网络与执行入口
+
+r02 分支 `codex/research-model-dev-r02` 以 Draft PR #1 复核补丁 `bb47f391d0d59e12a7edb88500de66646e0b5a58` 为父基准。PR #1 审完再把 r02 的评审目标切到更新后的 main。统一训练入口为 `pointcloud_lab.train`，评测为 `pointcloud_lab.evaluate`，使用 [r02 计划](../configs/training/research_model_r02.json) 及已有 Batch 6、seed 20261101、两轮协议。真实 CUDA 和正式充分训练另行审核。
+
+| 组 | 本轮实际接入和直接对照 | 资格 |
+|---|---|---|
+| `EXP-R02-B34-PTV3` | 随机纯 PTv3 对照 `b9_fresh_lidar`。同一基底仅加入 0.1 倍边界对比损失。用原 `exact_neighbors` 在各原始 LiDAR 帧内查询，过滤忽略标签和自身，推理关闭边界损失。报告固定原点 mIoU 和边界支持。 [独立纯点入口](../pointcloud_lab/phase4_multimodal.py) · [损失](../pointcloud_lab/unimodal.py) | E。首次真实 CUDA/AMP 前后向及 CPU 往返成本待验。 |
+| `EXP-R02-B33-PTV3` | 在同一纯 PTv3 解码特征及原语义头之间，分别加入绝对 XYZ/50 或原始帧内 0.5 m 网格相对质心偏移，两臂使用等容量 `ContinuousDetail` 和相同强度字段。比较 `b9_fresh_lidar` 及两种点坐标定义。B33/B34 单独训练。 [独立纯点入口](../pointcloud_lab/phase4_multimodal.py) | E。真实 GridSample、原点 inverse、逐类和距离分层待验。 |
+| `EXP-R02-C33-ANCHORUP` | 原始 DITR `control`、2× 双线性 `b1_grid_2x_linear` 与冻结作者 AnchorUp。固定 DINOv2-L、378×672 输入、14 px patch、点网络、投影坐标和 decoder 注入位置。后两臂都输出 54×96 网格，赋值步幅 7 px。 [作者加载与特征接口](../pointcloud_lab/anchorup.py) · [作者发布](https://github.com/KotaroHorikawa/AnchorUp/releases/tag/weights) | D。作者源码、Apache-2.0 许可证、d128 bilinear 25k 发布权重及严格加载（NATTEN 形状替身）已核。真实 NATTEN ABI、1024 通道内核、DINOv2-L 特征分布与有效收益待验。 |
+| `EXP-R02-B3-PROJECTION` | 保留原低通 `b3_alpf`、高通 `b3_ahpf`、Haar `b3_haar_wavelet`、项目代理 `b3_freq_fusion` 和作者 `b3_official_freqfusion` 的历史身份。新方法只加光轴深度保护。在相同 2× 网格的投影深度邻域检测远近跳变，衰减作者 FreqFusion 残差并保留双线性底座。另保留同投影与双路结构的 `b3_freqfusion_pair_control`。 [数据与实现](../pointcloud_lab/phase4_data.py) · [恢复和深度门](../pointcloud_lab/image_branch.py) · [作者实现](https://github.com/Linwei-Chen/FreqFusion) | D。作者 Torch CARAFE 回退与项目深度门已在 CPU 验，正式路径要求编译 MMCV CARAFE。 |
+| `EXP-R02-C36-PMM` | 两个等容量 Plan C 缺图臂从同一个通过血缘校验的纯点 C0 开始，复用相同随机缺图。固定冻结 DINO 全输入教师只在训练提供停止梯度的视觉目标。学生预测头只读点云解码特征，只在合法完整参考可见且学生图像不可见的位置使用余弦损失，系数 0 与 0.1 配对。评测移除教师和预测头计算，纯点兜底继续使用同一语义头。 [逻辑与计算](../pointcloud_lab/autonomous.py) · [父权重校验](../pointcloud_lab/point_lineage.py) · [FuseAdapt 原文](https://arxiv.org/abs/2610.21779) | D / E。代码和 CPU 恢复、缺图隔离已过。正式执行需要真实匹配 C0 回执。项目点域目标为 PMM 适配。 |
+| `EXP-R02-HET-VISPROP` | 在等容量视觉投影和 Plan C 残差头上配无传播、固定四近邻 2 m 传播和可靠传播。可靠臂额外限径向差 ≤0.75 m 及点特征余弦 ≥0.5。只从有有效投影的原始点发送视觉特征，保持独立几何特征和逐帧隔离。训练用固定前视，评测用原生六路、只前视、全缺图以及 STF 原生左路共同九类。KITTI 原生 19 类独立配对。 [视觉传播](../pointcloud_lab/propagation.py) · [原生 KITTI](../pointcloud_lab/semantic_kitti_benchmark.py) | E。CPU 验证远距、几何断层、语义冲突、跨帧和全缺图。真实边界误传和跨库评测待验。 |
+
+两个点云组共用同一随机纯 PTv3 控制。两个图像组共用同一 DITR 控制。计划离线展开为 15 个训练和 36 个评测节点，其中 10 个训练臂和 27 个评测节点属于本轮新增方法，其余为共享或竞争控制。已有匹配产物以初始化、实际配置、有效更新、评测条件和点序查重。KITTI 原生 train/eval 使用如下独立 CLI，在上述计数之外。各组训练滚动记录 `model_resume.pth`，评测严格载入该训练的 `model_last.pth`。
+
+```bash
+plan=configs/training/research_model_r02.json
+python -m pointcloud_lab.campaign --plan "$plan" --preview --preview-details
+python -m pointcloud_lab.campaign --plan "$plan" --group EXP-R02-B34-PTV3 --preview --preview-details
+python -m scripts.check_research_upsamplers anchorup --paths configs/paths.local.json
+python -m scripts.check_research_upsamplers freqfusion --paths configs/paths.local.json
+python -m pointcloud_lab.semantic_kitti_benchmark train --mode ditr --treatment autonomy_c_prop_reliable --epochs 2 --batch-size 6 --preview
+```
+
+获批执行时，调用 `bash scripts/start_campaign.sh <新运行ID> --plan "$plan" --group <组ID> --after "$prior"`。`prior` 指经核对的实际前序项目运行。KITTI 原生配对每臂使用同一个合法 `--visual-weight`，`train` 固定 `--epochs 2 --batch-size 6 --treatment <关/固定/可靠方法>` 并传 `--gpu`、`--after`、独立 `--out`，对应 `evaluate` 传同一 `--treatment` 和此臂的 `--weight <训练目录>/model/model_last.pth`。原生 KITTI 使用现有上游训练器，r02 主计划的滚动批级断点合同适用于 nuScenes 训练。
+
+### 实测代价及资源口径
+
+- `exact_neighbors` 继续用 CPU SciPy cKDTree 的精确欧氏 5 邻域，包括查询自身再遮罩。1024 与 4096 点的无并列距离合成样本和密集 Torch CPU `cdist/topk` 索引及距离一致。一轮本机中位时间分别为 cKDTree 6.20 / 26.52 ms，密集 CPU 40.18 / 586.89 ms。5 万及 10 万点的 cKDTree 为 374.20 / 668.50 ms。真实训练会有 GPU→CPU 同步、索引回传及双任务 CPU 争用。CUDA 实现须证明欧氏定义、自身过滤、并列距离、帧和数值精度语义一致。密集 CUDA `cdist` 会产生 N² 距离矩阵，本轮未测也未替换。
+- AnchorUp 作者发布文件 SHA-256 为 `5f0deb4d14bab3088bde642c8649eb2a36b92e6d0d346d2ee4f5d1375441805c`，源码 `8e899109dab1d6f09577b9c81923a34eac4633f2`。用作者模型及真实权重检查了 167,425 参数、1024→1024 通道和 54×96 输出，注意力仅用形状替身。原作者权重训练使用 DINOv3-B/16；迁移到 DINOv2-L 需要真实验证。`anchorup_repo`、`anchorup_commit`、`anchorup_weight` 配在机器私有 paths 文件。
+- FreqFusion 作者探针使用 `3fb0c70637a3c194fb74294d3ce4681958b26241`。原作者频率块 40,946 参数，包含项目 RGB 及特征映射的整个接入模块 141,202 参数。单路合成 1024×27×48 输入的 FP32 2× 输出约 20.25 MiB，36 路同时保留输出约 729 MiB，之外还有中间张量和优化器。CPU 作者回退的无门／有门调制中位约 169／153 ms，仅统计恢复运算，几何门构造另计。这些小样本数字不用于推断加速。H800 需测编译 CARAFE、真投影、峰值显存与完整训练吞吐。
+
 2026-12-03 r01 以 `3efd466a7484d3016c9fdb203aed752daebd48bb` 为开发基准。新训练固定 Batch 6、共同 seed 20261101，匹配划分、轮数、优化器、学习率策略与预算。真实运行另行审核。获批后优先 GPU 0、1 各执行一项独立实验。 [覆盖报告](CODE_COVERAGE_AUDIT.md) · [实施标准](EXPERIMENT_IMPLEMENTATION_STANDARD.md) · [逐 ID 索引](../records/analyses/experiment_code_coverage.csv)
 
 ## r01 实施顺序

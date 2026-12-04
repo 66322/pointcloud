@@ -394,10 +394,12 @@ def queue_summary(job, result):
 
 
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
-                  managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None):
+                  managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None, lock_fds=(),
+                  pause_shared_errors=False, priority=None):
     command_builder = command_builder or job_command
     reporter = reporter or write_reports
     draining = drain_evals is not None
+    paused = False
     by_id, active = {job["id"]: job for job in jobs}, {}
     for job in jobs:
         if job["status"] == "running":
@@ -438,7 +440,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     continue
                 if (not draining and isinstance(process, AdoptedProcess) and code != 0 and job["kind"] == "train"
                         and status and status["status"] == "running"
-                        and not job.get("resume_checkpoint")
+                        and (lock_fds or not job.get("resume_checkpoint"))
                         and (Path(job["output"]) / "model" /
                              ("model_resume.pth" if job.get("checkpoint_layout") == "split" else "model_last.pth")).is_file()):
                     job.update(status="pending", resume_checkpoint=True)
@@ -452,12 +454,20 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     del active[gpu]
                     save()
                     continue
+                if (not draining and isinstance(process, AdoptedProcess) and code != 0
+                        and job.get("official_ptv3") in {"author", "scratch"}
+                        and status and status["status"] == "running"):
+                    job.update(status="pending", resume_native_eval=True)
+                    del active[gpu]
+                    save()
+                    continue
                 valid_result = (isinstance(result, dict) and (
                     {"miou_pct", "macc_pct", "oa_pct"}.issubset(result)
                     if job["kind"] in {"eval", "diag_eval"} else "counts" in result
                     if job["kind"] in {"cpu_diag", "gpu_diag"}
                     else "optimizer_updates" in result))
                 if (code == 0 and valid_result and status
+                        and (not job.get("require_coverage_pass") or result.get("verdict") == "passed")
                         and status.get("status") == "completed"):
                     if "seed" in job and job["kind"] == "eval":
                         # Per-class, weather and route evidence stays in each job's summary.
@@ -473,6 +483,14 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                         with log.open(encoding="utf-8", errors="replace") as stream:
                             tail = "".join(deque(stream, maxlen=25)).rstrip()
                     job.update(status="failed", error=f"exit={code}; {tail}")
+                    if pause_shared_errors and (
+                        (status or {}).get("shared_error")
+                        or any(message in tail.lower() for message in
+                               ("no space left on device", "found no nvidia driver",
+                                "cuda driver version is insufficient"))
+                    ):
+                        paused = True
+                        job["shared_error"] = True
                     print(f"FAILED {job['id']}: independent tasks will continue; {log}", flush=True)
                 if draining and isinstance(process, AdoptedProcess):
                     job.update(ended_at=status.get("ended_at") or timestamp(), exit_code=None,
@@ -488,6 +506,11 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     save()
             if draining and not active and all(by_id[key]["status"] in TERMINAL for key in drain_evals):
                 return "maintenance_paused"
+            if paused:
+                if not active:
+                    return "paused_shared_error"
+                time.sleep(poll_seconds)
+                continue
             for gpu in ("cpu", "0", "1"):
                 if gpu in active:
                     continue
@@ -496,10 +519,12 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     slots = max(1, int(cores) - int(isinstance(shared_cpu, dict)))
                     if len(active) >= slots:
                         continue
-                ready = next((job for job in jobs if job["status"] == "pending"
-                              and (not draining or job["id"] in drain_evals)
-                              and (job["kind"] == "cpu_diag") == (gpu == "cpu")
-                              and dependency_state(job, by_id) == "ready"), None)
+                eligible = (job for job in jobs if job["status"] == "pending"
+                            and (not draining or job["id"] in drain_evals)
+                            and (job["kind"] == "cpu_diag") == (gpu == "cpu")
+                            and job.get("gpu_affinity", gpu) == gpu
+                            and dependency_state(job, by_id) == "ready")
+                ready = min(eligible, key=priority, default=None) if priority else next(eligible, None)
                 if ready is None:
                     continue
                 if draining and Path(ready["output"]).exists():
@@ -541,10 +566,18 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 append = managed_resources or ready.get("resume_checkpoint") or ready.get("resume_temporal")
                 stream = Path(ready["log"]).open("a" if append else "w", encoding="utf-8")
                 try:
-                    env = {"env": dict(os.environ, CUDA_VISIBLE_DEVICES="")} if gpu == "cpu" else {}
+                    env = dict(os.environ, CUDA_VISIBLE_DEVICES="") if gpu == "cpu" else dict(os.environ)
+                    if lock_fds:
+                        from .research_window import supervised_command
+
+                        launch_command, env = supervised_command(command, lock_fds, env)
+                    else:
+                        launch_command = command
                     launch_options = dict(cwd=output / "code", stdout=stream, stderr=subprocess.STDOUT,
-                                          stdin=subprocess.DEVNULL, **env)
-                    with launch_gate(command, managed_resources or draining, launch_options) as (process, release):
+                                          stdin=subprocess.DEVNULL, env=env)
+                    gate_options = {"lock_fds": lock_fds} if lock_fds else {}
+                    with launch_gate(launch_command, managed_resources or draining or bool(lock_fds), launch_options,
+                                     **gate_options) as (process, release):
                         ready.update(status="running", pid=process.pid, started_at=timestamp(), command=command)
                         if managed_resources or draining:
                             from .queue_resources import proc_identity
@@ -581,7 +614,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
 
 
 @contextmanager
-def launch_gate(command, enabled, options):
+def launch_gate(command, enabled, options, *, lock_fds=()):
     if not enabled or sys.platform != "linux":
         yield subprocess.Popen(command, **options), lambda: None
         return
@@ -599,7 +632,7 @@ def launch_gate(command, enabled, options):
                                          "BLIS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")})
         options.update(env=env)
         child = subprocess.Popen([sys.executable, "-c", gate, str(read_fd), *command],
-                                 pass_fds=(read_fd,), **options)
+                                 pass_fds=(read_fd, *lock_fds), **options)
         yield child, lambda: os.write(write_fd, b"1")
     finally:
         os.close(read_fd)
@@ -630,10 +663,13 @@ def wait_for_prior(prior, output, poll_seconds=15):
 
 
 def main():
+    from .research_window import add_arguments, request
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paths", default="configs/paths.local.json")
     parser.add_argument("--plan", default="configs/training/multi_route_queue.json")
     parser.add_argument("--after", help="Wait for this existing batch; reuse completed same-budget work")
+    add_arguments(parser)
     parser.add_argument("--out")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--restart-paused", action="store_true",
@@ -646,6 +682,12 @@ def main():
     parser.add_argument("--with-stf", action="store_true", help="Include external single-camera weather validation")
     parser.add_argument("--group", action="append", default=[], help="Select a registered Phase 4 suite stage")
     parser.add_argument("--method", help="Run one Phase 4 candidate and its registered controls")
+    parser.add_argument("--diagnostic-job", action="append", default=[],
+                        help="Select an exact first-update job ID from an explicit numeric diagnostic group")
+    parser.add_argument("--official-ptv3", type=Path, help="Pinned native Pointcept inputs for an authorized window")
+    parser.add_argument("--continuous", action="store_true", help="Pause new dispatch on a shared execution failure")
+    parser.add_argument("--hold-unqualified-visual", action="store_true",
+                        help="Hold registered visual-risk IDs when resuming the frozen Phase 4")
     parser.add_argument("--retention-review", help="Reviewed Phase 4 training artifact decisions")
     parser.add_argument("--workers", type=int, help="Requested DataLoader workers for a new Phase 5 suite")
     parser.add_argument("--prefetch-factor", type=int, help="Requested prefetch per worker for a new Phase 5 suite")
@@ -662,9 +704,12 @@ def main():
         if args.restart_paused and not args.resume:
             parser.error("--restart-paused requires --resume")
         return run(args, plan)
-    if (args.group or args.method or args.retention_review or args.restart_paused
+    if request(args):
+        parser.error("Independent maintenance execution requires an approved research suite")
+    if (args.group or args.method or args.diagnostic_job or args.official_ptv3 or args.continuous
+            or args.hold_unqualified_visual or args.retention_review or args.restart_paused
             or args.workers is not None or args.prefetch_factor is not None or args.archive_paired_predictions):
-        parser.error("--group/--method require a phase4_suite_v1 plan")
+        parser.error("Stage and diagnostic job selection require a phase4_suite_v1 plan")
     if plan.get("schema") == "proposal_v1":
         from .proposal_queue import run
         return run(args)

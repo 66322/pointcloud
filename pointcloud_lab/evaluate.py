@@ -365,8 +365,13 @@ def main():
                             condition_adapter = EvaluationAssignment(None, args.camera_count, args.pixel_shift_x)
                         else:
                             condition_adapter = None
+                        trained_extract = evaluated_extract
+                        if trained["method"] == "control" and args.propagation_strata:
+                            from .phase4_hooks import audit_original_visual_grid
+
+                            trained_extract = audit_original_visual_grid(model.backbone.img_enc, evaluated_extract or extract)
                         install_treatment(model, original, trained["method"], trained["protocol"],
-                                          extract=evaluated_extract, assign=assign, resources=paths, reloading=True)
+                                          extract=trained_extract, assign=assign, resources=paths, reloading=True)
                         load_full_state(model, paths["weight"])
                         if (phase4 and not point_only and not args.het_condition) or condition_adapter is not None:
                             from .eval_conditions import EvaluationAssignment
@@ -625,6 +630,9 @@ def main():
                 dino_calls += 1
 
             autonomous = bool(trained and trained["method"].startswith("autonomy_"))
+            from .phase4_methods import AUTONOMOUS_PROPAGATION
+
+            visual_propagation = bool(trained and trained["method"] in AUTONOMOUS_PROPAGATION)
             timing = None
             if args.autonomous_profile:
                 from .autonomous import AutonomousTiming
@@ -638,12 +646,15 @@ def main():
                 prediction_dir = output / "result" if args.archive_paired_predictions else None
                 if prediction_dir is not None:
                     prediction_dir.mkdir()
+                pre_propagation = bool(args.propagation_strata and trained and (
+                    trained["method"] in AUTONOMOUS_PROPAGATION or trained["method"].startswith(("b31_", "b37_"))))
                 result = stream_nuscenes(tester, paths, tokens, args.het_condition,
                                          propagation_strata=args.propagation_strata, prediction_dir=prediction_dir,
                                          instance_strata=args.instance_strata,
-                                         point_reference=bool(autonomous and hasattr(base, "lab_visual_audit")),
-                                         pre_propagation=bool(args.propagation_strata and trained
-                                                              and trained["method"].startswith(("b31_", "b37_"))))
+                                         point_reference=bool(autonomous and hasattr(base, "lab_visual_audit")
+                                                              and not pre_propagation),
+                                         pre_propagation=pre_propagation,
+                                         visual_propagation=visual_propagation and pre_propagation)
                 base = tester.model.module if hasattr(tester.model, "module") else tester.model
                 stats = getattr(getattr(base, "lab_phase4", None), "statistics", None)
                 if stats is not None:
@@ -652,7 +663,8 @@ def main():
             elif external:
                 from .proposal_metrics import stream_semanticstf
 
-                result = stream_semanticstf(tester, paths["semanticstf_root"], tokens)
+                result = stream_semanticstf(tester, paths["semanticstf_root"], tokens,
+                                            visual_propagation=visual_propagation)
             elif camera_calibration:
                 from .proposal_metrics import stream_extrinsic_scores
 
@@ -667,8 +679,9 @@ def main():
             if autonomous:
                 result["dino_encoder_calls"] = dino_calls
                 if (visual := getattr(base, "lab_visual_audit", None)) is not None:
-                    count = visual["projection_pairs"]
-                    result["visual_queries"] = dict(visual, projection_pairs=int(count) if count is not None else 0)
+                    result["visual_queries"] = {key: int(count) if count is not None else 0 for key, count in visual.items()}
+                    if "propagated_points" in visual:
+                        result["visual_queries"]["points_counted_over_evaluation_fragments"] = True
                 if args.het_condition == "none" and hasattr(base, "lab_visual_audit") and dino_calls:
                     raise RuntimeError("Missing-image architecture must reach its independent point path")
                 if counter is not None:
@@ -690,6 +703,8 @@ def main():
             if hasattr(encoder, "lab_layer_audit"):
                 audit["visual_layers_last_extraction"] = encoder.lab_layer_audit
                 write_json(output / "model_audit.json", audit)
+            if recovery := getattr(encoder, "lab_recovery_audit", None):
+                result["visual_feature_recovery"] = {"samples": recovery, "max_sampled_forwards": 5}
             write_json(output / "runtime.json", {"wall_seconds": time.perf_counter() - started,
                                                   "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
                                                   "loader": tester.test_loader.stats(),

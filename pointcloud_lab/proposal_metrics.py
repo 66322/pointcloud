@@ -29,7 +29,7 @@ def describe(cm, classes, names=CLASS_NAMES):
                           for k, c in enumerate(ids)}}
 
 
-def semanticstf_metrics(root, tokens, predictions, label_space, *, source):
+def semanticstf_metrics(root, tokens, predictions, label_space, *, source, visual_propagation=False):
     """Score original points with fixed calibrated visibility and true weather."""
     from .het_coverage import fixed_strata
     from .sensor_profile import SEMANTICSTF
@@ -44,10 +44,14 @@ def semanticstf_metrics(root, tokens, predictions, label_space, *, source):
     classes = range(len(names)) if label_space == "native19" else sorted(semanticstf.COMMON.values())
     groups = defaultdict(lambda: np.zeros((len(names), len(names)), dtype=np.int64))
     frame_counts, point_counts = Counter(), Counter()
+    if visual_propagation:
+        from .het_coverage import PropagationEvaluation, add_semantic_boundary_strata
+
+        propagation = PropagationEvaluation(names)
     for token, row in zip_longest(tokens, predictions):
         if token is None or row is None or row[0] != token:
             raise ValueError("SemanticSTF metrics require each requested frame in manifest order")
-        _, pred, original_target = row
+        _, pred, original_target, *audit = row
         xyz, raw, visible = semanticstf.frame_geometry(root, token, cameras, hw)
         target = semanticstf.train_labels(raw, label_space)
         if (original_target is not None and not np.array_equal(original_target, target)) or pred.shape != target.shape:
@@ -57,6 +61,11 @@ def semanticstf_metrics(root, tokens, predictions, label_space, *, source):
         strata = fixed_strata(xyz, cameras, camera, visible[:, None], SEMANTICSTF.cameras)
         strata = {k: mask for k, mask in strata.items() if k.startswith(("range_", "azimuth_"))}
         strata.update(visible=visible, invisible=~visible)
+        if visual_propagation:
+            before, after, support = audit
+            diagnostic_strata = {"all": np.ones(len(target), dtype=bool), **strata}
+            add_semantic_boundary_strata(diagnostic_strata, xyz, visible[:, None], target)
+            propagation.add(before, after, target, support, diagnostic_strata)
         matrices = [("all", cm, len(target)), (weather[token], cm, len(target))]
         for key, mask in strata.items():
             segment = confusion(pred[mask], target[mask], len(names))
@@ -69,16 +78,26 @@ def semanticstf_metrics(root, tokens, predictions, label_space, *, source):
     results = {key: dict(describe(cm, classes, names), frames=frame_counts[key], points=point_counts[key],
                          confusion=cm.tolist()) for key, cm in groups.items()}
     return {**results.pop("all"), "groups": results, "scope": f"SemanticSTF {label_space} val",
+            **({"pre_post_propagation": propagation.result()} if visual_propagation else {}),
             "weather_source": "SemanticSTF val manifest", "reference": "fixed rectified left-camera projection",
             "history_used": False, "source": source}
 
 
-def stream_semanticstf(tester, root, tokens):
+def stream_semanticstf(tester, root, tokens, *, visual_propagation=False):
     from .calibration import original_point_scores
 
-    predictions = ((token, probabilities.argmax(-1).cpu().numpy(), labels)
-                   for _, token, probabilities, labels in original_point_scores(tester))
-    return semanticstf_metrics(root, tokens, predictions, "common9", source="streamed original-point TTA metrics")
+    def predictions():
+        for _, token, probabilities, labels, *audit in original_point_scores(
+                tester, pre_propagation=visual_propagation, propagation_support=visual_propagation):
+            pred = probabilities.argmax(-1).cpu().numpy()
+            if visual_propagation:
+                prior, support = audit
+                yield token, pred, labels, prior.cpu().numpy(), probabilities.cpu().numpy(), support
+            else:
+                yield token, pred, labels
+
+    return semanticstf_metrics(root, tokens, predictions(), "common9", source="streamed original-point TTA metrics",
+                               visual_propagation=visual_propagation)
 
 
 def stream_extrinsic_scores(tester, paths, tokens):

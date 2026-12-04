@@ -166,7 +166,8 @@ class DispatchTests(unittest.TestCase):
                     campaign.main()
                 self.assertFalse(output.exists())
                 with patch.object(sys, "argv", [*argv, "--after", str(prior)]), \
-                        patch.object(phase4_campaign, "load_infos", return_value=[{"lidar_token": "one"}]), \
+                        patch.object(phase4_campaign, "load_infos", return_value=[
+                            {"lidar_token": str(i)} for i in range(phase4_campaign.NUSCENES_VALIDATION_FRAMES)]), \
                         patch.object(campaign, "controller_lock", return_value=nullcontext()), \
                         patch.object(campaign, "project_gpu_lock", return_value=nullcontext()) as lock, \
                         patch.object(campaign, "wait_for_prior") as wait, \

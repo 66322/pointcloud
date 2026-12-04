@@ -46,6 +46,8 @@ python -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
 
 ## P1　独立纯点云
 
+复现作者公开 PTv3 基线时走 [Pointcept 官方独立方案](PTV3_OFFICIAL_PARITY_AUDIT.md#官方复现执行方案)，用官方全局 Batch 12 和十组 TTA。本节的纯 PTv3/LitePT 继续作为项目内机制对照。
+
 ### 2 Epoch 初筛
 
 - **目的**为验证真实流水线、端到端权重血缘和原点分割评测。首轮单独预览 `STAGE2-PT-01 --method b9_fresh_lidar`，只有 1 训、1 评。若官方 LitePT-S 固定源码、扩展 ABI 及真实算子预检都已就绪，可改为 `--method autonomy_lite_only`，自动加入 PTv3 直接对照。两臂都是随机初始化，只换点主干。
