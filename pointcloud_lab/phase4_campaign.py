@@ -393,6 +393,10 @@ def het_training_jobs(stage, spec, output, variants, index, *, propagation_strat
 
 
 def command(job, output, by_id, frames):
+    if job.get("official_ptv3"):
+        from . import official_ptv3
+
+        return official_ptv3.command(job, output, by_id)
     if "diagnostic" in job:
         return diagnostic_campaign.command(job, output, by_id)
     if "het_condition" in job:
@@ -467,8 +471,17 @@ def report(output, jobs):
     diagnostics = {job["id"]: {"status": job["status"], "output": job["output"],
                                "summary": job.get("summary", {})}
                    for job in jobs if "diagnostic" in job}
+    native = {job["official_ptv3"]: {"status": job["status"], "summary": job.get("summary", {})}
+              for job in jobs if job.get("official_ptv3")}
+    if native:
+        native["comparison"] = {
+            "author_reported_miou_pct": 80.3,
+            "official_weight_miou_pct": native.get("author", {}).get("summary", {}).get("miou_pct"),
+            "scratch_weight_miou_pct": native.get("scratch", {}).get("summary", {}).get("miou_pct"),
+        }
     campaign.atomic_json(output / "summary.json", {"schema": "phase4_suite_v1", "results": rows,
                                                    "diagnostics": diagnostics,
+                                                   **({"official_ptv3": native} if native else {}),
                                                    **({"coverage_curves": coverage_curves} if coverage_curves else {}),
                                                    "status_counts": dict(Counter(j["status"] for j in jobs))})
     proposal_queue.csv_file(output / "comparison.csv", rows)
@@ -495,12 +508,12 @@ def same_runtime_snapshot(output, prior):
     management = {"campaign.py", "phase4_campaign.py", "proposal_queue.py", "diagnostic_campaign.py",
                   "queue_resources.py", "throughput.py", "resource_monitor.py",
                   "artifact_cleanup.py", "export_record.py", "proposal_record.py", "prepare_point_probe.py",
-                  "research_window.py"}
+                  "research_window.py", "continuous_campaign.py", "official_ptv3.py"}
 
     def sources(run):
         directory = run / "code"
         return {p.relative_to(directory) for p in (directory / "pointcloud_lab").rglob("*.py")
-                if p.name not in management}
+                if p.name not in management and "_frozen_visual" not in p.relative_to(directory).parts}
 
     current = sources(output)
     comparison = Path("configs/experiments/default_assignment.json")
@@ -719,8 +732,13 @@ def reuse_registered(output, preferred, jobs, paths, tokens, runs):
     prior = [Path(preferred)] if preferred else []
     for registry in dict.fromkeys((runs.resolve(), output.parent.resolve())):
         if registry.is_dir():
-            prior.extend(sorted(item for item in registry.iterdir()
-                                if item.is_dir() and not item.is_symlink() and item != output and item not in prior))
+            for item in sorted(registry.iterdir()):
+                if not item.is_dir() or item.is_symlink():
+                    continue
+                candidates = [item]
+                if (item / "sequence.json").is_file():
+                    candidates.extend(item / f"{item.name}_{stage}" for stage in ("window", "phase5"))
+                prior.extend(path for path in candidates if not path.is_symlink() and path != output and path not in prior)
     terminal = []
     for item in prior:
         state = campaign.optional_json(item / "status.json")
@@ -747,6 +765,43 @@ def select_diagnostic_jobs(jobs, groups, identifiers):
     return matched
 
 
+def continuous_diagnostics(jobs):
+    # The operator reported CUDA verification for the two current pooling arms.
+    skipped = {"STAGE1-DIAG-05__valid_pool", "STAGE1-DIAG-05__valid_both"}
+    pilots = {"STAGE1-DIAG-05__control", "STAGE1-DIAG-05-VISUAL__b12_dynamic_current"}
+    selected = [job for job in jobs if job["id"] not in skipped]
+    present = {job["id"] for job in selected} & pilots
+    for job in selected:
+        if job["id"] == "STAGE1-DIAG-05-VISUAL__b12_dynamic_current":
+            job["require_coverage_pass"] = True
+        if job.get("diagnostic") == "first_update" and job["id"] not in pilots:
+            job["dependencies"] = list(dict.fromkeys((*job["dependencies"], *sorted(present))))
+    return selected, sorted(skipped & {job["id"] for job in jobs})
+
+
+def hold_frozen_visual_risks(output, jobs):
+    from scripts.check_visual_risk_queue import risk_ids
+
+    if output.name != "phase4_full_20261130_r01":
+        raise ValueError("The visual risk registry only applies to the registered frozen Phase 4 run")
+    registry = risk_ids()
+    if not registry.keys() <= {job["id"] for job in jobs}:
+        raise ValueError("Frozen Phase 4 identifiers do not match the visual risk registry")
+    for job in jobs:
+        if job["id"] in registry and job["status"] == "pending":
+            job.update(status="blocked", error="Unqualified frozen visual path; use a separate repaired run")
+
+
+def continuation_priority(job):
+    if job.get("official_ptv3"):
+        return 0
+    if job.get("diagnostic") == "first_update":
+        return 1
+    if job["id"].startswith("EXP-L2__") and job["method"] in {"control", "p_reject", "p_prior", "p_imgdepth"}:
+        return 2
+    return 3
+
+
 def run(args, suite):
     from .artifact_cleanup import SERVER_RUNS, finalize_queue
     from .queue_resources import prepare_resume
@@ -759,6 +814,13 @@ def run(args, suite):
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
         raise ValueError("Suite uses its registered seed. Select EXP-B-WEATHER to run SemanticSTF.")
     phase5 = suite.get("shared_cpu_budget", False)
+    continuous = getattr(args, "continuous", False)
+    native_inputs = getattr(args, "official_ptv3", None)
+    hold_visual = getattr(args, "hold_unqualified_visual", False)
+    if native_inputs and (not window or not continuous or args.resume):
+        raise ValueError("Native PTv3 enrollment requires a fresh, explicitly authorized continuous maintenance run")
+    if hold_visual and (not continuous or not args.resume or window):
+        raise ValueError("Frozen visual risk holds require resuming the released Phase 4 queue")
     diagnostic_jobs = getattr(args, "diagnostic_job", ())
     if diagnostic_jobs and args.resume:
         raise ValueError("Resume uses the original diagnostic job selection")
@@ -779,6 +841,8 @@ def run(args, suite):
                                   resources=resources, method=args.method, allow_blocked=True)
         if diagnostic_jobs:
             jobs = select_diagnostic_jobs(jobs, args.group, diagnostic_jobs)
+        if suite.get("continuous_diagnostics"):
+            jobs, _ = continuous_diagnostics(jobs)
         if args.retention_review:
             from .artifact_cleanup import validate_training_review
 
@@ -814,8 +878,27 @@ def run(args, suite):
         protocols, jobs, pending = expand(suite, campaign.ROOT, output, args.group, paths, args.method)
         if diagnostic_jobs:
             jobs = select_diagnostic_jobs(jobs, args.group, diagnostic_jobs)
+        skipped_diagnostics = []
+        if suite.get("continuous_diagnostics"):
+            jobs, skipped_diagnostics = continuous_diagnostics(jobs)
         if window:
             research_window.validate_selection(suite, args.group, jobs, protocols)
+        if native_inputs:
+            from . import official_ptv3
+            from .diagnostic_upstream import audit_upstream
+            from .point_lineage import PARENT
+
+            native = official_ptv3.verify_inputs(read_json(native_inputs))
+            try:
+                audit_upstream(paths)
+            except (OSError, ValueError) as error:
+                pending["strict_ditr_source"] = str(error)
+                for job in jobs:
+                    if job.get("visual_candidate_audit") or (
+                        job["kind"] == "train" and job["method"] in C0_METHODS | {PARENT}
+                    ):
+                        job.update(status="blocked", error=f"Strict DITR source preflight: {error}")
+            jobs = official_ptv3.jobs(output) + jobs
         c0_job = next((job for job in jobs if job["kind"] == "train" and job["method"] in C0_METHODS), None)
         if c0_job:
             paths["c0_source"] = validate_c0(paths, protocols[c0_job["phase"]])
@@ -853,6 +936,8 @@ def run(args, suite):
                      "groups": args.group, "method": args.method, "pending": pending}
         if diagnostic_jobs:
             selection["diagnostic_jobs"] = diagnostic_jobs
+        if skipped_diagnostics:
+            selection["operator_verified_cuda_skips"] = skipped_diagnostics
         if window:
             selection["maintenance"] = window
         from .artifact_cleanup import validate_training_review
@@ -874,6 +959,8 @@ def run(args, suite):
         for name, payload in (("code/snapshot", provenance), ("plan", suite), ("paths", paths),
                               ("tokens", tokens), ("selection", selection), ("provenance", provenance)):
             write_json(output / (name + ".json"), payload)
+        if native_inputs:
+            write_json(output / "official_ptv3.json", native)
         for name, protocol in protocols.items():
             write_json(output / (name + "_protocol.json"), protocol)
         if requested:
@@ -920,11 +1007,14 @@ def run(args, suite):
                         if resumed:
                             campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                             campaign.atomic_json(output / "resources/pause.json", resumed)
+                    if hold_visual:
+                        hold_frozen_visual_risks(output, jobs)
                     if suite.get("reuse_prior_runs", True) and any(
                             job["status"] == "pending" and
                             (job["kind"] == "train" or job.get("diagnostic") == "het_eval") for job in jobs):
                         prior = window["run"] if window else selection["after"]
-                        reused = reuse_registered(output, prior, jobs, paths, tokens, SERVER_RUNS)
+                        reused = reuse_registered(output, prior, [job for job in jobs if not job.get("official_ptv3")],
+                                                 paths, tokens, SERVER_RUNS)
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                         campaign.atomic_json(output / "reuse.json", reused)
                     campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
@@ -939,6 +1029,8 @@ def run(args, suite):
                         ]))
                     state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report,
                                                    managed_resources=True, shared_cpu=shared_cpu,
+                                                   **({"pause_shared_errors": True, "priority": continuation_priority}
+                                                      if continuous else {}),
                                                    **({"lock_fds": lock_fds} if lock_fds else {}))
                     campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})
                     if receipt is not None:
@@ -946,7 +1038,8 @@ def run(args, suite):
                 active_attempt = False
                 if state in {"completed", "completed_with_failures"}:
                     try:
-                        result = finalize_queue(output, jobs, SERVER_RUNS)
+                        result = finalize_queue(output, jobs, SERVER_RUNS,
+                                                **({"evidence_only": True} if continuous else {}))
                         final = {"status": "completed", **result}
                     except (OSError, ValueError, KeyError) as error:
                         final = {"status": "failed", "error": str(error)}
