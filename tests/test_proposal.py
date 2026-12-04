@@ -270,6 +270,17 @@ class FusionChecks(unittest.TestCase):
         self.assertGreater(head.offset.weight.grad.abs().sum().item(), 0.)
         self.assertIsNone(head.geometry[0].weight.grad)
 
+    def test_metric_local_shrinks_only_where_lidar_support_has_depth_span(self):
+        from pointcloud_lab.proposal_model import local_metric_radius
+
+        depths = torch.full((3, 7), torch.inf)
+        depths[1, 1] = 10.
+        depths[1, 2] = 14.
+        depths[1, 5] = 10.
+        centers = torch.tensor([[1., 1.], [5., 1.], [6., 0.]])
+        radii = local_metric_radius(depths, centers)
+        torch.testing.assert_close(radii, torch.tensor([.3, .5, .5]))
+
     def test_metric_one_camera_and_invalid_depth_use_fallback(self):
         head = ProposalFusion("p_offset_metric", 2, 2, 5).eval()
         data = tensor_batch()
@@ -416,15 +427,18 @@ class SceneEvidenceChecks(unittest.TestCase):
             tester = SimpleNamespace(model=nn.Module())
             protocol = {"condition": "clean", "augmentation": [[]], "upstream_sha": "fixed"}
 
-            def score(pred, order=tokens, labels=(0, 3)):
+            def score(pred, order=tokens, labels=(0, 3), condition="clean"):
                 rows = [(i, token, torch.eye(16)[list(pred)], np.array(labels)) for i, token in enumerate(order)]
                 with patch("pointcloud_lab.calibration.original_point_scores",
                            side_effect=lambda _: (row for row in rows)):
-                    return stream_proposal_scores(tester, paths, tokens, "clean", protocol)
+                    return stream_proposal_scores(tester, paths, tokens, condition, dict(protocol, condition=condition))
 
             _, reference = score((0, 0))
             result, candidate = score((0, 3))
             self.assertEqual(result["labelled_points"], 4)
+            perturbed, _ = score((0, 3), condition="yaw_p3")
+            self.assertEqual(perturbed["projection_displacement"]["common_point_view_pairs"], 4)
+            self.assertGreater(perturbed["projection_displacement"]["mean_px"], 0.)
             paired = paired_scene_summary(reference, candidate, repeats=10, permutations=15)
             self.assertEqual(paired["scope"], "registered_subset")
             self.assertEqual(paired["scenes"], 2)
@@ -469,6 +483,10 @@ class SceneEvidenceChecks(unittest.TestCase):
             self.assertIn("--scene-confusions", args)
             self.assertIn("--metrics-only", args)
         self.assertTrue(all(p["seed"] == 20261101 and p["batch_size"] == 6 for p in protocols.values()))
+        _, combined, pending = expand(spec, ROOT, out, [stage["id"] for stage in spec["stages"]])
+        self.assertFalse(pending)
+        self.assertEqual(sum(job["kind"] == "train" for job in combined), 5)
+        self.assertEqual(sum(job["kind"] == "eval" for job in combined), 28)
 
 
 class ProposalQueueChecks(unittest.TestCase):

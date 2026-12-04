@@ -190,6 +190,7 @@ DIRECT_CONTROLS = {
     "b27_cross_litept_dinov2": "b8_cross_litept_dinov2",
     "p_offset": "p_center",
     "p_offset_metric": "p_offset",
+    "p_offset_metric_local": "p_offset_metric",
     "p_asym_independent": "p_asym",
     "p_calib_aux": "p_center",
     "p_calib_se3": "p_calib_aux",

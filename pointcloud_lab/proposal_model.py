@@ -4,7 +4,8 @@ from types import MethodType
 import torch
 from torch import nn
 from torch.nn import functional as F
-from .training_protocol import CALIBRATION_METHODS, INDEPENDENT_GATE_METHOD, METRIC_OFFSET_METHOD
+from .training_protocol import (ADAPTIVE_METRIC_METHOD, CALIBRATION_METHODS, INDEPENDENT_GATE_METHOD,
+                                METRIC_OFFSET_METHODS)
 
 BIDIRECTIONAL = {"p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", INDEPENDENT_GATE_METHOD}
 QUALITY_GATES = BIDIRECTIONAL | {"p_oneway"}
@@ -13,7 +14,7 @@ NEIGHBORS = {"p_neighbor", "p_prior", "p_distill"}
 PRIOR = {"p_prior", "p_distill"}
 CENTER = {"p_center", *CALIBRATION_METHODS}
 LEARNED_CALIBRATION = {"p_calib_aux", "p_calib_se3"}
-OFFSET_ONLY = {"p_offset", METRIC_OFFSET_METHOD}
+OFFSET_ONLY = {"p_offset", *METRIC_OFFSET_METHODS}
 METRIC_RADIUS_M = .5
 METRIC_RADIUS_BINS_M = (.125, .25, .375, .5, .625, .75)
 
@@ -64,6 +65,18 @@ def depth_buffer(xy, z, valid, h, w):
     pix = (xy[valid] + .5).floor().long()
     ids = pix[:, 1].clamp(0, h - 1) * w + pix[:, 0].clamp(0, w - 1)
     return z.new_full((h * w,), torch.inf).scatter_reduce(0, ids, z[valid], reduce="amin")
+
+
+def local_metric_radius(depths, xy):
+    """Reduce the radius near large front-surface LiDAR depth changes."""
+    grid = depths[None, None]
+    known = grid.isfinite()
+    far = F.max_pool2d(grid.masked_fill(~known, -torch.inf), 3, stride=1, padding=1)[0, 0]
+    near = -F.max_pool2d((-grid).masked_fill(~known, -torch.inf), 3, stride=1, padding=1)[0, 0]
+    pixels = (xy + .5).floor().long()
+    span = (far - near)[pixels[:, 1], pixels[:, 0]]
+    span = torch.where(span.isfinite(), span.clamp_min(0), 0.)
+    return METRIC_RADIUS_M - .25 * span / (1. + span)
 
 
 def view_selection(uv, valid, keep, primary, pose, h, w, allow_neighbors):
@@ -129,7 +142,7 @@ class ProposalFusion(nn.Module):
         for name, module in self.named_children():
             module.requires_grad_(name in active)
 
-    def candidates(self, p, grid, xy, z, depths, neighbor, predicted_depth, *, meters_per_token=None):
+    def candidates(self, p, grid, xy, z, depths, neighbor, predicted_depth, *, meters_per_token=None, radius_m=METRIC_RADIUS_M):
         h, w = grid.shape[-2:]
         if self.method in CENTER:
             samples = xy[:, None]
@@ -138,12 +151,12 @@ class ProposalFusion(nn.Module):
         delta = self.offset(p).float().reshape(-1, 5, 2).tanh()
         # Preserve the center as a valid candidate even near an image boundary.
         delta = torch.cat((torch.zeros_like(delta[:, :1]), delta[:, 1:]), dim=1)
-        if self.method == METRIC_OFFSET_METHOD:
+        if self.method in METRIC_OFFSET_METHODS:
             if meters_per_token is None:
                 raise ValueError("Metric offsets require calibrated camera depth and focal lengths")
             # Normalize the registered horizontal ±1 and vertical ±2 anchors.
             relative = ((self.anchors + delta) / delta.new_tensor([1., 2.])).clamp(-1., 1.)
-            samples = xy[:, None] + relative * (METRIC_RADIUS_M / meters_per_token[:, None])
+            samples = xy[:, None] + relative * (radius_m / meters_per_token[:, None])
         else:
             samples = xy[:, None] + self.anchors + delta
         pix = (samples + .5).floor().long()
@@ -174,7 +187,7 @@ class ProposalFusion(nn.Module):
               intrinsics=None):
         h, w = maps.shape[-2:]
         focal = None
-        if self.method == METRIC_OFFSET_METHOD or intrinsics is not None:
+        if self.method in METRIC_OFFSET_METHODS or intrinsics is not None:
             if intrinsics is None or intrinsics.shape != (len(maps), 3, 3):
                 raise ValueError("Metric offsets require one transformed intrinsic matrix per camera")
             focal = intrinsics.float().diagonal(dim1=-2, dim2=-1)[:, :2].abs()
@@ -211,9 +224,11 @@ class ProposalFusion(nn.Module):
                     depth_losses.append(F.smooth_l1_loss(
                         predicted_depth.flatten()[known].float(), target_depth.clamp_min(.1).log()))
             meters_per_token = None if focal is None else z[idx, camera].float()[:, None] * (patch / focal[camera])
+            radius = (local_metric_radius(depth.reshape(h, w), center)[:, None, None]
+                      if self.method == ADAPTIVE_METRIC_METHOD else METRIC_RADIUS_M)
             samples, weights, visual = self.candidates(
                 p[idx], grid, center, z[idx, camera], depth, neighbor[idx], predicted_depth,
-                meters_per_token=meters_per_token)
+                meters_per_token=meters_per_token, radius_m=radius)
             if meters_per_token is not None and not self.training:
                 self.record_metric_candidates(samples, center, meters_per_token, h, w)
             mass = weights.sum(-1, keepdim=True)
@@ -258,7 +273,8 @@ class ProposalFusion(nn.Module):
         valid = ((pixels >= 0) & (pixels < pixels.new_tensor([width, height]))).all(-1)
         radius = ((samples[:, 1:] - center[:, None]) * meters_per_token[:, None]).norm(dim=-1)
         valid_radius = radius[valid]
-        bins = torch.bucketize(valid_radius, radius.new_tensor(METRIC_RADIUS_BINS_M))
+        # The physical anchor is exactly 0.5 m before fp32 projection roundoff.
+        bins = torch.bucketize(valid_radius, radius.new_tensor(METRIC_RADIUS_BINS_M) + 1e-6)
         histogram = torch.bincount(bins, minlength=len(METRIC_RADIUS_BINS_M) + 1)
         counts = torch.cat((histogram, histogram.new_tensor([radius.numel()]), valid.any(1).sum()[None],
                             histogram.new_tensor([len(radius)])))

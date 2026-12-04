@@ -186,10 +186,10 @@ def main():
                 args.het_condition == "uni_dark_skip" and method != "b15_corrupt_control"):
             raise ValueError("UNI-4 needs a matched completed restoration/control training")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
-    from .training_protocol import METRIC_OFFSET_METHOD
+    from .training_protocol import METRIC_OFFSET_METHODS
 
     camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
-    metric_intrinsics = bool(trained and (trained["method"] == METRIC_OFFSET_METHOD
+    metric_intrinsics = bool(trained and (trained["method"] in METRIC_OFFSET_METHODS
                                          or (args.scene_confusions and trained["method"] == "p_offset")))
     phase4 = bool(trained and trained["method"] in NATIVE_HOOK_METHODS)
     named_route = bool(args.het_condition and trained and trained["method"] in NAMED_ROUTE_METHODS)
@@ -492,7 +492,8 @@ def main():
                     from .semanticstf import build_dataset as build_stf
                     from .common import load_infos
                     source_front = load_infos(paths["info"])[0]["cams"]["CAM_FRONT"]
-                    dataset = build_stf(cfg.data.test, paths["semanticstf_root"], tokens, source_front)
+                    dataset = build_stf(cfg.data.test, paths["semanticstf_root"], tokens, source_front,
+                                        intrinsics=metric_intrinsics)
                 else:
                     dataset, full_infos, cached = build_nuscenes_validation_dataset(
                         build_dataset, cfg.data.test, source_tokens, point_only=point_only,
@@ -698,7 +699,7 @@ def main():
 
                 result = stream_tta_metrics(tester, tokens)
             fusion = getattr(tester.model, "lab_fusion", None)
-            if (camera_calibration or args.scene_confusions) and fusion is not None:
+            if (camera_calibration or args.scene_confusions or metric_intrinsics) and fusion is not None:
                 result["fusion_diagnostics"] = fusion.diagnostics()
             if autonomous:
                 result["dino_encoder_calls"] = dino_calls

@@ -29,6 +29,7 @@ RESEARCH = {**B_RESEARCH, 26: ("F1/EFF", None), 27: ("F2/M/EFF", None),
             34: ("F2/A", None), 35: ("F1/Q/EFF", None), 36: ("T/M", None), 37: ("F1/F2/M", None)}
 ADDITIONAL = {
     "EXP-R03-INDEPENDENT-GATE": "F3/Q/M", "EXP-R03-METRIC-OFFSET": "F3/A",
+    "EXP-R03-METRIC-LOCAL": "F2/F3/A",
     "EXP-D0": "M/HET", "EXP-D2": "A/Q/M", "EXP-D3": "Q/M", "EXP-D4": "M/T/HET",
     "EXP-L1": "HET", "EXP-B-WEATHER": "HET", "EXP-B-OVERLAP": "HET",
     "EXP-HET-P1-B": "F1/F2/F3/A/M/T", "EXP-HET-P1-C": "F2/F3/M",

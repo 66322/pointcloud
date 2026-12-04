@@ -21,6 +21,14 @@
       "tier": "train_2ep",
       "config": "configs/training/r03_metric_offset.json",
       "deps": []
+    },
+    {
+      "id": "EXP-R03-METRIC-LOCAL",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r03_metric_local.json",
+      "deps": [],
+      "default": false
     }
   ]
 }

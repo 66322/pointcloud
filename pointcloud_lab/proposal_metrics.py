@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from .common import load_infos, resolve_raw, select_infos
+from .eval_conditions import ALIGN
 from .metrics import CLASS_NAMES, LEARNING_MAP, confusion
 from .proposal_data import camera_geometry, retained_indices, route_groups
 from . import semanticstf
@@ -148,6 +149,7 @@ class NuScenesPredictionMetrics:
         self.infos = {str(info["lidar_token"]): info for info in select_infos(infos, tokens=tokens)}
         self.sums, self.frame_counts = {}, Counter()
         self.scenes = None
+        self.projection_error = np.zeros(5, dtype=np.float64)
         if scene_protocol is not None:
             from .scene_metrics import SceneConfusions
 
@@ -167,7 +169,17 @@ class NuScenesPredictionMetrics:
         xyz, label = all_xyz[keep], LEARNING_MAP[raw_labels[keep]]
         first = next(iter(info["cams"].values()))
         with Image.open(resolve_raw(raw, first["data_path"])) as im:
-            geom = camera_geometry(xyz, info["cams"], im.size[::-1], self.condition)
+            image_hw = im.size[::-1]
+        geom = camera_geometry(xyz, info["cams"], image_hw, self.condition)
+        if self.scenes is not None and self.condition in ALIGN:
+            nominal = camera_geometry(xyz, info["cams"], image_hw, "clean")
+            active = np.broadcast_to(geom["lab_keep"], geom["image_mask"].shape)
+            before = nominal["image_mask"] & active
+            after = geom["image_mask"] & active
+            shared = before & after
+            residual = np.linalg.norm((geom["image_coord"] - nominal["image_coord"])[shared], axis=-1)
+            self.projection_error += [before.sum(), after.sum(), shared.sum(),
+                                      residual.sum(dtype=np.float64), np.square(residual).sum(dtype=np.float64)]
         groups = route_groups(geom)
         distance = np.linalg.norm(xyz, axis=1)
         groups.update(range_lt20=distance < 20, range_20_40=(distance >= 20) & (distance < 40),
@@ -194,9 +206,19 @@ class NuScenesPredictionMetrics:
         if include_confusion:
             for name, row in result.items():
                 row["confusion"] = self.sums[name].tolist()
-        return {**result.pop("all"), "groups": result,
-                "scope": "nuScenes lidarseg16 val",
-                "source": "original-point confusion counts; absent union contributes zero to fixed-class mIoU"}
+        summary = {**result.pop("all"), "groups": result,
+                   "scope": "nuScenes lidarseg16 val",
+                   "source": "original-point confusion counts; absent union contributes zero to fixed-class mIoU"}
+        if self.scenes is not None and self.condition in ALIGN:
+            before, after, shared, displacement, squared = self.projection_error
+            summary["projection_displacement"] = {
+                "unit": "raw camera pixels on common geometric support",
+                "nominal_point_view_pairs": int(before), "perturbed_point_view_pairs": int(after),
+                "common_point_view_pairs": int(shared),
+                "mean_px": displacement / shared if shared else None,
+                "rmse_px": float(np.sqrt(squared / shared)) if shared else None,
+            }
+        return summary
 
 
 def evaluate_predictions(paths, tokens, predictions, condition):
