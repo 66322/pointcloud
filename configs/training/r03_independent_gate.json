@@ -51,5 +51,6 @@
         "none"
       ]
     }
-  ]
+  ],
+  "scene_confusions": true
 }

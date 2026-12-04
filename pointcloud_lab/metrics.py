@@ -62,3 +62,48 @@ def bootstrap_scene_miou(scene_confusions, repeats=500, seed=20261101):
         cm = arrays[rng.integers(0, len(arrays), len(arrays))].sum(0)
         values.append(scores(cm)["miou_fixed16_pct"])
     return np.percentile(values, [2.5, 97.5]).tolist()
+
+
+def load_scene_confusions(payload, classes=16):
+    """Decode flattened nonnegative integer confusion matrices in scene-ID order."""
+    if not isinstance(payload, dict) or not payload:
+        raise ValueError("Scene confusion matrices are missing")
+    matrices = []
+    for name in sorted(payload):
+        matrix = np.asarray(payload[name])
+        if (matrix.shape != (classes * classes,) or not np.issubdtype(matrix.dtype, np.integer)
+                or (matrix < 0).any()):
+            raise ValueError(f"Invalid confusion matrix for scene {name}")
+        matrices.append(matrix.astype(np.int64).reshape(classes, classes))
+    return np.stack(matrices)
+
+
+def dump_scene_confusions(matrices):
+    return {name: matrix.ravel().tolist() for name, matrix in sorted(matrices.items())}
+
+
+def paired_scene_scenes(reference, candidate, classes=16):
+    if set(reference) != set(candidate) or len(reference) < 2:
+        raise ValueError("Paired results must contain the same scenes and at least two scenes")
+    a, b = (load_scene_confusions(side, classes) for side in (reference, candidate))
+    if not np.array_equal(a.sum(axis=2), b.sum(axis=2)):
+        raise ValueError("Paired scenes have different target support")
+    return a, b
+
+
+def scene_miou_delta(reference, candidate):
+    return scores(candidate)["miou_fixed16_pct"] - scores(reference)["miou_fixed16_pct"]
+
+
+def paired_bootstrap_scene_miou(reference, candidate, repeats=2000, seed=20261101):
+    """Percentile interval from joint resampling of held-out scenes."""
+    a, b = np.asarray(reference), np.asarray(candidate)
+    if (a.shape != b.shape or a.ndim != 3 or a.shape[1] != a.shape[2] or len(a) < 2 or repeats < 1
+            or not np.array_equal(a.sum(axis=2), b.sum(axis=2))):
+        raise ValueError("Bootstrap requires aligned confusion matrices from at least two scenes")
+    rng = np.random.default_rng(seed)
+    values = []
+    for _ in range(repeats):
+        picks = rng.integers(0, len(a), len(a))
+        values.append(scene_miou_delta(a[picks].sum(0), b[picks].sum(0)))
+    return np.percentile(values, [2.5, 97.5]).tolist()

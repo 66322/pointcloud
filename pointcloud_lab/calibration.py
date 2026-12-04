@@ -37,6 +37,8 @@ def original_point_scores(tester, start=0, *, pre_propagation=False, point_refer
 
     with torch.inference_mode():
         for ordinal, pack in enumerate(tester.test_loader if performance is None else frames(), start):
+            if len(pack) != 1:
+                raise ValueError("Original-point TTA requires exactly one source frame per loader batch")
             frame = pack[0]
             name, labels = frame["name"], frame["segment"]
             if performance is not None:

@@ -174,7 +174,7 @@ class ProposalFusion(nn.Module):
               intrinsics=None):
         h, w = maps.shape[-2:]
         focal = None
-        if self.method == METRIC_OFFSET_METHOD:
+        if self.method == METRIC_OFFSET_METHOD or intrinsics is not None:
             if intrinsics is None or intrinsics.shape != (len(maps), 3, 3):
                 raise ValueError("Metric offsets require one transformed intrinsic matrix per camera")
             focal = intrinsics.float().diagonal(dim1=-2, dim2=-1)[:, :2].abs()
@@ -303,7 +303,7 @@ class ProposalFusion(nn.Module):
         starts = [0, *data.get("unmix3d_offset", data["offset"]).tolist()]
         if len(starts) != len(maps) + 1 or starts[-1] != len(p):
             raise ValueError("Source frame offsets do not match image features")
-        intrinsics = data.get("lab_camera_intrinsics") if self.method == METRIC_OFFSET_METHOD else None
+        intrinsics = data.get("lab_camera_intrinsics") if self.method in OFFSET_ONLY else None
         features, missing, losses, calibration_losses = [], [], [], []
         for b, (start, end) in enumerate(zip(starts, starts[1:])):
             s = slice(start, end)

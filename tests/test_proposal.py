@@ -384,6 +384,93 @@ class FusionChecks(unittest.TestCase):
         self.assertTrue(torch.equal(root.eval()(data)["seg_logits"], clone.eval()(data)["seg_logits"]))
 
 
+class SceneEvidenceChecks(unittest.TestCase):
+    def test_stream_compare_and_reject_changed_points_or_scene_coverage(self):
+        from PIL import Image
+        from pointcloud_lab.compare import compare
+        from pointcloud_lab.scene_metrics import SCENE_CONFUSIONS, paired_scene_summary
+        from pointcloud_lab.proposal_metrics import stream_proposal_scores
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            raw = root / 'raw'
+            raw.mkdir()
+            tokens = ["lidar_a", "lidar_b"]
+            samples = [{"token": "sample_" + token, "scene_token": "scene_" + token} for token in tokens]
+            write_json(root / "samples.json", samples)
+            Image.new("RGB", (8, 8)).save(raw / "image.png")
+            camera = {"data_path": "image.png", "sensor2lidar_rotation": np.eye(3),
+                      "sensor2lidar_translation": np.zeros(3), "camera_intrinsics": np.eye(3)}
+            infos = []
+            for token in tokens:
+                points = np.array([[1, 1, 3, .1, 0], [2, 2, 4, .2, 0]], dtype="<f4")
+                points.tofile(raw / (token + ".bin"))
+                np.array([9, 17], dtype=np.uint8).tofile(raw / (token + ".labels"))
+                infos.append({"token": "sample_" + token, "lidar_token": token,
+                              "lidar_path": token + ".bin", "gt_segment_path": token + ".labels",
+                              "cams": {RING[0]: camera}})
+            with (root / "infos.pkl").open("wb") as f:
+                pickle.dump(infos, f)
+            paths = {"data_root": str(root), "info": str(root / "infos.pkl"),
+                     "nuscenes_samples": str(root / "samples.json")}
+            tester = SimpleNamespace(model=nn.Module())
+            protocol = {"condition": "clean", "augmentation": [[]], "upstream_sha": "fixed"}
+
+            def score(pred, order=tokens, labels=(0, 3)):
+                rows = [(i, token, torch.eye(16)[list(pred)], np.array(labels)) for i, token in enumerate(order)]
+                with patch("pointcloud_lab.calibration.original_point_scores",
+                           side_effect=lambda _: (row for row in rows)):
+                    return stream_proposal_scores(tester, paths, tokens, "clean", protocol)
+
+            _, reference = score((0, 0))
+            result, candidate = score((0, 3))
+            self.assertEqual(result["labelled_points"], 4)
+            paired = paired_scene_summary(reference, candidate, repeats=10, permutations=15)
+            self.assertEqual(paired["scope"], "registered_subset")
+            self.assertEqual(paired["scenes"], 2)
+            self.assertEqual(paired["ci95_pp"], [9.375, 9.375])
+            self.assertGreater(paired["permutation_p_two_sided"], 0)
+            for key, value in (("scene_frames", {"mispaired": 2}), ("label_mapping_version", "other"),
+                               ("evaluation", {"condition": "none"})):
+                with self.subTest(field=key), self.assertRaisesRegex(ValueError, key):
+                    paired_scene_summary(reference, dict(candidate, **{key: value}))
+            for order in (tokens[::-1], tokens[:1]):
+                with self.assertRaisesRegex(ValueError, "ordered|order"):
+                    score((0, 3), order)
+            with self.assertRaisesRegex(ValueError, "labels differ"):
+                score((0, 3), labels=(3, 0))
+            points[::-1].copy().tofile(raw / "lidar_b.bin")
+            _, reordered = score((0, 3))
+            with self.assertRaisesRegex(ValueError, "original_points_sha256"):
+                paired_scene_summary(reference, reordered)
+            for name, scene in (("reference", reference), ("candidate", candidate)):
+                folder = root / name
+                folder.mkdir()
+                write_json(folder / "status.json", {"status": "completed"})
+                write_json(folder / SCENE_CONFUSIONS, scene)
+            output = compare(root / "reference", root / "candidate", root / "result", scenes=True)
+            self.assertEqual(read_json(output / "summary.json")["delta_miou_pp"], 9.375)
+
+    def test_r03_preview_registers_controls_and_streamed_evidence(self):
+        from pointcloud_lab.phase4_campaign import command as suite_command, expand
+
+        spec = read_json(ROOT / "configs/training/research_continuation_r03.json")
+        out = ROOT / "runs" / "r03_preview"
+        protocols, jobs, pending = expand(spec, ROOT, out)
+        self.assertFalse(pending)
+        self.assertEqual(len(jobs), 26)
+        by_id = {job["id"]: job for job in jobs}
+        evaluations = [job for job in jobs if job["kind"] == "eval"]
+        self.assertEqual(len(evaluations), 22)
+        for job in evaluations:
+            self.assertEqual(len(job["dependencies"]), 1)
+            self.assertEqual(by_id[job["train_job"]]["method"], job["method"])
+            args = suite_command(dict(job, gpu="0"), out, by_id, 6019)
+            self.assertIn("--scene-confusions", args)
+            self.assertIn("--metrics-only", args)
+        self.assertTrue(all(p["seed"] == 20261101 and p["batch_size"] == 6 for p in protocols.values()))
+
+
 class ProposalQueueChecks(unittest.TestCase):
     def test_campaign_entry_snapshots_jobs_uses_two_cards_and_resumes_once(self):
         from pointcloud_lab.campaign import main

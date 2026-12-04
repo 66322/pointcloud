@@ -135,6 +135,14 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
             config = read_json(root / stage["config"])
             proposal = config.get("schema") == "proposal_v1"
             master = config["protocol"] if proposal else config["screen_protocol"]
+            if proposal and config.get("scene_confusions") and resources is not None:
+                from .common import resolve_raw
+
+                samples = resources.get("nuscenes_samples") or resolve_raw(
+                    resources["data_root"], "v1.0-trainval/sample.json")
+                if not Path(samples).is_file():
+                    pending[stage_id] = "Scene evidence requires nuScenes sample.json"
+                    continue
             if (proposal and suite["seed"] not in config["seeds"]) or (
                     not proposal and master["seed"] != suite["seed"]):
                 raise ValueError(f"{stage_id} has a different screening seed")
@@ -214,9 +222,9 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 spec = {k: v for k, v in protocol.items() if k not in
                         {"id", "methods", "workers", "prefetch_factor", "profile_steps"}}
                 key = json.dumps((item["kind"], item["method"], spec, item.get("condition"),
-                                  item.get("camera_count"), item.get("shift_x")), sort_keys=True)
+                                  item.get("camera_count"), item.get("shift_x"), item.get("scene_confusions")), sort_keys=True)
                 original = item["id"]
-                streamed = item.get("condition") == "stf_val" or (
+                streamed = item.get("metrics_only") or item.get("condition") == "stf_val" or (
                     proposal and master.get("proposal_training") == "se3_calibration") or (
                     not proposal and (stage.get("metrics_only") or item["phase"] in {"robust", "projection"}
                                       or (suite.get("shared_cpu_budget") and not stage.get("requires_dense_predictions"))))
@@ -658,6 +666,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                                  or prov.get("original_point_pred_cache") and (evaluated / "result").is_dir())
                             and prov.get("evaluation_condition") == cond
                             and prov.get("paths", {}).get("weight") == str(source / "model/model_last.pth")
+                            and (not eval_job.get("scene_confusions") or (evaluated / "scene_confusions.json").is_file())
                             and (eval_job.get("metrics_only") or prov.get("dense_prediction_cache", True))
                             and {"miou_pct", "macc_pct", "oa_pct"}.issubset(metrics)):
                         comparable[eval_job["id"]] = (str(evaluated), campaign.queue_summary(eval_job, metrics))

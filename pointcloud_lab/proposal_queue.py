@@ -23,7 +23,7 @@ def schedule(plan, output, seeds=None, with_stf=False):
         raise ValueError("Choose distinct registered training seeds")
     methods = plan["protocol"]["methods"]
     control_method = plan.get("control_method", "control")
-    if set(methods) - set(PROPOSAL_METHODS) or control_method not in methods:
+    if not methods or set(methods) - set(PROPOSAL_METHODS) or methods[0] != control_method:
         raise ValueError("Invalid proposal methods or missing registered control")
     conditions = {method: ["clean"] for method in methods}
     for group in plan["groups"].values():
@@ -59,7 +59,8 @@ def schedule(plan, output, seeds=None, with_stf=False):
             add(train, "train", method, [])
             # A clean result from the first finished model is available while the other GPU trains.
             for cond in conditions[method]:
-                add(f"{phase}_{method}_{cond}", "eval", method, [train], train_job=train, condition=cond)
+                scene = {"scene_confusions": True, "metrics_only": True} if plan.get("scene_confusions") and cond != "stf_val" else {}
+                add(f"{phase}_{method}_{cond}", "eval", method, [train], train_job=train, condition=cond, **scene)
     return protocols, jobs
 
 
@@ -73,6 +74,8 @@ def command(job, output, by_id, frames):
     base = validation_command(output / "paths.json", by_id[job["train_job"]]["output"], output / tokens,
                               job["gpu"], job["output"], count,
                               output / "code/configs/experiments/default_assignment.json")
+    if job.get("scene_confusions"):
+        return base + ["--proposal-condition", cond, "--metrics-only", "--scene-confusions"]
     return base + ["--proposal-condition", cond] + (["--metrics-only"] if job.get("metrics_only") else [])
 
 

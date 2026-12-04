@@ -57,6 +57,8 @@ def main():
                         help="nuScenes train ID of a projected semantic region; can be repeated")
     parser.add_argument("--calibration-samples-per-frame", type=int,
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
+    parser.add_argument("--scene-confusions", action="store_true",
+                        help="Stream matched nuScenes proposal metrics and export scene evidence")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
     parser.add_argument("--het-condition", choices=(*HET_CONDITIONS, *HET_EXTRA_CONDITIONS,
                                                      *UNIMODAL_DARK_CONDITIONS, *COMPETITIVE_SHIFT_X, COMPETITIVE_DARK, "point_only"))
@@ -187,7 +189,8 @@ def main():
     from .training_protocol import METRIC_OFFSET_METHOD
 
     camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
-    metric_intrinsics = bool(trained and trained["method"] == METRIC_OFFSET_METHOD)
+    metric_intrinsics = bool(trained and (trained["method"] == METRIC_OFFSET_METHOD
+                                         or (args.scene_confusions and trained["method"] == "p_offset")))
     phase4 = bool(trained and trained["method"] in NATIVE_HOOK_METHODS)
     named_route = bool(args.het_condition and trained and trained["method"] in NAMED_ROUTE_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
@@ -197,7 +200,11 @@ def main():
         raise ValueError("Phase 5 needs a native fusion checkpoint or a registered point-only checkpoint")
     condition = args.proposal_condition or "clean"
     external = condition == "stf_val"
-    if args.metrics_only and proposal and not external and not camera_calibration:
+    if args.scene_confusions and (not proposal or external or camera_calibration or not args.metrics_only
+                                  or args.het_condition or deploy or args.injection_stages != "all"
+                                  or args.counterfactual or args.feature_audit or args.ordered_memory_config):
+        raise ValueError("Scene evidence requires streamed, nonintervened nuScenes proposal evaluation")
+    if args.metrics_only and proposal and not (external or camera_calibration or args.scene_confusions):
         raise ValueError("nuScenes proposal metrics require its registered routing strata")
     if camera_calibration and external:
         raise ValueError("SE(3) compensation uses registered nuScenes calibration conditions")
@@ -669,6 +676,19 @@ def main():
 
                 result = stream_semanticstf(tester, paths["semanticstf_root"], tokens,
                                             visual_propagation=visual_propagation)
+            elif args.scene_confusions:
+                from .campaign import atomic_json
+                from .proposal_metrics import stream_proposal_scores
+                from .scene_metrics import SCENE_CONFUSIONS
+
+                protocol = {
+                    "condition": evidence_condition, "upstream_sha": upstream["sha"],
+                    "evaluation": "original_point_tta_argmax_v1",
+                    "augmentation": list(cfg.data.test.test_cfg.aug_transform),
+                }
+                result, scenes = stream_proposal_scores(tester, paths, tokens, condition, protocol)
+                atomic_json(output / SCENE_CONFUSIONS, scenes)
+                result.update(scene_evidence=SCENE_CONFUSIONS, scene_evidence_scope=scenes["scope"])
             elif camera_calibration:
                 from .proposal_metrics import stream_extrinsic_scores
 
@@ -678,7 +698,7 @@ def main():
 
                 result = stream_tta_metrics(tester, tokens)
             fusion = getattr(tester.model, "lab_fusion", None)
-            if camera_calibration and fusion is not None:
+            if (camera_calibration or args.scene_confusions) and fusion is not None:
                 result["fusion_diagnostics"] = fusion.diagnostics()
             if autonomous:
                 result["dino_encoder_calls"] = dino_calls

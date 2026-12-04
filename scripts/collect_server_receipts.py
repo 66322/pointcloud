@@ -16,7 +16,7 @@ TERMINAL = {"completed", "reused", "failed", "blocked"}
 ALLOWED = {
     "summary.json", "status.json", "runtime.json", "loader.json",
     "loader_resume.json", "point_source.json", "first_step.json", "first_step_trace.json", "first_update_audit.json", "coverage.json",
-    "confusions.json", "per_class.csv", "coverage_curve.csv",
+    "confusions.json", "scene_confusions.json", "per_class.csv", "coverage_curve.csv",
     "fit.json", "evaluation.json", "memory_protocol.json", "model_audit.json",
     "experiment.json", "protocol.json", "provenance.json",
 }

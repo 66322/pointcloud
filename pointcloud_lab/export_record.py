@@ -9,9 +9,10 @@ from tempfile import TemporaryDirectory
 
 from .common import read_json, write_json
 from .training_protocol import METHODS
+from .scene_metrics import SCENE_CONFUSIONS
 
 ALLOWED = (
-    "status.json", "preflight.json", "summary.json", "confusions.json", "per_class.csv", "stf_tokens.json",
+    "status.json", "preflight.json", "summary.json", "confusions.json", SCENE_CONFUSIONS, "per_class.csv", "stf_tokens.json",
     "report.md", "provenance.json", "model_audit.json", "runtime.json", "tokens.json",
     "comparison.csv", "coverage_curve.csv",
     "smoke_equivalence.json",

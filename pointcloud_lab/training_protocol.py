@@ -2,6 +2,7 @@
 
 from .phase4_methods import (LIDAR_DISTILL_METHODS, BACKBONE_METHODS, BLOCKED_METHODS, NATIVE_HOOK_METHODS, SMALL_UPSAMPLER_CONTROL,
                              SMALL_UPSAMPLING_METHODS)
+from .phase4_methods import DIRECT_CONTROLS
 from .eval_conditions import HET_COVERAGE_LEVELS
 
 METRIC_OFFSET_METHOD = "p_offset_metric"
@@ -53,7 +54,9 @@ def validate_protocol(protocol):
             raise ValueError("Proposal training requires its paired methods")
     elif set(methods).intersection(PROPOSAL_METHODS[1:]):
         raise ValueError("Proposal methods require paired proposal inputs")
-    allowed_control = (methods and (methods[0] == "control"
+    paired_proposal = (protocol.get("proposal_inputs") and len(methods) > 1
+                       and all(DIRECT_CONTROLS.get(method) == methods[0] for method in methods[1:]))
+    allowed_control = (methods and (methods[0] == "control" or paired_proposal
                        or (methods[0] == "b8_cross_ptv3_dinov2" and set(methods) <= BACKBONE_METHODS)
                        or (methods[0] == SMALL_UPSAMPLER_CONTROL and set(methods) <= SMALL_UPSAMPLING_METHODS)
                        or (methods[0] == "b1_grid_2x_linear"
