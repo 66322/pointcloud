@@ -74,6 +74,21 @@ class ResearchAcceptanceTests(unittest.TestCase):
             self.assertEqual(phase4_campaign.reuse_prior(new, prior, [train, evaluate], paths, ["new-token"]), ["train"])
             self.assertEqual((train["output"], evaluate["status"]), (str(source), "pending"))
 
+    def test_maintenance_only_patch_keeps_matching_training_snapshots_reusable(self):
+        with TemporaryDirectory() as tmp:
+            prior, new = (Path(tmp) / label for label in ("prior", "new"))
+            assignment = Path("configs/experiments/default_assignment.json")
+            trainer = Path("pointcloud_lab/train.py")
+            for run in (prior, new):
+                for resource in (trainer, assignment):
+                    dest = run / "code" / resource
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes((campaign.ROOT / resource).read_bytes())
+                (run / "code/pointcloud_lab/research_window.py").write_text(run.name, encoding="utf-8")
+            self.assertTrue(phase4_campaign.same_runtime_snapshot(new, prior))
+            (new / "code" / trainer).write_text("# Different trainer", encoding="utf-8")
+            self.assertFalse(phase4_campaign.same_runtime_snapshot(new, prior))
+
     def test_real_smoke_verifier_observes_zero_initialized_detail_and_boundary_gradients(self):
         for method in sorted(FRESH_SMOKE_METHODS - {"b9_fresh_lidar", "autonomy_lite_only"}):
             with self.subTest(method=method):

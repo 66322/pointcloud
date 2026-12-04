@@ -1,6 +1,6 @@
 """Compose the Phase 4 inventory using the existing campaign controller."""
 from collections import Counter
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 import json
 import os
 from pathlib import Path
@@ -14,6 +14,9 @@ from .eval_conditions import (HET_CONDITIONS, HET_COVERAGE_LEVELS, condition_des
                               local_occlusion_description, proposal_condition_description)
 from .phase4_methods import (LIDAR_DISTILL_METHODS, DIRECT_CONTROLS, EXTERNAL_METHODS, NAMED_ROUTE_METHODS, POINT_ONLY_METHODS,
                              POINT_PROBE_METHODS, TEMPORAL_METHODS, point_probe_runtime_error)
+
+
+NUSCENES_VALIDATION_FRAMES = 6019
 
 
 def missing_het_inputs(stage, paths):
@@ -291,11 +294,15 @@ def het_variants(stage, method, paths, *, spec=None):
                 missing.update({name: "需要真实 nuScenes sample.json" for name in chosen if name in TEMPORAL_METHODS})
         tests = tuple(stage.get("tests", HET_CONDITIONS))
         if "stf_val" in tests and paths is not None:
-            from .semanticstf import validation_tokens
+            stf_root = paths.get("semanticstf_root")
+            if stf_root:
+                from .semanticstf import validation_tokens
 
-            try:
-                validation_tokens(paths.get("semanticstf_root") or "")
-            except (OSError, ValueError):
+                try:
+                    validation_tokens(stf_root)
+                except (OSError, ValueError):
+                    stf_root = None
+            if not stf_root:
                 tests = tuple(condition for condition in tests if condition != "stf_val")
                 missing["stf_val"] = "SemanticSTF 验证名单或根目录未配置"
         for name in chosen:
@@ -394,7 +401,7 @@ def command(job, output, by_id, frames):
         stf = job["het_condition"] == "stf_val"
         args = validation_command(output / "paths.json", by_id[job["train_job"]]["output"],
                                   output / ("stf_tokens.json" if stf else "tokens.json"),
-                                  job["gpu"], job["output"], 250 if stf else 6019,
+                                  job["gpu"], job["output"], 250 if stf else NUSCENES_VALIDATION_FRAMES,
                                   output / "code/configs/experiments/default_assignment.json")
         args += ["--metrics-only", "--proposal-condition" if stf else "--het-condition", job["het_condition"]]
         if job.get("propagation_strata"):
@@ -487,7 +494,8 @@ def same_runtime_snapshot(output, prior):
 
     management = {"campaign.py", "phase4_campaign.py", "proposal_queue.py", "diagnostic_campaign.py",
                   "queue_resources.py", "throughput.py", "resource_monitor.py",
-                  "artifact_cleanup.py", "export_record.py", "proposal_record.py", "prepare_point_probe.py"}
+                  "artifact_cleanup.py", "export_record.py", "proposal_record.py", "prepare_point_probe.py",
+                  "research_window.py"}
 
     def sources(run):
         directory = run / "code"
@@ -810,8 +818,12 @@ def run(args, suite):
                 job["archive_paired_predictions"] = True
         stf_coverage_only = all(job.get("dataset") == "semanticstf" and job["kind"] == "cpu_diag" for job in jobs)
         tokens = [] if stf_coverage_only else [str(row["lidar_token"]) for row in load_infos(paths["info"])]
-        if (expected := suite.get("validation_frames")) is not None and (len(tokens) != expected
-                                                                          or len(set(tokens)) != expected):
+        expected = suite.get("validation_frames")
+        if any(job["kind"] == "eval" and job.get("het_condition") not in (None, "stf_val") for job in jobs):
+            if expected not in (None, NUSCENES_VALIDATION_FRAMES):
+                raise ValueError("Named nuScenes evaluation requires the registered full validation split")
+            expected = NUSCENES_VALIDATION_FRAMES
+        if expected is not None and (len(tokens) != expected or len(set(tokens)) != expected):
             raise ValueError(f"This suite requires {expected} distinct validation frames")
         external = None
         if any(job.get("condition") == "stf_val" for job in jobs):
@@ -867,45 +879,50 @@ def run(args, suite):
             raise RuntimeError("Finish the targeted performance pause before resuming this queue")
         if not window:
             campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
+        active_attempt = not window
         try:
             if selection["after"]:
                 campaign.wait_for_prior(Path(selection["after"]), output)
             with ExitStack() as session:
-                lock_fds, receipt = (), None
+                lock_fds, execution = (), nullcontext()
                 if window:
                     proof, lock_fds = session.enter_context(research_window.admit(window, output))
-                    receipt = session.enter_context(research_window.record_execution(output, proof))
-                    campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
+                    execution = research_window.record_execution(output, proof)
                 elif any(job["kind"] != "cpu_diag" for job in jobs):
                     session.enter_context(campaign.project_gpu_lock(output))
-                if args.resume:
-                    resumed = prepare_resume(output, jobs, args.restart_paused)
-                    if resumed:
+                with execution as receipt:
+                    active_attempt = True
+                    if window:
+                        campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
+                    if args.resume:
+                        resumed = prepare_resume(output, jobs, args.restart_paused)
+                        if resumed:
+                            campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
+                            campaign.atomic_json(output / "resources/pause.json", resumed)
+                    if suite.get("reuse_prior_runs", True) and any(
+                            job["status"] == "pending" and
+                            (job["kind"] == "train" or job.get("diagnostic") == "het_eval") for job in jobs):
+                        prior = window["run"] if window else selection["after"]
+                        reused = reuse_registered(output, prior, jobs, paths, tokens, SERVER_RUNS)
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
-                        campaign.atomic_json(output / "resources/pause.json", resumed)
-                if suite.get("reuse_prior_runs", True) and any(
-                        job["status"] == "pending" and
-                        (job["kind"] == "train" or job.get("diagnostic") == "het_eval") for job in jobs):
-                    prior = window["run"] if window else selection["after"]
-                    reused = reuse_registered(output, prior, jobs, paths, tokens, SERVER_RUNS)
-                    campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
-                    campaign.atomic_json(output / "reuse.json", reused)
-                campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
-                shared_cpu = None
-                if phase5:
-                    from .queue_resources import loader_budget
-                    from .resource_monitor import inventory
+                        campaign.atomic_json(output / "reuse.json", reused)
+                    campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
+                    shared_cpu = None
+                    if phase5:
+                        from .queue_resources import loader_budget
+                        from .resource_monitor import inventory
 
-                    shared_cpu = loader_budget(inventory(include_gpu=False, data_paths=[
-                        paths[key] for key in ("data_root", "decoded_train_cache", "decoded_val_cache")
-                        if paths.get(key) and Path(paths[key]).exists()
-                    ]))
-                state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report,
-                                               managed_resources=True, shared_cpu=shared_cpu,
-                                               **({"lock_fds": lock_fds} if lock_fds else {}))
-                campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})
-                if receipt is not None:
-                    receipt.update(status=state, job_status_counts=dict(Counter(job["status"] for job in jobs)))
+                        shared_cpu = loader_budget(inventory(include_gpu=False, data_paths=[
+                            paths[key] for key in ("data_root", "decoded_train_cache", "decoded_val_cache")
+                            if paths.get(key) and Path(paths[key]).exists()
+                        ]))
+                    state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report,
+                                                   managed_resources=True, shared_cpu=shared_cpu,
+                                                   **({"lock_fds": lock_fds} if lock_fds else {}))
+                    campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})
+                    if receipt is not None:
+                        receipt.update(status=state, job_status_counts=dict(Counter(job["status"] for job in jobs)))
+                active_attempt = False
                 if state in {"completed", "completed_with_failures"}:
                     try:
                         result = finalize_queue(output, jobs, SERVER_RUNS)
@@ -915,6 +932,7 @@ def run(args, suite):
                         print(f"Retention/evidence finalization needs attention: {error}", flush=True)
                     campaign.atomic_json(output / "artifact_finalize.json", final)
         except BaseException as error:
-            campaign.atomic_json(output / "status.json", {
-                "status": "failed", "ended_at": timestamp(), "error": str(error)})
+            if active_attempt:
+                campaign.atomic_json(output / "status.json", {
+                    "status": "failed", "ended_at": timestamp(), "error": str(error)})
             raise

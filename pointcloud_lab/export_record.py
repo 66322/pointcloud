@@ -19,7 +19,7 @@ ALLOWED = (
     "config.py", "trajectory.jsonl",
     "loader.json", "loader_resume.json",
     "plan.json", "screen_protocol.json", "medium_protocol.json", "queue.json", "reuse.json",
-    "selection.json", "artifact_state.json", "retention_plan.json", "artifact_cleanup.jsonl",
+    "selection.json", "maintenance_execution.json", "artifact_state.json", "retention_plan.json", "artifact_cleanup.jsonl",
     "retention_review.json", "weight_retention.json", "artifact_finalize.json",
     "fit.json", "evaluation.json", "frame_scenes.json", "coverage.json", "ordered_tokens.json", "memory_protocol.json",
     "trial.json", "comparison_inputs.json",

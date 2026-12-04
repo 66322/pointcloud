@@ -72,9 +72,13 @@ python -u -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol "$p
   --method autonomy_c_prop_fixed --gpu 1 --frame-index 0 --neighbor-steps 20 "${auth[@]}" \
   --out "$runbase/r03_prop_fixed_neighbor_steady"
 
-# 已登记的 B25 数值诊断，或两轮纯点匹配短训。分别获批并使用各自目录。
+# 已登记的 B25 数值诊断。此例选 valid_pool 配对，省略 --method 展开全部五项。
 python -u -m pointcloud_lab.campaign --paths "$paths" --plan configs/training/phase5_heterogeneous_suite.json \
   --group STAGE1-DIAG-05 --method valid_pool "${auth[@]}" --out "$runbase/r03_max_numeric"
+# 已登记的无效视觉数值诊断，全部十项。
+python -u -m pointcloud_lab.campaign --paths "$paths" --plan configs/training/phase5_heterogeneous_suite.json \
+  --group STAGE1-DIAG-05-VISUAL "${auth[@]}" --out "$runbase/r03_visual_numeric"
+# 两轮纯点匹配短训。正式队列登记前检查完整验证点集。
 screen="$runbase/r03_ptv3_detail_boundary_screen"
 python -u -m pointcloud_lab.campaign --paths "$paths" --plan "$plan" \
   --group EXP-R02-B33-PTV3 --group EXP-R02-B34-PTV3 "${auth[@]}" --out "$screen"

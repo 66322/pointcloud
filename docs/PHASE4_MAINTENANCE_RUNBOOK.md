@@ -6,10 +6,13 @@
 
 ## r03 维护准入离线复验
 
-在检出 Draft PR #2 的维护准入补丁后，使用下列命令。测试直接读取仓库计划，执行 `expand()` 和实际提交队列时的 `validate_selection()`，可以在原队列运行期间执行。该命令只在 CPU 上展开和校验选择，跳过 GPU 探针、派发和维护回执操作。
+在检出 Draft PR #2 的执行链路补丁后，从仓库根目录用项目 Python 运行下列命令。测试直接读取仓库计划，复用实际提交队列时的 `expand()` 和 `validate_selection()`。集成测试用本地临时路径运行真实队列入口、资源预检、命令拼装、训练及评测入口校验、断点任务接续和终态归档。测试在调用上游模型前停下，用替身模拟设备状态与工作进程回执。实际 Phase 4 目录、GPU 和服务器维护回执均不参与复验。
+
+无效视觉配对从 Git 历史读取 `515432451d4eba5c5e5e1a7a4e6df55680294c42` 的两个冻结模块。若是浅检出，先取得该提交，再运行离线命令。
 
 ~~~bash
-CUDA_VISIBLE_DEVICES='' PYTHONPATH=tests python -B -m unittest -v test_research_window.ExpandedSelectionTests
+CUDA_VISIBLE_DEVICES='' PYTHONPATH=tests python -B -m unittest -v \
+  test_research_window.ExpandedSelectionTests test_research_execution
 ~~~
 
 | 预检选择 | 预期节点和结果 |
@@ -20,6 +23,8 @@ CUDA_VISIBLE_DEVICES='' PYTHONPATH=tests python -B -m unittest -v test_research_
 | 在内存中合并两份现有计划并选择四组 | 23 个节点，准入通过 |
 
 实际 `--group` 参数填写父实验组。准入仅在选中的数值诊断阶段接受该阶段精确的 `/gpu_diag` 子组，并核对 `gpu_diag` 和 `first_update` 任务类型。回归同时核对非法子组、未授权组及外部阶段或任务依赖的拒绝行为。实际运行仍使用已授权维护回执及项目锁。 [r03 实际执行命令](CODE_IMPLEMENTATION_ROADMAP.md#r03-获批的独立维护窗口)
+
+需评估完整 nuScenes 验证集的短训队列在派发前验证 6,019 个不同的 token。恢复时用同一个输出目录和维护授权，沿用已登记的协议与断点。已终态的独立队列会拒绝重复恢复并保留状态。证据目录中的 `maintenance_execution.json` 与该次执行的终态回执一致。
 
 ## 维护前的安全预检
 

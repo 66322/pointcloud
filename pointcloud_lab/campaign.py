@@ -438,7 +438,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     continue
                 if (not draining and isinstance(process, AdoptedProcess) and code != 0 and job["kind"] == "train"
                         and status and status["status"] == "running"
-                        and not job.get("resume_checkpoint")
+                        and (lock_fds or not job.get("resume_checkpoint"))
                         and (Path(job["output"]) / "model" /
                              ("model_resume.pth" if job.get("checkpoint_layout") == "split" else "model_last.pth")).is_file()):
                     job.update(status="pending", resume_checkpoint=True)
