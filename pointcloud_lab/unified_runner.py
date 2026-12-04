@@ -537,13 +537,12 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
     from pointcept.datasets import build_dataset, point_collate_fn
     from pointcept.models import build_model
     from pointcept.utils.env import set_seed
-    from pointcept.utils.optimizer import build_optimizer
     from .eval_conditions import EvaluationAssignment
     from .model_init import checkpoint_only_dino_init
     from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data, configure_point_backbone
     from .training_models import install_treatment, load_full_state
     from .training_checkpoint import restore_training_checkpoint, save_training_checkpoint
-    from .training_setup import build_training_scheduler, configure_optimizer
+    from .training_setup import build_training_optimizer, build_training_scheduler, configure_optimizer
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required for the real DITR smoke")
@@ -626,7 +625,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         model.train()
         if method not in DINO_TRAINABLE_METHODS and model.backbone.img_enc.training:
             raise RuntimeError("Frozen visual backbone is in training mode")
-        optimizer = build_optimizer(cfg.optimizer, model, cfg.param_dicts)
+        optimizer = build_training_optimizer(cfg, model)
         amp = bool(cfg.enable_amp)
         scaler = torch.amp.GradScaler("cuda") if amp else None
         mechanism = method if method in PURE_DETAIL_METHODS | set(AUTONOMOUS_PMM) else None
@@ -668,7 +667,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         reloaded, policy = build(False)
         if resumable:
             scaler = torch.amp.GradScaler("cuda") if amp else None
-            optimizer = build_optimizer(cfg.optimizer, reloaded, cfg.param_dicts)
+            optimizer = build_training_optimizer(cfg, reloaded)
             scheduler = build_training_scheduler(cfg.scheduler, optimizer)
             cursor = restore_training_checkpoint(state, reloaded, optimizer, scheduler, scaler, policy,
                                                  method=method, protocol=protocol)

@@ -131,12 +131,12 @@ def main():
         from pointcept.utils.logger import get_root_logger
         from pointcept.models import build_model
         from pointcept.datasets import build_dataset, point_collate_fn
-        from pointcept.utils.optimizer import build_optimizer
         from .model_init import checkpoint_only_dino_init
         from .training_checkpoint import restore_training_checkpoint, save_training_checkpoint
         from .training_models import after_treatment_update, backward_treatment, install_treatment, load_full_state
         from .training_data import PairedDataset, EpochSampler, PairedCollator, initialize_worker
-        from .training_setup import ForwardPhaseProfile, build_training_scheduler, configure_optimizer
+        from .training_setup import (ForwardPhaseProfile, build_training_optimizer, build_training_scheduler,
+                                     configure_optimizer, write_training_provenance)
         from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data, configure_point_backbone
 
         cfg = default_config_parser(paths["config"], {
@@ -286,7 +286,7 @@ def main():
         weights_path = output / "model/model_last.pth"
         resume_path = output / "model/model_resume.pth" if args.split_checkpoint else weights_path
         model = model.cuda()
-        optimizer = build_optimizer(cfg.optimizer, model, cfg.param_dicts)
+        optimizer = build_training_optimizer(cfg, model)
         cfg.scheduler.total_steps = len(loader) * protocol["epochs"]
         scheduler = build_training_scheduler(cfg.scheduler, optimizer)
         scaler = torch.amp.GradScaler("cuda") if cfg.enable_amp else None
@@ -313,7 +313,7 @@ def main():
                                      "basename": visual.name, "bytes": visual.stat().st_size}
             if args.method in AUTONOMOUS_EXTERNAL_VISION:
                 visual_initialization["source_commit"] = paths["dinov3_commit" if args.method.endswith("v3_l") else "dinov2_commit"]
-        write_json(output / "provenance.json", {
+        write_training_provenance(output / "provenance.json", {
             "method": args.method, "protocol": protocol, "created_at": timestamp(),
             "lab_git": git_state(Path(__file__).resolve().parents[1]),
             "source_snapshot": (
@@ -337,7 +337,6 @@ def main():
             "train_frames_per_epoch": len(dataset), "steps_per_epoch": len(loader),
             "samples_used_per_epoch": len(loader) * protocol["batch_size"],
             "total_attempted_steps": total_attempts, "amp": bool(cfg.enable_amp),
-            "scheduler": {**dict(cfg.scheduler), "step_on": "successful_optimizer_update"},
             "trainable_parameter_elements": sum(p.numel() for p in model.parameters() if p.requires_grad),
             "gate_parameter_elements": sum(p.numel() for name, p in model.named_parameters() if "lab_gate" in name),
             "local_parameter_elements": sum(p.numel() for name, p in model.named_parameters() if "lab_local" in name),
@@ -360,7 +359,7 @@ def main():
             "uniform_camera_keep_count": args.method == "uniform_camera_dropout",
             "augmentation_seed": "sample_seed(seed, epoch, row); model CPU/CUDA RNG isolated",
             "evaluation": "final checkpoint only, original full validation TTA, separate process",
-        })
+        }, cfg.scheduler)
 
         def save_checkpoint(epoch, batch):
             save_training_checkpoint(

@@ -1,5 +1,9 @@
 """Apply fine-tuning overrides using the upstream configuration container types."""
 
+from copy import deepcopy
+
+from .common import write_json
+
 
 def forward_phase_modules(model, *, detailed=False):
     import torch
@@ -95,6 +99,13 @@ def configure_optimizer(cfg, protocol):
     cfg.scheduler.max_lr = [protocol["max_lr"], protocol["max_lr"] * protocol["block_lr_ratio"]]
 
 
+def build_training_optimizer(cfg, model):
+    from pointcept.utils.optimizer import build_optimizer
+
+    # Pointcept adds parameter tensors and compiled regexes to its arguments.
+    return build_optimizer(deepcopy(cfg.optimizer), model, deepcopy(cfg.param_dicts))
+
+
 def build_training_scheduler(cfg, optimizer):
     """Preserve the pinned OneCycle schedule when Torch removes verbose."""
     from inspect import signature
@@ -102,8 +113,17 @@ def build_training_scheduler(cfg, optimizer):
 
     if cfg.type != "OneCycleLR":
         raise ValueError("This training entry uses OneCycleLR")
+    # The pinned builder attaches the live optimizer to its ConfigDict.
+    runtime_cfg = deepcopy(cfg)
     if "verbose" in signature(OneCycleLR).parameters:
         from pointcept.utils.scheduler import build_scheduler
-        return build_scheduler(cfg, optimizer)
-    options = {key: value for key, value in cfg.items() if key not in {"type", "verbose"}}
+        return build_scheduler(runtime_cfg, optimizer)
+    options = {key: value for key, value in runtime_cfg.items() if key not in {"type", "verbose"}}
     return OneCycleLR(optimizer, **options)
+
+
+def write_training_provenance(path, metadata, scheduler_cfg):
+    write_json(path, {
+        **metadata,
+        "scheduler": {**dict(scheduler_cfg), "step_on": "successful_optimizer_update"},
+    })
