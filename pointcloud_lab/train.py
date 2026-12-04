@@ -152,10 +152,10 @@ def main():
         configure_phase4_data(cfg.data.train, {args.method}, named_views=bool(named),
                               teacher_training=distilling)
         configure_point_backbone(cfg.model.backbone, args.method)
-        from .training_protocol import METRIC_OFFSET_METHODS
+        from .training_protocol import CALIBRATED_OFFSET_METHODS
 
         camera_calibration = protocol.get("proposal_training") == "se3_calibration"
-        metric_intrinsics = args.method in METRIC_OFFSET_METHODS
+        metric_intrinsics = args.method in CALIBRATED_OFFSET_METHODS
         if protocol.get("proposal_inputs"):
             from .proposal_data import configure_fields
             configure_fields(cfg.data.train, calibration=camera_calibration, intrinsics=metric_intrinsics)

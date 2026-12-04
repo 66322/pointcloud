@@ -11,7 +11,7 @@ import re
 from .campaign import same_budget
 from .common import read_json
 from .experiment_registry import B_RESEARCH, UNIMODAL_REUSE
-from .phase4_campaign import expand
+from .phase4_campaign import evaluation_contrast, expand
 from .phase4_methods import DIRECT_CONTROLS
 from .throughput import measured_window
 from .scene_metrics import SCENE_CONFUSIONS, paired_scene_summary
@@ -403,7 +403,7 @@ def comparison_pairs(jobs, plan, contexts):
             continue
         proposed = plan.get(key, job)
         for group in contexts[key]["groups"]:
-            contrast = proposed.get("het_comparisons", {}).get(group, {})
+            contrast = evaluation_contrast(proposed, group)
             method = contrast.get("method", job["method"])
             default = proposed.get("control_method")
             control = contrast.get("control", method if method == default else DIRECT_CONTROLS.get(method, default))

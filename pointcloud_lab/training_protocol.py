@@ -7,13 +7,16 @@ from .eval_conditions import HET_COVERAGE_LEVELS
 
 METRIC_OFFSET_METHOD = "p_offset_metric"
 ADAPTIVE_METRIC_METHOD = "p_offset_metric_local"
-METRIC_OFFSET_METHODS = {METRIC_OFFSET_METHOD, ADAPTIVE_METRIC_METHOD}
+TOKEN_TEMPLATE_METHOD = "p_offset_token_template"
+COVARIANCE_OFFSET_METHODS = ("p_offset_cov_constant", "p_offset_cov_geometry")
+METRIC_OFFSET_METHODS = {METRIC_OFFSET_METHOD, ADAPTIVE_METRIC_METHOD, *COVARIANCE_OFFSET_METHODS}
+CALIBRATED_OFFSET_METHODS = METRIC_OFFSET_METHODS | {TOKEN_TEMPLATE_METHOD}
 INDEPENDENT_GATE_METHOD = "p_asym_independent"
 
 CALIBRATION_METHODS = ("p_calib_aux", "p_calib_se3", "p_calib_oracle")
 PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_geom", "p_imgdepth", "p_reject", "p_oneway",
                     "p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", METRIC_OFFSET_METHOD, ADAPTIVE_METRIC_METHOD,
-                    INDEPENDENT_GATE_METHOD, *CALIBRATION_METHODS)
+                    INDEPENDENT_GATE_METHOD, TOKEN_TEMPLATE_METHOD, *COVARIANCE_OFFSET_METHODS, *CALIBRATION_METHODS)
 
 METHODS = ("control", "gate", "mean", "camera_dropout",
            "center_select", "center_weighted", "bilinear", "local_average",

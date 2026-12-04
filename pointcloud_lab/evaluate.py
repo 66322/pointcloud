@@ -186,10 +186,10 @@ def main():
                 args.het_condition == "uni_dark_skip" and method != "b15_corrupt_control"):
             raise ValueError("UNI-4 needs a matched completed restoration/control training")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
-    from .training_protocol import METRIC_OFFSET_METHODS
+    from .training_protocol import CALIBRATED_OFFSET_METHODS
 
     camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
-    metric_intrinsics = bool(trained and (trained["method"] in METRIC_OFFSET_METHODS
+    metric_intrinsics = bool(trained and (trained["method"] in CALIBRATED_OFFSET_METHODS
                                          or (args.scene_confusions and trained["method"] == "p_offset")))
     phase4 = bool(trained and trained["method"] in NATIVE_HOOK_METHODS)
     named_route = bool(args.het_condition and trained and trained["method"] in NAMED_ROUTE_METHODS)

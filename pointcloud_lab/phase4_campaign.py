@@ -212,6 +212,14 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 batch = [j for j in batch if j["method"] in matched]
             if absent:
                 batch = [j for j in batch if j["method"] not in absent]
+            contrasts = {}
+            if proposal and config.get("report_registered_contrasts"):
+                for contrast in config["contrasts"]:
+                    for condition in contrast["conditions"]:
+                        pair = (contrast["method"], condition)
+                        if pair in contrasts:
+                            raise ValueError(f"{stage_id} has ambiguous registered controls for {pair}")
+                        contrasts[pair] = {"control": contrast["reference"]}
             stage_ids, known = [], {}
             for item in batch:
                 phase = item["phase"] if proposal or item["phase"] == "medium" else "screen"
@@ -258,6 +266,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                     job["dependencies"] = list(dict.fromkeys(job["dependencies"]))
                     signature[key] = job
                     jobs.append(job)
+                if item["kind"] == "eval" and (pair := (item["method"], item["condition"])) in contrasts:
+                    job.setdefault("proposal_comparisons", {})[f'{stage_id}/{item["phase"]}'] = contrasts[pair]
                 stage_ids.append(job["id"])
                 known[original] = job["id"]
             terminal[stage_id] = list(dict.fromkeys(stage_ids))
@@ -438,9 +448,13 @@ def command(job, output, by_id, frames):
     return args
 
 
+def evaluation_contrast(job, group):
+    return job.get("proposal_comparisons", {}).get(group, job.get("het_comparisons", {}).get(group, {}))
+
+
 def report(output, jobs):
     rows = []
-    evaluations = [(group, job, job.get("het_comparisons", {}).get(group, {}))
+    evaluations = [(group, job, evaluation_contrast(job, group))
                    for job in jobs if job["kind"] == "eval" for group in job["groups"]]
     observed = {(group, job["condition"], contrast.get("method", job["method"])): job.get("summary", {}).get("miou_pct")
                 for group, job, contrast in evaluations}

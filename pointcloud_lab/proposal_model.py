@@ -1,11 +1,13 @@
 """Late fusion on image-independent PTv3 features for the proposal experiments."""
+from math import radians
 from types import MethodType
 
 import torch
 from torch import nn
 from torch.nn import functional as F
 from .training_protocol import (ADAPTIVE_METRIC_METHOD, CALIBRATION_METHODS, INDEPENDENT_GATE_METHOD,
-                                METRIC_OFFSET_METHODS)
+                                CALIBRATED_OFFSET_METHODS, COVARIANCE_OFFSET_METHODS, METRIC_OFFSET_METHODS,
+                                TOKEN_TEMPLATE_METHOD)
 
 BIDIRECTIONAL = {"p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", INDEPENDENT_GATE_METHOD}
 QUALITY_GATES = BIDIRECTIONAL | {"p_oneway"}
@@ -14,7 +16,7 @@ NEIGHBORS = {"p_neighbor", "p_prior", "p_distill"}
 PRIOR = {"p_prior", "p_distill"}
 CENTER = {"p_center", *CALIBRATION_METHODS}
 LEARNED_CALIBRATION = {"p_calib_aux", "p_calib_se3"}
-OFFSET_ONLY = {"p_offset", *METRIC_OFFSET_METHODS}
+OFFSET_ONLY = {"p_offset", *CALIBRATED_OFFSET_METHODS}
 METRIC_RADIUS_M = .5
 METRIC_RADIUS_BINS_M = (.125, .25, .375, .5, .625, .75)
 
@@ -77,6 +79,24 @@ def local_metric_radius(depths, xy):
     span = (far - near)[pixels[:, 1], pixels[:, 0]]
     span = torch.where(span.isfinite(), span.clamp_min(0), 0.)
     return METRIC_RADIUS_M - .25 * span / (1. + span)
+
+
+def projection_std_tokens(coordinates, depth, intrinsic, patch, *, point_dependent):
+    """Propagate an isotropic SE(3) research prior through the pinhole Jacobian."""
+    signed_focal = intrinsic.float().diagonal()[:2]
+    if point_dependent:
+        x, y = ((coordinates.float() - intrinsic[:2, 2].float()) / signed_focal).unbind(-1)
+        z = depth.float().clamp_min(.1)
+    else:
+        x = y = depth.new_zeros((), dtype=torch.float32)
+        z = depth.new_tensor(20., dtype=torch.float32)
+    # These are covariance parameters, not the known injected error of a test sample.
+    translation = (.08 / z).square()
+    rotation = radians(.5)**2
+    common = (x * y).square()
+    xvar = translation * (1 + x.square()) + rotation * (common + (1 + x.square()).square() + y.square())
+    yvar = translation * (1 + y.square()) + rotation * (common + (1 + y.square()).square() + x.square())
+    return (torch.stack((xvar, yvar), dim=-1).sqrt() * signed_focal.abs() / patch).clamp_max(2.)
 
 
 def view_selection(uv, valid, keep, primary, pose, h, w, allow_neighbors):
@@ -142,7 +162,8 @@ class ProposalFusion(nn.Module):
         for name, module in self.named_children():
             module.requires_grad_(name in active)
 
-    def candidates(self, p, grid, xy, z, depths, neighbor, predicted_depth, *, meters_per_token=None, radius_m=METRIC_RADIUS_M):
+    def candidates(self, p, grid, xy, z, depths, neighbor, predicted_depth, *, meters_per_token=None, radius_m=METRIC_RADIUS_M,
+                   calibration_std=None):
         h, w = grid.shape[-2:]
         if self.method in CENTER:
             samples = xy[:, None]
@@ -151,12 +172,19 @@ class ProposalFusion(nn.Module):
         delta = self.offset(p).float().reshape(-1, 5, 2).tanh()
         # Preserve the center as a valid candidate even near an image boundary.
         delta = torch.cat((torch.zeros_like(delta[:, :1]), delta[:, 1:]), dim=1)
-        if self.method in METRIC_OFFSET_METHODS:
-            if meters_per_token is None:
-                raise ValueError("Metric offsets require calibrated camera depth and focal lengths")
-            # Normalize the registered horizontal ±1 and vertical ±2 anchors.
+        if self.method in CALIBRATED_OFFSET_METHODS:
             relative = ((self.anchors + delta) / delta.new_tensor([1., 2.])).clamp(-1., 1.)
-            samples = xy[:, None] + relative * (radius_m / meters_per_token[:, None])
+            if self.method == TOKEN_TEMPLATE_METHOD:
+                samples = xy[:, None] + relative
+            else:
+                if meters_per_token is None:
+                    raise ValueError("Metric offsets require calibrated camera depth and focal lengths")
+                radius_tokens = radius_m / meters_per_token[:, None]
+                if self.method in COVARIANCE_OFFSET_METHODS:
+                    if calibration_std is None:
+                        raise ValueError("Covariance offsets require projected calibration uncertainty")
+                    radius_tokens = torch.hypot(radius_tokens, calibration_std.unsqueeze(-2))
+                samples = xy[:, None] + relative * radius_tokens
         else:
             samples = xy[:, None] + self.anchors + delta
         pix = (samples + .5).floor().long()
@@ -226,9 +254,13 @@ class ProposalFusion(nn.Module):
             meters_per_token = None if focal is None else z[idx, camera].float()[:, None] * (patch / focal[camera])
             radius = (local_metric_radius(depth.reshape(h, w), center)[:, None, None]
                       if self.method == ADAPTIVE_METRIC_METHOD else METRIC_RADIUS_M)
+            calib_std = None
+            if self.method in COVARIANCE_OFFSET_METHODS:
+                calib_std = projection_std_tokens(coords[idx, camera], z[idx, camera], intrinsics[camera], patch,
+                                                  point_dependent=self.method == "p_offset_cov_geometry")
             samples, weights, visual = self.candidates(
                 p[idx], grid, center, z[idx, camera], depth, neighbor[idx], predicted_depth,
-                meters_per_token=meters_per_token, radius_m=radius)
+                meters_per_token=meters_per_token, radius_m=radius, calibration_std=calib_std)
             if meters_per_token is not None and not self.training:
                 self.record_metric_candidates(samples, center, meters_per_token, h, w)
             mass = weights.sum(-1, keepdim=True)
