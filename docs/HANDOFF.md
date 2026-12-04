@@ -1,5 +1,11 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-04 最新阶段交接（11:06:32+08:00 回执，非实时）
+
+- 最新原始回执上传 `cf99c92`，161完成、2失败4阻塞、2运行526待执行。新增6训35评，已整理[结果、直接对照、分层、训练代价与后续优先级](../records/analyses/phase4_l2_review_20261204.md)。L2 Control、P-Prior、P-Reject未完成，禁止提前因果归因。
+- 用户日志维护 `r03-research-01` draining，当前两项 p_distill_none / p_imgdepth_clean 仍在运行；以新查询确认状态，不重复申请维护。独立检出 `/home/jovyan/zzx/pointcloud_r03_admission_ab0dd777`，Draft PR #2 ab0dd777 基于PR #1 bb47f39。CPU真实配置准入4项、pidfd、冻结诊断源码读取已过，尚无本轮CUDA结果。待paused及GPU0/1空闲后，按草稿分支维护手册合并派发 STAGE1-DIAG-05 与 STAGE1-DIAG-05-VISUAL（15节点），分析后安排四种纯点冒烟和共享基线4训4评。Phase4恢复需要明确授权。
+- 训练Batch Size专项暂停。新的可比较训练固定Batch6、seed20261101；不擅自更改冻结队列、不扩大科研候选、不重复训练已严格匹配的产物。main只更新结果和计划，未合并草稿PR。下一步取实际诊断及纯点回执。
+
 ## 2026-12-03 执行入口与资源准备
 
 - 修复两份手册的纯 PTv3/LitePT-S 真实冒烟协议。独立 50 轮使用 `scripts.prepare_ptv3`；原配对语义保留。真实纯点冒烟记录非零点梯度、点主干和头的有效更新、严格重载和恢复后再更新。CPU 跨断点比较下一步随机采样、损失、参数与优化器/调度。 [命令](NEXT_PHASE_EXECUTION_PLAN.md)
