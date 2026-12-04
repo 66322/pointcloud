@@ -1031,3 +1031,28 @@ git push origin main
 ~~~
 
 核对原始回执后再更新交接和总表。记录种子、初始化、预算、数据划分、相机名或扰动、执行提交、复用来源、最终指标和失败原因。大权重、预测和完整日志留服务器。CPU 覆盖分析可单独提交轻量摘要，注明采样范围和分母。
+
+## r03 独立续做
+
+以 [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 的已审核提交建立新的服务器检出。保留原冻结 Phase 4、连续控制器和官方 PTv3 快照。先查 GitHub 最新回执，确认 `continuous_r01` 的阶段、前序终态和已有父权重后，再通过既有 GPU 0/1 共用锁接续。源码、计划及新运行目录均位于 `/home/jovyan/zzx/`。 [任务矩阵与对照](EXPERIMENT_MATRIX.md#2026-12-05-claude-续做-r03)
+
+本地无资产预览，及服务器将来使用同一命令显式增加 `--paths "$paths"` 做资源筛查。
+
+```bash
+python -m pointcloud_lab.campaign --plan configs/training/research_continuation_r03.json --preview --preview-details
+python -m pointcloud_lab.campaign --plan configs/training/research_continuation_r03.json --group EXP-R03-METRIC-LOCAL --preview
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol configs/training/r03_metric_local.json --method p_offset_metric_local --gpu 0 --preview
+```
+
+实际派发前核对真实源帧的有效投影、每相机变换后内参、完整/部分/全部缺图、第一步 AMP 更新和预期参数梯度。先复用同训练预算与有效版本已证实匹配的直接对照。对于冻结 Phase 4 训练权重，分别核对有效初始化、更新预算、数据变换和源码，合格的旧权重可用于当前版本的独立评测，不因现有分数缺场景边车直接重训。未证实可复用的预览节点仍为计划节点。场景统计路径需要原始 nuScenes `sample.json`、原点标签和验证索引。
+
+新评测默认流式写出 `scene_confusions.json`，同时留档门、候选覆盖、原始像素投影位移及分层摘要。点预测通过 fragment 索引还原并核对标签顺序，整场景配对摘要区分完整 val 与同子集。可在本地对两个完成评测目录执行以下命令。需要正式检验时，先确认场景可交换性和多重比较口径，再显式设置 `--permutations`。
+
+```bash
+python -m pointcloud_lab.compare --reference "$reference" --candidate "$candidate" --scene-confusions --out "$comparison"
+python -m pointcloud_lab.receipt_index --run-id "$run_id" --suite r03
+```
+
+服务器后续采集仍使用 `python -m scripts.collect_server_receipts --run "$run"` 的既有轻量回执入口。原计划中的 74 个冻结视觉风险节点以登记 ID、原始回执、代表 CUDA 样例和独立补跑批次继续管理。 [风险表](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [分项复核](../records/analyses/claude_review_20261205.md)
+
+VINO 先检查独立作者环境与公开户外权重，再用 `python -m scripts.prepare_vino --help` 生成单卡作者配置的预检。该入口只读取路径与固定源码，输出拟执行参数。真实权重加载、法向预处理、CUDA ABI、验证集索引和推理精度分别留档。 [VINO 执行设计](research/claude_continuation_20261204.md#vino-预检与复现分臂)

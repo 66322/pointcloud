@@ -16,7 +16,9 @@ GitHub 冻结 Phase 4 最新原件观察于北京时间 2026-12-04 14:52:06，�
 
 两组模型用 seed 20261101、Batch 6、相同兼容 DITR 初始化及两轮匹配筛选。先核对历史父臂的实际协议与产物再决定复用。完整、部分、全部缺图条件与投影扰动单列。若只能复用历史分数，候选与父臂再做匹配收集的原始点评测以支持场景推断。只有配对真实前向、AMP 更新和机制指标均可解释后，才比较足量训练。两轮小幅负结果允许调整或延后。
 
-固定物理尺度计算采用图像实际变换后的焦距绝对值、实际 patch size 和相机光轴深度。原 token 模板的轴向锚点为横向 ±1、纵向 ±2，另有每轴有界学习偏移。固定度量臂以这两个轴向锚点为规范化基准，裁剪规范化位移到每轴 ±1，再用两轴的 `|f|ρ/(patch·z)` 换算。以每轴 0.5 m 作起始假设，二维对角可达 √2·0.5 m。中心保持，图像边界和候选重合仍会缩小实际覆盖。后续各自加局部几何尺度、标定不确定性尺度，再用 2×2 配对检验组合。几何尺度失效可由远距支持不足或跨面邻接解释，标定尺度须区分深度敏感的平移与旋转误差，不从评测扰动标签取得推理输入。
+ModDrop 已在多模态识别中用随机模态屏蔽保留独立表征；项目 uniform 按相机可用布局模拟遮缺，在点云始终存在条件下做三维逐点分割。缺图训练增益已有实证，结构增益由等 dropout 对照与独立点基线共同检验。 [ModDrop 原文](https://arxiv.org/abs/1501.00102)
+
+固定物理尺度计算采用图像实际变换后的焦距绝对值、实际 patch size 和相机光轴深度。原 token 模板的轴向锚点为横向 ±1、纵向 ±2，另有每轴有界学习偏移。固定度量臂以这两个轴向锚点为规范化基准，裁剪规范化位移到每轴 ±1，再用两轴的 `|f|ρ/(patch·z)` 换算。以每轴 0.5 m 作起始假设，二维对角可达 √2·0.5 m。采样以夹到网格内的中心 token 坐标为原点，图像边界和候选重合仍会缩小实际覆盖。后续各自加局部几何尺度、标定不确定性尺度，再用 2×2 配对检验组合。几何尺度失效可由远距支持不足或跨面邻接解释，标定尺度须区分深度敏感的平移与旋转误差，不从评测扰动标签取得推理输入。
 
 以后续直接实验拆分接收质量、投影对应可靠性和返回质量。在独立门控有效的输入区间，分别增加与匹配 `p_prior` 或 `p_distill` 关系明确的后备和蒸馏实验。加入任一控制前，固定相同 dropout 分布和初始化，验证点路径在失图时是否可独立保留信息。
 
@@ -34,4 +36,15 @@ GitHub 冻结 Phase 4 最新原件观察于北京时间 2026-12-04 14:52:06，�
 
 ## VINO 公开资源增量
 
-P209 条目的代码状态已变化。官方仓库发布 Volt/Pointcept 代码、下游配置与特征提取，完整自监督预训练入口仍待作者发布。户外 stage1 与 stage2 backbone 权重有独立来源，后者使用预训练期 2D 监督。作者冻结线性探针的 nuScenes stage1/stage2 为 76.7/80.6，SemanticKITTI 为 70.7/71.1，Waymo 为 68.6/70.6。监督 Volt-B 的 nuScenes 81.3 属端到端参照。户外预训练约 110k nuScenes 扫描，需核准构建的数据清单与评测暴露，不能凭数据集名推断 split。户外七通道来自强度与估计法向的投影表示，包含 5 cm voxel 化及反索引。官网安装说明采用 CUDA 12.6，现有项目环境为 cu12.4。把资源资格、作者探针协议和 Batch 6 内部适配独立记录。先验证固定 Volt-B checkout、权重条款、精确权重与 CUDA ABI，然后分别挂随机、stage1、stage2 和同一预训练骨干的实时 RGB 残差。 [论文](https://arxiv.org/html/2611.07176v1) · [作者结果表](https://adriankruse.github.io/VINO/#results) · [官方源码与环境](https://github.com/AdrianKruse/VINO) · [权重与许可](https://huggingface.co/adrkruse/VINO)
+P209 条目的代码状态已变化。官方仓库发布 Volt/Pointcept 代码、下游配置与特征提取，完整自监督预训练入口仍待作者发布。户外 stage1 与 stage2 backbone 权重有独立来源，后者使用预训练期 2D 监督。作者冻结线性探针的 nuScenes stage1/stage2 为 76.7/80.6，SemanticKITTI 为 70.7/71.1，Waymo 为 68.6/70.6。监督 Volt-B 的 nuScenes 81.3 属端到端参照。两阶段使用合计约 110k 帧的 nuScenes、SemanticKITTI 和 Waymo 户外扫描，第二阶段匹配同步 RGB，以冻结 DINOv2-g/14 为教师。需核准构建的数据清单与评测暴露，不能凭数据集名推断 split。户外七通道来自强度与估计法向的投影表示，包含 5 cm voxel 化及反索引。官网安装说明采用 CUDA 12.6，现有项目环境为 cu12.4。把资源资格、作者探针协议和 Batch 6 内部适配独立记录。先验证固定 Volt-B checkout、权重条款、精确权重与 CUDA ABI，然后分别挂随机、stage1、stage2 和同一预训练骨干的实时 RGB 残差。 [论文](https://arxiv.org/html/2611.07176v1) · [作者结果表](https://adriankruse.github.io/VINO/#results) · [官方源码与环境](https://github.com/AdrianKruse/VINO) · [权重与许可](https://huggingface.co/adrkruse/VINO)
+
+### VINO 预检与复现分臂
+
+作者源码固定在 `16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2`。nuScenes 发布配置线性探针 Batch 4 / 5 轮，端到端微调 Batch 16 / 3 轮，使用 16 类与作者十扫索引入口。VINO 户外权重将分别匹配 stage1 和 stage2，训练与评估记录对应到各自前缀和同一验证索引。先用独立资源预检生成单 H800 的作者配置命令，分别登记权重路径、可选官方摘要、环境依赖与数据索引，再查真实法向、七通道、原点逆映射、严格加载与 CUDA。作者源的依赖为 Python 3.12、Torch 2.8.0、CUDA 12.6、spconv、FlashAttention、torch-scatter 和 pointops 相关库。保留原作者配置的 Batch/轮数，单 H800 的运行口径单列。项目 Batch 6 的随机 Volt、stage1、stage2 及固定权重加入实时 RGB 另建实验，待作者入口合格再开始。 [作者线性配置](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/configs/nuscenes/semseg-vino-lin.py) · [作者微调配置](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/configs/nuscenes/semseg-vino-ft.py) · [依赖声明](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/pyproject.toml)
+
+对两层嵌套协议分别验证：相同冻结 Volt 与相同线性头比较 stage1/stage2 的预训期 2D 监督收益，核心变化为初始化权重；在同一公开 checkpoint 上比较无实时 RGB、仅中心注入、独立残差，核心变化为推理期是否读 RGB 及其注入方式。作者预训练清单和项目 split 关系记录在适配报告。点主干比较将 7 通道预处理、法向估计成本、观察状态和相机有效性放在部署耗时内登记，比较同点预测、总体及距离分层。若作者环境 ABI 或同协议标签未通过，先排执行问题并保留候选。
+
+
+### 局部 LiDAR 深度跨度候选
+
+`p_offset_metric_local` 与 `p_offset_metric` 共用每相机最小深度缓冲、五候选、查询权重和预处理，仅将固定 0.5 m 换成按点可变半径。对标定和图像变换后的 token 中心，在 3×3 相邻 token 中用有效 LiDAR 最前表面深度的最大值减最小值作为跨度 (s)。采用 (rho=0.50-0.25s/(1+s)) m，(s) 以米计，多表面跨度增大时收紧搜索，无跨度时回到 0.5 m。斜面或远距离稀疏观测可造成代理失真，使用 clean、yaw ±3°、0.20 m 平移和 1/0 路条件审核候选覆盖、原始像素位移、距离层和误分。固定种子、训练预算和直接对照与首批一致。预览可用，显式选择该组；先取得固定度量臂的代表真机与对照结果后再接续。标定不确定性臂需要可部署校准不确定性或可独立估计的误差代理，按误差模型检验后再安排与局部尺度的联合。

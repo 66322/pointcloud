@@ -1,5 +1,12 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-05 Claude 续做接班
+
+- [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 以 Draft PR #2 `a08b953` 为第一父基点，集成 main `97caeb2` 的历史记录。原样恢复提交 `1dd9cb9` 已推送至 `recovery/claude-applied-20261204`，补丁归档仍在 `recovery/claude-local-20261204@2b2fb4b`。
+- 新方法为 `p_asym_independent`、`p_offset_metric`、`p_offset_metric_local`。独立门控和固定度量臂进入默认本地预览，局部尺度需要显式选组。三者均待真实 CUDA、AMP 和正式评价。新增场景边车、对照 CLI 及 receipt index，检查原始点、标签、帧、场景和评测协议。 [方案与去重](research/claude_continuation_20261204.md) · [影响复核](../records/analyses/claude_review_20261205.md)
+- Windows CPU 全库回归 351 项，331 通过、20 跳过。最后的点逆映射与单组冒烟入口调整后，Proposal 20 项和 Phase 4 执行 22 项复测通过。八个原方法从补丁基点严格加载后，在同一有限输入上逐位相同。SemanticSTF 一张真帧共 111,392 点、8,070 个原尺寸有效投影，验证非等比缩放后焦距，两个度量臂以替代特征完成 CPU 前向。SemanticKITTI 08 真帧 123,389 点经单相机非等比缩放后保留 19,961 个投影，当前证据为数据合同。
+- GitHub 可靠快照仍为北京时间 12 月 4 日 14:52:06。官方 PTv3 与连续队列的 16:42 状态来自用户当时观察。下一步先从 GitHub 更新实际回执，核对已完成纯点、L2 父权重与 `c17e194` 的完整血缘，再在适当阶段安排代表 H800 验证。当前研发沿用 seed 20261101 和 Batch 6，作者复现另登记。 [续做命令与资源](PROPOSAL_RUNBOOK.md#r03-独立续做)
+
 ## 2026-12-04 双卡连续实验与 L2 分析
 
 - 最近稳定上传为北京时间 14:52:06，Phase 4 共 695 项，163 完成、526 待执行（162 项满足依赖）、2 失败、4 阻塞。严格最近 24 小时新增 4 训、34 评。回执尚无实时维护授权字段，启动时核验 `r03-research-01` 的实际标记和冻结队列指纹。 [24 小时 L2 科研分析及逐类回执](../records/analyses/phase4_l2_24h_20261204.md)

@@ -1,5 +1,11 @@
 # 点云与图像语义分割实验总表
 
+## 2026-12-05 Claude 恢复与 r03 独立增量
+
+- L2 冻结最新回执观察于北京时间 12 月 4 日 14:52:06，163 完成、526 等待、2 失败、4 阻塞。十轮 uniform dropout 相比 control 的 clean 为 82.03/82.58，全缺图为 73.29/37.27。L2 两轮 P-Offset 对 P-Center clean +1.01 pp，P-Asym 对 P-Oneway +0.155 pp。P-Distill 全缺图 67.29，待匹配 P-Prior 才评估蒸馏。D0 的各层关断为同权重干预，结果不可相加。远距退化同时保留点密度、视觉尺度、对应误差、遮挡和类别构成解释。 [冻结结果](../records/analyses/phase4_l2_followup_20261204.md) · [代码复核](../records/analyses/claude_review_20261205.md)
+- 第一对比较原 P-Asym 耦合与独立返回门。第二对比较原 P-Offset 与实际内参、patch 和光轴深度决定的固定物理尺度。可选第三对在固定物理尺度基础上只改变局部 LiDAR 深度跨度估计的半径。共同兼容初始化、Batch 6、2 轮、seed 20261101。评价合并场景配对区间、距离、覆盖、物理半径、原始像素位移和资源。真实 CUDA、训练、正式统计均待实测。 [方法设计与文献](research/claude_continuation_20261204.md) · [执行矩阵](EXPERIMENT_MATRIX.md#2026-12-05-claude-续做-r03)
+- 继续复用 r02 的 AnchorUp/等分辨率双线性、投影保护 FreqFusion、B33/B34、PMM 等容量控制、HET 传播以及 C0。VINO 作者权重与普通初始化分开记录，官方 PTv3 的作者指标、权重复评、从零复现和内部 Batch 6 纯点也分别归档。 [作者复现](PTV3_OFFICIAL_PARITY_AUDIT.md) · [VINO 预检](research/claude_continuation_20261204.md#vino-预检与复现分臂)
+
 ## 2026-12-03 r01 本地验收
 
 新建可比较训练统一 Batch 6 和共同种子 20261101，训练 Batch Size 专项暂停。相机布局与投影合同通过 CPU 验收，纯 PTv3 两种预算已离线展开。图像、点云和融合候选优先比较登记的单机制。真实跨域和训练结果等待单独审核后的真实回执。 [实施路线](CODE_IMPLEMENTATION_ROADMAP.md) · [实施标准](EXPERIMENT_IMPLEMENTATION_STANDARD.md)
