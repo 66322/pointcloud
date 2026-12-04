@@ -17,7 +17,8 @@ from .throughput import measured_window
 from .scene_metrics import SCENE_CONFUSIONS, paired_scene_summary
 
 ROOT = Path(__file__).resolve().parents[1]
-PLANS = {4: "phase4_b1_b25_suite", 5: "phase5_heterogeneous_suite", "r03": "research_continuation_r03"}
+PLANS = {4: "phase4_b1_b25_suite", 5: "phase5_heterogeneous_suite", "r03": "research_continuation_r03",
+         "r04": "research_methods_r04"}
 TERMINAL = {"completed", "reused", "failed", "blocked"}
 DIAGNOSTICS = {"cpu_diag", "diag_eval", "gpu_diag"}
 RECEIPT_SCHEMAS = {"server_receipt_v1", "server_receipt_v2"}
@@ -626,7 +627,7 @@ def main():
     parser.add_argument("--run-id", required=True)
     plans = parser.add_mutually_exclusive_group()
     plans.add_argument("--phase", choices=(4, 5), type=int, default=4)
-    plans.add_argument("--suite", choices=("r03",), help="Index an independent incremental suite")
+    plans.add_argument("--suite", choices=("r03", "r04"), help="Index an independent incremental suite")
     parser.add_argument("--snapshot", help="Select a stable snapshot directory by name (default: latest)")
     parser.add_argument("--inbox", type=Path, default=ROOT / "records/server_uploads")
     parser.add_argument("--csv", type=Path, help="Write the evidenced terminal rows to a fresh UTF-8 CSV")

@@ -152,13 +152,15 @@ def main():
         configure_phase4_data(cfg.data.train, {args.method}, named_views=bool(named),
                               teacher_training=distilling)
         configure_point_backbone(cfg.model.backbone, args.method)
-        from .training_protocol import CALIBRATED_OFFSET_METHODS
+        from .training_protocol import CALIBRATED_OFFSET_METHODS, RANGE_CONTEXT_METHODS
 
         camera_calibration = protocol.get("proposal_training") == "se3_calibration"
+        point_range = args.method in RANGE_CONTEXT_METHODS
         metric_intrinsics = args.method in CALIBRATED_OFFSET_METHODS
         if protocol.get("proposal_inputs"):
             from .proposal_data import configure_fields
-            configure_fields(cfg.data.train, calibration=camera_calibration, intrinsics=metric_intrinsics)
+            configure_fields(cfg.data.train, calibration=camera_calibration, intrinsics=metric_intrinsics,
+                             point_range=point_range)
         cfg.hooks = []  # This adapter owns checkpoints/progress; no extra per-epoch validation.
         configure_optimizer(cfg, protocol)
         cfg = default_setup(cfg)
@@ -196,7 +198,7 @@ def main():
             from .proposal_data import ProposalReader
             dataset.get_data = ProposalReader(dataset, "train", cached,
                                               protocol.get("proposal_training", "mixed"),
-                                              calibration=camera_calibration, intrinsics=metric_intrinsics)
+                                              calibration=camera_calibration, intrinsics=metric_intrinsics, point_range=point_range)
         elif args.method in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, args.method, cached)
         logger.info("Dataset ready: frames=%d workers=%d prefetch=%d decoded_cache=%s",

@@ -7,7 +7,8 @@ from torch import nn
 from torch.nn import functional as F
 from .training_protocol import (ADAPTIVE_METRIC_METHOD, CALIBRATION_METHODS, INDEPENDENT_GATE_METHOD,
                                 CALIBRATED_OFFSET_METHODS, COVARIANCE_OFFSET_METHODS, METRIC_OFFSET_METHODS,
-                                FACTORED_GATE_METHODS, RGB_DETAIL_METHODS, TOKEN_TEMPLATE_METHOD)
+                                FACTORED_GATE_METHODS, OBSERVATION_METHODS, RANGE_CONTEXT_METHODS,
+                                RGB_DETAIL_METHODS, TOKEN_TEMPLATE_METHOD)
 
 INDEPENDENT_RETURN = {INDEPENDENT_GATE_METHOD, *FACTORED_GATE_METHODS}
 BIDIRECTIONAL = {"p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", *INDEPENDENT_RETURN}
@@ -15,7 +16,7 @@ QUALITY_GATES = BIDIRECTIONAL | {"p_oneway"}
 IMAGE_DEPTH = QUALITY_GATES | {"p_imgdepth", "p_reject"}
 NEIGHBORS = {"p_neighbor", "p_prior", "p_distill"}
 PRIOR = {"p_prior", "p_distill"}
-CENTER = {"p_center", *CALIBRATION_METHODS, *RGB_DETAIL_METHODS}
+CENTER = {"p_center", *CALIBRATION_METHODS, *RGB_DETAIL_METHODS, *RANGE_CONTEXT_METHODS, *OBSERVATION_METHODS}
 LEARNED_CALIBRATION = {"p_calib_aux", "p_calib_se3"}
 OFFSET_ONLY = {"p_offset", *CALIBRATED_OFFSET_METHODS}
 METRIC_RADIUS_M = .5
@@ -192,6 +193,11 @@ class ProposalFusion(nn.Module):
             active.add("pose_gate")
         if method in PRIOR:
             active.add("prior")
+        if method in RANGE_CONTEXT_METHODS:
+            from .point_branch import RangeDensityContext
+
+            self.context = RangeDensityContext(width, method == "p_context_adaptive")
+            active.add("context")
         for name, module in self.named_children():
             module.requires_grad_(name in active)
 
@@ -245,7 +251,9 @@ class ProposalFusion(nn.Module):
         return samples, weights, (values * weights[..., None]).sum(1)
 
     def frame(self, p, xyz, coords, masks, z, primary, keep, pose, maps, rgb, patch, supervise_depth,
-              intrinsics=None):
+              intrinsics=None, sensor_coord=None):
+        if self.method in RANGE_CONTEXT_METHODS:
+            p = self.context(p, sensor_coord)
         h, w = maps.shape[-2:]
         focal = None
         if self.method in METRIC_OFFSET_METHODS or intrinsics is not None:
@@ -410,6 +418,7 @@ class ProposalFusion(nn.Module):
         if len(starts) != len(maps) + 1 or starts[-1] != len(p):
             raise ValueError("Source frame offsets do not match image features")
         intrinsics = data.get("lab_camera_intrinsics") if self.method in OFFSET_ONLY else None
+        sensor_coord = data.get("lab_sensor_coord") if self.method in RANGE_CONTEXT_METHODS else None
         features, missing, losses, calibration_losses = [], [], [], []
         for b, (start, end) in enumerate(zip(starts, starts[1:])):
             s = slice(start, end)
@@ -427,7 +436,8 @@ class ProposalFusion(nn.Module):
             out, mask, depth_losses = self.frame(p[s], data["coord"][s], *fields, torch.ones_like(keep)
                                    if full else keep, data["lab_pose"][b], maps[b], data["image"][b], patch,
                                    self.training and not full and bool(data["lab_depth_ok"][b]),
-                                   intrinsics[b] if intrinsics is not None else None)
+                                   intrinsics[b] if intrinsics is not None else None,
+                                   sensor_coord[s] if sensor_coord is not None else None)
             features.append(out)
             missing.append(mask)
             losses.extend(depth_losses)
@@ -475,6 +485,10 @@ def point_only_unpool(self, point):
     coarse = self.proj(point)
     parent = self.proj_skip(parent)
     parent.feat = parent.feat + coarse.feat[inverse]
+    if hasattr(self, "lab_state_token"):
+        from .proposal_observation import observation_residual
+
+        parent.feat = parent.feat + observation_residual(self, parent, coarse, inverse, parent.feat.dtype)
     if self.traceable:
         parent["unpooling_parent"] = coarse
     return parent
@@ -503,6 +517,10 @@ def install_proposal(model, image_module, method, protocol):
     fusion = ProposalFusion(method, backbone.img_enc.output_channels, model.seg_head.in_features,
                             protocol["gate_hidden"])
     model.add_module("lab_fusion", fusion)
+    if method in OBSERVATION_METHODS:
+        from .proposal_observation import STATE, install_observation, observation_counts
+
+        install_observation(backbone, image_module, method)
     count = 0
     for module in backbone.modules():
         if isinstance(module, image_module.SerializedUnpooling):
@@ -514,6 +532,10 @@ def install_proposal(model, image_module, method, protocol):
 
     def forward(self, data):
         point = image_module.Point({k: data[k] for k in ("coord", "grid_coord", "offset", "feat")})
+        if method in OBSERVATION_METHODS:
+            valid = data["image_mask"].bool() & data["lab_depth"].isfinite() & (data["lab_depth"] > 0)
+            offsets = data.get("unmix3d_offset", data["offset"])
+            point[STATE] = observation_counts(valid, data["lab_keep"], offsets)
         point.serialization(order=backbone.order, shuffle_orders=backbone.shuffle_orders)
         point.sparsify()
         base = backbone.dec(backbone.enc(backbone.embedding(point))).feat

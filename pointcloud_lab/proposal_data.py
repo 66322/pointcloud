@@ -13,7 +13,7 @@ CALIBRATION_POINT_KEYS = ("lab_camera_xyz",)
 CALIBRATION_FRAME_KEYS = ("lab_camera_intrinsics", "lab_calib_target")
 
 
-def configure_fields(split, calibration=False, *, intrinsics=False):
+def configure_fields(split, calibration=False, *, intrinsics=False, point_range=False):
     """Carry point metadata through *both* upstream voxel samplers, frame data through Collect."""
     if calibration or intrinsics:
         from pointcept.datasets.transform import TRANSFORMS
@@ -33,6 +33,8 @@ def configure_fields(split, calibration=False, *, intrinsics=False):
     for step in transforms:
         if step["type"] in {"GridSample", "Collect"}:
             points = POINT_KEYS + (CALIBRATION_POINT_KEYS if calibration else ())
+            if point_range:
+                points += ("lab_sensor_coord",)
             frames = FRAME_KEYS + (CALIBRATION_FRAME_KEYS if calibration else
                                    ("lab_camera_intrinsics",) if intrinsics else ())
             extra = points + (frames if step["type"] == "Collect" else ())
@@ -184,10 +186,12 @@ def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration
 
 
 def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False, intrinsics=False, neighbors=None,
-                  output_hw=None):
+                  output_hw=None, point_range=False):
     selected = retained_indices(raw["coord"], str(raw["name"]), condition)
     frame = {k: raw[k][selected] for k in ("coord", "strength", "segment")}
     frame["name"] = raw["name"]
+    if point_range:
+        frame["lab_sensor_coord"] = frame["coord"].copy()
     images = raw["image"]
     if len(images) != len(cameras):
         raise ValueError("RGB input and calibration must have the same camera order and count")
@@ -221,13 +225,14 @@ def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False
 class ProposalReader:
     """Keep upstream raw reads/cache usable with spawn and ordered eval prefetch."""
     def __init__(self, dataset, condition, cached=None, training_distribution="mixed", *, calibration=False,
-                 intrinsics=False):
+                 intrinsics=False, point_range=False):
         self.dataset = dataset
         self.reader = cached if cached is not None else partial(type(dataset).get_data, dataset)
         self.condition = condition
         self.training_distribution = training_distribution
         self.calibration = calibration
         self.intrinsics = intrinsics
+        self.point_range = point_range
 
     def __call__(self, index):
         raw = self.reader(index)
@@ -235,7 +240,7 @@ class ProposalReader:
         condition, keep = (training_condition(self.training_distribution) if self.condition == "train"
                            else (self.condition, None))
         return prepare_frame(raw, info["cams"], condition, keep, calibration=self.calibration,
-                             intrinsics=self.intrinsics)
+                             intrinsics=self.intrinsics, point_range=self.point_range)
 
 
 def route_groups(geometry):

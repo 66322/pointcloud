@@ -35,6 +35,39 @@
       "tier": "train_2ep",
       "config": "configs/training/r04_factored_gate.json",
       "deps": []
+    },
+    {
+      "id": "EXP-R04-RANGE-CONTEXT",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_range_context.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R04-OBSERVATION-STATE",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_observation_state.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R04-DECODER-ROUTE",
+      "task": "het_training",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/phase5_view_training.json",
+      "deps": [],
+      "training_condition": "random_one",
+      "propagation_strata": true,
+      "tests": [
+        "clean",
+        "only_front",
+        "none"
+      ],
+      "pairs": {
+        "b25_route_fixed": "b25_route_dense",
+        "b25_route_support": "b25_route_fixed"
+      }
     }
   ]
 }

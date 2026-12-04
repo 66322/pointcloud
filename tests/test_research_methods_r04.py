@@ -108,3 +108,73 @@ class VisualTreatmentTests(unittest.TestCase):
         confidence = point_view_reliability(depth, torch.tensor([5., 5., torch.inf]))
         self.assertEqual(confidence[[0, 2]].tolist(), [1., 1.])
         self.assertLess(confidence[1], .3)
+
+
+class PointStateTests(unittest.TestCase):
+    def test_context_is_identity_at_initialization_and_uses_raw_range(self):
+        from pointcloud_lab.point_branch import RangeDensityContext
+        from pointcloud_lab.proposal_data import prepare_frame
+
+        import numpy as np
+        raw = dict(name="frame", coord=np.array([[30., 0., 40.], [0., 0., 15.]], dtype=np.float32),
+                   segment=np.zeros(2, np.int32), strength=np.ones((2, 1), np.float32),
+                   image=np.empty((0, 4, 4, 3), dtype=np.uint8))
+        np.testing.assert_allclose(prepare_frame(raw, {}, "clean", point_range=True)["lab_sensor_coord"], raw["coord"])
+        points = torch.tensor([[60., 0., 0.], [61.4, 0., 0.], [62.8, 0., 0.]])
+        feat = torch.arange(3.).unsqueeze(1).requires_grad_()
+        fixed, adaptive = (RangeDensityContext(1, active) for active in (False, True))
+        torch.testing.assert_close(adaptive(feat, points), feat)
+        adaptive(feat, points).sum().backward()
+        self.assertGreater(adaptive.update.weight.grad.abs().sum().item(), 0.)
+        with torch.no_grad():
+            adaptive.update.weight.copy_(torch.tensor([[0., 1., 0.]]))
+            fixed.load_state_dict(adaptive.state_dict())
+        torch.testing.assert_close(fixed(feat, points), feat)
+        self.assertGreater(adaptive(feat, points)[0].item(), 0.)
+
+    def test_observation_partition_count_pooling_and_conditional_token(self):
+        from types import SimpleNamespace
+
+        from pointcloud_lab.proposal_observation import (STATE, missing_context, observation_counts,
+                                                         observation_residual, pool_observation)
+
+        class Point(dict):
+            @property
+            def feat(self):
+                return self["feat"]
+
+        mask = torch.tensor([[1, 0], [0, 1], [0, 0], [1, 0]]).bool()
+        keep = torch.tensor([[1, 0], [0, 1]]).bool()
+        counts = observation_counts(mask, keep, torch.tensor([3, 4]))
+        self.assertEqual(counts.argmax(1).tolist(), [0, 2, 1, 2])
+        coarse = Point(feat=torch.zeros(2, 1), pooling_inverse=torch.tensor([0, 0, 0, 1]))
+        parent = Point({STATE: counts})
+        pool_observation(None, (parent,), coarse)
+        torch.testing.assert_close(coarse[STATE], torch.tensor([[1., 1., 1.], [0., 0., 1.]]))
+        self.assertEqual(missing_context(counts, distinguish=False)[1:].tolist(), [[1., 0.]] * 3)
+        layer = SimpleNamespace(lab_state_method="p_state_pool", lab_state_token=torch.nn.Linear(2, 1, bias=False))
+        with torch.no_grad():
+            layer.lab_state_token.weight.copy_(torch.tensor([[2., 1.]]))
+        result = observation_residual(layer, parent, coarse, coarse["pooling_inverse"], torch.float32)
+        torch.testing.assert_close(result[:, 0], torch.tensor([0., 1., 1.5, 1.]))
+        result.sum().backward()
+        self.assertGreater(layer.lab_state_token.weight.grad.abs().sum().item(), 0.)
+
+    def test_decoder_visits_a_single_stage_per_supported_lineage(self):
+        from pointcloud_lab.validity import route_visual_mask
+
+        mass = torch.tensor([[3, 5], [1, 3], [0, 2]])
+        valid = mass[:, 0] > 0
+        used = torch.zeros_like(valid)
+        early = route_visual_mask(valid, used, mass, adaptive=True, finest=False)
+        self.assertEqual(early.tolist(), [True, False, False])
+        inverse = torch.tensor([0, 0, 1, 1, 2])
+        fine = torch.tensor([True, False, True, False, False])
+        late = route_visual_mask(fine, early[inverse], None, adaptive=True, finest=True)
+        self.assertEqual(late.tolist(), [False, False, True, False, False])
+        fixed_early = route_visual_mask(valid, used, mass, adaptive=False, finest=False)
+        fixed_late = route_visual_mask(fine, fixed_early[inverse], None, adaptive=False, finest=True)
+        self.assertFalse(fixed_early.any())
+        torch.testing.assert_close(fixed_late, fine)
+        self.assertFalse(route_visual_mask(torch.zeros_like(fine), fixed_early[inverse], None,
+                                           adaptive=True, finest=True).any())

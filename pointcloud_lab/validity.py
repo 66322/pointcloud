@@ -12,6 +12,9 @@ VISUAL_MEAN_METHODS = {
     "b33_learned_geometry_mean": "geometry_mean",
 }
 POOL_INTERVENTIONS = ("valid_pool", "valid_mask", "valid_both", *VISUAL_MEAN_METHODS)
+VISUAL_ROUTE_METHODS = ("b25_route_dense", "b25_route_fixed", "b25_route_support")
+ROUTE_MASS = "lab_route_mass"
+ROUTE_USED = "lab_visual_injected"
 
 
 def visual_mean(features, inverse, size, support, mode):
@@ -88,6 +91,11 @@ def validity_pool_forward(self, point):
         observed = torch.zeros(len(result.feat), device=valid.device, dtype=torch.int32)
         observed.scatter_reduce_(0, inverse, valid.int(), reduce="amax", include_self=True)
     result["lab_image_valid"] = observed.bool()
+    if getattr(self, "lab_route_count", False):
+        counts = point.get(ROUTE_MASS)
+        if counts is None:
+            counts = torch.stack((valid, torch.ones_like(valid)), dim=1).long()
+        result[ROUTE_MASS] = counts.new_zeros((len(result.feat), 2)).index_add_(0, inverse, counts)
     if self.lab_mask_pool:
         if legacy_max:
             result.image_feat = result.image_feat.masked_fill(~result["lab_image_valid"][:, None], 0)
@@ -131,14 +139,33 @@ def validity_unpool_forward(self, point):
     return parent
 
 
+def route_visual_mask(valid, used, counts, *, adaptive, finest):
+    if finest:
+        return valid & ~used
+    if not adaptive:
+        return torch.zeros_like(valid)
+    observed, total = counts.unbind(-1)
+    return valid & ~used & (2 * observed >= total)
+
+
 def isolated_unpool_forward(self, point):
     parent = point.pop("pooling_parent")
     inverse = point.pop("pooling_inverse")
     point, parent = self.proj(point), self.proj_skip(parent)
     base = parent.feat + point.feat[inverse]
     valid = parent["lab_image_valid"]
+    route = getattr(self, "lab_route_method", None)
+    if route and route != "b25_route_dense":
+        used = point.get(ROUTE_USED)
+        used = used[inverse] if used is not None else torch.zeros_like(valid)
+        valid = route_visual_mask(valid, used, parent.get(ROUTE_MASS),
+                                  adaptive=route == "b25_route_support", finest=self.lab_route_finest)
+        parent[ROUTE_USED] = used | valid
     residual = torch.zeros_like(base)
     selection = parent.image_feat[valid]
+    if route and not self.training:
+        calls, rows, candidates = self.lab_route_audit
+        self.lab_route_audit = (calls + 1, rows + len(selection), candidates + len(valid))
     if len(selection):
         if len(selection) == 1 and self.training:
             # BatchNorm cannot estimate variance from one row. Apply its
@@ -172,11 +199,12 @@ def install_isolated_injection(model, api, treatment=None, decoder=None):
         for layer in pools:
             layer.lab_original_forward = layer.forward
             layer.lab_mask_pool = True
+            layer.lab_route_count = treatment == "b25_route_support"
             layer.forward = MethodType(validity_pool_forward, layer)
     stages = [m for m in decoder.modules() if isinstance(m, api.SerializedUnpooling)]
     if len(stages) != 4:
         raise ValueError("Expected four DITR decoder stages for visual validity")
-    for layer in stages:
+    for stage, layer in enumerate(stages):
         linear = next(m for m in layer.proj.modules() if isinstance(m, nn.Linear))
         channels = linear.out_features
         if treatment == "point_gate":
@@ -185,4 +213,8 @@ def install_isolated_injection(model, api, treatment=None, decoder=None):
                 nn.Linear(min(32, channels), 1), nn.Sigmoid())
         if treatment == "missing_token":
             layer.lab_missing_token = nn.Parameter(linear.weight.new_zeros(channels))
+        if treatment in VISUAL_ROUTE_METHODS:
+            layer.lab_route_method = treatment
+            layer.lab_route_finest = stage == len(stages) - 1
+            layer.lab_route_audit = (0, 0, 0)
         layer.forward = MethodType(isolated_unpool_forward, layer)

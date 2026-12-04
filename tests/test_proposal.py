@@ -42,7 +42,8 @@ def tensor_batch():
     uv[1, 0] = torch.tensor([15.99, 15.99])
     depth = torch.rand(n, v) * 12 + 3
     cameras = torch.cat((uv, torch.ones_like(uv[..., :1])), dim=-1) * torch.where(mask, depth, -depth)[..., None]
-    return dict(coord=torch.rand(n, 3), grid_coord=torch.arange(n)[:, None].expand(n, 3),
+    coord = torch.rand(n, 3)
+    return dict(coord=coord, lab_sensor_coord=coord.clone(), grid_coord=torch.arange(n)[:, None].expand(n, 3),
                 feat=torch.randn(n, 4), offset=torch.tensor([n]), image=torch.randn(1, v, 3, 16, 16),
                 image_coord=uv, image_mask=mask, lab_primary=torch.zeros(n, dtype=torch.long),
                 lab_keep=torch.ones(1, v, dtype=torch.bool), lab_pose=pose,
