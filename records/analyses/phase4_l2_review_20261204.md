@@ -75,3 +75,5 @@ Offset比Center总训练墙钟+9.88%，Geom比Offset+3.22%，Asym比Oneway+3.52%
 3. L2恢复后优先分析已登记Control、P-Reject、P-Prior以及ImgDepth；若需要调整派发顺序必须用户另行授权，不能直接修改冻结队列。Offset作为正向优先候选，Geom保留，Oneway作为低复杂度直接对照，Asym和蒸馏保留等待证据。
 4. 图像分支AnchorUp/FreqFusion、点云B33/B34、有限视野传播以及独立结构不因现有融合短训而取消。以总体/逐类/边界/覆盖/代价等多维证据决定是否充分训练与组合。
 5. 现有r03代码在Draft PR #2 ab0dd777，依赖PR #1 bb47f39，未合并；服务器独立检出已通过CPU准入、pidfd及冻结源码预检（用户日志）。真实GPU与资源适配尚未验收。main本次只归档结果与规划，不改研究代码，不启动服务器任务。旧文档中Batch Size专项优先描述以本次固定Batch6决定为准。
+
+**后续回执：** [2026-12-04 14:52 补充复盘](phase4_l2_followup_20261204.md)，Distill 全缺图及 ImgDepth 正常评测均已完成。

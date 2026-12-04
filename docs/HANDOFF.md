@@ -368,3 +368,7 @@ PY
 - records/experiments/<run_id>/：reported_results.json、CSV、用户原始摘录、逐类JSON、带时间的进度快照。
 - records/analyses/：描述性解释、失败与恢复。
 - 每次交接同时更新本文件；公开GitHub仅放轻量证据。完整产物留服务器，凭据不进Git。同步步骤见[GITHUB_SYNC](GITHUB_SYNC.md)。
+
+## 2026-12-04 14:52 CST 补充回执
+
+见 [L2 补充复盘](../records/analyses/phase4_l2_followup_20261204.md)。冻结 Phase 4 163 completed / 526 pending / 2 failed / 4 blocked，0 running。Distill none 67.2923%，ImgDepth clean 78.7564%。继续补齐严格匹配对照；官方 PTv3 独立 Batch12 复现优先，但不阻塞其余已就绪任务。统一任务队列尚待 Codex 落地，不变更原冻结队列或既有 Batch6 协议。
