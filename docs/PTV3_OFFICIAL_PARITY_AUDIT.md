@@ -1,5 +1,189 @@
 # 官方 PTv3 nuScenes 与项目纯点基线核验
 
+## 官方复现执行方案
+
+独立登记为 `PTV3-OFFICIAL-NUSCENES`。检验作者权重在本机原生评测下能否接近模型库的 **80.3%**，以及同一评测下单 H800 从零训练的差距。采用 Pointcept `v1.5.1`（`72a799353c568c29a3365c02a15129ebe7fe637a`）和同一作者发布归档的配置与 `model_best.pth`。归档未记录精确的训练源码 SHA。作者使用四卡、全局 Batch 12；本次单卡同样使用 Batch 12、50 轮及发布配置的 seed `28024989`。逐卡 BatchNorm、Mix3D 和随机流可能不同，比较结果应保留这一协议区别。 [源码](https://github.com/Pointcept/Pointcept/tree/72a799353c568c29a3365c02a15129ebe7fe637a) · [发布成绩](https://huggingface.co/Pointcept/PointTransformerV3/blob/5e25cfaf759289b03db1f90f143b3dc5172929d3/README.md) · [发布资产](https://huggingface.co/Pointcept/PointTransformerV3/tree/5e25cfaf759289b03db1f90f143b3dc5172929d3/nuscenes-semseg-pt-v3m1-0-base)
+
+本地核对了发布配置、固定源码以及 checkpoint 的 Git LFS 指纹和文件头。权重记录 `epoch=48`，含 `state_dict`、优化器和调度器，带 `module.` 前缀。单卡官方测试器会处理此前缀并严格加载。旧版官方 OneCycleLR 仍用 `verbose`，优先复用项目现有 Torch 2.5.x/cu124 Conda 环境。官方 PTv3 需要 spconv、torch-scatter、FlashAttention，完整入口还会导入 Pointcept 的其他依赖。目标环境导入、严格重载、CUDA 与真实 Batch 12 须以服务器检查结果为准。 [官方加载器](https://github.com/Pointcept/Pointcept/blob/72a799353c568c29a3365c02a15129ebe7fe637a/pointcept/engines/test.py#L57)
+
+### 准备与只读兼容性检查
+
+获批后在服务器运行。先复用已下载的同版本源码、配置、权重和数据，可用下面的环境变量指定其绝对路径。只有对应资产缺失才获取。生成的 `train_config.py` 只移除训练完成后自动启动的 `PreciseEvaluator`，保留训练过程中的验证、按验证选优和每轮断点。两份正式 TTA 成绩都由独立的同一 `tools/test.py` 生成。
+
+```bash
+set -euo pipefail
+conda activate pointcept-torch2.5.0-cu12.4
+project=/home/jovyan/zzx/pointcloud
+run="$project/runs/ptv3_official_nuscenes_r01"
+pc=${POINTCEPT_ROOT:-/home/jovyan/zzx/Pointcept_ptv3_v1.5.1}
+data=${NUSCENES_ROOT:-/home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR}
+cfg=${PTV3_CONFIG:-$run/author_config.py}
+weight=${PTV3_WEIGHT:-$run/author_model_best.pth}
+asset=https://huggingface.co/Pointcept/PointTransformerV3/resolve/5e25cfaf759289b03db1f90f143b3dc5172929d3/nuscenes-semseg-pt-v3m1-0-base
+mkdir -p "$run"
+if [[ ! -e "$pc/.git" ]]; then
+  git clone --depth 1 --branch v1.5.1 https://github.com/Pointcept/Pointcept.git "$pc"
+fi
+test "$(git -C "$pc" rev-parse HEAD)" = 72a799353c568c29a3365c02a15129ebe7fe637a
+test -z "$(git -C "$pc" status --porcelain --untracked-files=no)"
+if [[ ! -s "$cfg" ]]; then
+  curl -fL --retry 3 "$asset/config.py" -o "$cfg.part" && mv "$cfg.part" "$cfg"
+fi
+if [[ ! -s "$weight" ]]; then
+  curl -fL --retry 3 "$asset/model/model_best.pth" -o "$weight.part" && mv "$weight.part" "$weight"
+fi
+printf '%s  %s\n' e76714dbd93b7eed2e436df0cc2041072d17b1225ef0fd9897283d47edb68804 "$cfg" \
+  e2774d2fa1dd33e640a514afe0bd1e5af94eb08be19d08d1f9402f20dfd6db94 "$weight" | sha256sum -c -
+cd "$pc"
+export PYTHONPATH="$pc" PYTHONDONTWRITEBYTECODE=1
+CUDA_VISIBLE_DEVICES="" python - "$cfg" "$data" "$run/train_config.py" <<'PY'
+import inspect
+import sys
+import torch
+import flash_attn
+import spconv.pytorch
+import torch_scatter
+from pointcept.datasets.nuscenes import NuScenesDataset
+from pointcept.datasets import build_dataset
+from pointcept.engines.test import TESTERS
+from pointcept.engines.train import TRAINERS
+from pointcept.utils.config import Config
+
+cfg = Config.fromfile(sys.argv[1])
+assert "verbose" in inspect.signature(torch.optim.lr_scheduler.OneCycleLR).parameters
+assert (cfg.batch_size, cfg.epoch, cfg.seed, cfg.weight) == (12, 50, 28024989, None)
+assert cfg.data.test.split == "val" and len(cfg.data.test.test_cfg.aug_transform) == 10
+assert callable(flash_attn.flash_attn_varlen_qkvpacked_func)
+for split, count in (("train", 28130), ("val", 6019)):
+    ds = NuScenesDataset(split=split, data_root=sys.argv[2])
+    assert len(ds) == count == len({row["lidar_token"] for row in ds.data_list})
+    assert "gt_segment_path" in ds.data_list[0]
+    frame = ds.get_data(0)
+    assert len(frame["coord"]) == len(frame["segment"]) and (frame["segment"] >= 0).any()
+    print(split, count, ds.get_data_name(0), len(frame["coord"]))
+sample = build_dataset(dict(cfg.data.test, data_root=sys.argv[2]))[0]
+assert sample["fragment_list"] and len(sample["inverse"]) == len(sample["origin_segment"])
+print("Torch", torch.__version__, "CUDA build", torch.version.cuda)
+print("Official engines", TRAINERS.get(cfg.train.type), TESTERS.get(cfg.test.type))
+cfg.hooks = [hook for hook in cfg.hooks if hook["type"] != "PreciseEvaluator"]
+cfg.dump(sys.argv[3])
+PY
+conda list --export >"$run/environment.txt"
+```
+
+已有 `info/nuscenes_infos_10sweeps_{train,val}.pkl` 与 `raw/` 的布局符合固定 Pointcept 读取契约。它使用单个 LiDAR keyframe、XYZ 和归一化强度，不读取 RGB。若预检仅发现根路径不同，先指向现有兼容目录。仅在已确认索引格式不兼容时另建索引目录。导入或 ABI 检查失败时，保留既有环境，单独克隆 Conda 环境修复缺少的依赖后再做真机检查。
+
+### GPU 0 探针、从零训练与恢复，GPU 1 统一评测
+
+等现有服务器任务自然结束，核对 Phase 4 前序已终态并获得执行授权。每次启动持有项目共用锁和单卡独占锁，任一卡有活动进程就拒绝。已有 Phase 4 维护诊断授权不涵盖这项 50 轮训练。以下命令在同一个 Bash 环境执行。
+
+```bash
+run_gpu() (
+  set -euo pipefail
+  gpu=$1
+  shift
+  [[ "$gpu" == 0 || "$gpu" == 1 ]]
+  exec 8<>"$project/.gpu01.controller.lock"
+  flock -sn 8
+  exec 9<>"$project/.gpu${gpu}.diagnostic.lock"
+  flock -xn 9
+  python - "$project/runs/phase4_full_20261130_r01" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+prior = Path(sys.argv[1])
+status = json.loads((prior / "status.json").read_text())["status"]
+jobs = json.loads((prior / "queue.json").read_text())["jobs"]
+terminal = {"completed", "reused", "failed", "blocked"}
+if status not in {"completed", "completed_with_failures", "failed"} or not jobs or any(
+    job["status"] not in terminal for job in jobs
+):
+    raise SystemExit("Phase 4 has live or pending jobs")
+PY
+  active=$(nvidia-smi -i "$gpu" --query-compute-apps=pid --format=csv,noheader,nounits)
+  [[ -z "$active" ]] || { printf 'GPU %s is busy\n' "$gpu" >&2; exit 1; }
+  uuid=$(nvidia-smi -i "$gpu" --query-gpu=uuid --format=csv,noheader,nounits)
+  [[ "$uuid" == GPU-* ]]
+  exec env CUDA_VISIBLE_DEVICES="$uuid" "$@"
+)
+export -f run_gpu
+export project
+roots=("data.train.data_root=$data" "data.val.data_root=$data" "data.test.data_root=$data")
+
+# 首次只跑 8 个真实 Batch 12，每步使用官方 DefaultTrainer.run_step。
+mkdir "$run/batch12_probe"
+run_gpu 0 python - "$run/train_config.py" "$run/batch12_probe" "${roots[@]}" <<'PY' | tee "$run/batch12_probe/console.log"
+from itertools import islice
+import sys
+import torch
+from pointcept.engines.defaults import default_config_parser, default_setup
+from pointcept.engines.train import TRAINERS
+
+options = dict(item.split("=", 1) for item in sys.argv[3:])
+cfg = default_setup(default_config_parser(sys.argv[1], {**options, "save_path": sys.argv[2]}))
+assert cfg.weight is None and cfg.batch_size_per_gpu == 12
+trainer = TRAINERS.build(dict(type=cfg.train.type, cfg=cfg))
+trainer.model.train()
+torch.cuda.reset_peak_memory_stats()
+initial_step = trainer.scheduler.last_epoch
+step = 0
+for step, batch in enumerate(islice(trainer.train_loader, 8), 1):
+    trainer.comm_info["input_dict"] = batch
+    trainer.run_step()
+    loss = trainer.comm_info["model_output_dict"]["loss"].detach()
+    assert torch.isfinite(loss).item(), f"Non-finite loss at step {step}"
+    print(f"step={step} input_points={len(batch['coord'])} loss={loss.item():.6f}", flush=True)
+updates = trainer.scheduler.last_epoch - initial_step
+assert step == 8 and updates > 0 and trainer.optimizer.state
+gib = 1024**3
+print(f"PASS updates={updates}/8 peak_alloc={torch.cuda.max_memory_allocated()/gib:.2f} GiB "
+      f"peak_reserved={torch.cuda.max_memory_reserved()/gib:.2f} GiB "
+      f"total={torch.cuda.get_device_properties(0).total_memory/gib:.2f} GiB")
+PY
+
+# 探针通过后，从零启动正式训练。GPU 1 可同时评测作者权重。
+mkdir "$run/train" "$run/eval_author"
+nohup bash -c 'run_gpu "$@"' _ 0 python -u tools/train.py --num-gpus 1 \
+  --config-file "$run/train_config.py" --options "${roots[@]}" "save_path=$run/train" \
+  </dev/null >"$run/train/console.log" 2>&1 &
+echo "$!" >"$run/train/pid"
+
+eval_weight() {
+  local checkpoint=$1 out=$2
+  test -s "$checkpoint"
+  nohup bash -c 'run_gpu "$@"' _ 1 python -u tools/test.py --num-gpus 1 \
+    --config-file "$cfg" --options "${roots[@]}" "weight=$checkpoint" "save_path=$out" \
+    </dev/null >"$out/console.log" 2>&1 &
+  echo "$!" >"$out/pid"
+}
+eval_weight "$weight" "$run/eval_author"
+```
+
+探针记录峰值和实际更新，八批通过只能确认所测输入，长训仍需观察后续大帧。若出现 OOM，保留日志，先复核显存占用和环境。确认为 Batch 12 单卡资源不足时另议 DDP，不更改 Batch 12，也不追加 Batch Size 对照。长训若中断，沿用同一次训练保存的官方配置和完整断点。完成 50 轮后，评价自行训练的 `model_best.pth`。以下两段分别对应中断和正常完成。
+
+```bash
+# 中断后复用已落盘的官方完整断点。
+test -s "$run/train/model/model_last.pth"
+nohup bash -c 'run_gpu "$@"' _ 0 python -u tools/train.py --num-gpus 1 \
+  --config-file "$run/train/config.py" \
+  --options resume=True "weight=$run/train/model/model_last.pth" \
+  </dev/null >>"$run/train/console.log" 2>&1 &
+echo "$!" >"$run/train/pid"
+```
+
+```bash
+# 确认训练 50 轮结束、GPU 1 空闲后，在全新目录评测自行训练的最佳权重。
+mkdir "$run/eval_scratch"
+eval_weight "$run/train/model/model_best.pth" "$run/eval_scratch"
+```
+
+### 记录与比较
+
+两次正式评测固定同一 Pointcept SHA、完整 6,019 帧 val、官方 16 类映射、seed 和五个尺度各带原版与翻转的十组 TTA。结果目录分开，避免官方测试器复用其他权重生成的 `*_pred.npy`。训练内逐轮验证用于选权重，最终表以官方测试器完整结果为准。分别列作者公布的 80.3%、作者权重实测和自行训练权重实测，后两项保留 16 类 IoU、mIoU、mAcc 和 allAcc。归档 `train.log` 的逐轮类指标使用训练内验证，作者 80.3% 的逐类 TTA 成绩暂无证据。将实际源码 SHA、有效配置、Conda 包版本、两个权重 SHA、显存与轻量结果同步 GitHub，权重和原点预测留在服务器。 [作者训练日志](https://huggingface.co/Pointcept/PointTransformerV3/blob/5e25cfaf759289b03db1f90f143b3dc5172929d3/nuscenes-semseg-pt-v3m1-0-base/train.log) · [官方 TTA 与逐类指标](https://github.com/Pointcept/Pointcept/blob/72a799353c568c29a3365c02a15129ebe7fe637a/pointcept/engines/test.py#L152)
+
+## 历史核验与项目内纯点对照
+
 审计基准为项目 GitHub `main` 的 `c0bd4b35f120f1610190c6a9f4eda1e04feb2831`。本轮在本地读取源码、配置和已归档回执，检查 CPU 回归与队列展开。新的真实帧 CUDA、断点续跑和科研精度仍待验证。
 
 ## r01 训练入口与依赖验收

@@ -1,5 +1,10 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-04 官方 PTv3 复现简化
+
+- `PTV3-OFFICIAL-NUSCENES` 用 Pointcept v1.5.1 官方代码和同一归档的 nuScenes 配置、发布权重。本地核对了固定权重元数据，用真实官方配置解析器复验从零训练、恢复和匹配评测选项，并用其 legacy reader 和 TTA 变换通过一帧合成输入的标签映射与原点回映。服务器环境兼容、真实 Batch 12 显存和 CUDA 更新待确认。
+- GPU 0 先做真实 Batch 12 可行性检查，通过后从零训练 50 轮。GPU 1 评作者权重，训练完成后使用同一程序评自训最佳权重。官方完整 val、16 类映射、十组 TTA，同表列作者公开 80.3%、两个本机 mIoU 和逐类 IoU。原 Phase 4 和项目内纯点 Batch 6 独立保留。 [可执行方案](PTV3_OFFICIAL_PARITY_AUDIT.md#官方复现执行方案)
+
 ## 2026-12-04 r03 真实首步诊断失败修复
 
 - 用户报告服务器 `ab0dd777f204965428692b17fa1bc9450e2fa3be` 的 15 项数值诊断失败。有效池化 5 项在构建模型、严格加载权重和构建调度器后，写 `provenance.json` 时报 AdamW 无法序列化。无效视觉 10 项在读取配置前因源码根中的 `.cache/huggingface/.gitignore`、`CACHEDIR.TAG` 被严格审计拒绝。原失败目录及回执保留。
