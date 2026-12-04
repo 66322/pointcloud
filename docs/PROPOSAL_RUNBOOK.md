@@ -1056,3 +1056,58 @@ python -m pointcloud_lab.receipt_index --run-id "$run_id" --suite r03
 服务器后续采集仍使用 `python -m scripts.collect_server_receipts --run "$run"` 的既有轻量回执入口。原计划中的 74 个冻结视觉风险节点以登记 ID、原始回执、代表 CUDA 样例和独立补跑批次继续管理。 [风险表](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [分项复核](../records/analyses/claude_review_20261205.md)
 
 VINO 先检查独立作者环境与公开户外权重，再用 `python -m scripts.prepare_vino --help` 生成单卡作者配置的预检。该入口只读取路径与固定源码，输出拟执行参数。真实权重加载、法向预处理、CUDA ABI、验证集索引和推理精度分别留档。 [VINO 执行设计](research/claude_continuation_20261204.md#vino-预检与复现分臂)
+
+## 2026-12-05 r04 接续与资源
+
+[Draft PR #3](https://github.com/66322/pointcloud/pull/3) 使用独立方案 `configs/training/research_methods_r04.json`。完整预览七组共 19 训、87 评，含 15 个新实验臂和 4 个既有父臂。六组 Proposal 共享可合并的训练节点与评测；原生路由三臂另走 HET 入口。项目内采用 seed 20261101、Batch 6、两轮初筛。正式效果、H800 显存和吞吐待回执。
+
+### 单组检查与跨快照接续
+
+以下预览从独立检出中执行，服务器仍运行 PR #2 快照时也可在本机运行。第二条在将来用真实路径加 `--paths "$paths"` 做资源检查。实验条件、场景统计和直接对照由方案固定。
+
+```bash
+suite=configs/training/research_methods_r04.json
+python -m pointcloud_lab.campaign --plan "$suite" --preview
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-R04-TOKEN-TEMPLATE --preview --preview-details
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol "$suite" \
+  --method p_offset_token_template --gpu 0 --preview
+```
+
+1. GitHub 拉取 PR #3 分支到独立检出，使用本地忽略文件登记资源。原 PR #2 的活动快照、队列、控制器与输出继续分别保留。等实际回执确认在用批次结束、既有控制器退出及 GPU 0/1 可用，再按既有项目控制器锁执行新作业。一次仅有一个项目 GPU 批次。
+2. 优先核对四个历史父臂 `p_offset`、`p_offset_metric`、`p_center`、`p_asym_independent`。复用需要一致的有效模型实现、初始化与训练预算、数据划分和变换、标签空间、点顺序，以及权重 SHA。旧评测还需同条件和场景证据。对已有合格权重、缺新条件或场景边车的臂，按新版本 `evaluate --trained-run` 向新目录补所缺评测。跨快照模型可证明同算法但自动复用未识别时，用所属训练配置的 `train --method` 显式运行新增候选，逐条件使用 `evaluate` 接上已核对的旧父臂。检查明细后再整组派发，避免默认节点重复历史训练。
+3. 新组和同运行时缺项用已有 `scripts/start_campaign.sh`，沿用 `--after` 指向真实先前批次。先取各组代表臂一帧更新回执，再跑现有两轮配对。保留原点混淆、范围/深度/可用性、原生路由 projected rows 及耗时。短训用于归因与可行性筛查。单次负结果先核查观测条件与训练预算。
+
+有新回执后使用 `python -m pointcloud_lab.receipt_index --run-id "$run_id" --suite r04`。Proposal 的同条件数据满足原点和场景契约时继续用 `pointcloud_lab.compare --scene-confusions`。
+
+### VINO 与 Volt 的作者复现和项目配对
+
+| 轨道 | 模型与预算 | 证据口径 |
+|---|---|---|
+| 作者线性 | 固定作者提交，Volt-B、户外 stage1 与 stage2 各一臂，原配置 Batch 4 / 5 轮 | 16 类、官方 Train/Val 十扫元数据、原生验证与十组 TTA。记录单卡执行口径和权重 SHA。先跑同一原点输入、标签逆映射及一批真实 CUDA |
+| 作者微调 | 固定作者提交与公开初始化，原配置 Batch 16 / 3 轮 | 单列复现计划，记录资源与划分。作者监督 Volt-B 成绩另作公开参照 |
+| 项目线性探针 | random、stage1、stage2 三种初始化各自配纯点／实时 RGB。在一个初始化内冻结相同 Volt、同一头起点，Batch 6 / 两轮，seed 20261101 | 六个训练臂，加每个纯点一次与每个 RGB 的 clean、only_front、none 三条件，共 12 个去重评测定义。两个不同预训练权重之间的差异单列。作者公布的成绩进入其原协议表 |
+
+作者权重的下游 CheckpointLoader 把 `state_dict` 的点骨干键映射到 `module.backbone.*`。项目适配直接严格加载 Volt，接受作者无前缀键或统一 `module.` 前缀，缺键和多键报错。真实 release tensor 仍待本机或真机读入。作者输入是 `strength / 255` 加估计法向的六项外积投影，按 5 cm 体素索引输入 Volt-B。12 层、宽度 768、最后 3 层拼接为 2304 维，通过原生逆索引对齐传入点。项目用小规模调度验证，作者训练、监督及预训练成绩各有独立表格。stage2 用同步图像的教师特征做预训练，运行期纯点臂无实时图像。项目独立 RGB 臂按投影提取冻结 DINOv2-S/14 token，取有效视图均值，零初始化无偏置残差后进入同一语义头。训练固定按 LiDAR token 以 25% 全缺、25% 仅前、50% 六路模拟，保持两臂点增强 RNG 一致。标定仅使用原始 LiDAR 点，像素和有效掩码沿作者原点索引同步采样。全缺图时颜色编码器调用为零。延迟、显存和正式分数待测。 [作者论文](https://arxiv.org/html/2611.07176v1) · [权重发布](https://huggingface.co/adrkruse/VINO) · [点云配置](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/configs/nuscenes/semseg-vino-lin.py) · [timm 视觉权重](https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m/tree/4610ca1)
+
+独立 VINO 环境使用 Linux x86_64、Python 3.12、Torch 2.8.0 / CUDA 12.6、torchvision 0.23、spconv-cu126、FlashAttention、torch-scatter 和作者本地 pointops/pointgroup_ops/pointseg。按固定源码的依赖文件构建。项目 DITR 与 LitePT 沿用各自已登记环境。LitePT-S 复用已有 C-Fast、原生纯点与末端融合，下一台电脑按已固定的 LitePT 源和现有真帧入口验证 CUDA、FlashAttention、PointROPE 和严格加载。随机 Volt 是同一作者网络的初始化控制，无须再移植一个 Volt。 [VINO 依赖](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/pyproject.toml) · [LitePT 已有入口](#litept-算子检查与真实单帧冒烟)
+
+```bash
+# 以下命令默认只预检，路径指向将来已准备的本地资产。
+python -m scripts.prepare_vino --source "$vino_source" --data-root "$vino_data" \
+  --weights-dir "$vino_weights" --run-dir "$author_run" --python "$vino_python" \
+  --gpu 0 --stage 1 --track linear
+"$vino_python" -m scripts.vino_online --source "$vino_source" --data-root "$vino_data" \
+  --out "$probe_out" --initialization stage1 --point-weights "$vino_weights/vino_outdoor_stage1.pth" \
+  --arm rgb --camera-root "$ditr_data" --train-info "$camera_train_info" \
+  --val-info "$camera_val_info" --rgb-weights "$timm_dino_local" --gpu 0
+```
+
+项目入口将来在空窗追加 `--run` 才进入作者训练器，并检查固定源码、资产、专用新输出目录、项目锁与所选设备使用状态。点云和 RGB 均用同一个 launcher。换成 `--arm point` 时省略相机与 RGB 参数。随机初始化省略点权重参数。项目评测用训练产出的明确 checkpoint，传 `--checkpoint`，为每条件选新路径和 `--eval-views`。用 `probe_inputs.json` 记录作者基础配置、权重、索引和评测 checkpoint 摘要。先核对 train/val 的 LiDAR token 和扫描路径、真实法向和七通道、原点大小、至少一次权重严格加载、AMP 更新及缺图。随后才安排两轮配对。
+
+### 74 项冻结视觉风险的独立验证
+
+GitHub 最后稳定归档时间为 12 月 4 日 14:52:06（北京时间）。离线检查 28 训、46 评的全部 74 个登记 ID 均为 pending。当前活跃进度以新的真实回执为准。 `c17e194` 在本地对象和 GitHub 提交端点均未解析，实际部署源码、补丁和有效池化血缘需新回执确认。 [风险原始登记](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [最后稳定快照](../records/server_uploads/phase4_full_20261130_r01/20261204_065206_682483_UTC/progress.json)
+
+- 接到真实归档后先用 `scripts.check_visual_risk_queue --queue` 按冻结 ID 只读筛选。记录完整源码 SHA、快照 SHA、固定 DITR SHA、权重摘要和实际首步 AMP。索取与 `c17e194` 对应源码包或提交，在独立本地检出逐段核对 `validity.masked_visual_max` 与 legacy CSR 路径，作输入、归约、梯度和检查点血缘对照。视觉候选 NaN 传播与 Valid Pool/Valid Both 的首步数值问题各用自己的回执。
+- 保留 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 的五个旧/修正直接对照。用既有 `STAGE1-DIAG-05-VISUAL` 验证同初始化同 batch、有效候选数、loss、unscaled gradient、AMP step 与权重。另用 `STAGE1-DIAG-05` 验证有效池化路径或登记通过证明。真实 CUDA 代表项先于组内扩展。
+- 合格训练和完整评测直接引用原 ID。有合格权重而原评测的遮罩分支有影响时，先同 checkpoint 和同 frame/TTA 配对补评。若原训练实证受污染，只复训对应最短合格对照及确有依赖的评测。缺血缘先标为待核，缺权重先查留存回执。补修批次、产物目录和轻量回执单独编号，附原 ID 映射，原实验定义和已经归档的原件各自保留。

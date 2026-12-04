@@ -1,13 +1,28 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-05 r04 实际新增
+
+| 实验组 | 直接对照 |
+|---|---|
+| `EXP-R04-TOKEN-TEMPLATE` | 旧 Token → 同横纵归一和裁剪的 Token → 同模板 0.5m 物理尺度 |
+| `EXP-R04-CALIBRATION-COVARIANCE` | 固定 0.5m → 光轴固定协方差 → 点级传播协方差 |
+| `EXP-R04-PIXEL-DETAIL` | 中心 → 等预算均匀像素细节 → LiDAR 几何优先像素细节 |
+| `EXP-R04-FACTORED-GATE` | 已有独立门控 → 外观门 → 外观门乘对应可靠性 |
+| `EXP-R04-RANGE-CONTEXT` | 中心 → 固定 1.2m 邻域 → 原始距离与局部密度自适应 |
+| `EXP-R04-OBSERVATION-STATE` | 中心 → 共用缺失码 → 条件缺失码 → 跨尺度传播原始点状态计数 |
+| `EXP-R04-DECODER-ROUTE` | 四阶段直接注入 → 最细阶段一次 → 按逐点族支持选择最粗合格阶段一次 |
+| VINO / Volt 项目内部 | 对 random、stage1、stage2 各自做原生七通道纯点／同骨干在线 RGB 配对，作者复现另列 |
+
+七个 DITR 组离线展开 19 训、87 评，含历史父臂和已合并共享节点。VINO 项目轨道另有 6 训、12 个去重评价定义。两轮初期预算用于筛查。B32 逐点语义层、B23 多视角几何加权、B7/B33 几何描述与亚体素增强、LitePT 原生纯点与现有融合入口直接复用。 [假设与实现](research/20261205_methods_r04.md) · [接续与资源](PROPOSAL_RUNBOOK.md#2026-12-05-r04-接续与资源)
+
 ## 2026-12-05 Claude 续做 r03
 
 | 组 | 直接对照 | 本地证据与真机状态 |
 |---|---|---|
 | `EXP-R03-INDEPENDENT-GATE` | `p_asym_independent` ↔ `p_asym`，只变更返回消息的接收门因子 | 五种条件，10 评。CPU 直接区分视觉与点消息并验证梯度，H800 待验 |
-| `EXP-R03-METRIC-OFFSET` | `p_offset_metric` ↔ `p_offset`，只变更采样尺度 | 六种条件，12 评。CPU 验证非方形焦距、深度、梯度、视图回退与候选半径，H800 待验 |
+| `EXP-R03-METRIC-OFFSET` | `p_offset_metric` ↔ `p_offset`，原直接对照同时变更模板和裁剪，r04 补同模板 Token 对照 | 六种条件，12 评。CPU 验证非方形焦距、深度、梯度、视图回退与候选半径，H800 待验 |
 | `EXP-R03-METRIC-LOCAL` | `p_offset_metric_local` ↔ `p_offset_metric`，只变更物理半径是否响应局部 LiDAR 深度跨度 | 独立可选组。与上一组联合选择时复用固定度量臂的一训六评。取得固定臂代表 CUDA 回执后进入候选筛选 |
-| `P209` VINO | 作者固定 Volt-B，分别用户外 stage1/stage2 的线性探针。微调单列 | 已核作者源码、预训练权重链接、协议和依赖。预检入口只生成资源核验与命令。缺本机真实权重和运行 ABI，待正式接入 |
+| `P209` VINO | 作者固定 Volt-B，分别用户外 stage1/stage2 的线性探针。微调单列 | 已核作者源码、预训练权重链接、协议和依赖。预检入口只生成资源核验与命令。项目探针已在 r04 接入，真实权重与作者 CUDA ABI 待验 |
 
 默认 4 训 22 评，选择全部三组共 5 训 28 评。优先复用有确切血缘的历史父权重与同条件结果。场景区间要求同协议的原始点评测边车，已有分数可按原证据继续引用。GPU 单卡更新、完整验证、跨库正式迁移和显存吞吐待独立回执。 [研究设计](research/claude_continuation_20261204.md) · [运行手册](PROPOSAL_RUNBOOK.md#r03-独立续做)
 
