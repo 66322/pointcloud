@@ -228,26 +228,60 @@ def gpu_idle(gpu):
 
 def process_alive(pid, output=None):
     try:
-        os.kill(int(pid), 0)
-    except (ProcessLookupError, ValueError):
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        return windows_process_alive(pid)
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, OverflowError):
         return False
     except PermissionError:
         return True
-    proc = Path(f"/proc/{pid}/cmdline")
-    if output is not None and proc.is_file():
-        try:
-            raw = proc.read_bytes()
-            if os.fsencode(output) in raw:
-                return True
-            args = [os.fsdecode(arg) for arg in raw.split(b"\0") if arg]
-            if "--out" in args and args.index("--out") + 1 < len(args):
-                declared = Path(args[args.index("--out") + 1])
-                base = Path(f"/proc/{pid}/cwd").resolve(strict=True)
-                return (base / declared).resolve() == Path(output).resolve()
+
+    process = Path(f"/proc/{pid}")
+    if not Path("/proc/self/stat").exists():
+        return True
+    try:
+        fields = (process / "stat").read_bytes().rsplit(b") ", 1)[-1].split()
+        if not fields or fields[0] in {b"Z", b"X"}:
             return False
-        except (FileNotFoundError, ProcessLookupError):
+        if output is None:
+            return True
+        args = [os.fsdecode(arg) for arg in (process / "cmdline").read_bytes().split(b"\0") if arg]
+        if "--out" not in args or args.index("--out") + 1 == len(args):
             return False
-    return True
+        declared = Path(args[args.index("--out") + 1])
+        cwd = (process / "cwd").resolve(strict=True)
+        return (cwd / declared).resolve() == Path(output).resolve()
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    except PermissionError:
+        return True
+
+
+def windows_process_alive(pid):
+    # os.kill(pid, 0) sends a console event on Windows. Wait on a read-only
+    # process handle instead, requiring only the SYNCHRONIZE access right.
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel.OpenProcess(0x00100000, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == 5  # Access denied is inconclusive.
+    try:
+        return kernel.WaitForSingleObject(handle, 0) == 258  # WAIT_TIMEOUT
+    finally:
+        kernel.CloseHandle(handle)
 
 
 def controller_lock(output, filename="controller.lock", *, shared=False):

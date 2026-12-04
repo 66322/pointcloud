@@ -178,6 +178,15 @@ class Phase4ExecutionTests(unittest.TestCase):
             self.assertEqual(restored.summary(), memory.summary())
             np.testing.assert_array_equal(restored.history[-1]["motion_ema"], memory.history[-1]["motion_ema"])
 
+    def test_process_liveness_is_read_only_and_rejects_group_pids(self):
+        import os
+        from pointcloud_lab.campaign import process_alive
+
+        self.assertFalse(process_alive(None))
+        self.assertFalse(process_alive(-1))
+        self.assertFalse(process_alive(0))
+        self.assertTrue(process_alive(os.getpid()))
+
     def test_scene_calibration_is_deterministic_and_disjoint(self):
         infos = [{"token": f"{s}-{f}", "lidar_token": f"lidar-{s}-{f}", "timestamp": f}
                  for s in range(6) for f in range(4)]
