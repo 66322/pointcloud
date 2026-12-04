@@ -1,0 +1,55 @@
+{
+  "schema": "proposal_v1",
+  "id": "r03_independent_gate",
+  "seeds": [
+    20261101
+  ],
+  "control_method": "p_asym",
+  "protocol": {
+    "id": "paired_mixed_14_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "proposal_inputs": true,
+    "methods": [
+      "p_asym",
+      "p_asym_independent"
+    ],
+    "proposal_training": "mixed"
+  },
+  "groups": {
+    "matched": {
+      "methods": [
+        "p_asym",
+        "p_asym_independent"
+      ],
+      "conditions": [
+        "dark",
+        "yaw_p3",
+        "only_front",
+        "none"
+      ]
+    }
+  },
+  "external_methods": [],
+  "contrasts": [
+    {
+      "id": "independent_gate",
+      "method": "p_asym_independent",
+      "reference": "p_asym",
+      "conditions": [
+        "clean",
+        "dark",
+        "yaw_p3",
+        "only_front",
+        "none"
+      ]
+    }
+  ]
+}

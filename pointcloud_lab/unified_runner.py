@@ -565,17 +565,20 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         configure_phase4_data(cfg.data.train, {method}, named_views=bool(named), teacher_training=distilling)
         configure_point_backbone(cfg.model.backbone, method)
         proposal = protocol.get("proposal_inputs")
+        from .training_protocol import METRIC_OFFSET_METHOD
+
         camera_calibration = protocol.get("proposal_training") == "se3_calibration"
+        metric_intrinsics = method == METRIC_OFFSET_METHOD
         if proposal:
             from .proposal_data import ProposalReader, configure_fields
-            configure_fields(cfg.data.train, calibration=camera_calibration)
+            configure_fields(cfg.data.train, calibration=camera_calibration, intrinsics=metric_intrinsics)
         configure_optimizer(cfg, protocol)
         cfg = default_setup(cfg)
         set_seed(protocol["seed"])
         dataset = build_dataset(cfg.data.train)
         if proposal:
             dataset.get_data = ProposalReader(dataset, "se3_joint" if camera_calibration else "clean",
-                                              calibration=camera_calibration)
+                                              calibration=camera_calibration, intrinsics=metric_intrinsics)
         elif method in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, method)
         if named or method in CAMERA_LAYOUT_METHODS:

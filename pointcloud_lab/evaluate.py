@@ -184,7 +184,10 @@ def main():
                 args.het_condition == "uni_dark_skip" and method != "b15_corrupt_control"):
             raise ValueError("UNI-4 needs a matched completed restoration/control training")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
+    from .training_protocol import METRIC_OFFSET_METHOD
+
     camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
+    metric_intrinsics = bool(trained and trained["method"] == METRIC_OFFSET_METHOD)
     phase4 = bool(trained and trained["method"] in NATIVE_HOOK_METHODS)
     named_route = bool(args.het_condition and trained and trained["method"] in NAMED_ROUTE_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
@@ -281,7 +284,7 @@ def main():
         cfg.data.test.data_root = paths["semanticstf_root"] if external else paths["data_root"]
         if proposal:
             from .proposal_data import configure_fields
-            configure_fields(cfg.data.test, calibration=camera_calibration)
+            configure_fields(cfg.data.test, calibration=camera_calibration, intrinsics=metric_intrinsics)
             if external:
                 cfg.data.test.type = "ProposalSemanticSTF"
         if phase4:
@@ -490,7 +493,8 @@ def main():
                     )
                     if proposal:
                         from .proposal_data import ProposalReader
-                        dataset.get_data = ProposalReader(dataset, condition, cached, calibration=camera_calibration)
+                        dataset.get_data = ProposalReader(dataset, condition, cached, calibration=camera_calibration,
+                                                          intrinsics=metric_intrinsics)
                     elif phase4 and trained["method"] in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
                         dataset.get_data = PointMetadataReader(dataset, trained["method"], cached)
                     camera_metadata = trained is not None and trained["method"] in CAMERA_LAYOUT_METHODS

@@ -209,6 +209,93 @@ class FusionChecks(unittest.TestCase):
                     log = head.diagnostics()
                     self.assertAlmostEqual(log["mean_image_to_point"], log["mean_point_to_image"])
 
+    def test_return_and_visual_gate_equations_with_identical_weights(self):
+        class FixedGates(nn.Module):
+            def __init__(self, a, b):
+                super().__init__()
+                self.register_buffer("logits", torch.tensor([a, b]).logit()[None])
+
+            def forward(self, values):
+                return self.logits.expand(len(values), 2)
+
+        point = torch.tensor([[2.]])
+        coords = torch.tensor([[[1.5, 1.5]]])  # exactly one token center
+        pose = torch.zeros(1, 1, 4)
+        maps, rgb = torch.ones(1, 1, 2, 2), torch.zeros(1, 3, 8, 8)
+
+        def single_candidate(p, grid, xy, *_args, **_kwargs):
+            return xy[:, None], p.new_ones(len(p), 1), p.new_full(p.shape, 3.)
+
+        coupled = ("p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill")
+        parent = ProposalFusion("p_asym", 1, 1, 4)
+        for method in (*coupled, "p_asym_independent", "p_oneway"):
+            with self.subTest(method=method):
+                head = ProposalFusion(method, 1, 1, 4)
+                head.load_state_dict(parent.state_dict(), strict=True)
+                head.gates = FixedGates(.25, .75)
+                with torch.no_grad():
+                    head.inject.weight.fill_(1.)
+                    head.to_image.weight.fill_(1.)
+                with patch.object(head, "candidates", side_effect=single_candidate):
+                    out, missing, _ = head.frame(
+                        point, torch.zeros(1, 3), coords, torch.ones(1, 1, dtype=torch.bool),
+                        torch.full((1, 1), 5.), torch.zeros(1, dtype=torch.long), torch.tensor([True]),
+                        pose, maps, rgb, 4, False)
+                a, b = (.5, .5) if method == "p_shared" else (.25, .75)
+                returned = 0. if method == "p_oneway" else (b * 2)
+                if method != "p_asym_independent":
+                    returned *= a
+                self.assertFalse(missing.any())
+                torch.testing.assert_close(out - point, torch.tensor([[a * 3 + returned]]))
+                out.sum().backward()
+                if method != "p_oneway":
+                    gradient = b * 2 * (1 if method == "p_asym_independent" else a)
+                    torch.testing.assert_close(head.to_image.weight.grad, torch.tensor([[gradient]]))
+
+    def test_metric_sampling_depth_focal_and_patch_geometry(self):
+        head = ProposalFusion("p_offset_metric", 3, 3, 5)
+        p = torch.ones(2, 3)
+        grid = torch.randn(3, 32, 32, generator=torch.Generator().manual_seed(2))
+        xy = torch.full((2, 2), 15.)
+        z = torch.tensor([5., 10.])
+        focal = torch.tensor([200., 400.])
+        step = z[:, None] * 4 / focal
+        xy_new, _, visual = head.candidates(
+            p, grid, xy, z, None, torch.zeros(2, dtype=torch.bool), None, meters_per_token=step)
+        signed_radius = (xy_new - xy[:, None]) * step[:, None]
+        expected = torch.tensor([[0, 0], [-.5, 0], [.5, 0], [0, -.5], [0, .5]])
+        torch.testing.assert_close(signed_radius, expected.expand_as(signed_radius))
+        torch.testing.assert_close((xy_new[0] - xy[0]), 2 * (xy_new[1] - xy[1]))
+        visual.square().sum().backward()
+        self.assertGreater(head.offset.weight.grad.abs().sum().item(), 0.)
+        self.assertIsNone(head.geometry[0].weight.grad)
+
+    def test_metric_one_camera_and_invalid_depth_use_fallback(self):
+        head = ProposalFusion("p_offset_metric", 2, 2, 5).eval()
+        data = tensor_batch()
+        for key in ("image", "lab_keep", "lab_camera_intrinsics"):
+            data[key] = data[key][:, :1].clone()
+        for key in ("image_coord", "image_mask", "lab_depth"):
+            data[key] = data[key][:, :1].clone()
+        data["lab_pose"] = data["lab_pose"][:, :1, :1]
+        data["lab_camera_intrinsics"][0, 0, 0, 0] = -90.
+        data["lab_camera_intrinsics"][0, 0, 1, 1] = 130.
+        data["lab_depth"][0, 0] = torch.inf
+        points = torch.randn(12, 2)
+        maps = torch.randn(1, 1, 2, 4, 4)
+        out, missing, _ = head(points, data, maps, 4)
+        self.assertTrue(missing[0])
+        self.assertFalse(missing[1:8].any())
+        self.assertTrue(torch.isfinite(out).all())
+        self.assertIn("metric_candidates", head.diagnostics())
+        head.reset_diagnostics()
+        data["lab_keep"].zero_()
+        out, missing, loss = head(points, data, maps, 4)
+        self.assertTrue(missing.all())
+        torch.testing.assert_close(out, points)
+        self.assertIsNone(loss)
+        self.assertNotIn("metric_candidates", head.diagnostics())
+
     def test_missing_view_invariance_eligible_neighbors_and_zero_observation(self):
         data = tensor_batch()
         data["lab_keep"][0, 0] = False

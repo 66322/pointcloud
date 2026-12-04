@@ -22,11 +22,12 @@ def schedule(plan, output, seeds=None, with_stf=False):
             or len(set(plan["seeds"])) != len(plan["seeds"])):
         raise ValueError("Choose distinct registered training seeds")
     methods = plan["protocol"]["methods"]
-    if set(methods) - set(PROPOSAL_METHODS) or "control" not in methods:
-        raise ValueError("Invalid proposal methods or missing matched DITR control")
+    control_method = plan.get("control_method", "control")
+    if set(methods) - set(PROPOSAL_METHODS) or control_method not in methods:
+        raise ValueError("Invalid proposal methods or missing registered control")
     conditions = {method: ["clean"] for method in methods}
     for group in plan["groups"].values():
-        if "control" not in group["methods"] or set(group["conditions"]) - set(CONDITIONS):
+        if control_method not in group["methods"] or set(group["conditions"]) - set(CONDITIONS):
             raise ValueError("Evaluation group needs its matched control and known conditions")
         for method in group["methods"]:
             conditions[method].extend(group["conditions"])
@@ -98,7 +99,7 @@ def report(output, jobs):
         seed, method, cond = j["seed"], j["method"], j["condition"]
         metric = scores.get((seed, method, cond), {})
         value = metric.get("miou_pct")
-        control = scores.get((seed, "control", cond), {}).get("miou_pct")
+        control = scores.get((seed, plan.get("control_method", "control"), cond), {}).get("miou_pct")
         clean_metric = scores.get((seed, method, "clean"), {})
         clean = clean_metric.get("miou_pct")
         if cond in {"sparse", "dark_sparse"}:

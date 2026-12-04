@@ -4,15 +4,18 @@ from types import MethodType
 import torch
 from torch import nn
 from torch.nn import functional as F
-from .training_protocol import CALIBRATION_METHODS
+from .training_protocol import CALIBRATION_METHODS, INDEPENDENT_GATE_METHOD, METRIC_OFFSET_METHOD
 
-BIDIRECTIONAL = {"p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill"}
+BIDIRECTIONAL = {"p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", INDEPENDENT_GATE_METHOD}
 QUALITY_GATES = BIDIRECTIONAL | {"p_oneway"}
 IMAGE_DEPTH = QUALITY_GATES | {"p_imgdepth", "p_reject"}
 NEIGHBORS = {"p_neighbor", "p_prior", "p_distill"}
 PRIOR = {"p_prior", "p_distill"}
 CENTER = {"p_center", *CALIBRATION_METHODS}
 LEARNED_CALIBRATION = {"p_calib_aux", "p_calib_se3"}
+OFFSET_ONLY = {"p_offset", METRIC_OFFSET_METHOD}
+METRIC_RADIUS_M = .5
+METRIC_RADIUS_BINS_M = (.125, .25, .375, .5, .625, .75)
 
 
 def local_structure(xyz, points=None):
@@ -100,10 +103,11 @@ class ProposalFusion(nn.Module):
         self.register_buffer("anchors", torch.tensor([[0, 0], [-1, 0], [1, 0], [0, -2], [0, 2.]]))
         self.totals = None
         self.calibration_totals = None
+        self.metric_totals = None
         active = {"visual", "detail", "inject"} if method != "p_lidar" else set()
         if method not in {"p_lidar", *CENTER}:
             active |= {"query", "offset"}
-        if method not in {"p_lidar", "p_offset", *CENTER}:
+        if method not in {"p_lidar", *OFFSET_ONLY, *CENTER}:
             active.add("geometry")
         if method in LEARNED_CALIBRATION:
             from .extrinsic_calibration import CameraCalibrator
@@ -125,7 +129,7 @@ class ProposalFusion(nn.Module):
         for name, module in self.named_children():
             module.requires_grad_(name in active)
 
-    def candidates(self, p, grid, xy, z, depths, neighbor, predicted_depth):
+    def candidates(self, p, grid, xy, z, depths, neighbor, predicted_depth, *, meters_per_token=None):
         h, w = grid.shape[-2:]
         if self.method in CENTER:
             samples = xy[:, None]
@@ -134,7 +138,14 @@ class ProposalFusion(nn.Module):
         delta = self.offset(p).float().reshape(-1, 5, 2).tanh()
         # Preserve the center as a valid candidate even near an image boundary.
         delta = torch.cat((torch.zeros_like(delta[:, :1]), delta[:, 1:]), dim=1)
-        samples = xy[:, None] + self.anchors + delta
+        if self.method == METRIC_OFFSET_METHOD:
+            if meters_per_token is None:
+                raise ValueError("Metric offsets require calibrated camera depth and focal lengths")
+            # Normalize the registered horizontal ±1 and vertical ±2 anchors.
+            relative = ((self.anchors + delta) / delta.new_tensor([1., 2.])).clamp(-1., 1.)
+            samples = xy[:, None] + relative * (METRIC_RADIUS_M / meters_per_token[:, None])
+        else:
+            samples = xy[:, None] + self.anchors + delta
         pix = (samples + .5).floor().long()
         valid = ((pix[..., 0] >= 0) & (pix[..., 0] < w)
                  & (pix[..., 1] >= 0) & (pix[..., 1] < h))
@@ -143,7 +154,7 @@ class ProposalFusion(nn.Module):
         values = grid_values(grid, samples)
         score = (F.normalize(self.query(p).float(), dim=-1)[:, None]
                  * F.normalize(values, dim=-1)).sum(-1) * 5
-        if self.method != "p_offset":
+        if self.method not in OFFSET_ONLY:
             sample_depth = depths[pix[..., 1].clamp(0, h - 1) * w + pix[..., 0].clamp(0, w - 1)]
             known = sample_depth.isfinite()
             diff = (z[:, None] - torch.where(known, sample_depth, z[:, None])).abs()
@@ -159,10 +170,18 @@ class ProposalFusion(nn.Module):
         weights = score.softmax(-1)[:, :5]
         return samples, weights, (values * weights[..., None]).sum(1)
 
-    def frame(self, p, xyz, coords, masks, z, primary, keep, pose, maps, rgb, patch, supervise_depth):
+    def frame(self, p, xyz, coords, masks, z, primary, keep, pose, maps, rgb, patch, supervise_depth,
+              intrinsics=None):
         h, w = maps.shape[-2:]
+        focal = None
+        if self.method == METRIC_OFFSET_METHOD:
+            if intrinsics is None or intrinsics.shape != (len(maps), 3, 3):
+                raise ValueError("Metric offsets require one transformed intrinsic matrix per camera")
+            focal = intrinsics.float().diagonal(dim1=-2, dim2=-1)[:, :2].abs()
+            if not (focal.isfinite() & (focal > 0)).all():
+                raise ValueError("Metric offsets require finite nonzero focal lengths")
         xy = (coords.float() + .5) / patch - .5
-        valid = (masks.bool() & torch.isfinite(xy).all(-1) & (z > 0)
+        valid = (masks.bool() & torch.isfinite(xy).all(-1) & z.isfinite() & (z > 0)
                  & (coords[..., 0] >= 0) & (coords[..., 0] < w * patch)
                  & (coords[..., 1] >= 0) & (coords[..., 1] < h * patch))
         xy = torch.stack((xy[..., 0].clamp(0, w - 1), xy[..., 1].clamp(0, h - 1)), dim=-1)
@@ -187,10 +206,16 @@ class ProposalFusion(nn.Module):
             predicted_depth = self.image_depth(grid) if self.method in IMAGE_DEPTH else None
             if supervise_depth and predicted_depth is not None:
                 known = depth.isfinite()
-                depth_losses.append(F.smooth_l1_loss(
-                    predicted_depth.flatten()[known].float(), depth[known].clamp_min(.1).log()))
+                target_depth = depth[known]
+                if target_depth.numel():
+                    depth_losses.append(F.smooth_l1_loss(
+                        predicted_depth.flatten()[known].float(), target_depth.clamp_min(.1).log()))
+            meters_per_token = None if focal is None else z[idx, camera].float()[:, None] * (patch / focal[camera])
             samples, weights, visual = self.candidates(
-                p[idx], grid, center, z[idx, camera], depth, neighbor[idx], predicted_depth)
+                p[idx], grid, center, z[idx, camera], depth, neighbor[idx], predicted_depth,
+                meters_per_token=meters_per_token)
+            if meters_per_token is not None and not self.training:
+                self.record_metric_candidates(samples, center, meters_per_token, h, w)
             mass = weights.sum(-1, keepdim=True)
             if self.method in QUALITY_GATES:
                 qi = grid_values(q2, center[:, None])[:, 0]
@@ -201,6 +226,7 @@ class ProposalFusion(nn.Module):
                 if self.method == "p_shared":
                     gates = gates.mean(1, keepdim=True).expand(-1, 2)
                 incoming, outgoing = gates.float().split(1, dim=1)
+            returned = None
             if self.method in BIDIRECTIONAL:
                 pix = (center + .5).floor().long()
                 cells = pix[:, 1].clamp(0, h - 1) * w + pix[:, 0].clamp(0, w - 1)
@@ -208,11 +234,15 @@ class ProposalFusion(nn.Module):
                 summed = values.new_zeros(h * w, values.shape[1]).index_add(0, cells, values)
                 counts = torch.bincount(cells, minlength=h * w).clamp_min(1)
                 message = (summed / counts[:, None]).T.reshape(-1, h, w)
-                visual = visual + (grid_values(message, samples) * weights[..., None]).sum(1)
+                returned = (grid_values(message, samples) * weights[..., None]).sum(1)
+                if self.method != INDEPENDENT_GATE_METHOD:
+                    visual = visual + returned
                 counters[2] = counters[2] + outgoing.detach().sum()
             if self.method in QUALITY_GATES:
                 visual = visual * incoming
                 counters[1] = counters[1] + incoming.detach().sum()
+                if self.method == INDEPENDENT_GATE_METHOD:
+                    visual = visual + returned
             if self.method in NEIGHBORS:
                 pose_weight = self.pose_gate(pose[primary[idx], camera, 1:]).sigmoid()
                 visual = visual * torch.where(neighbor[idx, None], pose_weight, 1.)
@@ -222,6 +252,20 @@ class ProposalFusion(nn.Module):
             stats = torch.stack([(~fallback).sum(), neighbor.sum(), fallback.sum(), *counters]).detach().double()
             self.totals = stats if self.totals is None else self.totals + stats
         return result, fallback, depth_losses
+
+    def record_metric_candidates(self, samples, center, meters_per_token, height, width):
+        pixels = (samples[:, 1:] + .5).floor()
+        valid = ((pixels >= 0) & (pixels < pixels.new_tensor([width, height]))).all(-1)
+        radius = ((samples[:, 1:] - center[:, None]) * meters_per_token[:, None]).norm(dim=-1)
+        valid_radius = radius[valid]
+        bins = torch.bucketize(valid_radius, radius.new_tensor(METRIC_RADIUS_BINS_M))
+        histogram = torch.bincount(bins, minlength=len(METRIC_RADIUS_BINS_M) + 1)
+        counts = torch.cat((histogram, histogram.new_tensor([radius.numel()]), valid.any(1).sum()[None],
+                            histogram.new_tensor([len(radius)])))
+        self.metric_totals = counts if self.metric_totals is None else self.metric_totals + counts
+
+    def reset_diagnostics(self):
+        self.totals = self.calibration_totals = self.metric_totals = None
 
     def calibrate(self, p, maps, patch, points, intrinsics, target, keep):
         from .extrinsic_calibration import correction_statistics, reproject_frame
@@ -259,6 +303,7 @@ class ProposalFusion(nn.Module):
         starts = [0, *data.get("unmix3d_offset", data["offset"]).tolist()]
         if len(starts) != len(maps) + 1 or starts[-1] != len(p):
             raise ValueError("Source frame offsets do not match image features")
+        intrinsics = data.get("lab_camera_intrinsics") if self.method == METRIC_OFFSET_METHOD else None
         features, missing, losses, calibration_losses = [], [], [], []
         for b, (start, end) in enumerate(zip(starts, starts[1:])):
             s = slice(start, end)
@@ -275,7 +320,8 @@ class ProposalFusion(nn.Module):
                     calibration_losses.append(loss)
             out, mask, depth_losses = self.frame(p[s], data["coord"][s], *fields, torch.ones_like(keep)
                                    if full else keep, data["lab_pose"][b], maps[b], data["image"][b], patch,
-                                   self.training and not full and bool(data["lab_depth_ok"][b]))
+                                   self.training and not full and bool(data["lab_depth_ok"][b]),
+                                   intrinsics[b] if intrinsics is not None else None)
             features.append(out)
             missing.append(mask)
             losses.extend(depth_losses)
@@ -293,6 +339,14 @@ class ProposalFusion(nn.Module):
                 "mean_visual_mass": mass / observed if observed else None,
                 "mean_image_to_point": incoming / observed if observed and self.method in QUALITY_GATES else None,
                 "mean_point_to_image": outgoing / observed if observed and self.method in BIDIRECTIONAL else None}
+        if self.metric_totals is not None:
+            *histogram, total, covered, points = self.metric_totals.tolist()
+            result["metric_candidates"] = {
+                "radius_bin_upper_edges_m": list(METRIC_RADIUS_BINS_M),
+                "valid_noncentral_radius_counts": histogram,
+                "valid_noncentral_fraction": sum(histogram) / total,
+                "points_with_valid_noncentral_fraction": covered / points,
+            }
         if self.calibration_totals is not None:
             cameras, rotation, translation, projections, before, after = self.calibration_totals.tolist()
             result["calibration"] = {"camera_visits": int(cameras), "point_camera_visits": int(projections),
