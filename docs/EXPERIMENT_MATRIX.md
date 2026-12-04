@@ -31,6 +31,18 @@
 
 新建可比较训练统一 Batch 6 和共同种子 20261101，训练 Batch Size 专项暂停。相机适配、独立纯点和研究候选按 A–F 综合验收，以下历史条目的预算与回执照原协议解释。 [本轮覆盖审计](CODE_COVERAGE_AUDIT.md#本轮状态口径) · [候选次序](CODE_IMPLEMENTATION_ROADMAP.md#r01-实施顺序)
 
+## 2026-12-04 L2执行与证据增量
+
+| 路线 | 本次实证状态及下一步 |
+|---|---|
+| Center/Offset/Geom | 三臂clean及5种外参扰动均完成；Offset对Center有正向单种子短训证据，Geom相对Offset的额外鲁棒性未证实。保留P-Reject与ImgDepth（训练完成、评测待）。 |
+| Oneway/Asym | 两臂clean与4种退化均完成；差距小，保留方向竞争与代价对照。 |
+| Distill | 已完成clean、两组三路、全部六个单路；none进行中；P-Prior直接对照待执行。 |
+| L2 Control | 训练与对应评价均pending。 |
+| 数值风险与纯点 | 74风险节点仍pending。维护r03-research-01最后观察draining，15诊断和4训4评未取得CUDA回执；不改冻结队列。 |
+
+[固定观察、详细表格及证据](../records/analyses/phase4_l2_review_20261204.md)。后续新可比较训练固定Batch6，训练Batch Size专项暂停；历史配置保留。优先级不是淘汰决定。
+
 ## 2026-12-03 执行增量
 
 `STAGE2-PT-01` 通过独立冒烟协议做随机纯点资格检查，50 轮单臂按生成器独立建计划。 `STAGE2-C-TRANSFER` 两臂绑定同一个真实两轮父任务及 SHA。 `EXP-B28-FEATURE` 的固定权重有序特征回放与独立 RGB 的 `pixel_prior / dino_linear` 各有直接对照。GPU 回执待验证，2D 原生标签待提供。两轮资格通过后可按依赖安排独立任务，50 轮前优先验证训练 Batch Size 专项。 [命令和比较协议](NEXT_PHASE_EXECUTION_PLAN.md)

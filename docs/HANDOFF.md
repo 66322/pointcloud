@@ -55,6 +55,12 @@
 - 纯 PTv3 的 2/50 轮单臂各离线展开一训一评，专用 CPU 回归 7 项通过。LitePT-S 官方源码及配置指纹通过，H800 Torch/CUDA ABI 回执待补。先按 r01 路线核对相机真帧及纯点资格，再选图像两项、点云两项或融合三项中证据最匹配的单机制。 [PTv3/LitePT-S 复核](PTV3_OFFICIAL_PARITY_AUDIT.md#r01-训练入口与依赖验收) · [候选路线](CODE_IMPLEMENTATION_ROADMAP.md)
 - 本轮仅做本地开发、CPU 检查和 GitHub 分支评审准备。Phase 4 冻结源码、队列、历史实验配置和原始回执的文件内容与开发基准一致。
 
+## 2026-12-04 最新阶段交接（11:06:32+08:00 回执，非实时）
+
+- 最新原始回执上传 `cf99c92`，161完成、2失败4阻塞、2运行526待执行。新增6训35评，已整理[结果、直接对照、分层、训练代价与后续优先级](../records/analyses/phase4_l2_review_20261204.md)。L2 Control、P-Prior、P-Reject未完成，禁止提前因果归因。
+- 用户日志维护 `r03-research-01` draining，当前两项 p_distill_none / p_imgdepth_clean 仍在运行；以新查询确认状态，不重复申请维护。独立检出 `/home/jovyan/zzx/pointcloud_r03_admission_ab0dd777`，Draft PR #2 ab0dd777 基于PR #1 bb47f39。CPU真实配置准入4项、pidfd、冻结诊断源码读取已过，尚无本轮CUDA结果。待paused及GPU0/1空闲后，按草稿分支维护手册合并派发 STAGE1-DIAG-05 与 STAGE1-DIAG-05-VISUAL（15节点），分析后安排四种纯点冒烟和共享基线4训4评。Phase4恢复需要明确授权。
+- 训练Batch Size专项暂停。新的可比较训练固定Batch6、seed20261101；不擅自更改冻结队列、不扩大科研候选、不重复训练已严格匹配的产物。main只更新结果和计划，未合并草稿PR。下一步取实际诊断及纯点回执。
+
 ## 2026-12-03 执行入口与资源准备
 
 - 修复两份手册的纯 PTv3/LitePT-S 真实冒烟协议。独立 50 轮使用 `scripts.prepare_ptv3`；原配对语义保留。真实纯点冒烟记录非零点梯度、点主干和头的有效更新、严格重载和恢复后再更新。CPU 跨断点比较下一步随机采样、损失、参数与优化器/调度。 [命令](NEXT_PHASE_EXECUTION_PLAN.md)
@@ -417,3 +423,7 @@ PY
 - records/experiments/<run_id>/：reported_results.json、CSV、用户原始摘录、逐类JSON、带时间的进度快照。
 - records/analyses/：描述性解释、失败与恢复。
 - 每次交接同时更新本文件；公开GitHub仅放轻量证据。完整产物留服务器，凭据不进Git。同步步骤见[GITHUB_SYNC](GITHUB_SYNC.md)。
+
+## 2026-12-04 14:52 CST 补充回执
+
+见 [L2 补充复盘](../records/analyses/phase4_l2_followup_20261204.md)。冻结 Phase 4 163 completed / 526 pending / 2 failed / 4 blocked，0 running。Distill none 67.2923%，ImgDepth clean 78.7564%。继续补齐严格匹配对照；官方 PTv3 独立 Batch12 复现优先，但不阻塞其余已就绪任务。统一任务队列尚待 Codex 落地，不变更原冻结队列或既有 Batch6 协议。
