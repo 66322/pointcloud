@@ -62,3 +62,53 @@ def bootstrap_scene_miou(scene_confusions, repeats=500, seed=20261101):
         cm = arrays[rng.integers(0, len(arrays), len(arrays))].sum(0)
         values.append(scores(cm)["miou_fixed16_pct"])
     return np.percentile(values, [2.5, 97.5]).tolist()
+
+
+def paired_bootstrap_scene_miou(reference, candidate, repeats=500, seed=20261101):
+    """Paired cluster bootstrap over scenes for the candidate-minus-reference gap.
+
+    Resampling the same scenes for both arms removes the scene-difficulty variance
+    that dominates an unpaired comparison, so the interval is on the paired gap
+    rather than on either absolute score.
+    """
+    a, b = np.asarray(reference), np.asarray(candidate)
+    if a.shape != b.shape or a.ndim != 3 or len(a) < 2 or repeats < 1:
+        return None
+    rng = np.random.default_rng(seed)
+    values = []
+    for _ in range(repeats):
+        picks = rng.integers(0, len(a), len(a))
+        values.append(scores(b[picks].sum(0))["miou_fixed16_pct"]
+                      - scores(a[picks].sum(0))["miou_fixed16_pct"])
+    return np.percentile(values, [2.5, 97.5]).tolist()
+
+
+def dump_scene_confusions(scene_confusions):
+    """Flatten per-scene matrices into a JSON-safe, order-stable mapping."""
+    return {str(name): np.asarray(cm).ravel().astype(np.int64).tolist()
+            for name, cm in sorted(scene_confusions.items())}
+
+
+def load_scene_confusions(payload, classes=16):
+    """Read flattened per-scene matrices back; None when the payload is unusable."""
+    if not isinstance(payload, dict) or not payload:
+        return None
+    matrices = []
+    for name in sorted(payload):
+        values = payload[name]
+        if not isinstance(values, (list, tuple)) or len(values) != classes * classes:
+            return None
+        matrices.append(np.asarray(values, dtype=np.int64).reshape(classes, classes))
+    return matrices
+
+
+def paired_scene_scenes(left, right, classes=16):
+    """Align two flattened per-scene payloads on their shared scene names."""
+    if not isinstance(left, dict) or not isinstance(right, dict):
+        return None
+    shared = sorted(set(left) & set(right))
+    if len(shared) < 2:
+        return None
+    a = load_scene_confusions({name: left[name] for name in shared}, classes)
+    b = load_scene_confusions({name: right[name] for name in shared}, classes)
+    return None if a is None or b is None else (a, b)
