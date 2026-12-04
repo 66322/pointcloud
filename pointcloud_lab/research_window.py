@@ -6,10 +6,12 @@ import sys
 
 from . import campaign, maintenance
 from .common import read_json, sha256, timestamp
+from .visual_numeric import STAGE as VISUAL_NUMERIC_STAGE
 
 
-WINDOW_GROUPS = frozenset({
-    "STAGE1-DIAG-05", "STAGE1-DIAG-05-VISUAL", "STAGE2-PT-01",
+NUMERIC_DIAGNOSTIC_GROUPS = frozenset({"STAGE1-DIAG-05", VISUAL_NUMERIC_STAGE})
+WINDOW_GROUPS = NUMERIC_DIAGNOSTIC_GROUPS | frozenset({
+    "STAGE2-PT-01",
     "EXP-R02-B34-PTV3", "EXP-R02-B33-PTV3", "EXP-R02-C33-ANCHORUP",
     "EXP-R02-B3-PROJECTION", "EXP-R02-C36-PMM", "EXP-R02-HET-VISPROP",
 })
@@ -34,12 +36,24 @@ def request(args):
 
 
 def validate_selection(suite, groups, jobs, protocols):
-    if not suite.get("shared_cpu_budget") or not groups or set(groups) - WINDOW_GROUPS:
+    selected = set(groups)
+    if not suite.get("shared_cpu_budget") or not selected or selected - WINDOW_GROUPS:
         raise ValueError("Select explicitly approved research or numerical diagnostic groups")
     stages = {stage["id"]: stage for stage in suite["stages"]}
-    if any(stages[group]["deps"] for group in groups) or any(
-            group not in groups for job in jobs for group in job["groups"]):
+    if any(stages[group]["deps"] for group in selected):
         raise ValueError("Maintenance groups must have no external stage dependencies")
+    diagnostics = selected & NUMERIC_DIAGNOSTIC_GROUPS
+    job_ids = {job["id"] for job in jobs}
+    for job in jobs:
+        allowed_groups = selected
+        phase = job["phase"]
+        if (phase in diagnostics and stages[phase].get("task") == "diagnostics"
+                and job["kind"] == "gpu_diag" and job.get("diagnostic") == "first_update"):
+            allowed_groups = selected | {f"{phase}/gpu_diag"}
+        if set(job["groups"]) - allowed_groups:
+            raise ValueError("Maintenance jobs must belong to the explicitly selected groups")
+        if set(job["dependencies"]) - job_ids:
+            raise ValueError("Maintenance jobs must have no external job dependencies")
     if any(job["kind"] == "train" and tuple(protocols[job["phase"]][key]
             for key in ("epochs", "batch_size", "seed")) != (2, 6, 20261101) for job in jobs):
         raise ValueError("Maintenance training is limited to the registered Batch 6 two-epoch screen")

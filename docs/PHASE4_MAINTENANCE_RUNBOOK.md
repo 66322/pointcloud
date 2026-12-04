@@ -4,6 +4,23 @@
 
 适用于旧冻结控制器仍在派发、需要留出独立性能诊断窗口的情况。以下命令供收到本次服务器操作授权后执行。从独立检出启动，使用原 Phase 4 的同一 Conda/Python 环境。维护只管理派发，继续保留原 run 的代码、配置、任务状态、既有产物和断点。活动任务不接收暂停或结束信号。
 
+## r03 维护准入离线复验
+
+在检出 Draft PR #2 的维护准入补丁后，使用下列命令。测试直接读取仓库计划，执行 `expand()` 和实际提交队列时的 `validate_selection()`，可以在原队列运行期间执行。该命令只在 CPU 上展开和校验选择，跳过 GPU 探针、派发和维护回执操作。
+
+~~~bash
+CUDA_VISIBLE_DEVICES='' PYTHONPATH=tests python -B -m unittest -v test_research_window.ExpandedSelectionTests
+~~~
+
+| 预检选择 | 预期节点和结果 |
+| --- | --- |
+| `STAGE1-DIAG-05` | 有效池化 5 个 GPU 诊断节点，准入通过 |
+| `STAGE1-DIAG-05-VISUAL` | 无效视觉 10 个 GPU 诊断节点，准入通过 |
+| `EXP-R02-B33-PTV3` 与 `EXP-R02-B34-PTV3` | 4 个训练、4 个评估节点，准入通过 |
+| 在内存中合并两份现有计划并选择四组 | 23 个节点，准入通过 |
+
+实际 `--group` 参数填写父实验组。准入仅在选中的数值诊断阶段接受该阶段精确的 `/gpu_diag` 子组，并核对 `gpu_diag` 和 `first_update` 任务类型。回归同时核对非法子组、未授权组及外部阶段或任务依赖的拒绝行为。实际运行仍使用已授权维护回执及项目锁。 [r03 实际执行命令](CODE_IMPLEMENTATION_ROADMAP.md#r03-获批的独立维护窗口)
+
 ## 维护前的安全预检
 
 在独立检出、同一个 Phase 4 Conda 环境及容器中执行。两个预检均可在原队列运行时单独执行。它们不读取 GPU、不接管控制器、不写维护回执。

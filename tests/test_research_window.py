@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from pointcloud_lab import campaign, maintenance, research_window
 from pointcloud_lab.common import read_json, sha256, write_json
+from pointcloud_lab.phase4_campaign import expand
 
 
 class AuthorizationTests(unittest.TestCase):
@@ -30,12 +31,12 @@ class AuthorizationTests(unittest.TestCase):
     def test_maintenance_scope_rejects_unregistered_and_long_training(self):
         group = "EXP-R02-B34-PTV3"
         suite = {"shared_cpu_budget": True, "stages": [{"id": group, "deps": []}]}
-        jobs = [{"kind": "train", "phase": "short", "groups": [group]}]
+        jobs = [{"id": "short_train", "kind": "train", "phase": "short", "groups": [group], "dependencies": []}]
         protocols = {"short": {"epochs": 2, "seed": 20261101, "batch_size": 6}}
         research_window.validate_selection(suite, [group], jobs, protocols)
-        protocols["short"]["epochs"] = 50
-        with self.assertRaisesRegex(ValueError, "two-epoch"):
-            research_window.validate_selection(suite, [group], jobs, protocols)
+        for key, value in (("epochs", 50), ("batch_size", 12), ("seed", 20261102)):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "two-epoch"):
+                research_window.validate_selection(suite, [group], jobs, {"short": protocols["short"] | {key: value}})
         with self.assertRaisesRegex(ValueError, "approved"):
             research_window.validate_selection(suite, [], jobs, protocols)
 
@@ -56,6 +57,70 @@ class AuthorizationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "terminal"):
                 with research_window.record_execution(run, proof):
                     self.fail("duplicated completed execution")
+
+
+class ExpandedSelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.diagnostics = read_json(campaign.ROOT / "configs/training/phase5_heterogeneous_suite.json")
+        self.research = read_json(campaign.ROOT / "configs/training/research_model_r02.json")
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.output = Path(temp.name) / "preview"
+
+    def test_real_diagnostics_and_research_groups_admit_individually_and_together(self):
+        numeric = ("STAGE1-DIAG-05", "STAGE1-DIAG-05-VISUAL")
+        point = ("EXP-R02-B33-PTV3", "EXP-R02-B34-PTV3")
+        combined = dict(self.research, stages=[*self.diagnostics["stages"], *self.research["stages"]])
+        for suite, groups, counts in (
+            (self.diagnostics, numeric[:1], {"gpu_diag": 5}),
+            (self.diagnostics, numeric[1:], {"gpu_diag": 10}),
+            (self.research, point, {"train": 4, "eval": 4}),
+            (combined, numeric + point, {"gpu_diag": 15, "train": 4, "eval": 4}),
+        ):
+            with self.subTest(groups=groups):
+                protocols, jobs, pending = expand(suite, campaign.ROOT, self.output, groups)
+                self.assertEqual(pending, {})
+                self.assertEqual(Counter(job["kind"] for job in jobs), counts)
+                research_window.validate_selection(suite, groups, jobs, protocols)
+
+    def test_forged_subgroups_and_wrong_diagnostic_metadata_stay_rejected(self):
+        group, sibling = "STAGE1-DIAG-05", "STAGE1-DIAG-05-VISUAL"
+        groups = (group, sibling)
+        protocols, jobs, _ = expand(self.diagnostics, campaign.ROOT, self.output, groups)
+        for changes in (
+            {"groups": [f"{group}/gpu_diag/extra"]},
+            {"groups": [f"{group}/cpu_diag"], "kind": "cpu_diag"},
+            {"groups": [f"{group}-forged/gpu_diag"]},
+            {"groups": [f"{sibling}/gpu_diag"]},
+            {"kind": "train"},
+            {"diagnostic": "ordered_memory"},
+        ):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "explicitly selected groups"):
+                research_window.validate_selection(self.diagnostics, groups, [jobs[0] | changes, *jobs[1:]], protocols)
+
+    def test_unapproved_diagnostic_group_stays_rejected(self):
+        groups = ("STAGE1-DIAG-04",)
+        protocols, jobs, _ = expand(self.diagnostics, campaign.ROOT, self.output, groups)
+        self.assertTrue(jobs)
+        with self.assertRaisesRegex(ValueError, "approved research"):
+            research_window.validate_selection(self.diagnostics, groups, jobs, protocols)
+
+    def test_external_stage_and_job_dependencies_stay_rejected(self):
+        group = "STAGE1-DIAG-05"
+        groups = (group,)
+        suite = dict(self.diagnostics, stages=[
+            dict(stage, deps=["STAGE1-DIAG-04"]) if stage["id"] == group else stage
+            for stage in self.diagnostics["stages"]
+        ])
+        protocols, jobs, _ = expand(suite, campaign.ROOT, self.output, groups)
+        self.assertTrue(any(job["phase"] == "STAGE1-DIAG-04" for job in jobs))
+        with self.assertRaisesRegex(ValueError, "external stage dependencies"):
+            research_window.validate_selection(suite, groups, jobs, protocols)
+
+        protocols, jobs, _ = expand(self.diagnostics, campaign.ROOT, self.output, groups)
+        jobs[0]["dependencies"] = ["unselected_job"]
+        with self.assertRaisesRegex(ValueError, "external job dependencies"):
+            research_window.validate_selection(self.diagnostics, groups, jobs, protocols)
 
 
 @unittest.skipUnless(sys.platform == "linux", "Requires true Linux flock and child process semantics")
