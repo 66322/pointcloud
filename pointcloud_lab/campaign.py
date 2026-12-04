@@ -657,6 +657,8 @@ def main():
     parser.add_argument("--with-stf", action="store_true", help="Include external single-camera weather validation")
     parser.add_argument("--group", action="append", default=[], help="Select a registered Phase 4 suite stage")
     parser.add_argument("--method", help="Run one Phase 4 candidate and its registered controls")
+    parser.add_argument("--diagnostic-job", action="append", default=[],
+                        help="Select an exact first-update job ID from an explicit numeric diagnostic group")
     parser.add_argument("--retention-review", help="Reviewed Phase 4 training artifact decisions")
     parser.add_argument("--workers", type=int, help="Requested DataLoader workers for a new Phase 5 suite")
     parser.add_argument("--prefetch-factor", type=int, help="Requested prefetch per worker for a new Phase 5 suite")
@@ -675,9 +677,9 @@ def main():
         return run(args, plan)
     if request(args):
         parser.error("Independent maintenance execution requires an approved research suite")
-    if (args.group or args.method or args.retention_review or args.restart_paused
+    if (args.group or args.method or args.diagnostic_job or args.retention_review or args.restart_paused
             or args.workers is not None or args.prefetch_factor is not None or args.archive_paired_predictions):
-        parser.error("--group/--method require a phase4_suite_v1 plan")
+        parser.error("Stage and diagnostic job selection require a phase4_suite_v1 plan")
     if plan.get("schema") == "proposal_v1":
         from .proposal_queue import run
         return run(args)

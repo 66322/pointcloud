@@ -96,7 +96,7 @@ class ResearchExecutionTests(unittest.TestCase):
         with Path(self.paths["info"]).open("wb") as stream:
             pickle.dump([{"lidar_token": str(0 if duplicate else index)} for index in range(count)], stream)
 
-    def cli(self, groups=POINT, *, plan=None, resume=False, authorize=True):
+    def cli(self, groups=POINT, *, plan=None, resume=False, authorize=True, diagnostic_jobs=()):
         argv = ["campaign", "--out", str(self.output), "--maintenance-run", str(self.frozen),
                 "--maintenance-id", self.maintenance_id]
         if authorize:
@@ -107,6 +107,8 @@ class ResearchExecutionTests(unittest.TestCase):
             argv.extend(("--paths", str(self.paths_file), "--plan", str(plan or self.plan)))
             for group in groups:
                 argv.extend(("--group", group))
+        for identifier in diagnostic_jobs:
+            argv.extend(("--diagnostic-job", identifier))
         with patch.object(sys, "argv", argv):
             campaign.main()
 
@@ -226,6 +228,27 @@ class ResearchExecutionTests(unittest.TestCase):
         receipt = read_json(self.output / "maintenance_execution.json")
         self.assertEqual((receipt["status"], receipt["attempt"], receipt["job_status_counts"]),
                          ("completed", 3, {"completed": 8}))
+
+    def test_exact_representative_diagnostics_use_registered_worker_commands(self):
+        self.prepare_upstream()
+        identifiers = ("STAGE1-DIAG-05__control", "STAGE1-DIAG-05-VISUAL__b12_dynamic_current")
+        self.cli(DIAGNOSTICS, plan=self.diagnostic_plan, diagnostic_jobs=identifiers)
+        commands = {job["id"]: cmd for job, cmd in self.dispatched}
+        self.assertEqual(set(commands), set(identifiers))
+        self.assertNotIn("--visual-candidate-audit", commands[identifiers[0]])
+        self.assertIn("--visual-candidate-audit", commands[identifiers[1]])
+        self.assertNotIn("--frozen-visual-source", commands[identifiers[1]])
+        self.assertEqual(read_json(self.output / "selection.json")["diagnostic_jobs"], list(identifiers))
+        self.assertEqual((self.frozen / "queue.json").read_bytes(), self.frozen_queue)
+
+    def test_exact_diagnostic_selection_rejects_unregistered_or_unselected_ids(self):
+        control = "STAGE1-DIAG-05__control"
+        for identifiers in ((control, control), (control + "_fake",),
+                            ("STAGE1-DIAG-05-VISUAL__b12_dynamic_current",)):
+            with self.assertRaisesRegex(ValueError, "distinct registered first-update IDs"):
+                self.cli(DIAGNOSTICS[:1], plan=self.diagnostic_plan, diagnostic_jobs=identifiers)
+        self.assertFalse(self.output.exists())
+        self.gpu_idle.assert_not_called()
 
     def test_failed_train_blocks_its_evaluation_and_archives_evidence(self):
         self.prepare_upstream()

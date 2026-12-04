@@ -735,6 +735,18 @@ def reuse_registered(output, preferred, jobs, paths, tokens, runs):
     return matches
 
 
+def select_diagnostic_jobs(jobs, groups, identifiers):
+    from .research_window import NUMERIC_DIAGNOSTIC_GROUPS
+
+    numeric_groups = set(groups) & NUMERIC_DIAGNOSTIC_GROUPS
+    selected = set(identifiers)
+    matched = [job for job in jobs if job["id"] in selected and job["phase"] in numeric_groups
+               and job["kind"] == "gpu_diag" and job.get("diagnostic") == "first_update" and not job["dependencies"]]
+    if len(selected) != len(identifiers) or {job["id"] for job in matched} != selected:
+        raise ValueError("--diagnostic-job requires distinct registered first-update IDs with no dependencies")
+    return matched
+
+
 def run(args, suite):
     from .artifact_cleanup import SERVER_RUNS, finalize_queue
     from .queue_resources import prepare_resume
@@ -747,6 +759,9 @@ def run(args, suite):
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
         raise ValueError("Suite uses its registered seed. Select EXP-B-WEATHER to run SemanticSTF.")
     phase5 = suite.get("shared_cpu_budget", False)
+    diagnostic_jobs = getattr(args, "diagnostic_job", ())
+    if diagnostic_jobs and args.resume:
+        raise ValueError("Resume uses the original diagnostic job selection")
     archive_pairs = getattr(args, "archive_paired_predictions", False)
     if archive_pairs and (not phase5 or args.resume or not args.method):
         raise ValueError("Paired predictions require a new Phase 5 queue with a selected --method")
@@ -762,6 +777,8 @@ def run(args, suite):
         resources = campaign.optional_json(Path(args.paths))
         _, jobs, pending = expand(suite, campaign.ROOT, output, args.group,
                                   resources=resources, method=args.method, allow_blocked=True)
+        if diagnostic_jobs:
+            jobs = select_diagnostic_jobs(jobs, args.group, diagnostic_jobs)
         if args.retention_review:
             from .artifact_cleanup import validate_training_review
 
@@ -795,6 +812,8 @@ def run(args, suite):
     else:
         paths = read_json(args.paths)
         protocols, jobs, pending = expand(suite, campaign.ROOT, output, args.group, paths, args.method)
+        if diagnostic_jobs:
+            jobs = select_diagnostic_jobs(jobs, args.group, diagnostic_jobs)
         if window:
             research_window.validate_selection(suite, args.group, jobs, protocols)
         c0_job = next((job for job in jobs if job["kind"] == "train" and job["method"] in C0_METHODS), None)
@@ -832,6 +851,8 @@ def run(args, suite):
             external = validation_tokens(paths["semanticstf_root"])
         selection = {"after": str(Path(args.after).resolve()) if args.after else None,
                      "groups": args.group, "method": args.method, "pending": pending}
+        if diagnostic_jobs:
+            selection["diagnostic_jobs"] = diagnostic_jobs
         if window:
             selection["maintenance"] = window
         from .artifact_cleanup import validate_training_review
