@@ -7,14 +7,15 @@ from torch import nn
 from torch.nn import functional as F
 from .training_protocol import (ADAPTIVE_METRIC_METHOD, CALIBRATION_METHODS, INDEPENDENT_GATE_METHOD,
                                 CALIBRATED_OFFSET_METHODS, COVARIANCE_OFFSET_METHODS, METRIC_OFFSET_METHODS,
-                                TOKEN_TEMPLATE_METHOD)
+                                FACTORED_GATE_METHODS, RGB_DETAIL_METHODS, TOKEN_TEMPLATE_METHOD)
 
-BIDIRECTIONAL = {"p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", INDEPENDENT_GATE_METHOD}
+INDEPENDENT_RETURN = {INDEPENDENT_GATE_METHOD, *FACTORED_GATE_METHODS}
+BIDIRECTIONAL = {"p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", *INDEPENDENT_RETURN}
 QUALITY_GATES = BIDIRECTIONAL | {"p_oneway"}
 IMAGE_DEPTH = QUALITY_GATES | {"p_imgdepth", "p_reject"}
 NEIGHBORS = {"p_neighbor", "p_prior", "p_distill"}
 PRIOR = {"p_prior", "p_distill"}
-CENTER = {"p_center", *CALIBRATION_METHODS}
+CENTER = {"p_center", *CALIBRATION_METHODS, *RGB_DETAIL_METHODS}
 LEARNED_CALIBRATION = {"p_calib_aux", "p_calib_se3"}
 OFFSET_ONLY = {"p_offset", *CALIBRATED_OFFSET_METHODS}
 METRIC_RADIUS_M = .5
@@ -99,6 +100,29 @@ def projection_std_tokens(coordinates, depth, intrinsic, patch, *, point_depende
     return (torch.stack((xvar, yvar), dim=-1).sqrt() * signed_focal.abs() / patch).clamp_max(2.)
 
 
+def detail_rows(priority, geometry):
+    """Select the same quarter of supported points at either spatial priority."""
+    count = (len(priority) + 3) // 4
+    if not count:
+        return torch.empty(0, dtype=torch.long, device=priority.device)
+    ordered = torch.argsort(priority, descending=True, stable=True) if geometry else None
+    return (ordered[:count] if geometry else
+            (torch.arange(count, device=priority.device) * len(priority) + len(priority) // 2) // count)
+
+
+def pixel_details(rgb, pixel, coarse_color):
+    pixel_offsets = pixel.new_tensor([[0., 0.], [-1., 0.], [1., 0.], [0., -1.], [0., 1.]])
+    fine = grid_values(rgb, pixel[:, None] + pixel_offsets)
+    fine = (fine * fine.new_tensor([.229, .224, .225]) + fine.new_tensor([.485, .456, .406])).clamp(0, 1)
+    center, left, right, up, down = fine.unbind(1)
+    return torch.cat((center - coarse_color, (right - left) * .5, (down - up) * .5), dim=-1)
+
+
+def point_view_reliability(depth, near):
+    error = (depth - torch.where(near.isfinite(), near, depth)).relu()
+    return torch.exp(-error / (.5 + .03 * depth))
+
+
 def view_selection(uv, valid, keep, primary, pose, h, w, allow_neighbors):
     if not valid.shape[1]:
         return torch.full_like(primary, -1), torch.zeros_like(primary, dtype=torch.bool)
@@ -137,6 +161,8 @@ class ProposalFusion(nn.Module):
         self.totals = None
         self.calibration_totals = None
         self.metric_totals = None
+        self.detail_totals = None
+        self.reliability_totals = None
         active = {"visual", "detail", "inject"} if method != "p_lidar" else set()
         if method not in {"p_lidar", *CENTER}:
             active |= {"query", "offset"}
@@ -151,8 +177,15 @@ class ProposalFusion(nn.Module):
             active.add("image_depth")
         if method in QUALITY_GATES or method == "p_reject":
             active.add("null")
-        if method in QUALITY_GATES:
+        if method in FACTORED_GATE_METHODS:
+            self.appearance = nn.Sequential(nn.Linear(4, hidden), nn.GELU(), nn.Linear(hidden, 2))
+            active.add("appearance")
+        elif method in QUALITY_GATES:
             active.add("gates")
+        if method in RGB_DETAIL_METHODS:
+            self.pixel_refine = nn.Linear(9, width, bias=False)
+            nn.init.zeros_(self.pixel_refine.weight)
+            active.add("pixel_refine")
         if method in BIDIRECTIONAL:
             active.add("to_image")
         if method in NEIGHBORS:
@@ -229,7 +262,7 @@ class ProposalFusion(nn.Module):
         owner, neighbor = view_selection(coords, valid, keep, primary, pose, h * patch,
                                          w * patch, self.method in NEIGHBORS)
         q3, pooled = (local_structure(xyz, p if self.method in PRIOR else None)
-                      if self.method in QUALITY_GATES else (None, None))
+                      if self.method in QUALITY_GATES and self.method not in FACTORED_GATE_METHODS else (None, None))
         fallback = owner < 0
         result = p.clone()
         if pooled is not None:
@@ -263,13 +296,35 @@ class ProposalFusion(nn.Module):
                 meters_per_token=meters_per_token, radius_m=radius, calibration_std=calib_std)
             if meters_per_token is not None and not self.training:
                 self.record_metric_candidates(samples, center, meters_per_token, h, w)
+            if self.method in RGB_DETAIL_METHODS:
+                priority = local_metric_radius(depth.reshape(h, w), center)
+                rows = detail_rows(-priority, self.method == "p_detail_geometry")
+                coarse_color = grid_values(detail[:3], center[rows, None])[:, 0]
+                fine = pixel_details(rgb[camera], coords[idx[rows], camera], coarse_color)
+                visual = visual.index_add(0, rows, self.pixel_refine(fine).float())
+                if not self.training:
+                    count = visual.new_tensor([len(rows), len(idx)], dtype=torch.int64)
+                    self.detail_totals = count if self.detail_totals is None else self.detail_totals + count
             mass = weights.sum(-1, keepdim=True)
+            reliability = None
             if self.method in QUALITY_GATES:
                 qi = grid_values(q2, center[:, None])[:, 0]
-                cues = torch.cat((qi, q3[idx]), dim=1)
-                if self.method == "p_blind":
-                    cues = torch.zeros_like(cues)
-                gates = self.gates(torch.cat((p[idx], visual, cues, mass), dim=1)).sigmoid()
+                if self.method in FACTORED_GATE_METHODS:
+                    gates = self.appearance(qi).sigmoid()
+                    pix = (center + .5).floor().long()
+                    near = depth[pix[:, 1] * w + pix[:, 0]]
+                    reliability = point_view_reliability(z[idx, camera], near)
+                    if self.method == "p_gate_appearance":
+                        reliability = torch.ones_like(reliability)
+                    if not self.training:
+                        count = torch.stack((reliability.sum(dtype=torch.float64),
+                                             reliability.new_tensor(len(idx), dtype=torch.float64)))
+                        self.reliability_totals = count if self.reliability_totals is None else self.reliability_totals + count
+                else:
+                    cues = torch.cat((qi, q3[idx]), dim=1)
+                    if self.method == "p_blind":
+                        cues = torch.zeros_like(cues)
+                    gates = self.gates(torch.cat((p[idx], visual, cues, mass), dim=1)).sigmoid()
                 if self.method == "p_shared":
                     gates = gates.mean(1, keepdim=True).expand(-1, 2)
                 incoming, outgoing = gates.float().split(1, dim=1)
@@ -282,13 +337,15 @@ class ProposalFusion(nn.Module):
                 counts = torch.bincount(cells, minlength=h * w).clamp_min(1)
                 message = (summed / counts[:, None]).T.reshape(-1, h, w)
                 returned = (grid_values(message, samples) * weights[..., None]).sum(1)
-                if self.method != INDEPENDENT_GATE_METHOD:
+                if self.method not in INDEPENDENT_RETURN:
                     visual = visual + returned
                 counters[2] = counters[2] + outgoing.detach().sum()
             if self.method in QUALITY_GATES:
                 visual = visual * incoming
+                if reliability is not None:
+                    visual = visual * reliability[:, None]
                 counters[1] = counters[1] + incoming.detach().sum()
-                if self.method == INDEPENDENT_GATE_METHOD:
+                if self.method in INDEPENDENT_RETURN:
                     visual = visual + returned
             if self.method in NEIGHBORS:
                 pose_weight = self.pose_gate(pose[primary[idx], camera, 1:]).sigmoid()
@@ -314,6 +371,7 @@ class ProposalFusion(nn.Module):
 
     def reset_diagnostics(self):
         self.totals = self.calibration_totals = self.metric_totals = None
+        self.detail_totals = self.reliability_totals = None
 
     def calibrate(self, p, maps, patch, points, intrinsics, target, keep):
         from .extrinsic_calibration import correction_statistics, reproject_frame
@@ -387,6 +445,12 @@ class ProposalFusion(nn.Module):
                 "mean_visual_mass": mass / observed if observed else None,
                 "mean_image_to_point": incoming / observed if observed and self.method in QUALITY_GATES else None,
                 "mean_point_to_image": outgoing / observed if observed and self.method in BIDIRECTIONAL else None}
+        if self.detail_totals is not None:
+            sampled, supported = self.detail_totals.tolist()
+            result["pixel_detail"] = {"sampled_points": sampled, "supported_points": supported}
+        if self.reliability_totals is not None:
+            total, count = self.reliability_totals.tolist()
+            result["mean_correspondence_reliability"] = total / count
         if self.metric_totals is not None:
             *histogram, total, covered, points = self.metric_totals.tolist()
             result["metric_candidates"] = {

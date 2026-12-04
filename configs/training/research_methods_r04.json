@@ -21,6 +21,20 @@
       "tier": "train_2ep",
       "config": "configs/training/r04_calibration_covariance.json",
       "deps": []
+    },
+    {
+      "id": "EXP-R04-PIXEL-DETAIL",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_pixel_detail.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R04-FACTORED-GATE",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_factored_gate.json",
+      "deps": []
     }
   ]
 }

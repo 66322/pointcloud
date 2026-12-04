@@ -67,3 +67,44 @@ class ScaleTests(unittest.TestCase):
                                      ("p_offset_cov_geometry", "p_offset_cov_constant")):
             eval_job = next(j for j in jobs if j["method"] == candidate and j.get("condition") == "clean")
             self.assertIn(reference, [evaluation_contrast(eval_job, g).get("control") for g in eval_job["groups"]])
+
+
+class VisualTreatmentTests(unittest.TestCase):
+    def test_detail_budget_uses_the_same_rows_count_but_changes_the_priority(self):
+        from pointcloud_lab.proposal_model import detail_rows, pixel_details
+
+        priority = torch.tensor([0., 1., 7., 0., 2., 9., 1., 0.])
+        uniform = detail_rows(priority, False)
+        guided = detail_rows(priority, True)
+        self.assertEqual(len(uniform), len(guided))
+        self.assertEqual(guided.tolist(), [5, 2])
+        self.assertNotEqual(uniform.tolist(), guided.tolist())
+        rgb = torch.arange(48.).view(3, 4, 4) / 50
+        feature = pixel_details(rgb, torch.tensor([[1., 1.]]), torch.zeros(1, 3))
+        self.assertEqual(feature.shape, (1, 9))
+        self.assertGreater(feature[:, 3:].abs().sum().item(), 0.)
+
+    def test_matched_image_heads_and_factored_gate_support_backward(self):
+        from test_proposal import tensor_batch
+        from pointcloud_lab.proposal_model import point_view_reliability
+
+        data = tensor_batch()
+        maps = torch.randn(1, 6, 6, 4, 4)
+        p = torch.randn(12, 8)
+        for pair, parameter in ((("p_detail_uniform", "p_detail_geometry"), "pixel_refine"),
+                                (("p_gate_appearance", "p_gate_factored"), "appearance")):
+            a, b = (ProposalFusion(method, 6, 8, 5) for method in pair)
+            b.load_state_dict(a.state_dict(), strict=True)
+            for model in (a, b):
+                features, mask, auxiliary = model(p, data, maps, 4)
+                self.assertTrue(features.isfinite().all())
+                self.assertTrue(mask.any())
+                loss = features.square().mean()
+                (loss if auxiliary is None else loss + auxiliary).backward()
+                grads = [t.grad for t in getattr(model, parameter).parameters()]
+                self.assertTrue(all(g is not None and g.isfinite().all() for g in grads))
+                self.assertGreater(sum(g.abs().sum().item() for g in grads), 0.)
+        depth = torch.tensor([5., 6., 4.])
+        confidence = point_view_reliability(depth, torch.tensor([5., 5., torch.inf]))
+        self.assertEqual(confidence[[0, 2]].tolist(), [1., 1.])
+        self.assertLess(confidence[1], .3)
