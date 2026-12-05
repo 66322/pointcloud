@@ -1,0 +1,74 @@
+{
+  "artifacts": {
+    "provenance.json": {
+      "arm": "probe",
+      "commit": "f3dc35db13adb6048b048129662fa664f107e7d9",
+      "config": "<project_root>/pointcloud_ptv3_official/_weights/nuscenes/config.py",
+      "data": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+      "physical_gpu": "0",
+      "root": "<project_root>/pointcloud_ptv3_official",
+      "weight": "<project_root>/pointcloud_ptv3_official/_weights/nuscenes/model_best.pth"
+    },
+    "status.json": {
+      "ended_at": "2026-12-04T08:41:24.699228+00:00",
+      "started_at": "2026-12-04T08:40:45.366076+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "counts": {
+        "attempts": 8,
+        "optimizer_updates": 7
+      },
+      "losses": [
+        4.094496726989746,
+        4.090692520141602,
+        4.0492401123046875,
+        3.8846218585968018,
+        3.750894069671631,
+        3.6023738384246826,
+        3.6184396743774414,
+        3.5048828125
+      ],
+      "parameters": 46159312,
+      "peak_allocated_bytes": 24264769024,
+      "peak_reserved_bytes": 27778875392,
+      "points": [
+        270297,
+        269016,
+        260929,
+        258016,
+        267731,
+        280498,
+        268630,
+        264249
+      ]
+    }
+  },
+  "camera_count": null,
+  "condition": "official_val_tta10",
+  "dependencies": [],
+  "ended_at": "2026-12-04T08:41:30.621152+00:00",
+  "exit_code": 0,
+  "groups": [],
+  "het_model": null,
+  "id": "PTV3-OFFICIAL-NUSCENES__probe",
+  "kind": "gpu_diag",
+  "method": "native_ptv3_probe",
+  "omitted": {},
+  "phase": "PTV3-OFFICIAL-NUSCENES",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-04T08:40:45.132112+00:00",
+        "gpu": "0",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "official_num_workers": 16,
+    "settings": {}
+  },
+  "run_id": "continuous_r01_window",
+  "started_at": "2026-12-04T08:40:45.267308+00:00",
+  "status": "completed"
+}

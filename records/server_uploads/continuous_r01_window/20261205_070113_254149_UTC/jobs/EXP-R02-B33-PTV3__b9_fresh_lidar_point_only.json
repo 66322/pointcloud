@@ -1,0 +1,230 @@
+{
+  "artifacts": {
+    "model_audit.json": {
+      "cuda_visible_devices": "1",
+      "dino_initialization": "architecture_only_then_full_strict_checkpoint",
+      "dino_parameter_elements": 0,
+      "dino_trainable_elements": 0,
+      "dino_training_flag": false,
+      "load_state_dict_strict": true,
+      "model_state_dict_entries": 488,
+      "parameters": 46159312,
+      "test_aug_count": 1
+    },
+    "provenance.json": {
+      "autonomous_profile": true,
+      "counterfactual": null,
+      "counterfactual_train_ids": null,
+      "created_at": "2026-12-04T17:25:53.742459+00:00",
+      "dense_prediction_cache": false,
+      "evaluation_condition": {
+        "het_condition": "point_only",
+        "image_mask_at": "raw_frame_before_TTA",
+        "point_order": "original",
+        "reference_conditions": [
+          "clean",
+          "only_front",
+          "only_back",
+          "random_one",
+          "triple_a",
+          "triple_b",
+          "none",
+          "front_center_50",
+          "front_three"
+        ],
+        "selection_seed": 20261101
+      },
+      "execution": {
+        "cache_match": "exact torch.equal; no hashes",
+        "cpu_thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "dataloader_processes": 0,
+        "frame_image_cache": false,
+        "latency_scope": "inference_and_reference_geometry",
+        "model_rgb_input": false,
+        "prefetch_frames": 1,
+        "raw_io_threads": 2,
+        "rgb_headers_for_fixed_reference_metrics": true,
+        "transform_order_and_rng": "original sequential"
+      },
+      "experiment": {
+        "assignment": "official",
+        "description": "Unmodified upstream assignment, fresh cache, saved author TTA.",
+        "id": "default_assignment",
+        "seed": 20261101
+      },
+      "feature_audit_no_vision": null,
+      "gpu_model": "NVIDIA H800",
+      "injection_stages": "all",
+      "instance_strata": true,
+      "kind": "trained_checkpoint_full_validation",
+      "lab_git": {
+        "dirty": true,
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "ordered_frame_count": 6019,
+      "ordered_frame_sha256": "3a644c180dd403118e5a9dd2f354da6a074bf0e9ad609b26a71232db01f7d161",
+      "ordered_memory": null,
+      "original_point_pred_cache": false,
+      "paths": {
+        "baseline_log": "<project_root>/pointcloud_repro/DITR/_logs/eval_val_full.log",
+        "baseline_predictions": "<project_root>/pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+        "config": "<project_root>/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+        "data_root": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+        "ditr_root": "<project_root>/DITR_diagnostics_f66d1da",
+        "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "hf_cache": "<project_root>/pointcloud_repro/DITR/_weights/hf_cache",
+        "info": "<project_root>/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+        "weight": "<project_root>/pointcloud/runs/continuous_r01/continuous_r01_window/jobs/EXP-R02-B33-PTV3__b9_fresh_lidar_train/model/model_last.pth"
+      },
+      "physical_gpu_requested": "1",
+      "propagation_strata": true,
+      "single_augmentation": true,
+      "source_snapshot": {
+        "created_at": "2026-12-04T08:40:44.156888+00:00",
+        "source_git": {
+          "dirty": false,
+          "sha": "a08b953cd283a02583550ba5bb57b5c316db39ad"
+        }
+      },
+      "torch": "2.5.1+cu124",
+      "training_experiment": {
+        "method": "b9_fresh_lidar",
+        "protocol": {
+          "batch_size": 6,
+          "block_lr_ratio": 0.1,
+          "camera_dropout": 0.2,
+          "epochs": 2,
+          "gate_hidden": 32,
+          "id": "autonomous_scratch_2ep",
+          "max_lr": 0.002,
+          "methods": [
+            "control",
+            "b9_fresh_lidar"
+          ],
+          "prefetch_factor": 2,
+          "profile_steps": 20,
+          "seed": 20261101,
+          "workers": 16
+        }
+      },
+      "upstream_git": {
+        "dirty": true,
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      },
+      "weight_bytes": 184853142
+    },
+    "runtime.json": {
+      "autonomous_timing": {
+        "cuda_ms_by_forward": {
+          "assignment": [],
+          "model": [
+            39.942047119140625,
+            40.19529724121094,
+            40.036895751953125,
+            145.2742462158203,
+            40.663169860839844,
+            40.642337799072266,
+            39.5305290222168,
+            39.311073303222656,
+            39.50115203857422,
+            39.92060852050781,
+            39.76646423339844,
+            71.49561309814453,
+            39.772640228271484,
+            39.574527740478516,
+            40.996192932128906,
+            40.2922248840332,
+            40.169761657714844,
+            40.046913146972656,
+            50.1146240234375,
+            62.144798278808594
+          ],
+          "visual_extract": []
+        },
+        "model_forward_calls": 45012,
+        "warmup_forwards": 5
+      },
+      "image_cache": null,
+      "loader": {
+        "blocking_data_wait_seconds": 0.3211596757173538,
+        "completed_frames": 6019,
+        "wall_seconds": 2989.0354865193367,
+        "wall_seconds_per_frame": 0.4966000143743706
+      },
+      "peak_allocated_bytes": 443606016,
+      "wall_seconds": 3002.576668649912
+    },
+    "status.json": {
+      "ended_at": "2026-12-04T18:16:01.911980+00:00",
+      "status": "completed"
+    }
+  },
+  "camera_count": null,
+  "condition": "point_only",
+  "dependencies": [
+    "EXP-R02-B33-PTV3__b9_fresh_lidar_train"
+  ],
+  "ended_at": "2026-12-04T18:16:06.134027+00:00",
+  "exit_code": 0,
+  "groups": [
+    "EXP-R02-B33-PTV3",
+    "EXP-R02-B34-PTV3",
+    "STAGE2-PT-01"
+  ],
+  "het_model": "b9_fresh_lidar",
+  "id": "EXP-R02-B33-PTV3__b9_fresh_lidar_point_only",
+  "kind": "eval",
+  "method": "b9_fresh_lidar",
+  "omitted": {
+    "summary.json": "over 2000000 bytes; review separately"
+  },
+  "phase": "EXP-R02-B33-PTV3_b9_fresh_lidar",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-04T17:25:33.251052+00:00",
+        "gpu": "1",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "main_processes": 1,
+    "observed_shared_cpu_budget": 160.0,
+    "paths_file": "<project_root>/pointcloud/runs/continuous_r01/continuous_r01_window/paths.json",
+    "protocol_file": null,
+    "recorded_at": "2026-12-04T17:25:33.250969+00:00",
+    "reduction_reasons": [],
+    "requested": {},
+    "revision": null,
+    "settings": {
+      "io_workers": 2,
+      "prefetch_frames": 1
+    },
+    "shared_budget": {
+      "controller_threads": 1,
+      "cores": 160.0,
+      "cpu_diagnostic_slots": 1,
+      "data_storage": {
+        "<project_root>/pointcloud_data/processed/nuScenes_DITR": {
+          "device_id": 135,
+          "free_bytes": 4374721986560,
+          "total_bytes": 10995116277760,
+          "used_bytes": 6620394291200
+        }
+      },
+      "gpu_main_threads": 2,
+      "io_pressure_avg10_pct": 0.12,
+      "memory_available_bytes": 729923715072,
+      "shm_free_bytes": 601293955072,
+      "worker_threads": 1
+    },
+    "worker_limits": {}
+  },
+  "run_id": "continuous_r01_window",
+  "started_at": "2026-12-04T17:25:33.253988+00:00",
+  "status": "completed"
+}

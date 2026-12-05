@@ -1,0 +1,1229 @@
+{
+  "artifacts": {
+    "experiment.json": {
+      "method": "valid_pool",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 2,
+        "gate_hidden": 32,
+        "id": "phase4_history_screen_2ep",
+        "max_lr": 0.0002,
+        "methods": [
+          "control",
+          "gate",
+          "center_select",
+          "local_attention",
+          "bilinear",
+          "valid_pool",
+          "valid_both",
+          "camera_dropout",
+          "whole_camera_dropout"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      }
+    },
+    "first_step_trace.json": {
+      "first_nonfinite_boundary": "backbone.dec.dec3.up.proj_image_feat.1",
+      "first_uncontained_boundary": "backbone.dec.dec3.up.proj_image_feat.1",
+      "tensors": [
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "batch.feat",
+          "shape": [
+            135932,
+            4
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "batch.coord",
+          "shape": [
+            135932,
+            3
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "batch.image",
+          "shape": [
+            6,
+            6,
+            3,
+            378,
+            672
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "batch.image_mask",
+          "shape": [
+            135932,
+            6
+          ],
+          "true_count": 121625
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "batch.visible_image_coord",
+          "shape": [
+            135932,
+            6,
+            2
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.img_enc.0",
+          "shape": [
+            36,
+            1024,
+            27,
+            48
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.img_enc.1",
+          "shape": [
+            36,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.embedding.image_feat",
+          "shape": [
+            135932,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.embedding.lab_image_valid",
+          "shape": [
+            135932
+          ],
+          "true_count": 111122
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.embedding.feat",
+          "shape": [
+            135932,
+            32
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.embedding.sparse_features",
+          "shape": [
+            135932,
+            32
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc1.down.input.image_feat",
+          "shape": [
+            135932,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.enc.enc1.down.input.lab_image_valid",
+          "shape": [
+            135932
+          ],
+          "true_count": 111122
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc1.down.input.feat",
+          "shape": [
+            135932,
+            32
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc1.down.input.sparse_features",
+          "shape": [
+            135932,
+            32
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc1.down.image_feat",
+          "shape": [
+            103804,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.enc.enc1.down.lab_image_valid",
+          "shape": [
+            103804
+          ],
+          "true_count": 91291
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.enc.enc1.down.feat",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.enc.enc1.down.sparse_features",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc2.down.input.image_feat",
+          "shape": [
+            103804,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.enc.enc2.down.input.lab_image_valid",
+          "shape": [
+            103804
+          ],
+          "true_count": 91291
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc2.down.input.feat",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc2.down.input.sparse_features",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc2.down.image_feat",
+          "shape": [
+            72923,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.enc.enc2.down.lab_image_valid",
+          "shape": [
+            72923
+          ],
+          "true_count": 67126
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.enc.enc2.down.feat",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.enc.enc2.down.sparse_features",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc3.down.input.image_feat",
+          "shape": [
+            72923,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.enc.enc3.down.input.lab_image_valid",
+          "shape": [
+            72923
+          ],
+          "true_count": 67126
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc3.down.input.feat",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc3.down.input.sparse_features",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc3.down.image_feat",
+          "shape": [
+            46633,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.enc.enc3.down.lab_image_valid",
+          "shape": [
+            46633
+          ],
+          "true_count": 44773
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.enc.enc3.down.feat",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.enc.enc3.down.sparse_features",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc4.down.input.image_feat",
+          "shape": [
+            46633,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.enc.enc4.down.input.lab_image_valid",
+          "shape": [
+            46633
+          ],
+          "true_count": 44773
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc4.down.input.feat",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc4.down.input.sparse_features",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.enc4.down.image_feat",
+          "shape": [
+            26625,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.enc.enc4.down.lab_image_valid",
+          "shape": [
+            26625
+          ],
+          "true_count": 26151
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.enc.enc4.down.feat",
+          "shape": [
+            26625,
+            512
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.enc.enc4.down.sparse_features",
+          "shape": [
+            26625,
+            512
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.image_feat",
+          "shape": [
+            26625,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.enc.lab_image_valid",
+          "shape": [
+            26625
+          ],
+          "true_count": 26151
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.feat",
+          "shape": [
+            26625,
+            512
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.enc.sparse_features",
+          "shape": [
+            26625,
+            512
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.dec.dec3.up.proj_image_feat.0",
+          "shape": [
+            46633,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec3.up.proj_image_feat.1",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec3.up.proj_image_feat.2",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec3.up.proj_image_feat.3",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec3.up.proj_image_feat",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.dec.dec3.up.image_feat",
+          "shape": [
+            46633,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.dec.dec3.up.lab_image_valid",
+          "shape": [
+            46633
+          ],
+          "true_count": 44773
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec3.up.feat",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.dec.dec3.up.sparse_features",
+          "shape": [
+            46633,
+            256
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.dec.dec2.up.proj_image_feat.0",
+          "shape": [
+            72923,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec2.up.proj_image_feat.1",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec2.up.proj_image_feat.2",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec2.up.proj_image_feat.3",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec2.up.proj_image_feat",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.dec.dec2.up.image_feat",
+          "shape": [
+            72923,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.dec.dec2.up.lab_image_valid",
+          "shape": [
+            72923
+          ],
+          "true_count": 67126
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec2.up.feat",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.dec.dec2.up.sparse_features",
+          "shape": [
+            72923,
+            128
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.dec.dec1.up.proj_image_feat.0",
+          "shape": [
+            103804,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec1.up.proj_image_feat.1",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec1.up.proj_image_feat.2",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec1.up.proj_image_feat.3",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec1.up.proj_image_feat",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.dec.dec1.up.image_feat",
+          "shape": [
+            103804,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.dec.dec1.up.lab_image_valid",
+          "shape": [
+            103804
+          ],
+          "true_count": 91291
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec1.up.feat",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.dec.dec1.up.sparse_features",
+          "shape": [
+            103804,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.dec.dec0.up.proj_image_feat.0",
+          "shape": [
+            135932,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec0.up.proj_image_feat.1",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec0.up.proj_image_feat.2",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec0.up.proj_image_feat.3",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec0.up.proj_image_feat",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.dec.dec0.up.image_feat",
+          "shape": [
+            135932,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.dec.dec0.up.lab_image_valid",
+          "shape": [
+            135932
+          ],
+          "true_count": 111122
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "name": "backbone.dec.dec0.up.feat",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": true,
+          "name": "backbone.dec.dec0.up.sparse_features",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.dec.image_feat",
+          "shape": [
+            135932,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.dec.lab_image_valid",
+          "shape": [
+            135932
+          ],
+          "true_count": 111122
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": false,
+          "name": "backbone.dec.feat",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": false,
+          "name": "backbone.dec.sparse_features",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": true,
+          "name": "backbone.image_feat",
+          "shape": [
+            135932,
+            1024
+          ]
+        },
+        {
+          "dtype": "torch.bool",
+          "name": "backbone.lab_image_valid",
+          "shape": [
+            135932
+          ],
+          "true_count": 111122
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": false,
+          "name": "backbone.feat",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": false,
+          "name": "backbone.sparse_features",
+          "shape": [
+            135932,
+            64
+          ]
+        },
+        {
+          "dtype": "torch.float16",
+          "finite": false,
+          "max": null,
+          "min": null,
+          "name": "seg_head",
+          "shape": [
+            135932,
+            16
+          ]
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": false,
+          "name": "criteria.0.CrossEntropyLoss",
+          "shape": []
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": false,
+          "name": "criteria.1.LovaszLoss",
+          "shape": []
+        },
+        {
+          "dtype": "torch.float32",
+          "finite": false,
+          "max": null,
+          "min": null,
+          "name": "segmentor.loss",
+          "shape": []
+        }
+      ],
+      "visual_boundaries": {
+        "masked_pool": [
+          {
+            "observed_rows": 91291,
+            "stage": "backbone.enc.enc1.down",
+            "unexpected_nonzero_rows": 0,
+            "unobserved_rows": 12513
+          },
+          {
+            "observed_rows": 67126,
+            "stage": "backbone.enc.enc2.down",
+            "unexpected_nonzero_rows": 0,
+            "unobserved_rows": 5797
+          },
+          {
+            "observed_rows": 44773,
+            "stage": "backbone.enc.enc3.down",
+            "unexpected_nonzero_rows": 0,
+            "unobserved_rows": 1860
+          },
+          {
+            "observed_rows": 26151,
+            "stage": "backbone.enc.enc4.down",
+            "unexpected_nonzero_rows": 0,
+            "unobserved_rows": 474
+          }
+        ]
+      }
+    },
+    "first_update_audit.json": {
+      "amp": true,
+      "amp_skipped": null,
+      "attempt": 1,
+      "backward_observed": false,
+      "failure": "Non-finite first training loss",
+      "finite_loss": false,
+      "first_forward_finite": false,
+      "first_nonfinite_boundary": "backbone.dec.dec3.up.proj_image_feat.1",
+      "first_uncontained_boundary": "backbone.dec.dec3.up.proj_image_feat.1",
+      "initial_seed": 20261101,
+      "input_fingerprint": {
+        "coord": {
+          "dtype": "torch.float32",
+          "sha256": "33a9e4544fd90212e33ecc387db32f65a9d910993865c79f0bea8823300e3116",
+          "shape": [
+            135932,
+            3
+          ]
+        },
+        "feat": {
+          "dtype": "torch.float32",
+          "sha256": "75bb5368d81c66e286b5991576ce4d3a2583acc61eeab92090ffb3a6a758920b",
+          "shape": [
+            135932,
+            4
+          ]
+        },
+        "grid_coord": {
+          "dtype": "torch.int64",
+          "sha256": "e6b90e5ce7e22f469b74fb16bcc08faba139603decf3e0bbc1790bcc2c8f3762",
+          "shape": [
+            135932,
+            3
+          ]
+        },
+        "image": {
+          "dtype": "torch.float32",
+          "sha256": "b75301aa14493062fd7275ee351292ab280e57ef37db404cc35210ab5d12070e",
+          "shape": [
+            6,
+            6,
+            3,
+            378,
+            672
+          ]
+        },
+        "image_coord": {
+          "dtype": "torch.float32",
+          "sha256": "f2ccc4181522085a3f0962f526483ef3309d75a59f5a1acead563eec58bcf135",
+          "shape": [
+            135932,
+            6,
+            2
+          ]
+        },
+        "image_mask": {
+          "dtype": "torch.bool",
+          "sha256": "b00008dd1f3ad413bffa6a3f1774d4e88d39cae7d94a15bb0eb259842abd2a44",
+          "shape": [
+            135932,
+            6
+          ]
+        },
+        "offset": {
+          "dtype": "torch.int64",
+          "sha256": "846f742e25206fd94fa8ffc9b75fa7e56ed57e3a375b1de0e7df1fb4abdf3d22",
+          "shape": [
+            3
+          ]
+        },
+        "segment": {
+          "dtype": "torch.int64",
+          "sha256": "ba79edf3e47862bd2794776e370fabeb50ad3830134db024f2c26ba374718435",
+          "shape": [
+            135932
+          ]
+        },
+        "unmix3d_offset": {
+          "dtype": "torch.int64",
+          "sha256": "ee5caa039d4217864a4424caa49bfc002df473ebbdfaa14d1f2422117057ce2a",
+          "shape": [
+            6
+          ]
+        }
+      },
+      "loss": null,
+      "method": "valid_pool",
+      "optimizer_step_observed": false,
+      "visual_boundaries": {
+        "masked_pool": [
+          {
+            "observed_rows": 91291,
+            "stage": "backbone.enc.enc1.down",
+            "unexpected_nonzero_rows": 0,
+            "unobserved_rows": 12513
+          },
+          {
+            "observed_rows": 67126,
+            "stage": "backbone.enc.enc2.down",
+            "unexpected_nonzero_rows": 0,
+            "unobserved_rows": 5797
+          },
+          {
+            "observed_rows": 44773,
+            "stage": "backbone.enc.enc3.down",
+            "unexpected_nonzero_rows": 0,
+            "unobserved_rows": 1860
+          },
+          {
+            "observed_rows": 26151,
+            "stage": "backbone.enc.enc4.down",
+            "unexpected_nonzero_rows": 0,
+            "unobserved_rows": 474
+          }
+        ]
+      },
+      "visual_max_backend": "csr"
+    },
+    "loader.json": {
+      "batch_size": 6,
+      "multiprocessing": "spawn",
+      "non_blocking": true,
+      "num_workers": 16,
+      "persistent_workers": true,
+      "pin_memory": true,
+      "prefetch_factor": 2,
+      "resumed": false,
+      "thread_environment": {
+        "MKL_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "threads_per_worker": 1,
+      "transport": "numpy_pipe"
+    },
+    "provenance.json": {
+      "amp": true,
+      "augmentation_seed": "sample_seed(seed, epoch, row); model CPU/CUDA RNG isolated",
+      "camera_dropout_effective_probability": null,
+      "checkpoint_loading": "strict; pretrained state first, then declared treatment; resume restores treatment",
+      "created_at": "2026-12-04T15:39:44.463740+00:00",
+      "decoded_raw_cache": null,
+      "dino_trainable_elements": 0,
+      "empty_cache_per_step": false,
+      "evaluation": "final checkpoint only, original full validation TTA, separate process",
+      "external_visual": null,
+      "gate_parameter_elements": 0,
+      "gpu_model": "NVIDIA H800",
+      "initial_checkpoint": "<project_root>/pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth",
+      "initial_weight_bytes": 1778408760,
+      "initial_weight_name": "model_best_compat.pth",
+      "lab_git": {
+        "dirty": true,
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "loader": {
+        "batch_size": 6,
+        "multiprocessing": "spawn",
+        "non_blocking": true,
+        "num_workers": 16,
+        "persistent_workers": true,
+        "pin_memory": true,
+        "prefetch_factor": 2,
+        "resumed": false,
+        "thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "threads_per_worker": 1,
+        "transport": "numpy_pipe"
+      },
+      "loader_transport": "numpy pipe; main-process pinning; no shared tensor storage",
+      "local_attention_definition": null,
+      "local_parameter_elements": 0,
+      "method": "valid_pool",
+      "physical_gpu": "1",
+      "profile_definition": "CUDA stream intervals during attempted iterations 21 onward in this invocation",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 2,
+        "gate_hidden": 32,
+        "id": "phase4_history_screen_2ep",
+        "max_lr": 0.0002,
+        "methods": [
+          "control",
+          "gate",
+          "center_select",
+          "local_attention",
+          "bilinear",
+          "valid_pool",
+          "valid_both",
+          "camera_dropout",
+          "whole_camera_dropout"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      },
+      "samples_used_per_epoch": 28128,
+      "scheduler": {
+        "anneal_strategy": "cos",
+        "div_factor": 10.0,
+        "final_div_factor": 100.0,
+        "max_lr": [
+          0.0002,
+          2e-05
+        ],
+        "pct_start": 0.04,
+        "step_on": "successful_optimizer_update",
+        "total_steps": 9376,
+        "type": "OneCycleLR"
+      },
+      "source_snapshot": {
+        "created_at": "2026-12-04T08:40:44.156888+00:00",
+        "source_git": {
+          "dirty": false,
+          "sha": "a08b953cd283a02583550ba5bb57b5c316db39ad"
+        }
+      },
+      "steps_per_epoch": 4688,
+      "torch": "2.5.1+cu124",
+      "total_attempted_steps": 9376,
+      "train_frames_per_epoch": 28130,
+      "trainable_parameter_elements": 46685136,
+      "uniform_camera_keep_count": false,
+      "upstream_config_name": "config.py",
+      "upstream_git": {
+        "dirty": true,
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      }
+    },
+    "status.json": {
+      "ended_at": "2026-12-04T15:43:36.042927+00:00",
+      "status": "failed"
+    }
+  },
+  "camera_count": null,
+  "condition": "valid_pool_legacy_csr",
+  "dependencies": [
+    "STAGE1-DIAG-05-VISUAL__b12_dynamic_current",
+    "STAGE1-DIAG-05__control"
+  ],
+  "ended_at": "2026-12-04T15:45:09.302416+00:00",
+  "exit_code": 1,
+  "failure_category": "first_update_nonfinite",
+  "groups": [
+    "STAGE1-DIAG-05/gpu_diag"
+  ],
+  "het_model": null,
+  "id": "STAGE1-DIAG-05__valid_pool_legacy_csr",
+  "kind": "gpu_diag",
+  "method": "valid_pool",
+  "omitted": {},
+  "phase": "STAGE1-DIAG-05",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-04T15:39:23.979380+00:00",
+        "gpu": "1",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "main_processes": 1,
+    "observed_shared_cpu_budget": 160.0,
+    "paths_file": "<project_root>/pointcloud/runs/continuous_r01/continuous_r01_window/paths.json",
+    "protocol_file": "<project_root>/pointcloud/runs/continuous_r01/continuous_r01_window/STAGE1-DIAG-05_protocol.json",
+    "recorded_at": "2026-12-04T15:39:23.979286+00:00",
+    "reduction_reasons": [],
+    "requested": {
+      "prefetch_factor": {
+        "source": "protocol_default",
+        "value": 2
+      },
+      "workers": {
+        "source": "protocol_default",
+        "value": 16
+      }
+    },
+    "revision": null,
+    "settings": {
+      "batch_size": 6,
+      "decoded_train_cache": null,
+      "non_blocking": true,
+      "persistent_workers": true,
+      "pin_memory": true,
+      "prefetch_factor": 2,
+      "prefetch_factor_effective": 2,
+      "seed": 20261101,
+      "transport": "numpy",
+      "worker_threads": 1,
+      "workers": 16
+    },
+    "shared_budget": {
+      "controller_threads": 1,
+      "cores": 160.0,
+      "cpu_diagnostic_slots": 1,
+      "data_storage": {
+        "<project_root>/pointcloud_data/processed/nuScenes_DITR": {
+          "device_id": 135,
+          "free_bytes": 4374721986560,
+          "total_bytes": 10995116277760,
+          "used_bytes": 6620394291200
+        }
+      },
+      "gpu_main_threads": 2,
+      "io_pressure_avg10_pct": 0.12,
+      "memory_available_bytes": 729923715072,
+      "shm_free_bytes": 601293955072,
+      "worker_threads": 1
+    },
+    "worker_limits": {
+      "host_memory": 362,
+      "shared_cpu": 78,
+      "shared_memory_ipc": 286719
+    }
+  },
+  "run_id": "continuous_r01_window",
+  "started_at": "2026-12-04T15:39:23.981814+00:00",
+  "status": "failed"
+}
