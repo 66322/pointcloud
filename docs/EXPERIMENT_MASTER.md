@@ -1,5 +1,38 @@
 # 点云与图像语义分割实验总表
 
+## 科研阅读入口（按研究问题查实验）
+
+最近已核验：main 8c1da8e；北京时间2026-12-05 15:01:13队列观察、15:06:49指标补充。以下按研究问题组织实际开展的实验，同一任务跨主题引用不重复计数。历史时间线原样保留在下方。
+
+| 研究方向 | 做了什么 / 直接对照 | 代表结果（mIoU%，不同协议分账） | 分析与下一步 | 完整记录 |
+|---|---|---|---|---|
+| 基线复现 | DITR；PTv3作者权重及单卡50轮 | DITR82.48；PTv3 10 TTA80.31；自训普通验证78.17 | 作者复评成功；自训10 TTA待回执 | [连续窗口](../records/experiments/continuous_r01_window/README.md)、[DITR](../records/experiments/view_assignment_fullval_20261101_r02/README.md) |
+| 多视角融合 | 同权重last/first/mean，微调均值及中心选择 | 同权重82.48/82.55/82.64；历史两轮82.20→82.47；十轮82.58→82.70 | 小幅正向，核查重叠点与计算代价 | [原权重](../records/experiments/view_assignment_fullval_20261101_r02/README.md)、[早期多路线](../records/experiments/multi_route_20261101_r01/README.md)、[Phase4](../records/experiments/phase4_full_20261130_r01/README.md) |
+| 图像特征与取样 | Bilinear、局部均值/注意力、中心权重 | 历史两轮control82.20，bilinear82.36，local_average81.86，local_attention82.21；Phase4 +4px双线性+0.15pp | 未证实额外抗偏移；保留其他视觉增强竞争方案 | [早期多路线](../records/experiments/multi_route_20261101_r01/README.md)、[Phase4](../records/experiments/phase4_full_20261130_r01/README.md) |
+| 点云几何与边界 | 随机纯点、B33绝对、相对、B34边界 | 两轮62.99/63.25/62.89/63.04 | Absolute+0.26pp；单种子，B34代价高，待专项分层 | [连续窗口](../records/experiments/continuous_r01_window/README.md) |
+| 跨模态对应 | L2 Center/Offset/Geom/ImgDepth | 两轮77.3772/78.3921/78.7109/78.7564；Offset±3°比Center约+1.39/+1.41pp | Offset保留；Geom额外相对抗扰动未证实；ImgDepth补扰动 | [L2](../records/analyses/phase4_l2_review_20261204.md)、[补充](../records/analyses/phase4_l2_followup_20261204.md) |
+| 模态质量与交互 | Oneway/Asym，暗化、模糊、稀疏等 | clean79.0943→79.2491；五条件差约0.14–0.16pp | 未见明显额外抗退化优势；保留独立门控和质量分解 | [L2](../records/analyses/phase4_l2_review_20261204.md) |
+| 缺图训练 | Control及相机dropout | 十轮uniform：6路82.58→82.03，0路37.27→73.29；历史2轮3路60.79→73.13 | 鲁棒性收益及正常精度代价；匹配纯点比较仍需充分训练 | [Phase4](../records/experiments/phase4_full_20261130_r01/README.md)、[早期缺失](../records/experiments/multi_route_20261101_r01/README.md) |
+| 蒸馏与后备 | Asym/Distill，Prior待 | none67.3632/67.2923；中远距约+1.81pp | 非直接对照，不能归因蒸馏，补Prior | [L2补充](../records/analyses/phase4_l2_followup_20261204.md) |
+| 自主网络 | A随机点骨干+冻结预训练视觉，与两轮纯点参照 | 六路79.43、三路64.53、随机1路42.89、前视39.38；纯点62.99 | 整体+16.44pp，单路严重退化；补A none/B/C及同结构缺图训练 | [连续窗口](../records/experiments/continuous_r01_window/README.md) |
+| 注入层级与传播 | D0同权重层级干预，D2/D3/D4、时序EMA、实例大小 | D0最细级影响大（24帧）；三路EMA+2.22pp，动态代理类误分增1066 | 区分干预和重训；查固定盲区、时序误差、代价 | [Phase4诊断](../records/experiments/phase4_full_20261130_r01/README.md) |
+| 多数据集与布局 | SemanticKITTI首帧、SemanticSTF 250帧几何覆盖 | 原始点16.18%（SK单帧）、7.91%（STF），不是分割分数 | 输入契约已验证，正式跨库训评待 | [SK](../records/experiments/het_p2_sk_native_frame08_20261201/README.md)、[STF](../records/experiments/het_d1_semanticstf_val_20261201/README.md) |
+| 数值与效率 | CSR旧版首步、视觉路径对照、吞吐 | 旧CSR两臂首步非有限；Control及十视觉诊断完成 | 保留负例与修复血缘，74风险逐项准入；效率与精度分账 | [连续窗口](../records/experiments/continuous_r01_window/README.md)、[风险表](../records/analyses/phase4_invalid_visual_risk_20261203.md) |
+
+### 尚未完成（不计作已验证成果）
+
+Phase4 163/695完成（23训91评49诊断）、526待、2失败、4阻塞，15:01:05+08稳定观察仍暂停。连续窗口27/58完成、2运行、2失败、27待。Phase5尚无启动回执。[冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261205_070105_656114_UTC/progress.json) · [窗口回执](../records/server_uploads/continuous_r01_window/20261205_070113_254149_UTC/progress.json)。
+
+[Draft PR3 0d7f779](https://github.com/66322/pointcloud/tree/0d7f77938b5e2880e520d4957b375d52bc5b6e73) r03/r04去重21训98评，VINO6训12评，代码及CPU资格不等于正式H800结果；[开发矩阵](https://github.com/66322/pointcloud/blob/0d7f77938b5e2880e520d4957b375d52bc5b6e73/docs/EXPERIMENT_MATRIX.md)。
+
+### 更新规则
+
+本主题索引维护当前有效代表结果、限制、具体下一步、证据链接，不再只堆叠日期。每次新回执更新对应主题行和批次README：目的、方法/对照、协议、结果、逐类/专项、分析、限制、下一步。详查[批次报告目录](../records/experiments/README.md)、[执行矩阵](EXPERIMENT_MATRIX.md)、[交接](HANDOFF.md)。保留历史负结果和不同协议，不提前锁定论文主线。
+
+---
+
+## 历史时间线（原有详细记录）
+
 ## 2026-12-04 L2阶段证据与下一步
 
 最新稳定回执为11:06:32+08:00，161/695完成（23训89评49诊断），新增6训35评。L2同预算Offset相对Center clean +1.01pp，±3°平均下降3.50 vs3.89pp；Geom绝对更高但未显示额外相对抗扰动优势。Asym相对Oneway五条件仅+0.14–0.16pp；Distill对Asym描述性比较clean −0.74pp，直接P-Prior仍待。Asym全缺图67.36%。L2 Control尚未完成，不以历史L1作直接因果对照。先完成真实数值诊断与独立纯点锚点，保留其他候选；固定Batch6、单seed，训练Batch Size专项暂停。 [复盘及原始证据](../records/analyses/phase4_l2_review_20261204.md)
