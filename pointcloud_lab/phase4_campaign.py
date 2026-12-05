@@ -570,7 +570,7 @@ def research_evidence_matches(job, metrics):
 
 
 def matching_research_budget(train, source, receipt, protocol):
-    if not any(group.startswith("EXP-R02-") for group in train.get("groups", ())):
+    if not any(group.startswith(("EXP-R02-", "EXP-R03-", "EXP-R04-")) for group in train.get("groups", ())):
         return True
     provenance = campaign.optional_json(source / "provenance.json") or {}
     steps = provenance.get("steps_per_epoch")
@@ -776,6 +776,12 @@ def reuse_registered(output, preferred, jobs, paths, tokens, runs):
     return matches
 
 
+
+def missing_required_reuse(suite, jobs):
+    required = set(suite.get("require_reused_training", ()))
+    return sorted(job["id"] for job in jobs if job["kind"] == "train"
+                  and job["method"] in required and job["status"] not in campaign.DONE)
+
 def select_diagnostic_jobs(jobs, groups, identifiers):
     from .research_window import NUMERIC_DIAGNOSTIC_GROUPS
 
@@ -880,6 +886,8 @@ def run(args, suite):
                            shared_nodes=dict(Counter(j["kind"] for j in jobs if len(j["groups"]) > 1)),
                            merged_memberships=dict(Counter(j["kind"] for j in jobs
                                                          for _ in range(len(j["groups"]) - 1))))
+        if suite.get("require_reused_training"):
+            preview["historical_parent_training_requires_reuse"] = missing_required_reuse(suite, jobs)
         if getattr(args, "preview_details", False):
             preview["nodes"] = [{key: job.get(key) for key in
                                  ("id", "kind", "method", "groups", "dependencies", "het_comparisons",
@@ -1040,6 +1048,9 @@ def run(args, suite):
                                                  paths, tokens, SERVER_RUNS)
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                         campaign.atomic_json(output / "reuse.json", reused)
+                    if unresolved := missing_required_reuse(suite, jobs):
+                        raise RuntimeError("Historical training needs verified reuse or a deliberate rerun decision: "
+                                           + ", ".join(unresolved))
                     campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
                     shared_cpu = None
                     if phase5:

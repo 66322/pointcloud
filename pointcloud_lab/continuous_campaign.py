@@ -88,6 +88,18 @@ def stage_runs(out):
     return out / f"{out.name}_window", out / f"{out.name}_phase5"
 
 
+def verify_released_increment(frozen, out, original_id, increment_id, marker):
+    """Resume the archived sequence after a separately released Phase 4 handoff."""
+    current = campaign.optional_json(out / "sequence.json") or {}
+    original = campaign.optional_json(frozen / "resources" / "maintenance" / f"{original_id}.json") or {}
+    released = campaign.optional_json(frozen / "resources" / "maintenance" / f"{increment_id}.json") or {}
+    if (current.get("stage") != "frozen_phase4" or current.get("run") != str(frozen)
+            or original.get("id") != original_id or original.get("status") != "released"
+            or marker.get("id") != increment_id or marker.get("status") != "released"
+            or marker.get("abandoned") or released != marker):
+        raise RuntimeError("The incremental maintenance ID lacks an archived release for this Phase 4 stage")
+
+
 def drive(args, frozen, out):
     window_run, phase5_run = stage_runs(out)
     window, window_groups, phase5, phase5_groups = plans()
@@ -115,6 +127,12 @@ def drive(args, frozen, out):
             if not terminal(run):
                 raise RuntimeError(f"{stage} stopped before terminal status: {queue_status(run)['state']}")
 
+        increment_id = getattr(args, "resume_after_maintenance_id", None)
+        if increment_id and not terminal(frozen):
+            if not terminal(window_run):
+                raise RuntimeError("An incremental Phase 4 resume requires the original window to be terminal")
+            verify_released_increment(frozen, out, args.maintenance_id, increment_id, maintenance.read_marker(frozen))
+
         if not terminal(window_run):
             if (window_run / "queue.json").is_file():
                 extras = ["--resume", *auth]
@@ -130,8 +148,10 @@ def drive(args, frozen, out):
         if not terminal(frozen):
             record = maintenance.read_marker(frozen)
             if record.get("id") != args.maintenance_id:
-                raise RuntimeError("Refusing to release or resume a different Phase 4 maintenance record")
-            if record.get("status") != "released":
+                if not increment_id:
+                    raise RuntimeError("Refusing to release or resume a different Phase 4 maintenance record")
+                verify_released_increment(frozen, out, args.maintenance_id, increment_id, record)
+            elif record.get("status") != "released":
                 maintenance.release_dispatch(frozen, args.maintenance_id)
             launch(frozen, "frozen_phase4", ["--resume", "--hold-unqualified-visual"])
 
@@ -157,6 +177,8 @@ def main():
     parser.add_argument("--official-ptv3", type=Path)
     parser.add_argument("--maintenance-id")
     parser.add_argument("--authorize-window-and-release", action="store_true")
+    parser.add_argument("--resume-after-maintenance-id",
+                        help="Resume a recorded Phase 4 stage after the operator releases a separate maintenance ID")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--status", action="store_true")
     mode.add_argument("--preview", action="store_true")
@@ -187,6 +209,11 @@ def main():
         if (not args.authorize_window_and_release or not args.paths or not args.official_ptv3
                 or not args.maintenance_id or not maintenance.SAFE_ID.fullmatch(args.maintenance_id)):
             parser.error("Provide inputs and explicitly authorize continuous maintenance and automatic Phase 4 release")
+        if args.resume_after_maintenance_id and (
+                not maintenance.SAFE_ID.fullmatch(args.resume_after_maintenance_id)
+                or args.resume_after_maintenance_id == args.maintenance_id
+                or not (out / "experiment.json").is_file()):
+            parser.error("An incremental resume requires a distinct released maintenance ID and the original sequence")
         if sys.platform != "linux" or frozen.name != FROZEN_RUN:
             parser.error("Automatic transition targets the registered Linux Phase 4 run")
         research_window.verify_location({"run": str(frozen)}, out)
