@@ -19,6 +19,8 @@ from .point_lineage import C0_METHODS, validate_c0
 
 FRESH_SMOKE_METHODS = PURE_DETAIL_METHODS | {"b9_fresh_lidar", "autonomy_lite_only"}
 NEIGHBOR_SMOKE_METHODS = {"ptv3_b34_boundary", "autonomy_c_prop_fixed", "autonomy_c_prop_reliable"}
+VISUAL_RECOVERY_SMOKE_METHODS = {"b1_anchorup_l14_official", "b1_grid_2x_linear", "b3_official_freqfusion",
+                                 "b3_freqfusion_projection_guard", "b3_freqfusion_pair_control"}
 VIEW_SMOKE_TARGETS = {
     "p_center": "lab_fusion.inject", "p_asym": "lab_fusion.to_image",
     "p_asym_independent": "lab_fusion.to_image",
@@ -303,16 +305,21 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
     return evidence
 
 
-def predictions(model, data, *, amp=False):
+def predictions(model, data, *, amp=False, with_loss=False):
     import torch
     model.eval()
     device = data["coord"].device
     devices = [device.index] if device.type == "cuda" else []
     with torch.inference_mode(), torch.random.fork_rng(devices=devices), torch.autocast(device.type, enabled=amp):
         torch.manual_seed(20261101)
-        logits = model(data)["seg_logits"]
+        result = model(data)
+        logits = result["seg_logits"]
     if logits.ndim != 2 or len(logits) != len(data["coord"]) or not torch.isfinite(logits).all():
         raise RuntimeError("Invalid real-point prediction tensor")
+    if with_loss:
+        if not result["loss"].isfinite():
+            raise RuntimeError("Nonfinite real-frame evaluation loss")
+        return logits, float(result["loss"])
     return logits
 
 
@@ -575,12 +582,14 @@ def check_paired_view_predictions(model, cases, *, amp, proposal):
             fusion.reset_diagnostics()
         for layer in routes:
             layer.lab_route_audit = (0, 0, 0)
-        outputs[condition] = predictions(model, batch, amp=amp)
-        mask = batch["image_mask"].bool()
+        outputs[condition], loss = predictions(model, batch, amp=amp, with_loss=True)
+        optical = batch["image_mask"].bool()
+        visible = optical & batch["lab_keep"] if proposal else optical
+        row = {"available_projected_points": int(visible.any(1).sum()),
+               "points": len(visible), "finite_logits": True, "loss": loss}
         if proposal:
-            mask = mask & batch["lab_keep"]
-        row = {"available_projected_points": int(mask.any(1).sum()),
-               "points": len(mask), "finite_logits": True}
+            row.update(geometrically_unseen_points=int((~optical.any(1)).sum()),
+                       withheld_geometry_points=int((optical.any(1) & ~visible.any(1)).sum()))
         if fusion is not None:
             row.update(fusion.diagnostics())
         if routes:
@@ -938,8 +947,9 @@ def main():
         parser.error(str(error))
     if window and (args.mode != "real_ditr_smoke" or not args.out or args.method not in FRESH_SMOKE_METHODS
                    and args.method not in NEIGHBOR_SMOKE_METHODS
-                   and args.method not in AUTONOMOUS_PMM and args.method not in VIEW_SMOKE_TARGETS):
-        parser.error("Maintenance smoke supports registered pure-point, PMM, propagation and research view diagnostics with --out")
+                   and args.method not in AUTONOMOUS_PMM and args.method not in VIEW_SMOKE_TARGETS
+                   and args.method not in VISUAL_RECOVERY_SMOKE_METHODS):
+        parser.error("Maintenance smoke supports registered pure-point, PMM, propagation and visual diagnostics with --out")
     if args.frame_index < 0 or not 0 <= args.neighbor_steps <= 200 or (
             args.neighbor_steps and (args.mode != "real_ditr_smoke" or args.method not in NEIGHBOR_SMOKE_METHODS)):
         parser.error("Invalid frame index or neighbor diagnostic (B34/propagation, 1–200 steps)")

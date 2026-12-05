@@ -93,3 +93,77 @@ git -C "$publish" diff --cached --stat
 ```
 
 审核暂存的轻量回执后执行 `git -C "$publish" commit -m "Upload continuous experiment receipts"` 及 `git -C "$publish" push origin HEAD:main`。运行代码继续留在对应开发分支。若远端已更新，先同步回执分支，保留已有提交。
+
+## PR #3 增量在自然边界接续
+
+先用本手册的只读 `--status`，核对原 `sequence.json`、窗口和 Phase 5 的 `status.json`，并确认原始 PTv3 回执、进程身份和维护 ID。观察到一张卡短暂空闲时仍由 PR #2 持有项目锁和派发权。旧窗口带自动释放授权，终态后会直接恢复冻结 Phase 4；该自动转换本身不能承载新批准的工作。
+
+```mermaid
+flowchart TD
+    accTitle: PR 3 增量实验接续
+    accDescr: 在原任务自然完成并获得已归档维护许可后运行增量。独立的结果和原有队列分别保存，人工释放维护窗口后回到原序列。
+    inspect["读取 PR #2 阶段与回执"] --> boundary{"独立且已授权的自然边界？"}
+    boundary -->|"尚未到达"| offline["离线准备资产与合并去重"]
+    boundary -->|"已认证"| verify["运行少量真实 H800 资格诊断"]
+    verify --> ready{"直接对照与资源已合格？"}
+    ready -->|"已合格"| execute["独立运行已选配对"]
+    ready -->|"待证据"| report["归档资格及阻塞原因"]
+    execute --> report
+    report --> resume["释放本次许可，继续原序列"]
+```
+
+| 当前原批次状态 | 当时可采用的路径 |
+|---|---|
+| PR #2 正在维护窗口内派发 | 保留窗口的自动释放和原子任务，先完成离线准备。若它自然处于已授权暂停、原连续控制器及所有子进程都退出，且确认没有自动恢复者，再校验新的明确授权与归档回执。 |
+| PR #2 的冻结 Phase 4 已恢复 | 最早可在下一次**用户另行授权**的自然任务结束窗口接入。由操作者使用[已有维护入口](PHASE4_MAINTENANCE_RUNBOOK.md#停止派发与等待任务)登记独立 ID，旧任务自然完成。等待 `status=paused`、原连续控制器退出、归档匹配且 GPU 锁可取。 |
+| Phase 4 已终态、Phase 5 未取得派发权 | 可在已明确交给增量计划的独立间隙使用 `--after "$phase4"`。现有序列会自动进入 Phase 5，除非已确认有合法停点，否则不从外侧抢这一间隙。 |
+| Phase 5 已经派发 | 继续原 Phase 5。只有已验证适用的授权交接入口才能在中间进入增量，否则使用实际 Phase 5 终态作为 `--after`。当前 Phase 4 的维护入口只承认冻结 Phase 4。 |
+
+### 预生成与批准后的运行
+
+准备独立 `$lab` 和本地 `$paths`，确认以下变量均指登记的真实目录。首次增量选一个依赖已满足的闭合配对。原生解码路由组有三训练臂、九评，不依赖未判定的旧 L2 checkpoint。可先运行该组的代表真帧；若 H800 或资产还没达标，先做资格诊断并交还窗口。全量合并计划包括原可选的 `EXP-R03-METRIC-LOCAL`，下文全量预览显式选择它。每次计划使用新输出名。
+
+```bash
+cd "$lab"
+export CUDA_DEVICE_ORDER=PCI_BUS_ID PYTHONDONTWRITEBYTECODE=1
+plan_home=/home/jovyan/zzx/pointcloud_research_plans
+mkdir -p "$plan_home"
+plan="$plan_home/pr3_r03r04_01.json"
+python -B -m scripts.prepare_research_increment --out "$plan"
+python -B -m pointcloud_lab.campaign --plan "$plan" \
+  --group EXP-R03-INDEPENDENT-GATE --group EXP-R03-METRIC-OFFSET --group EXP-R03-METRIC-LOCAL \
+  --group EXP-R04-TOKEN-TEMPLATE --group EXP-R04-CALIBRATION-COVARIANCE --group EXP-R04-PIXEL-DETAIL \
+  --group EXP-R04-FACTORED-GATE --group EXP-R04-RANGE-CONTEXT --group EXP-R04-OBSERVATION-STATE \
+  --group EXP-R04-DECODER-ROUTE --preview --preview-details
+group=EXP-R04-DECODER-ROUTE
+python -B -m pointcloud_lab.campaign --plan "$plan" --group "$group" --paths "$paths" --preview --preview-details
+```
+
+在真机首步、资产、对照均符合后，且当前维护回执已经明确批准该配对时，可运行以下命令。VINO 在同一边界单独使用其解释器与同一项目锁，保持每次试验的运行目录。先记录终态再交接，不让诊断后台和长跑争用锁。
+
+```bash
+out_inc="/home/jovyan/zzx/pointcloud/runs/pr3_decoder_01"
+launch="$plan_home/launch_pr3_decoder_01"
+mkdir "$launch"
+nohup python -u -m pointcloud_lab.campaign --plan "$plan" --group "$group" --paths "$paths" \
+  --out "$out_inc" --maintenance-run "$phase4" --maintenance-id "$maint" --authorize-maintenance \
+  </dev/null > "$launch/console.log" 2>&1 &
+printf '%s\n' "$!" > "$launch/pid"
+```
+
+中断后先确认进程和锁，使用同 `--out`、原维护参数和 `--resume`，省略 `--plan`、`--group` 和 `--paths`，从已归档的选择及断点继续。合法终态方案则将全套维护参数换为 `--after "$prior"`，`$prior` 指已经确认交出调度权的实际前序批次。若资源错误或复用未核，保留独立回执，待解决后再继续对应计划。需要采集证据时按本手册原收集命令追加新批次，评测场景边车按[复用要求](PROPOSAL_RUNBOOK.md#真实-h800-资格与评测复用)核验。
+
+### 把调度权归还给原序列
+
+原维护 ID 自动释放权限只归属原登记窗口。新的增量 ID 由操作者确认独立任务退出并主动释放。若原序列处在已保存的 `frozen_phase4`，在 PR #3 独立检出重启同一序列时携带已释放的增量 ID。原序列的 `$seq_out`、`$seq_paths`、`$native` 和 `$original_maintenance_id` 全部取自原 `experiment.json`，`$seq_out` 仍指原 `continuous_r01`。新恢复入口要求原窗口已终态、原维护释放记录和增量释放归档同时成立，并复用已保存 Phase 5 计划。
+
+```bash
+python -B -m pointcloud_lab.maintenance --run "$phase4" release --id "$maint" --authorize
+nohup python -u -m pointcloud_lab.continuous_campaign --frozen "$phase4" --out "$seq_out" \
+  --paths "$seq_paths" --official-ptv3 "$native" --maintenance-id "$original_maintenance_id" \
+  --authorize-window-and-release --resume-after-maintenance-id "$maint" \
+  </dev/null >> "$seq_out/console.log" 2>&1 &
+printf '%s\n' "$!" > "$seq_out/sequence.pid"
+```
+
+恢复后核对同一个原 run、原任务和风险保留规则。Phase 4 子任务继续使用其已经冻结的源码和原断点；Phase 5 继续原序列准备的选组与已保存配置。如果 Phase 5 已建自己的队列，沿用其原 `--resume` 路径。PR #3 的增量资格或正式结果使用自己的运行 ID。

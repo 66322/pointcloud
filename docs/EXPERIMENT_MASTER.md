@@ -1,5 +1,9 @@
 # 点云与图像语义分割实验总表
 
+## 2026-12-05 执行证据索引
+
+本轮新增执行资格检查和跨批次复用审查，科研数值仍取已有原始回执。官方 PTv3、连续窗口、Phase 4、Phase 5 及 r03/r04/VINO 的最新状态见 [执行矩阵](EXPERIMENT_MATRIX.md#2026-12-05-执行资格与跨批次复用)。同预算 L2 对照、逐类和距离观察继续引用 [L2 24 小时分析](../records/analyses/phase4_l2_24h_20261204.md) 及 [补充回执分析](../records/analyses/phase4_l2_followup_20261204.md)。
+
 ## 2026-12-05 Claude 恢复与 r03 独立增量
 
 - L2 冻结最新回执观察于北京时间 12 月 4 日 14:52:06，163 完成、526 等待、2 失败、4 阻塞。十轮 uniform dropout 相比 control 的 clean 为 82.03/82.58，全缺图为 73.29/37.27。L2 两轮 P-Offset 对 P-Center clean +1.01 pp，P-Asym 对 P-Oneway +0.155 pp。P-Distill 全缺图 67.29，待匹配 P-Prior 才评估蒸馏。D0 的各层关断为同权重干预，结果不可相加。远距退化同时保留点密度、视觉尺度、对应误差、遮挡和类别构成解释。 [冻结结果](../records/analyses/phase4_l2_followup_20261204.md) · [代码复核](../records/analyses/claude_review_20261205.md)
