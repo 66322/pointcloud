@@ -57,6 +57,8 @@ def main():
                         help="nuScenes train ID of a projected semantic region; can be repeated")
     parser.add_argument("--calibration-samples-per-frame", type=int,
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
+    parser.add_argument("--scene-confusions", action="store_true",
+                        help="Stream matched nuScenes proposal metrics and export scene evidence")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
     parser.add_argument("--het-condition", choices=(*HET_CONDITIONS, *HET_EXTRA_CONDITIONS,
                                                      *UNIMODAL_DARK_CONDITIONS, *COMPETITIVE_SHIFT_X, COMPETITIVE_DARK, "point_only"))
@@ -184,7 +186,11 @@ def main():
                 args.het_condition == "uni_dark_skip" and method != "b15_corrupt_control"):
             raise ValueError("UNI-4 needs a matched completed restoration/control training")
     proposal = bool(trained and trained["protocol"].get("proposal_inputs"))
+    from .training_protocol import CALIBRATED_OFFSET_METHODS, RANGE_CONTEXT_METHODS
+
     camera_calibration = bool(trained and trained["protocol"].get("proposal_training") == "se3_calibration")
+    metric_intrinsics = bool(trained and (trained["method"] in CALIBRATED_OFFSET_METHODS
+                                         or (args.scene_confusions and trained["method"] == "p_offset")))
     phase4 = bool(trained and trained["method"] in NATIVE_HOOK_METHODS)
     named_route = bool(args.het_condition and trained and trained["method"] in NAMED_ROUTE_METHODS)
     point_only = bool(trained and trained["method"] in POINT_ONLY_METHODS)
@@ -192,9 +198,14 @@ def main():
         raise ValueError("Use official DITR or the matching completed pure-point training experiment")
     if args.het_condition and ((args.het_condition == "point_only") != point_only or proposal):
         raise ValueError("Phase 5 needs a native fusion checkpoint or a registered point-only checkpoint")
+    point_range = bool(trained and trained["method"] in RANGE_CONTEXT_METHODS)
     condition = args.proposal_condition or "clean"
     external = condition == "stf_val"
-    if args.metrics_only and proposal and not external and not camera_calibration:
+    if args.scene_confusions and (not proposal or external or camera_calibration or not args.metrics_only
+                                  or args.het_condition or deploy or args.injection_stages != "all"
+                                  or args.counterfactual or args.feature_audit or args.ordered_memory_config):
+        raise ValueError("Scene evidence requires streamed, nonintervened nuScenes proposal evaluation")
+    if args.metrics_only and proposal and not (external or camera_calibration or args.scene_confusions):
         raise ValueError("nuScenes proposal metrics require its registered routing strata")
     if camera_calibration and external:
         raise ValueError("SE(3) compensation uses registered nuScenes calibration conditions")
@@ -281,7 +292,8 @@ def main():
         cfg.data.test.data_root = paths["semanticstf_root"] if external else paths["data_root"]
         if proposal:
             from .proposal_data import configure_fields
-            configure_fields(cfg.data.test, calibration=camera_calibration)
+            configure_fields(cfg.data.test, calibration=camera_calibration, intrinsics=metric_intrinsics,
+                             point_range=point_range)
             if external:
                 cfg.data.test.type = "ProposalSemanticSTF"
         if phase4:
@@ -482,7 +494,8 @@ def main():
                     from .semanticstf import build_dataset as build_stf
                     from .common import load_infos
                     source_front = load_infos(paths["info"])[0]["cams"]["CAM_FRONT"]
-                    dataset = build_stf(cfg.data.test, paths["semanticstf_root"], tokens, source_front)
+                    dataset = build_stf(cfg.data.test, paths["semanticstf_root"], tokens, source_front,
+                                        intrinsics=metric_intrinsics, point_range=point_range)
                 else:
                     dataset, full_infos, cached = build_nuscenes_validation_dataset(
                         build_dataset, cfg.data.test, source_tokens, point_only=point_only,
@@ -490,7 +503,8 @@ def main():
                     )
                     if proposal:
                         from .proposal_data import ProposalReader
-                        dataset.get_data = ProposalReader(dataset, condition, cached, calibration=camera_calibration)
+                        dataset.get_data = ProposalReader(dataset, condition, cached, calibration=camera_calibration,
+                                                          intrinsics=metric_intrinsics, point_range=point_range)
                     elif phase4 and trained["method"] in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
                         dataset.get_data = PointMetadataReader(dataset, trained["method"], cached)
                     camera_metadata = trained is not None and trained["method"] in CAMERA_LAYOUT_METHODS
@@ -665,6 +679,19 @@ def main():
 
                 result = stream_semanticstf(tester, paths["semanticstf_root"], tokens,
                                             visual_propagation=visual_propagation)
+            elif args.scene_confusions:
+                from .campaign import atomic_json
+                from .proposal_metrics import stream_proposal_scores
+                from .scene_metrics import SCENE_CONFUSIONS
+
+                protocol = {
+                    "condition": evidence_condition, "upstream_sha": upstream["sha"],
+                    "evaluation": "original_point_tta_argmax_v1",
+                    "augmentation": list(cfg.data.test.test_cfg.aug_transform),
+                }
+                result, scenes = stream_proposal_scores(tester, paths, tokens, condition, protocol)
+                atomic_json(output / SCENE_CONFUSIONS, scenes)
+                result.update(scene_evidence=SCENE_CONFUSIONS, scene_evidence_scope=scenes["scope"])
             elif camera_calibration:
                 from .proposal_metrics import stream_extrinsic_scores
 
@@ -674,7 +701,7 @@ def main():
 
                 result = stream_tta_metrics(tester, tokens)
             fusion = getattr(tester.model, "lab_fusion", None)
-            if camera_calibration and fusion is not None:
+            if (camera_calibration or args.scene_confusions or metric_intrinsics) and fusion is not None:
                 result["fusion_diagnostics"] = fusion.diagnostics()
             if autonomous:
                 result["dino_encoder_calls"] = dino_calls
@@ -700,6 +727,11 @@ def main():
                                             "observations": squares[1]}
                 result["restoration_rgb_synthetic"] = restoration
                 result["dino_encoder_calls"] = dino_calls
+            route = [module.lab_route_audit for module in base.modules() if hasattr(module, "lab_route_audit")]
+            if route:
+                result["visual_route_coarse_to_fine"] = [
+                    dict(calls=calls, projected_rows=rows, stage_points=points) for calls, rows, points in route
+                ]
             if hasattr(encoder, "lab_layer_audit"):
                 audit["visual_layers_last_extraction"] = encoder.lab_layer_audit
                 write_json(output / "model_audit.json", audit)

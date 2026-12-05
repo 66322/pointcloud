@@ -1,5 +1,53 @@
 # 完整路线与实际执行矩阵
 
+## 2026-12-05 执行资格与跨批次复用
+
+| 批次或分支 | 已确认 | 未决 |
+|---|---|---|
+| 官方 PTv3 | 此前人工转述记录固定 Pointcept `f3dc35d`，CPU 严格加载 46,159,312 参数，train/val 28,130/6,019 帧和十组 TTA 数据契约 | 维护窗口中的八批 Batch 12、作者权重复评、50 轮从零训练及自训权重复评等 GitHub 原件待收。80.3% 是作者参考值。 |
+| PR #2 连续窗口 | 计划在 `a08b953`，登记官方 PTv3、数值诊断、B33/B34、PTv3/LitePT、AnchorUp、FreqFusion、PMM 和传播。人工转述 Valid Pool/Valid Both 当前臂通过 CUDA | 12 月 4 日 16:42 是历史用户观测。当前阶段、活动节点、实际复用、维护释放、作者与自训 PTv3 终态待收。 |
+| Phase 4 | 原始观察 695 项，163 完成、526 待执行（162 项满足依赖）、2 失败、4 阻塞、当时无 running。L2 严格最近 24 h 新增 4 训、34 评 | L2 Control、P-Reject、P-Prior 当时未开训。ImgDepth 已完成训练和 clean，五个偏移实验当时待执行。74 个风险项当时均待执行，真实部署和当前状态待新回执。 |
+| Phase 5 | 已有计划、资产检查和 CPU 预览，资源就绪及 Phase 4 边界是派发条件。连续手册的 612 项是无资源过滤的计划量 | 未收到 `continuous_r01_phase5` 原始进度。独立起跑、C0 血缘、外部数据与扩展资格仍待核。 |
+| PR #3 | r03、r04 和项目 VINO 代码及 CPU 证据已登记 | 所有新臂正式 H800 训评、原始场景统计和资源表现待收。跨批次候选先走下表。 |
+
+Phase 4 原始观察为北京时间 12 月 4 日 14:52:06。现阶段研究参照沿用 DITR 完整验证 82.48%。L2 中 ImgDepth 与 Geom 的 clean 差为 +0.0455 pp，Distill 相对 Asym 的全缺图差为 −0.0709 pp，远距分组有变化，仍需匹配场景和预算证据。旧结果及负例继续可引用。 [稳定原始回执](../records/server_uploads/phase4_full_20261130_r01/20261204_065206_682483_UTC/progress.json) · [L2 逐类分析](../records/analyses/phase4_l2_24h_20261204.md) · [L2 补充分析](../records/analyses/phase4_l2_followup_20261204.md)
+
+| 跨批次重合 | 处理 |
+|---|---|
+| r03 与 r04 | 合并全选为 21 训、98 评。跨批次训练重合为 `p_asym_independent`、`p_offset_metric`、`p_offset`。三个 r04 组共用一个本次 `p_center` 定义。17 个重合评测保留原任务组成员关系。 |
+| L2 的 `p_asym`、`p_offset`、`p_center` | 旧训练为 `paired_mixed_14_2ep`、Batch 6、seed 20261101，有 9,376 次尝试和 9,372 次更新。原队列冻结 `5154324`，实际记录 `c0cdabe`，Center/Offset 训练回执标记工作树 dirty。先核有效运行源码、初始化摘要、AMP、点和图像变换和权重留存。权重／协议证据足够时补报评测，证据待收时保留既有分数并阻止盲目重训。 |
+| L2 Asym、Offset、Center 的评测 | Asym 的 clean、单前、无图及常用质量/覆盖已完成。Offset 与 Center 的 clean、四个 yaw、`tx_020` 已完成。Center 的 sparse、单前、无图新增为评测缺口。现有汇总成绩未提供新协议要求的原始点场景边车。 |
+| PR #2 项目纯点及 C0 | `b9_fresh_lidar` 是 B33/B34、PT-01 与后续 C0 核查候选。以同初始化、实际步数、数据及点骨干和完成回执确认。官方 Pointcept PTv3 Batch 12、50 轮属于独立作者协议。 |
+| VINO | random/stage1/stage2 各自配对纯点与 RGB。每个纯点模型的同一 checkpoint 只需一次完整评测，引用到 RGB 三个条件。stage1/2 的发布权重 SHA 不同。作者线性、作者微调和项目冻结探针各自保留协议与结果。 |
+
+场景配对核对权重身份、验证帧集合与顺序、场景归属、16 类映射、原点标签和点序摘要、相机名、偏移与 TTA，以及场景混淆总量和逐帧/全局指标。缺边车而训练合格时以同权重补评；场景统计只在同条件配对证据齐全后计算。 [复用及场景命令](PROPOSAL_RUNBOOK.md#增量资源与真实首步)
+
+## 2026-12-05 r04 实际新增
+
+| 实验组 | 直接对照 |
+|---|---|
+| `EXP-R04-TOKEN-TEMPLATE` | 旧 Token → 同横纵归一和裁剪的 Token → 同模板 0.5m 物理尺度 |
+| `EXP-R04-CALIBRATION-COVARIANCE` | 固定 0.5m → 光轴固定协方差 → 点级传播协方差 |
+| `EXP-R04-PIXEL-DETAIL` | 中心 → 等预算均匀像素细节 → LiDAR 几何优先像素细节 |
+| `EXP-R04-FACTORED-GATE` | 已有独立门控 → 外观门 → 外观门乘对应可靠性 |
+| `EXP-R04-RANGE-CONTEXT` | 中心 → 固定 1.2m 邻域 → 原始距离与局部密度自适应 |
+| `EXP-R04-OBSERVATION-STATE` | 中心 → 共用缺失码 → 条件缺失码 → 跨尺度传播原始点状态计数 |
+| `EXP-R04-DECODER-ROUTE` | 四阶段直接注入 → 最细阶段一次 → 按逐点族支持选择最粗合格阶段一次 |
+| VINO / Volt 项目内部 | 对 random、stage1、stage2 各自做原生七通道纯点／同骨干在线 RGB 配对，作者复现另列 |
+
+七个 DITR 组离线展开 19 训、87 评，含历史父臂和已合并共享节点。VINO 项目轨道另有 6 训、12 个去重评价定义。两轮初期预算用于筛查。B32 逐点语义层、B23 多视角几何加权、B7/B33 几何描述与亚体素增强、LitePT 原生纯点与现有融合入口直接复用。 [假设与实现](research/20261205_methods_r04.md) · [接续与资源](PROPOSAL_RUNBOOK.md#2026-12-05-r04-接续与资源)
+
+## 2026-12-05 Claude 续做 r03
+
+| 组 | 直接对照 | 本地证据与真机状态 |
+|---|---|---|
+| `EXP-R03-INDEPENDENT-GATE` | `p_asym_independent` ↔ `p_asym`，只变更返回消息的接收门因子 | 五种条件，10 评。CPU 直接区分视觉与点消息并验证梯度，H800 待验 |
+| `EXP-R03-METRIC-OFFSET` | `p_offset_metric` ↔ `p_offset`，原直接对照同时变更模板和裁剪，r04 补同模板 Token 对照 | 六种条件，12 评。CPU 验证非方形焦距、深度、梯度、视图回退与候选半径，H800 待验 |
+| `EXP-R03-METRIC-LOCAL` | `p_offset_metric_local` ↔ `p_offset_metric`，只变更物理半径是否响应局部 LiDAR 深度跨度 | 独立可选组。与上一组联合选择时复用固定度量臂的一训六评。取得固定臂代表 CUDA 回执后进入候选筛选 |
+| `P209` VINO | 作者固定 Volt-B，分别用户外 stage1/stage2 的线性探针。微调单列 | 已核作者源码、预训练权重链接、协议和依赖。预检入口只生成资源核验与命令。项目探针已在 r04 接入，真实权重与作者 CUDA ABI 待验 |
+
+默认 4 训 22 评，选择全部三组共 5 训 28 评。优先复用有确切血缘的历史父权重与同条件结果。场景区间要求同协议的原始点评测边车，已有分数可按原证据继续引用。GPU 单卡更新、完整验证、跨库正式迁移和显存吞吐待独立回执。 [研究设计](research/claude_continuation_20261204.md) · [运行手册](PROPOSAL_RUNBOOK.md#r03-独立续做)
+
 ## 2026-12-04 连续运行顺序
 
 维护窗口优先安排官方 PTv3、未完成数值诊断和就绪的独立研究。自动交还冻结 Phase 4 后优先推进 L2 尚缺的同条件对照，随后复用既有 Phase 5 / r02 配置。各阶段内按单任务依赖取用双卡空位。实际节点、已就绪依赖与缺资源由预览和回执登记。 [执行与状态查询](CONTINUOUS_CAMPAIGN_RUNBOOK.md) · [最新分析](../records/analyses/phase4_l2_24h_20261204.md)
@@ -30,6 +78,18 @@
 ## 2026-12-03 r01 实施口径
 
 新建可比较训练统一 Batch 6 和共同种子 20261101，训练 Batch Size 专项暂停。相机适配、独立纯点和研究候选按 A–F 综合验收，以下历史条目的预算与回执照原协议解释。 [本轮覆盖审计](CODE_COVERAGE_AUDIT.md#本轮状态口径) · [候选次序](CODE_IMPLEMENTATION_ROADMAP.md#r01-实施顺序)
+
+## 2026-12-04 L2执行与证据增量
+
+| 路线 | 本次实证状态及下一步 |
+|---|---|
+| Center/Offset/Geom | 三臂clean及5种外参扰动均完成；Offset对Center有正向单种子短训证据，Geom相对Offset的额外鲁棒性未证实。保留P-Reject与ImgDepth（训练完成、评测待）。 |
+| Oneway/Asym | 两臂clean与4种退化均完成；差距小，保留方向竞争与代价对照。 |
+| Distill | 已完成clean、两组三路、全部六个单路；none进行中；P-Prior直接对照待执行。 |
+| L2 Control | 训练与对应评价均pending。 |
+| 数值风险与纯点 | 74风险节点仍pending。维护r03-research-01最后观察draining，15诊断和4训4评未取得CUDA回执；不改冻结队列。 |
+
+[固定观察、详细表格及证据](../records/analyses/phase4_l2_review_20261204.md)。后续新可比较训练固定Batch6，训练Batch Size专项暂停；历史配置保留。优先级不是淘汰决定。
 
 ## 2026-12-03 执行增量
 

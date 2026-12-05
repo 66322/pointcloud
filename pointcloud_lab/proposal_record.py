@@ -70,6 +70,9 @@ def export_proposal(source, target):
                 if state.get("status") != "completed":
                     raise ValueError(f"Inconsistent job status: {job['id']}")
                 summary = read_json(job_dir / "summary.json")
+                scenes = job_dir / "scene_confusions.json"
+                if scenes.is_file():
+                    record["scene_confusions"] = read_json(scenes)
                 record["metrics"] = (summary if job["kind"] == "eval" else
                                      {k: summary.get(k) for k in kept_train})
                 provenance = read_json(job_dir / "provenance.json")

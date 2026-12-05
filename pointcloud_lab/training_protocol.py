@@ -2,11 +2,26 @@
 
 from .phase4_methods import (LIDAR_DISTILL_METHODS, BACKBONE_METHODS, BLOCKED_METHODS, NATIVE_HOOK_METHODS, SMALL_UPSAMPLER_CONTROL,
                              SMALL_UPSAMPLING_METHODS)
+from .phase4_methods import DIRECT_CONTROLS
 from .eval_conditions import HET_COVERAGE_LEVELS
+
+METRIC_OFFSET_METHOD = "p_offset_metric"
+ADAPTIVE_METRIC_METHOD = "p_offset_metric_local"
+TOKEN_TEMPLATE_METHOD = "p_offset_token_template"
+COVARIANCE_OFFSET_METHODS = ("p_offset_cov_constant", "p_offset_cov_geometry")
+METRIC_OFFSET_METHODS = {METRIC_OFFSET_METHOD, ADAPTIVE_METRIC_METHOD, *COVARIANCE_OFFSET_METHODS}
+CALIBRATED_OFFSET_METHODS = METRIC_OFFSET_METHODS | {TOKEN_TEMPLATE_METHOD}
+INDEPENDENT_GATE_METHOD = "p_asym_independent"
+RGB_DETAIL_METHODS = ("p_detail_uniform", "p_detail_geometry")
+FACTORED_GATE_METHODS = ("p_gate_appearance", "p_gate_factored")
+RANGE_CONTEXT_METHODS = ("p_context_fixed", "p_context_adaptive")
+OBSERVATION_METHODS = ("p_state_uniform", "p_state_reason", "p_state_pool")
 
 CALIBRATION_METHODS = ("p_calib_aux", "p_calib_se3", "p_calib_oracle")
 PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_geom", "p_imgdepth", "p_reject", "p_oneway",
-                    "p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", *CALIBRATION_METHODS)
+                    "p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", METRIC_OFFSET_METHOD, ADAPTIVE_METRIC_METHOD,
+                    INDEPENDENT_GATE_METHOD, TOKEN_TEMPLATE_METHOD, *COVARIANCE_OFFSET_METHODS,
+                    *RGB_DETAIL_METHODS, *FACTORED_GATE_METHODS, *RANGE_CONTEXT_METHODS, *OBSERVATION_METHODS, *CALIBRATION_METHODS)
 
 METHODS = ("control", "gate", "mean", "camera_dropout",
            "center_select", "center_weighted", "bilinear", "local_average",
@@ -49,7 +64,9 @@ def validate_protocol(protocol):
             raise ValueError("Proposal training requires its paired methods")
     elif set(methods).intersection(PROPOSAL_METHODS[1:]):
         raise ValueError("Proposal methods require paired proposal inputs")
-    allowed_control = (methods and (methods[0] == "control"
+    paired_proposal = (protocol.get("proposal_inputs") and len(methods) > 1
+                       and all(DIRECT_CONTROLS.get(method) == methods[0] for method in methods[1:]))
+    allowed_control = (methods and (methods[0] == "control" or paired_proposal
                        or (methods[0] == "b8_cross_ptv3_dinov2" and set(methods) <= BACKBONE_METHODS)
                        or (methods[0] == SMALL_UPSAMPLER_CONTROL and set(methods) <= SMALL_UPSAMPLING_METHODS)
                        or (methods[0] == "b1_grid_2x_linear"

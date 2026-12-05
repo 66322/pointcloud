@@ -1,0 +1,34 @@
+{
+  "schema": "phase4_suite_v1",
+  "seed": 20261101,
+  "gpus": [
+    0,
+    1
+  ],
+  "max_jobs_per_gpu": 1,
+  "shared_cpu_budget": true,
+  "stages": [
+    {
+      "id": "EXP-R03-INDEPENDENT-GATE",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r03_independent_gate.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R03-METRIC-OFFSET",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r03_metric_offset.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R03-METRIC-LOCAL",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r03_metric_local.json",
+      "deps": [],
+      "default": false
+    }
+  ]
+}

@@ -166,6 +166,12 @@ python -m pointcloud_lab.semantic_kitti_benchmark train --mode ditr --treatment 
 
 视角聚合优先复用 B23 有效均值与 `STAGE2-VIEW-01`。多尺度注入复用 D0 阶段诊断及现有训练臂。组合前固定相机布局与投影条件，防止把覆盖、对齐或主干差异归因为融合。
 
+## 2026-12-04 证据驱动的执行优先级
+
+当前暂不扩展模型代码。先真实数值诊断，再纯点PTv3/B33/B34冒烟与匹配4训4评，保留C0权重。PointOps保持诊断用途，正式路径用SciPy。r03实际实现/维护修复在Draft PR #2 ab0dd777，尚未合入main；服务器独立检出CPU预检已通过，H800尚未验证。恢复Phase4后优先取得L2 Control、P-Reject/P-Prior及ImgDepth结果，保留Offset优先候选与其他分支的独立研究价值。训练Batch Size专项暂停；下文历史安排不覆盖该决定。 [阶段分析](../records/analyses/phase4_l2_review_20261204.md)
+
+2026-12-03。以本轮审计的 GitHub `main` 和冻结回执为依据。顺序先处理会导致结论不可信的路径，再做真实数据可执行验证和外部依赖，最后补新的科学机制。原覆盖审计之后按以下增量继续实施，冻结主队列不变。 [覆盖报告](CODE_COVERAGE_AUDIT.md) · [逐 ID 清单](../records/analyses/experiment_code_coverage.csv)
+
 ## 本批实现与放行顺序
 
 | 入口 | 当前交付 | 仍待 |

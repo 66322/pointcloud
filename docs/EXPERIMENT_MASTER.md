@@ -1,5 +1,15 @@
 # 点云与图像语义分割实验总表
 
+## 2026-12-05 执行证据索引
+
+本轮新增执行资格检查和跨批次复用审查，科研数值仍取已有原始回执。官方 PTv3、连续窗口、Phase 4、Phase 5 及 r03/r04/VINO 的最新状态见 [执行矩阵](EXPERIMENT_MATRIX.md#2026-12-05-执行资格与跨批次复用)。同预算 L2 对照、逐类和距离观察继续引用 [L2 24 小时分析](../records/analyses/phase4_l2_24h_20261204.md) 及 [补充回执分析](../records/analyses/phase4_l2_followup_20261204.md)。
+
+## 2026-12-05 Claude 恢复与 r03 独立增量
+
+- L2 冻结最新回执观察于北京时间 12 月 4 日 14:52:06，163 完成、526 等待、2 失败、4 阻塞。十轮 uniform dropout 相比 control 的 clean 为 82.03/82.58，全缺图为 73.29/37.27。L2 两轮 P-Offset 对 P-Center clean +1.01 pp，P-Asym 对 P-Oneway +0.155 pp。P-Distill 全缺图 67.29，待匹配 P-Prior 才评估蒸馏。D0 的各层关断为同权重干预，结果不可相加。远距退化同时保留点密度、视觉尺度、对应误差、遮挡和类别构成解释。 [冻结结果](../records/analyses/phase4_l2_followup_20261204.md) · [代码复核](../records/analyses/claude_review_20261205.md)
+- 第一对比较原 P-Asym 耦合与独立返回门。第二对比较原 P-Offset 与实际内参、patch 和光轴深度决定的固定物理尺度。可选第三对在固定物理尺度基础上只改变局部 LiDAR 深度跨度估计的半径。共同兼容初始化、Batch 6、2 轮、seed 20261101。评价合并场景配对区间、距离、覆盖、物理半径、原始像素位移和资源。真实 CUDA、训练、正式统计均待实测。 [方法设计与文献](research/claude_continuation_20261204.md) · [执行矩阵](EXPERIMENT_MATRIX.md#2026-12-05-claude-续做-r03)
+- 继续复用 r02 的 AnchorUp/等分辨率双线性、投影保护 FreqFusion、B33/B34、PMM 等容量控制、HET 传播以及 C0。VINO 作者权重与普通初始化分开记录，官方 PTv3 的作者指标、权重复评、从零复现和内部 Batch 6 纯点也分别归档。 [作者复现](PTV3_OFFICIAL_PARITY_AUDIT.md) · [VINO 预检](research/claude_continuation_20261204.md#vino-预检与复现分臂)
+
 ## 2026-12-03 r01 本地验收
 
 新建可比较训练统一 Batch 6 和共同种子 20261101，训练 Batch Size 专项暂停。相机布局与投影合同通过 CPU 验收，纯 PTv3 两种预算已离线展开。图像、点云和融合候选优先比较登记的单机制。真实跨域和训练结果等待单独审核后的真实回执。 [实施路线](CODE_IMPLEMENTATION_ROADMAP.md) · [实施标准](EXPERIMENT_IMPLEMENTATION_STANDARD.md)
@@ -11,6 +21,10 @@ P-Offset 对固定中心在 clean +1.01 pp、±3° +1.39 / +1.41 pp，值得保�
 ## 2026-12-04 官方 PTv3 独立复现
 
 `PTV3-OFFICIAL-NUSCENES` 先核验官方权重在同一数据上的公开成绩复现度，再比较官方权重与单 H800 随机训练权重。训练使用发布配置的 Batch 12、50 轮、seed 28024989。两次独立精测均使用原生 Pointcept 的完整 val、16 类映射和十组 TTA。报告作者公布 mIoU、两套权重实测 mIoU 与逐类 IoU。实际训练及精测待授权和真机回执。 [执行及数据契约](PTV3_OFFICIAL_PARITY_AUDIT.md#官方复现执行方案)
+
+## 2026-12-04 L2阶段证据与下一步
+
+最新稳定回执为11:06:32+08:00，161/695完成（23训89评49诊断），新增6训35评。L2同预算Offset相对Center clean +1.01pp，±3°平均下降3.50 vs3.89pp；Geom绝对更高但未显示额外相对抗扰动优势。Asym相对Oneway五条件仅+0.14–0.16pp；Distill对Asym描述性比较clean −0.74pp，直接P-Prior仍待。Asym全缺图67.36%。L2 Control尚未完成，不以历史L1作直接因果对照。先完成真实数值诊断与独立纯点锚点，保留其他候选；固定Batch6、单seed，训练Batch Size专项暂停。 [复盘及原始证据](../records/analyses/phase4_l2_review_20261204.md)
 
 ## 2026-12-03 下一批可执行代码
 

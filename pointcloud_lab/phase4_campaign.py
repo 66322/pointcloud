@@ -135,6 +135,14 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
             config = read_json(root / stage["config"])
             proposal = config.get("schema") == "proposal_v1"
             master = config["protocol"] if proposal else config["screen_protocol"]
+            if proposal and config.get("scene_confusions") and resources is not None:
+                from .common import resolve_raw
+
+                samples = resources.get("nuscenes_samples") or resolve_raw(
+                    resources["data_root"], "v1.0-trainval/sample.json")
+                if not Path(samples).is_file():
+                    pending[stage_id] = "Scene evidence requires nuScenes sample.json"
+                    continue
             if (proposal and suite["seed"] not in config["seeds"]) or (
                     not proposal and master["seed"] != suite["seed"]):
                 raise ValueError(f"{stage_id} has a different screening seed")
@@ -204,6 +212,14 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 batch = [j for j in batch if j["method"] in matched]
             if absent:
                 batch = [j for j in batch if j["method"] not in absent]
+            contrasts = {}
+            if proposal and config.get("report_registered_contrasts"):
+                for contrast in config["contrasts"]:
+                    for condition in contrast["conditions"]:
+                        pair = (contrast["method"], condition)
+                        if pair in contrasts:
+                            raise ValueError(f"{stage_id} has ambiguous registered controls for {pair}")
+                        contrasts[pair] = {"control": contrast["reference"]}
             stage_ids, known = [], {}
             for item in batch:
                 phase = item["phase"] if proposal or item["phase"] == "medium" else "screen"
@@ -214,9 +230,9 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 spec = {k: v for k, v in protocol.items() if k not in
                         {"id", "methods", "workers", "prefetch_factor", "profile_steps"}}
                 key = json.dumps((item["kind"], item["method"], spec, item.get("condition"),
-                                  item.get("camera_count"), item.get("shift_x")), sort_keys=True)
+                                  item.get("camera_count"), item.get("shift_x"), item.get("scene_confusions")), sort_keys=True)
                 original = item["id"]
-                streamed = item.get("condition") == "stf_val" or (
+                streamed = item.get("metrics_only") or item.get("condition") == "stf_val" or (
                     proposal and master.get("proposal_training") == "se3_calibration") or (
                     not proposal and (stage.get("metrics_only") or item["phase"] in {"robust", "projection"}
                                       or (suite.get("shared_cpu_budget") and not stage.get("requires_dense_predictions"))))
@@ -250,6 +266,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                     job["dependencies"] = list(dict.fromkeys(job["dependencies"]))
                     signature[key] = job
                     jobs.append(job)
+                if item["kind"] == "eval" and (pair := (item["method"], item["condition"])) in contrasts:
+                    job.setdefault("proposal_comparisons", {})[f'{stage_id}/{item["phase"]}'] = contrasts[pair]
                 stage_ids.append(job["id"])
                 known[original] = job["id"]
             terminal[stage_id] = list(dict.fromkeys(stage_ids))
@@ -430,9 +448,13 @@ def command(job, output, by_id, frames):
     return args
 
 
+def evaluation_contrast(job, group):
+    return job.get("proposal_comparisons", {}).get(group, job.get("het_comparisons", {}).get(group, {}))
+
+
 def report(output, jobs):
     rows = []
-    evaluations = [(group, job, job.get("het_comparisons", {}).get(group, {}))
+    evaluations = [(group, job, evaluation_contrast(job, group))
                    for job in jobs if job["kind"] == "eval" for group in job["groups"]]
     observed = {(group, job["condition"], contrast.get("method", job["method"])): job.get("summary", {}).get("miou_pct")
                 for group, job, contrast in evaluations}
@@ -548,7 +570,7 @@ def research_evidence_matches(job, metrics):
 
 
 def matching_research_budget(train, source, receipt, protocol):
-    if not any(group.startswith("EXP-R02-") for group in train.get("groups", ())):
+    if not any(group.startswith(("EXP-R02-", "EXP-R03-", "EXP-R04-")) for group in train.get("groups", ())):
         return True
     provenance = campaign.optional_json(source / "provenance.json") or {}
     steps = provenance.get("steps_per_epoch")
@@ -658,6 +680,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                                  or prov.get("original_point_pred_cache") and (evaluated / "result").is_dir())
                             and prov.get("evaluation_condition") == cond
                             and prov.get("paths", {}).get("weight") == str(source / "model/model_last.pth")
+                            and (not eval_job.get("scene_confusions") or (evaluated / "scene_confusions.json").is_file())
                             and (eval_job.get("metrics_only") or prov.get("dense_prediction_cache", True))
                             and {"miou_pct", "macc_pct", "oa_pct"}.issubset(metrics)):
                         comparable[eval_job["id"]] = (str(evaluated), campaign.queue_summary(eval_job, metrics))
@@ -752,6 +775,12 @@ def reuse_registered(output, preferred, jobs, paths, tokens, runs):
                 matches.setdefault("sources", {}).update({key: str(item) for key in reused})
     return matches
 
+
+
+def missing_required_reuse(suite, jobs):
+    required = set(suite.get("require_reused_training", ()))
+    return sorted(job["id"] for job in jobs if job["kind"] == "train"
+                  and job["method"] in required and job["status"] not in campaign.DONE)
 
 def select_diagnostic_jobs(jobs, groups, identifiers):
     from .research_window import NUMERIC_DIAGNOSTIC_GROUPS
@@ -857,6 +886,8 @@ def run(args, suite):
                            shared_nodes=dict(Counter(j["kind"] for j in jobs if len(j["groups"]) > 1)),
                            merged_memberships=dict(Counter(j["kind"] for j in jobs
                                                          for _ in range(len(j["groups"]) - 1))))
+        if suite.get("require_reused_training"):
+            preview["historical_parent_training_requires_reuse"] = missing_required_reuse(suite, jobs)
         if getattr(args, "preview_details", False):
             preview["nodes"] = [{key: job.get(key) for key in
                                  ("id", "kind", "method", "groups", "dependencies", "het_comparisons",
@@ -1017,6 +1048,9 @@ def run(args, suite):
                                                  paths, tokens, SERVER_RUNS)
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                         campaign.atomic_json(output / "reuse.json", reused)
+                    if unresolved := missing_required_reuse(suite, jobs):
+                        raise RuntimeError("Historical training needs verified reuse or a deliberate rerun decision: "
+                                           + ", ".join(unresolved))
                     campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
                     shared_cpu = None
                     if phase5:

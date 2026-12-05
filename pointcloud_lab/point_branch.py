@@ -76,6 +76,39 @@ class ExactGeometryPropagation(nn.Module):
         return result
 
 
+class RangeDensityContext(nn.Module):
+    """Use the same exact candidate pool for fixed and adaptive physical neighborhoods."""
+    def __init__(self, channels, adaptive):
+        super().__init__()
+        self.adaptive = adaptive
+        self.update = nn.Linear(2 * channels + 1, channels)
+        nn.init.zeros_(self.update.weight)
+        nn.init.zeros_(self.update.bias)
+
+    def forward(self, feat, sensor_coord):
+        if len(feat) < 2:
+            return feat
+        if sensor_coord is None or sensor_coord.shape != (len(feat), 3):
+            raise ValueError("Point range must align to the pre-augmentation scan")
+        distance, index = exact_neighbors(sensor_coord, sensor_coord, 9)
+        sensor_range = sensor_coord.float().norm(dim=-1)
+        adaptive_radius = (.6 + .02 * sensor_range + .5 * distance[:, min(4, index.size(1) - 1)]).clamp(.6, 3.)
+        radius = adaptive_radius if self.adaptive else torch.full_like(sensor_range, 1.2)
+        updates = []
+        for start in range(0, len(feat), 1024):
+            end = min(len(feat), start + 1024)
+            dist, idx = distance[start:end], index[start:end]
+            rows = torch.arange(start, end, device=feat.device)
+            valid = (dist <= radius[start:end, None]) & (idx != rows[:, None])
+            weights = valid / (1. + dist)
+            support = weights.sum(dim=1, keepdim=True)
+            neighborhood = ((weights / support.clamp_min(1e-6))[..., None] * feat[idx].float()).sum(1)
+            geometry = torch.cat((feat[start:end], neighborhood.to(feat.dtype),
+                                  valid.sum(1, keepdim=True).log1p().to(feat.dtype)), dim=1)
+            updates.append(self.update(geometry).to(feat.dtype) * (support > 0))
+        return feat + torch.cat(updates)
+
+
 class PointVoxelRangeInteraction(nn.Module):
     """Interactions between sparse voxel and native ring/azimuth cells at a point."""
 

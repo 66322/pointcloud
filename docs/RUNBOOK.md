@@ -1,6 +1,9 @@
 # 当前实验执行手册（精简流程）
 
-**2026-11-02最新：[交接记录](HANDOFF.md) · [实验总表](EXPERIMENT_MASTER.md)。**
+**2026-12-05 入口** · [交接记录](HANDOFF.md) · [状态和复用矩阵](EXPERIMENT_MATRIX.md#2026-12-05-执行资格与跨批次复用) · [资源和 H800 首步](PROPOSAL_RUNBOOK.md#增量资源与真实首步) · [连续运行与增量接续](CONTINUOUS_CAMPAIGN_RUNBOOK.md#pr-3-增量在自然边界接续)
+
+以下为 2026-11-02 的历史执行说明。 [实验总表](EXPERIMENT_MASTER.md)
+
 推理r02和四组微调r02均已完成；多路线r01重启恢复后已继续运行。
 最近确认GPU0进行dropout零相机、GPU1进行dropout单相机评价，具体实时状态看服务器日志。
 下面原推理命令仅作历史操作说明，不重复启动已有批次。

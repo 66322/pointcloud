@@ -42,7 +42,8 @@ def tensor_batch():
     uv[1, 0] = torch.tensor([15.99, 15.99])
     depth = torch.rand(n, v) * 12 + 3
     cameras = torch.cat((uv, torch.ones_like(uv[..., :1])), dim=-1) * torch.where(mask, depth, -depth)[..., None]
-    return dict(coord=torch.rand(n, 3), grid_coord=torch.arange(n)[:, None].expand(n, 3),
+    coord = torch.rand(n, 3)
+    return dict(coord=coord, lab_sensor_coord=coord.clone(), grid_coord=torch.arange(n)[:, None].expand(n, 3),
                 feat=torch.randn(n, 4), offset=torch.tensor([n]), image=torch.randn(1, v, 3, 16, 16),
                 image_coord=uv, image_mask=mask, lab_primary=torch.zeros(n, dtype=torch.long),
                 lab_keep=torch.ones(1, v, dtype=torch.bool), lab_pose=pose,
@@ -209,6 +210,104 @@ class FusionChecks(unittest.TestCase):
                     log = head.diagnostics()
                     self.assertAlmostEqual(log["mean_image_to_point"], log["mean_point_to_image"])
 
+    def test_return_and_visual_gate_equations_with_identical_weights(self):
+        class FixedGates(nn.Module):
+            def __init__(self, a, b):
+                super().__init__()
+                self.register_buffer("logits", torch.tensor([a, b]).logit()[None])
+
+            def forward(self, values):
+                return self.logits.expand(len(values), 2)
+
+        point = torch.tensor([[2.]])
+        coords = torch.tensor([[[1.5, 1.5]]])  # exactly one token center
+        pose = torch.zeros(1, 1, 4)
+        maps, rgb = torch.ones(1, 1, 2, 2), torch.zeros(1, 3, 8, 8)
+
+        def single_candidate(p, grid, xy, *_args, **_kwargs):
+            return xy[:, None], p.new_ones(len(p), 1), p.new_full(p.shape, 3.)
+
+        coupled = ("p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill")
+        parent = ProposalFusion("p_asym", 1, 1, 4)
+        for method in (*coupled, "p_asym_independent", "p_oneway"):
+            with self.subTest(method=method):
+                head = ProposalFusion(method, 1, 1, 4)
+                head.load_state_dict(parent.state_dict(), strict=True)
+                head.gates = FixedGates(.25, .75)
+                with torch.no_grad():
+                    head.inject.weight.fill_(1.)
+                    head.to_image.weight.fill_(1.)
+                with patch.object(head, "candidates", side_effect=single_candidate):
+                    out, missing, _ = head.frame(
+                        point, torch.zeros(1, 3), coords, torch.ones(1, 1, dtype=torch.bool),
+                        torch.full((1, 1), 5.), torch.zeros(1, dtype=torch.long), torch.tensor([True]),
+                        pose, maps, rgb, 4, False)
+                a, b = (.5, .5) if method == "p_shared" else (.25, .75)
+                returned = 0. if method == "p_oneway" else (b * 2)
+                if method != "p_asym_independent":
+                    returned *= a
+                self.assertFalse(missing.any())
+                torch.testing.assert_close(out - point, torch.tensor([[a * 3 + returned]]))
+                out.sum().backward()
+                if method != "p_oneway":
+                    gradient = b * 2 * (1 if method == "p_asym_independent" else a)
+                    torch.testing.assert_close(head.to_image.weight.grad, torch.tensor([[gradient]]))
+
+    def test_metric_sampling_depth_focal_and_patch_geometry(self):
+        head = ProposalFusion("p_offset_metric", 3, 3, 5)
+        p = torch.ones(2, 3)
+        grid = torch.randn(3, 32, 32, generator=torch.Generator().manual_seed(2))
+        xy = torch.full((2, 2), 15.)
+        z = torch.tensor([5., 10.])
+        focal = torch.tensor([200., 400.])
+        step = z[:, None] * 4 / focal
+        xy_new, _, visual = head.candidates(
+            p, grid, xy, z, None, torch.zeros(2, dtype=torch.bool), None, meters_per_token=step)
+        signed_radius = (xy_new - xy[:, None]) * step[:, None]
+        expected = torch.tensor([[0, 0], [-.5, 0], [.5, 0], [0, -.5], [0, .5]])
+        torch.testing.assert_close(signed_radius, expected.expand_as(signed_radius))
+        torch.testing.assert_close((xy_new[0] - xy[0]), 2 * (xy_new[1] - xy[1]))
+        visual.square().sum().backward()
+        self.assertGreater(head.offset.weight.grad.abs().sum().item(), 0.)
+        self.assertIsNone(head.geometry[0].weight.grad)
+
+    def test_metric_local_shrinks_only_where_lidar_support_has_depth_span(self):
+        from pointcloud_lab.proposal_model import local_metric_radius
+
+        depths = torch.full((3, 7), torch.inf)
+        depths[1, 1] = 10.
+        depths[1, 2] = 14.
+        depths[1, 5] = 10.
+        centers = torch.tensor([[1., 1.], [5., 1.], [6., 0.]])
+        radii = local_metric_radius(depths, centers)
+        torch.testing.assert_close(radii, torch.tensor([.3, .5, .5]))
+
+    def test_metric_one_camera_and_invalid_depth_use_fallback(self):
+        head = ProposalFusion("p_offset_metric", 2, 2, 5).eval()
+        data = tensor_batch()
+        for key in ("image", "lab_keep", "lab_camera_intrinsics"):
+            data[key] = data[key][:, :1].clone()
+        for key in ("image_coord", "image_mask", "lab_depth"):
+            data[key] = data[key][:, :1].clone()
+        data["lab_pose"] = data["lab_pose"][:, :1, :1]
+        data["lab_camera_intrinsics"][0, 0, 0, 0] = -90.
+        data["lab_camera_intrinsics"][0, 0, 1, 1] = 130.
+        data["lab_depth"][0, 0] = torch.inf
+        points = torch.randn(12, 2)
+        maps = torch.randn(1, 1, 2, 4, 4)
+        out, missing, _ = head(points, data, maps, 4)
+        self.assertTrue(missing[0])
+        self.assertFalse(missing[1:8].any())
+        self.assertTrue(torch.isfinite(out).all())
+        self.assertIn("metric_candidates", head.diagnostics())
+        head.reset_diagnostics()
+        data["lab_keep"].zero_()
+        out, missing, loss = head(points, data, maps, 4)
+        self.assertTrue(missing.all())
+        torch.testing.assert_close(out, points)
+        self.assertIsNone(loss)
+        self.assertNotIn("metric_candidates", head.diagnostics())
+
     def test_missing_view_invariance_eligible_neighbors_and_zero_observation(self):
         data = tensor_batch()
         data["lab_keep"][0, 0] = False
@@ -295,6 +394,100 @@ class FusionChecks(unittest.TestCase):
         clone = model()
         clone.load_state_dict(root.state_dict(), strict=True)
         self.assertTrue(torch.equal(root.eval()(data)["seg_logits"], clone.eval()(data)["seg_logits"]))
+
+
+class SceneEvidenceChecks(unittest.TestCase):
+    def test_stream_compare_and_reject_changed_points_or_scene_coverage(self):
+        from PIL import Image
+        from pointcloud_lab.compare import compare
+        from pointcloud_lab.scene_metrics import SCENE_CONFUSIONS, paired_scene_summary
+        from pointcloud_lab.proposal_metrics import stream_proposal_scores
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            raw = root / 'raw'
+            raw.mkdir()
+            tokens = ["lidar_a", "lidar_b"]
+            samples = [{"token": "sample_" + token, "scene_token": "scene_" + token} for token in tokens]
+            write_json(root / "samples.json", samples)
+            Image.new("RGB", (8, 8)).save(raw / "image.png")
+            camera = {"data_path": "image.png", "sensor2lidar_rotation": np.eye(3),
+                      "sensor2lidar_translation": np.zeros(3), "camera_intrinsics": np.eye(3)}
+            infos = []
+            for token in tokens:
+                points = np.array([[1, 1, 3, .1, 0], [2, 2, 4, .2, 0]], dtype="<f4")
+                points.tofile(raw / (token + ".bin"))
+                np.array([9, 17], dtype=np.uint8).tofile(raw / (token + ".labels"))
+                infos.append({"token": "sample_" + token, "lidar_token": token,
+                              "lidar_path": token + ".bin", "gt_segment_path": token + ".labels",
+                              "cams": {RING[0]: camera}})
+            with (root / "infos.pkl").open("wb") as f:
+                pickle.dump(infos, f)
+            paths = {"data_root": str(root), "info": str(root / "infos.pkl"),
+                     "nuscenes_samples": str(root / "samples.json")}
+            tester = SimpleNamespace(model=nn.Module())
+            protocol = {"condition": "clean", "augmentation": [[]], "upstream_sha": "fixed"}
+
+            def score(pred, order=tokens, labels=(0, 3), condition="clean"):
+                rows = [(i, token, torch.eye(16)[list(pred)], np.array(labels)) for i, token in enumerate(order)]
+                with patch("pointcloud_lab.calibration.original_point_scores",
+                           side_effect=lambda _: (row for row in rows)):
+                    return stream_proposal_scores(tester, paths, tokens, condition, dict(protocol, condition=condition))
+
+            _, reference = score((0, 0))
+            result, candidate = score((0, 3))
+            self.assertEqual(result["labelled_points"], 4)
+            perturbed, _ = score((0, 3), condition="yaw_p3")
+            self.assertEqual(perturbed["projection_displacement"]["common_point_view_pairs"], 4)
+            self.assertGreater(perturbed["projection_displacement"]["mean_px"], 0.)
+            paired = paired_scene_summary(reference, candidate, repeats=10, permutations=15)
+            self.assertEqual(paired["scope"], "registered_subset")
+            self.assertEqual(paired["scenes"], 2)
+            self.assertEqual(paired["ci95_pp"], [9.375, 9.375])
+            self.assertGreater(paired["permutation_p_two_sided"], 0)
+            for key, value in (("scene_frames", {"mispaired": 2}), ("label_mapping_version", "other"),
+                               ("evaluation", {"condition": "none"})):
+                with self.subTest(field=key), self.assertRaisesRegex(ValueError, key):
+                    paired_scene_summary(reference, dict(candidate, **{key: value}))
+            for order in (tokens[::-1], tokens[:1]):
+                with self.assertRaisesRegex(ValueError, "ordered|order"):
+                    score((0, 3), order)
+            with self.assertRaisesRegex(ValueError, "labels differ"):
+                score((0, 3), labels=(3, 0))
+            points[::-1].copy().tofile(raw / "lidar_b.bin")
+            _, reordered = score((0, 3))
+            with self.assertRaisesRegex(ValueError, "original_points_sha256"):
+                paired_scene_summary(reference, reordered)
+            for name, scene in (("reference", reference), ("candidate", candidate)):
+                folder = root / name
+                folder.mkdir()
+                write_json(folder / "status.json", {"status": "completed"})
+                write_json(folder / SCENE_CONFUSIONS, scene)
+            output = compare(root / "reference", root / "candidate", root / "result", scenes=True)
+            self.assertEqual(read_json(output / "summary.json")["delta_miou_pp"], 9.375)
+
+    def test_r03_preview_registers_controls_and_streamed_evidence(self):
+        from pointcloud_lab.phase4_campaign import command as suite_command, expand
+
+        spec = read_json(ROOT / "configs/training/research_continuation_r03.json")
+        out = ROOT / "runs" / "r03_preview"
+        protocols, jobs, pending = expand(spec, ROOT, out)
+        self.assertFalse(pending)
+        self.assertEqual(len(jobs), 26)
+        by_id = {job["id"]: job for job in jobs}
+        evaluations = [job for job in jobs if job["kind"] == "eval"]
+        self.assertEqual(len(evaluations), 22)
+        for job in evaluations:
+            self.assertEqual(len(job["dependencies"]), 1)
+            self.assertEqual(by_id[job["train_job"]]["method"], job["method"])
+            args = suite_command(dict(job, gpu="0"), out, by_id, 6019)
+            self.assertIn("--scene-confusions", args)
+            self.assertIn("--metrics-only", args)
+        self.assertTrue(all(p["seed"] == 20261101 and p["batch_size"] == 6 for p in protocols.values()))
+        _, combined, pending = expand(spec, ROOT, out, [stage["id"] for stage in spec["stages"]])
+        self.assertFalse(pending)
+        self.assertEqual(sum(job["kind"] == "train" for job in combined), 5)
+        self.assertEqual(sum(job["kind"] == "eval" for job in combined), 28)
 
 
 class ProposalQueueChecks(unittest.TestCase):

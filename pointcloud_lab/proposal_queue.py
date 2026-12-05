@@ -22,11 +22,12 @@ def schedule(plan, output, seeds=None, with_stf=False):
             or len(set(plan["seeds"])) != len(plan["seeds"])):
         raise ValueError("Choose distinct registered training seeds")
     methods = plan["protocol"]["methods"]
-    if set(methods) - set(PROPOSAL_METHODS) or "control" not in methods:
-        raise ValueError("Invalid proposal methods or missing matched DITR control")
+    control_method = plan.get("control_method", "control")
+    if not methods or set(methods) - set(PROPOSAL_METHODS) or methods[0] != control_method:
+        raise ValueError("Invalid proposal methods or missing registered control")
     conditions = {method: ["clean"] for method in methods}
     for group in plan["groups"].values():
-        if "control" not in group["methods"] or set(group["conditions"]) - set(CONDITIONS):
+        if control_method not in group["methods"] or set(group["conditions"]) - set(CONDITIONS):
             raise ValueError("Evaluation group needs its matched control and known conditions")
         for method in group["methods"]:
             conditions[method].extend(group["conditions"])
@@ -58,7 +59,8 @@ def schedule(plan, output, seeds=None, with_stf=False):
             add(train, "train", method, [])
             # A clean result from the first finished model is available while the other GPU trains.
             for cond in conditions[method]:
-                add(f"{phase}_{method}_{cond}", "eval", method, [train], train_job=train, condition=cond)
+                scene = {"scene_confusions": True, "metrics_only": True} if plan.get("scene_confusions") and cond != "stf_val" else {}
+                add(f"{phase}_{method}_{cond}", "eval", method, [train], train_job=train, condition=cond, **scene)
     return protocols, jobs
 
 
@@ -72,6 +74,8 @@ def command(job, output, by_id, frames):
     base = validation_command(output / "paths.json", by_id[job["train_job"]]["output"], output / tokens,
                               job["gpu"], job["output"], count,
                               output / "code/configs/experiments/default_assignment.json")
+    if job.get("scene_confusions"):
+        return base + ["--proposal-condition", cond, "--metrics-only", "--scene-confusions"]
     return base + ["--proposal-condition", cond] + (["--metrics-only"] if job.get("metrics_only") else [])
 
 
@@ -98,7 +102,7 @@ def report(output, jobs):
         seed, method, cond = j["seed"], j["method"], j["condition"]
         metric = scores.get((seed, method, cond), {})
         value = metric.get("miou_pct")
-        control = scores.get((seed, "control", cond), {}).get("miou_pct")
+        control = scores.get((seed, plan.get("control_method", "control"), cond), {}).get("miou_pct")
         clean_metric = scores.get((seed, method, "clean"), {})
         clean = clean_metric.get("miou_pct")
         if cond in {"sparse", "dark_sparse"}:
