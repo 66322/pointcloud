@@ -531,7 +531,9 @@ def same_runtime_snapshot(output, prior):
                   "queue_resources.py", "throughput.py", "resource_monitor.py",
                   "artifact_cleanup.py", "export_record.py", "proposal_record.py", "prepare_point_probe.py",
                   "research_window.py", "continuous_campaign.py", "official_ptv3.py",
-                  "dispatch_priority.py", "visual_risk_registry.py"}
+                  "dispatch_priority.py", "visual_risk_registry.py", "review_handoff.py",
+                  "workspace_audit.py", "resource_audit.py", "resource_discovery.py", "dataset_inventory.py",
+                  "opr_diagnostic.py", "opr_nuscenes.py", "core_catalog.py", "core_pool.py"}
 
     def sources(run):
         directory = run / "code"
@@ -781,7 +783,8 @@ def reuse_registered(output, preferred, jobs, paths, tokens, runs):
 def missing_required_reuse(suite, jobs):
     required = set(suite.get("require_reused_training", ()))
     return sorted(job["id"] for job in jobs if job["kind"] == "train"
-                  and job["method"] in required and job["status"] not in campaign.DONE)
+                  and (job["method"] in required or job["id"] in suite.get("require_reused_job_ids", ()))
+                  and job["status"] not in campaign.DONE)
 
 def select_diagnostic_jobs(jobs, groups, identifiers):
     from .research_window import NUMERIC_DIAGNOSTIC_GROUPS
@@ -839,6 +842,24 @@ def run(args, suite):
 
     output = Path(args.out or ".").resolve()
     window = research_window.request(args)
+    grant_file = getattr(args, "review_grant", None)
+    grant_digest = getattr(args, "authorize_review", None)
+    grant = None
+    if grant_file or grant_digest:
+        from . import review_handoff
+
+        if (not grant_file or not grant_digest or args.preview or window or args.after
+                or not args.continuous or args.gpus != "0,1" or args.method
+                or args.restart_paused or args.retention_review or args.diagnostic_job
+                or args.archive_paired_predictions or args.workers is not None or args.prefetch_factor is not None
+                or args.official_ptv3 or args.hold_unqualified_visual or args.priority_file or args.review_stage):
+            raise ValueError("Use the exact approved independent review selection")
+        grant = review_handoff.verify_grant(grant_file, grant_digest, output)
+        if not args.resume and (args.group != grant["groups"]
+                                or Path(args.plan).resolve() != Path(grant["plan"])
+                                or Path(args.paths).resolve() != Path(grant["paths"])):
+            raise ValueError("Command differs from the approved review grant")
+        review_handoff.verify_stop(grant)
     if window:
         research_window.verify_location(window, output)
     if args.with_stf or (args.seed is not None and args.seed != [suite["seed"]]):
@@ -909,6 +930,8 @@ def run(args, suite):
         selection = read_json(output / "selection.json")
         if selection.get("maintenance") != window:
             raise ValueError("Resume must use the original explicit maintenance authorization")
+        if selection.get("review_grant_sha256") != grant_digest:
+            raise ValueError("Resume requires the original review authorization")
         tokens = read_json(output / "tokens.json")
     else:
         paths = read_json(args.paths)
@@ -936,17 +959,27 @@ def run(args, suite):
                     ):
                         job.update(status="blocked", error=f"Strict DITR source preflight: {error}")
             jobs = official_ptv3.jobs(output) + jobs
+        if grant:
+            jobs, unavailable = review_handoff.restrict(grant, jobs)
+            pending["review_unavailable_jobs"] = unavailable
         c0_job = next((job for job in jobs if job["kind"] == "train" and job["method"] in C0_METHODS), None)
         if c0_job:
-            paths["c0_source"] = validate_c0(paths, protocols[c0_job["phase"]])
-        if not window and (phase5 or suite.get("requires_prior_run")) and any(job["kind"] != "cpu_diag" for job in jobs):
+            try:
+                paths["c0_source"] = validate_c0(paths, protocols[c0_job["phase"]])
+            except (KeyError, ValueError, OSError) as error:
+                if not grant:
+                    raise
+                for job in jobs:
+                    if job["method"] in C0_METHODS:
+                        job.update(status="blocked", error=str(error))
+        if not (window or grant) and (phase5 or suite.get("requires_prior_run")) and any(job["kind"] != "cpu_diag" for job in jobs):
             if not args.after:
                 raise ValueError("GPU dispatch requires --after with the previous project GPU run")
             prior = Path(args.after).resolve(strict=True)
             campaign.validate_server_output(prior)
             if output.is_relative_to(prior):
                 raise ValueError("Previous GPU run must be separate from the new output")
-        if not jobs:
+        if not jobs and not grant:
             raise ValueError(f"Selected stages have no runnable jobs: {pending}")
         if archive_pairs:
             selected_evals = [job for job in jobs if job.get("propagation_strata") and
@@ -956,13 +989,13 @@ def run(args, suite):
             for job in selected_evals:
                 job["archive_paired_predictions"] = True
         stf_coverage_only = all(job.get("dataset") == "semanticstf" and job["kind"] == "cpu_diag" for job in jobs)
-        tokens = [] if stf_coverage_only else [str(row["lidar_token"]) for row in load_infos(paths["info"])]
+        tokens = [] if stf_coverage_only or not jobs else [str(row["lidar_token"]) for row in load_infos(paths["info"])]
         expected = suite.get("validation_frames")
         if any(job["kind"] == "eval" and job.get("het_condition") not in (None, "stf_val") for job in jobs):
             if expected not in (None, NUSCENES_VALIDATION_FRAMES):
                 raise ValueError("Named nuScenes evaluation requires the registered full validation split")
             expected = NUSCENES_VALIDATION_FRAMES
-        if expected is not None and (len(tokens) != expected or len(set(tokens)) != expected):
+        if jobs and expected is not None and (len(tokens) != expected or len(set(tokens)) != expected):
             raise ValueError(f"This suite requires {expected} distinct validation frames")
         external = None
         if any(job.get("condition") == "stf_val" for job in jobs):
@@ -977,6 +1010,8 @@ def run(args, suite):
             selection["operator_verified_cuda_skips"] = skipped_diagnostics
         if window:
             selection["maintenance"] = window
+        if grant:
+            selection["review_grant_sha256"] = grant_digest
         from .artifact_cleanup import validate_training_review
 
         review = validate_training_review(read_json(args.retention_review), jobs) if args.retention_review else None
@@ -1011,6 +1046,8 @@ def run(args, suite):
             write_json(output / "stf_tokens.json", external)
         if review:
             write_json(output / "retention_review.json", review)
+        if grant:
+            campaign.atomic_json(output / "review_inputs.json", review_handoff.seal_inputs(output))
         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
     priority_record = output / "resources" / "dispatch_priority.json"
     ranks, selected_ids = None, None
@@ -1022,6 +1059,11 @@ def run(args, suite):
             if read_marker(output).get("status") in OPEN:
                 raise RuntimeError("Release the authorized maintenance window before resuming dispatch")
             jobs = read_json(output / "queue.json")["jobs"]
+            if grant:
+                if len(review_handoff.restrict(grant, jobs)[0]) != len(jobs):
+                    raise ValueError("The initialized queue has tasks outside the approved whitelist")
+                if read_json(output / "review_inputs.json") != review_handoff.seal_inputs(output):
+                    raise ValueError("Initialized protocol, data registry or code snapshot changed")
             if priority_record.exists() and not priority_file:
                 raise RuntimeError("Resume this reviewed Phase 4 dispatch with an explicit priority file and review stage")
         if priority_file:
@@ -1036,9 +1078,9 @@ def run(args, suite):
         pause = campaign.optional_json(output / "resources/pause.json") or {}
         if pause.get("status") == "stopping":
             raise RuntimeError("Finish the targeted performance pause before resuming this queue")
-        if not window:
+        if not (window or grant):
             campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
-        active_attempt = not window
+        active_attempt = not (window or grant)
         try:
             if selection["after"]:
                 campaign.wait_for_prior(Path(selection["after"]), output)
@@ -1047,11 +1089,15 @@ def run(args, suite):
                 if window:
                     proof, lock_fds = session.enter_context(research_window.admit(window, output))
                     execution = research_window.record_execution(output, proof)
+                elif grant:
+                    execution = review_handoff.admit(grant, grant_digest, output)
                 elif any(job["kind"] != "cpu_diag" for job in jobs):
                     session.enter_context(campaign.project_gpu_lock(output))
                 with execution as receipt:
+                    if grant:
+                        receipt, lock_fds = receipt
                     active_attempt = True
-                    if window:
+                    if window or grant:
                         campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
                     prior_status = campaign.optional_json(output / "status.json") if priority_file else None
                     if args.resume:
@@ -1076,17 +1122,26 @@ def run(args, suite):
                     if suite.get("reuse_prior_runs", True) and any(
                             job["status"] == "pending" and
                             (job["kind"] == "train" or job.get("diagnostic") == "het_eval") for job in jobs):
-                        prior = window["run"] if window else selection["after"]
+                        prior = (str(review_handoff.locations()[0]) if grant else
+                                 window["run"] if window else selection["after"])
                         reused = reuse_registered(output, prior, [job for job in jobs if not job.get("official_ptv3")],
                                                  paths, tokens, SERVER_RUNS)
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                         campaign.atomic_json(output / "reuse.json", reused)
+                    if grant:
+                        qualification_file = paths.get("review_gpu_qualifications")
+                        qualification = campaign.optional_json(Path(qualification_file)) if qualification_file else {}
+                        review_handoff.hold_unqualified(jobs, qualification, grant, output, lock_fds)
                     if unresolved := missing_required_reuse(suite, jobs):
-                        raise RuntimeError("Historical training needs verified reuse or a deliberate rerun decision: "
-                                           + ", ".join(unresolved))
+                        if not grant:
+                            raise RuntimeError("Historical training needs verified reuse or a deliberate rerun decision: "
+                                               + ", ".join(unresolved))
+                        for job in jobs:
+                            if job["id"] in unresolved:
+                                job.update(status="blocked", error="Historical parent lacks verified reuse")
                     campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
                     shared_cpu = None
-                    if phase5:
+                    if phase5 and jobs:
                         from .queue_resources import loader_budget
                         from .resource_monitor import inventory
 

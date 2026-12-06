@@ -1,0 +1,120 @@
+"""Generate auditable, bounded candidate selections from existing research definitions."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+
+from .campaign import ROOT
+from .common import read_json, sha256
+from .phase4_campaign import expand
+
+PHASE5 = ROOT / "configs/training/phase5_heterogeneous_suite.json"
+R02 = ROOT / "configs/training/research_model_r02.json"
+R03 = ROOT / "configs/training/research_continuation_r03.json"
+R04 = ROOT / "configs/training/research_methods_r04.json"
+FOUNDATION = ROOT / "configs/training/phase4_b1_b25_suite.json"
+
+# Each entry retains its registered train parent and a small set of meaningful evaluations.
+A = {
+    "STAGE2-IMG-02": (("autonomy_dense_query", "autonomy_sparse_query", "autonomy_uniform_query",
+                       "autonomy_geometric_query"), ("clean", "only_front")),
+    "EXP-R02-B33-PTV3": (("b9_fresh_lidar", "ptv3_b33_absolute", "ptv3_b33_relative"), ("clean", "point_only")),
+    "STAGE2-CORR-01": (("control", "center_select", "local_attention"), ("clean", "clean_shift_p4")),
+    "STAGE2-FUS-01": (("autonomy_b_shared", "autonomy_b_oneway", "autonomy_b_bidirectional",
+                       "autonomy_b_detach", "autonomy_b_aux"), ("clean", "only_front")),
+}
+B = {
+    "STAGE2-PT-01": ((), ("clean", "point_only", "only_front")),
+    "EXP-B-POINT-FM": ((), ("clean",)),
+    "STAGE2-IMG-01": ((), ("clean", "only_front")),
+    "EXP-R02-C33-ANCHORUP": ((), ("clean", "only_front")),
+    "EXP-R02-B3-PROJECTION": ((), ("clean", "only_front")),
+}
+C = {
+    "EXP-R03-INDEPENDENT-GATE": ((), ("clean", "only_front")),
+    "EXP-R03-METRIC-OFFSET": ((), ("clean", "only_front", "tx_020")),
+    "EXP-R04-CALIBRATION-COVARIANCE": ((), ("clean", "only_front", "tx_020")),
+    "EXP-R04-PIXEL-DETAIL": ((), ("clean", "only_front")),
+    "EXP-R04-DECODER-ROUTE": ((), ("clean", "only_front")),
+    "STAGE4-ARCH-CORE": ((), ("clean", "only_front")),
+}
+REUSE_REQUIRED = ("b9_fresh_lidar", "ptv3_b33_absolute", "ptv3_b33_relative", "p_asym", "p_center",
+                  "p_offset", "autonomy_a_fresh", "autonomy_b_shared", "b1_grid_2x_linear",
+                  "b3_freqfusion_pair_control")
+
+
+def build(wave, output):
+    requested = {"a": A, "b": B, "c": C, "ab": {**A, **B}}[wave]
+    sources = (PHASE5, R02, FOUNDATION, R03, R04)
+    stages = [stage for file in sources for stage in read_json(file)["stages"]
+              if stage["id"] in requested]
+    if len(stages) != len(requested):
+        raise ValueError("Registered core pool groups changed")
+    plan = dict(read_json(PHASE5), stages=stages, id=f"core_research_{wave}",
+                require_reused_training=REUSE_REQUIRED)
+    groups = [stage["id"] for stage in stages]
+    protocols, jobs, pending = expand(plan, ROOT, output, groups, allow_blocked=True)
+    kept = set()
+    for job in jobs:
+        if job["kind"] != "eval":
+            continue
+        memberships = {group.split("/")[0] for group in job["groups"]}
+        for group in memberships & requested.keys():
+            methods, conditions = requested[group]
+            if ((not methods or job["method"] in methods)
+                    and (job.get("het_condition") or job["condition"]) in conditions):
+                kept.add(job["id"])
+                break
+    by_id = {j["id"]: j for j in jobs}
+    targets = list(kept)
+    while targets:
+        for dep in by_id[targets.pop()]["dependencies"]:
+            if dep not in kept:
+                kept.add(dep)
+                targets.append(dep)
+    rows = [j for j in jobs if j["id"] in kept]
+    represented = {g.split("/")[0] for j in rows for g in j["groups"]}
+    if not rows or requested.keys() - represented:
+        raise ValueError(f"Pool selection has uncovered groups: {sorted(requested.keys() - represented)}")
+    hours = {"low": 0., "high": 0.}
+    for job in rows:
+        if job["kind"] == "train":
+            epochs = protocols[job["phase"]]["epochs"]
+            hours["low"] += .6 * epochs
+            hours["high"] += 1.2 * epochs
+        else:
+            hours["low"] += .85
+            hours["high"] += 1.2
+    plan["require_reused_job_ids"] = [j["id"] for j in rows
+                                     if j["kind"] == "train" and j["method"] == "control"
+                                     and "EXP-R02-C33-ANCHORUP" in j["groups"]]
+    selection = {"groups": groups, "job_ids": [j["id"] for j in rows], "counts": dict(Counter(j["kind"] for j in rows)),
+                 "historical_required": [j["id"] for j in rows if j["kind"] == "train"
+                                         and (j["method"] in REUSE_REQUIRED
+                                              or j["id"] in plan["require_reused_job_ids"])],
+                 "nominal_gpu_hours": {k: round(v, 1) for k, v in hours.items()}, "unexpanded": pending}
+    return plan, selection, rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("wave", choices=("a", "b", "c", "ab"))
+    parser.add_argument("--plan", type=Path)
+    parser.add_argument("--selection", type=Path)
+    args = parser.parse_args()
+    if bool(args.plan) != bool(args.selection):
+        parser.error("Pass both explicit outputs, or neither for read-only preview")
+    if args.plan and (args.plan.exists() or args.selection.exists() or args.plan.resolve() == args.selection.resolve()):
+        parser.error("Pool outputs must be distinct and new")
+    plan, selection, _ = build(args.wave, ROOT / "runs/static-preview")
+    if args.plan:
+        with args.plan.open("x", encoding="utf-8") as stream:
+            json.dump(plan, stream, ensure_ascii=False, indent=2)
+        selection["plan_sha256"] = sha256(args.plan)
+        with args.selection.open("x", encoding="utf-8") as stream:
+            json.dump(selection, stream, ensure_ascii=False, indent=2)
+    print(json.dumps(selection, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,209 @@
+"""Exercise independent admission using the real archived 695-node catalog."""
+from contextlib import contextmanager
+from copy import deepcopy
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from pointcloud_lab import campaign, continuous_campaign, review_handoff as handoff
+from pointcloud_lab.common import read_json, sha256, write_json
+from pointcloud_lab.dispatch_priority import catalog_digest
+
+
+class ReviewHandoffTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        project = Path(tmp.name)
+        picker = patch.object(handoff, "PROJECT", project)
+        picker.start()
+        self.addCleanup(picker.stop)
+        self.frozen, self.sequence = handoff.locations()
+        self.output = project / "runs/increment"
+        self.output.mkdir(parents=True)
+        window, _ = continuous_campaign.stage_runs(self.sequence)
+        self.jobs = deepcopy(read_json(handoff.BASELINE)["jobs"])
+        self.policy = read_json(handoff.POLICY)
+        selected, cohort = handoff.registered_scope(self.policy, self.jobs)
+        for job in self.jobs:
+            if job["id"] in selected:
+                job["status"] = "completed"
+        self.queue = self.frozen / "queue.json"
+        self.save(self.queue, {"jobs": self.jobs})
+        self.save(self.sequence / "experiment.json", {"frozen": str(self.frozen), "maintenance_id": "window0"})
+        self.stage = {"stage": "frozen_phase4", "run": str(self.frozen),
+                      "review_stage": "priority_pool", "status": "paused_for_review"}
+        self.save(self.sequence / "sequence.json", self.stage)
+        self.save(self.frozen / "status.json", {"status": "paused_for_review"})
+        self.save(self.frozen / "controller.json", {"pid": 99})
+        self.save(self.frozen / "resources/dispatch_priority.json", {"stage": "priority_pool", "policy": self.policy,
+                  "dispatch_source": {"sha": handoff.ORIGINAL_DISPATCH}})
+        marker = {"id": "window0", "status": "released"}
+        self.save(self.frozen / "resources/maintenance/window0.json", marker)
+        self.save(window / "queue.json", {"jobs": [self.jobs[0]]})
+        self.save(window / "status.json", {"status": "completed"})
+        for name in handoff.FROZEN_INPUTS:
+            self.save(self.frozen / name, {})
+        self.grant = {"frozen_selected": selected, "frozen_cohort": cohort,
+                      "frozen_catalog_sha256": catalog_digest(self.jobs),
+                      "sequence_identity_sha256": sha256(self.sequence / "experiment.json"),
+                      "frozen_inputs": {name: sha256(self.frozen / name) for name in handoff.FROZEN_INPUTS}}
+        self.start_mock("maintenance.read_marker", return_value=marker)
+        self.start_mock("campaign.process_alive", return_value=False)
+        self.start_mock("campaign.gpu_idle", return_value=True)
+        self.start_mock("campaign.project_gpu_lock", side_effect=lambda *args, **kw:
+                        campaign.controller_lock(project, "." + kw.get("diagnostic_gpu", "global")))
+
+    def start_mock(self, name, **kwargs):
+        target = patch("pointcloud_lab." + name, **kwargs)
+        mock = target.start()
+        self.addCleanup(target.stop)
+        return mock
+
+    @staticmethod
+    def save(path, data):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_json(path, data)
+
+    def test_registered_natural_stop_terminal_receipt_and_release(self):
+        before = self.queue.read_bytes()
+        self.assertEqual(len(handoff.verify_stop(self.grant)["selected_status"]), 105)
+        with handoff.admit(self.grant, "approval", self.output) as (receipt, fds):
+            self.assertEqual(len(fds), 5)
+            with self.assertRaisesRegex(RuntimeError, "already owns"):
+                with campaign.controller_lock(self.sequence):
+                    pass
+            receipt["status"] = "completed_with_failures"
+        job = {"id": "independent", "kind": "train", "method": "control", "status": "failed", "dependencies": [],
+               "output": str(self.output / "jobs/independent")}
+        self.grant.update(whitelist=handoff.report_rows([job]), out=str(self.output))
+        self.save(self.output / "queue.json", {"jobs": [job]})
+        for name in ("paths.json", "plan.json", "selection.json", "tokens.json", "code/snapshot.json"):
+            self.save(self.output / name, {})
+        self.save(self.output / "review_inputs.json", handoff.seal_inputs(self.output))
+        self.save(self.output / "status.json", {"status": "completed_with_failures"})
+        result = handoff.release(self.grant, "approval", self.output)
+        self.assertEqual(result, handoff.release(self.grant, "approval", self.output))
+        with self.assertRaisesRegex(ValueError, "already handed back"):
+            with handoff.admit(self.grant, "approval", self.output):
+                pass
+        self.assertEqual(before, self.queue.read_bytes())
+
+    def test_running_old_controller_and_gpu_lock(self):
+        with patch.object(campaign, "process_alive", return_value=True):
+            with self.assertRaises(handoff.Waiting):
+                handoff.verify_stop(self.grant)
+        with patch.object(campaign, "project_gpu_lock", side_effect=RuntimeError("GPU lock occupied")):
+            with self.assertRaisesRegex(RuntimeError, "GPU lock occupied"):
+                with handoff.admit(self.grant, "approval", self.output):
+                    pass
+        self.assertFalse((self.output / "review_execution.json").exists())
+
+    def test_queue_change_and_selected_nonterminal(self):
+        key = self.grant["frozen_cohort"][0]
+        node = next(j for j in self.jobs if j["id"] == key)
+        node["status"] = "pending"
+        self.save(self.queue, {"jobs": self.jobs})
+        with self.assertRaisesRegex(ValueError, "nonterminal"):
+            handoff.verify_stop(self.grant)
+        node["dependencies"].append("wrong")
+        self.save(self.queue, {"jobs": self.jobs})
+        with self.assertRaisesRegex(ValueError, "catalog changed"):
+            handoff.verify_stop(self.grant)
+
+    def test_interruption_retry_then_changed_stopped_queue_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "test crash"):
+            with handoff.admit(self.grant, "approval", self.output):
+                raise RuntimeError("test crash")
+        receipt = read_json(self.output / "review_execution.json")
+        self.assertEqual(receipt["status"], "interrupted")
+        with handoff.admit(self.grant, "approval", self.output) as (state, _):
+            self.assertEqual(state["attempt"], 2)
+            state.update(status="paused_shared_error")
+        self.save(self.queue, {"jobs": self.jobs, "updated_at": "unexpected change"})
+        with self.assertRaisesRegex(ValueError, "stopped queue bytes changed"):
+            with handoff.admit(self.grant, "approval", self.output):
+                pass
+
+    def test_wait_while_continuous_controller_writes_stop(self):
+        self.stage.pop("status")
+        self.save(self.sequence / "sequence.json", self.stage)
+        with self.assertRaises(handoff.Waiting):
+            handoff.verify_stop(self.grant)
+        self.save(self.frozen / "status.json", {"status": "paused_shared_error"})
+        with self.assertRaisesRegex(ValueError, "unexpectedly"):
+            handoff.verify_stop(self.grant)
+
+    def test_prepare_real_expansion_and_seal_plan_on_resume(self):
+        from pointcloud_lab.core_pool import build
+
+        plan, selection, _ = build("a", self.output)
+        plan_file = self.output / "draft_plan.json"
+        paths_file = self.output / "draft_paths.json"
+        self.save(plan_file, plan)
+        self.save(paths_file, {})
+        job = "STAGE2-IMG-02__autonomy_geometric_query_train"
+        with patch.object(handoff, "git_state", return_value={"sha": "next-source", "dirty": ""}):
+            grant = handoff.prepare(plan_file, paths_file, self.output, selection["groups"],
+                                    selection["job_ids"], {job: 0})
+            grant_file = self.output / "draft_grant.json"
+            self.save(grant_file, grant)
+            digest = sha256(grant_file)
+            self.assertEqual(handoff.verify_grant(grant_file, digest, self.output)["first_updates"], {job: 0})
+            self.save(paths_file, {"weight": "changed"})
+            with self.assertRaisesRegex(ValueError, "Approved paths bytes changed"):
+                handoff.verify_grant(grant_file, digest, self.output)
+        for name in ("paths.json", "plan.json", "selection.json", "tokens.json", "code/snapshot.json"):
+            self.save(self.output / name, {})
+        seal = handoff.seal_inputs(self.output)
+        self.save(self.output / "tokens.json", ["different token"])
+        self.assertNotEqual(seal, handoff.seal_inputs(self.output))
+
+    def test_unqualified_failure_does_not_quit_independent_task_and_blocks_dependents(self):
+        jobs = [
+            {"id": "method", "kind": "train", "method": "p_offset_metric", "status": "pending",
+             "dependencies": []},
+            {"id": "control", "kind": "train", "method": "control", "status": "pending",
+             "dependencies": []},
+            {"id": "eval", "kind": "eval", "method": "p_offset_metric", "status": "pending",
+             "dependencies": ["method"]},
+            {"id": "prior", "kind": "train", "method": "p_offset", "status": "completed",
+             "dependencies": []},
+        ]
+        with patch.object(handoff, "run_probe", return_value=False) as probe:
+            handoff.hold_unqualified(jobs, {}, {"paths_sha256": "old", "first_updates": {"method": 3}},
+                                     self.output, (1, 2, 3))
+            self.assertEqual(probe.call_count, 1)
+        by_id = {j["id"]: j for j in jobs}
+        self.assertEqual(jobs[0]["status"], "blocked")
+        self.assertEqual(campaign.dependency_state(jobs[2], by_id), "blocked")
+        self.assertEqual(campaign.dependency_state(jobs[1], by_id), "ready")
+        self.assertEqual(jobs[3]["status"], "completed")
+        jobs[0]["status"] = "pending"
+        with patch.object(handoff, "run_probe", side_effect=RuntimeError("shared CUDA or disk failure")):
+            with self.assertRaisesRegex(RuntimeError, "shared CUDA"):
+                handoff.hold_unqualified(jobs, {}, {"paths_sha256": "old", "first_updates": {"method": 3}},
+                                         self.output, (1, 2, 3))
+
+    def test_authorization_whitelist_and_resource_filter(self):
+        grant = self.output / "grant.json"
+        self.save(grant, {"schema": handoff.SCHEMA})
+        with self.assertRaisesRegex(ValueError, "Explicit authorization"):
+            handoff.verify_grant(grant, None, self.output)
+        rows = [{"id": "p", "kind": "train", "method": "control", "dependencies": []},
+                {"id": "e", "kind": "eval", "method": "control", "dependencies": ["p"]}]
+        manifest = {"whitelist": handoff.report_rows(rows)}
+        with self.assertRaisesRegex(ValueError, "include the registered dependencies"):
+            handoff.select_jobs(rows, ["e"])
+        with self.assertRaisesRegex(ValueError, "made an approved dependency unavailable"):
+            handoff.restrict(manifest, rows[1:])
+        self.assertEqual(handoff.restrict(manifest, rows[:1]), (rows[:1], ["e"]))
+        self.assertFalse(handoff.qualified({}, "control", {"paths_sha256": "not-present"}))
+        rows[0]["kind"] = "gpu_diag"
+        with self.assertRaisesRegex(ValueError, "task/dependencies changed"):
+            handoff.restrict(manifest, rows)
+
+
+if __name__ == "__main__":
+    unittest.main()

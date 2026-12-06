@@ -718,6 +718,8 @@ def main():
     parser.add_argument("--plan", default="configs/training/multi_route_queue.json")
     parser.add_argument("--after", help="Wait for this existing batch; reuse completed same-budget work")
     add_arguments(parser)
+    parser.add_argument("--review-grant", type=Path, help="Approved independent Phase 4 review handoff")
+    parser.add_argument("--authorize-review", help="Exact SHA-256 of the reviewed handoff grant")
     parser.add_argument("--out")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--restart-paused", action="store_true",
@@ -756,8 +758,8 @@ def main():
         if args.restart_paused and not args.resume:
             parser.error("--restart-paused requires --resume")
         return run(args, plan)
-    if request(args):
-        parser.error("Independent maintenance execution requires an approved research suite")
+    if request(args) or args.review_grant or args.authorize_review:
+        parser.error("Independent execution requires an approved research suite")
     if (args.group or args.method or args.diagnostic_job or args.official_ptv3 or args.continuous
             or args.hold_unqualified_visual or args.priority_file or args.review_stage
             or args.gpus != "0,1" or args.retention_review or args.restart_paused
