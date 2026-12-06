@@ -1,13 +1,22 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-06 四个核心方向与独立自然停点
+
+- 从 Draft PR #3 的 `0d878fa` 接续。核验 main `ab9f30e`、PR #1 `bb47f39`、PR #2 `a08b953`、Antigravity `26c4891`（已入 main）和 Claude 原样恢复 `1dd9cb9` / 原补丁 `2b2fb4b`。最近正式服务器上传仍是 15:35，16:32 是用户运行观察，未见优先池终态或新的 `c17e194` 证据。
+- 四个同级 CORE 方向按实际机制映射到 695 冻结节点及 58 窗口节点，另附 Phase 5 和 r03/r04 并标记未展开。当前 105 项 29 训/76 评，跨模态对应的 34 项评测只对应 2 项训练，下一轮增加单机制对照而减少扰动组合。A/B 合并 33 训/55 评，8 个历史训练必复用，资产未就绪分支独立阻塞。 [投入矩阵](EXPERIMENT_MATRIX.md#四个核心方向的科研投入) · [准入候选池](NEXT_PHASE_EXECUTION_PLAN.md#四个核心方向与-abc-执行池)
+- `review_handoff` 可在新的固定检出由用户提前启动等待。验证原 `priority_pool` `paused_for_review`、105 项和 3 依赖、原始释放及完整队列身份；在原 run 及 GPU 0/1 共用锁上核验。授权摘要、选中训练/评测、代表首步、独立增量状态、断点和交还写入独立 run。部署前仍需服务器自然停点及授权回执。 [预检、授权、wait/resume/release 命令](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续)
+- 新增统一有限目录资源发现、SK/STF 布局审计和完整 STF 验证内容读取。Windows 本地 STF 1,326/250/500 布局通过，250 帧均可读，936,178 个几何可见点。nuScenes OPR 已以冻结 `GridSample` 合成输入核对两种映射、逐场景聚合，真实数据统计仍待服务器。VINO/Volt 各用独立环境继续，MixPT/PhasorPT/DOS 跟踪作者资产。 [资源与数据](RESOURCE_PREPARATION_20261206.md) · [CPU OPR](PTV3_OFFICIAL_PARITY_AUDIT.md#opr-真实数据-cpu-入口)
+- 已走通本地真实配置的 AB whitelisting：缺任何外部资源时 54 个节点仍可进入下一步审计，34 个带原因留待。Windows 全套测试 387 项（367 通过、20 跳过），Linux 原生 flock 竞争/释放和 112 段 Bash 语法检查通过。生产 Linux/H800 资格以实际授权窗口的服务器回执为准。
+- Windows 主仓及其他八棵工作树均完成只读登记核查，本次只改 PR #3 工作树。当前旧服务器运行、数据和软件环境由原工作流继续。 [目录治理](SERVER_WORKSPACE_RUNBOOK.md#windows-工作区治理)
+
 ## 2026-12-06 实际恢复、目录治理与后续准备
 
 - 北京时间 16:24，用户报告 Phase 4 已用 `5f27cc9a61fa18f704c4795b60927e8087c033b4` 在 `/home/jovyan/zzx/pointcloud/workspace/recovery/20261206` 恢复，原批次路径是 `/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01`。实际选择 `priority_pool` 29 训、76 评，105 项后停止，未选首个 18 项后暂停，也未选自动 Phase 5。16:32，GPU 0 L2 Control 到第 380/9,376 步，GPU 1 `b1_input_518` 到第 240/9,376 步，518 已实际更新且 DINO frozen/eval。 [用户回传运行观察](../records/experiments/phase4_full_20261130_r01/receipts/recovery_20261206.reported.json)
 - 最近的服务器直接上传仍是 main `ab9f30e` 的 15:35 窗口和冻结回执。窗口 56 完成、2 失败；官方 PTv3 作者与自训同完整十 TTA 为 80.31%/80.62%。74 项冻结视觉风险等 `c17e194` 血缘、有效训练和场景证据。Phase 5 无连续启动证据。 [正式窗口](../records/experiments/continuous_r01_window/README.md) · [最新矩阵](EXPERIMENT_MATRIX.md)
 - 后续审计从新的独立检出执行。项目命名入口 `python -B -m pointcloud_lab.resource_audit`，历史模块及直接文件兼容，支持在内存试登路径及 SK/STF 单帧。原失败 cwd/sys.path 未保存；本地覆盖了同名 scripts 包和检出外文件入口。目录只读审计、迁移兼容及回退见下方，历史目录在本次 105 项自然结束后再议。 [只读检查](SERVER_WORKSPACE_RUNBOOK.md)
-- 已读 Antigravity 分支两份调研；确认作者 Volt 已公开源码和监督权重，VINO 独立环境，两份户外 SSL 权重各自固定。MixPT/PhasorPT 作者可用资产待查；LFR、AnchorUp、UnsupSeg Bias、CableMoE 先映射已有 B1–B4/B7/B9/B15/B18、A/B/C、r03/r04。 [资源与数据](RESOURCE_PREPARATION_20261206.md) · [研究映射](research/20261206_antigravity_mapping.md) · [候选组与预算](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-优先池之后的-ae-候选)
+- 已读 Antigravity 分支两份调研；确认作者 Volt 已公开源码和监督权重，VINO 独立环境，两份户外 SSL 权重各自固定。MixPT/PhasorPT 作者可用资产待查；LFR、AnchorUp、UnsupSeg Bias、CableMoE 先映射已有 B1–B4/B7/B9/B15/B18、A/B/C、r03/r04。 [资源与数据](RESOURCE_PREPARATION_20261206.md) · [研究映射](research/20261206_antigravity_mapping.md) · [候选组与预算](NEXT_PHASE_EXECUTION_PLAN.md#四个核心方向与-abc-执行池)
 - 本地全量 375 项，355 通过、20 跳过；六份运行手册共 105 段 Bash 过语法检查，另验证 S/14 脚本。SK/STF 各一帧完成 CPU 点、标签、图像和标定解码。Linux 运行锁、H800 首步与 nuScenes 真实 OPR 数值待服务器证据。
-- 当前任务无需热更新。下一步先收严格的 105 项终态与 CPU 路径审计，用已匹配的权重、场景和评测补闭环；独立新批次按实际自然边界、项目锁和用户授权接续。 [原点诊断](PTV3_OFFICIAL_PARITY_AUDIT.md#原始点恢复与-opr-待确认诊断) · [增量接续](CONTINUOUS_CAMPAIGN_RUNBOOK.md#pr-3-增量在自然边界接续)
+- 当前任务无需热更新。下一步先收严格的 105 项终态与 CPU 路径审计，用已匹配的权重、场景和评测补闭环；独立新批次按实际自然边界、项目锁和用户授权接续。 [原点诊断](PTV3_OFFICIAL_PARITY_AUDIT.md#原始点恢复与-opr-待确认诊断) · [增量接续](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续)
 
 ## 2026-12-06 窗口终态与恢复入口（部署前记录）
 
@@ -39,7 +48,7 @@
 - 远端 `main` 仍为 `97caeb2`，PR #2 为 `a08b953`。两条 PR 讨论及远端分支没有更新的原始服务器回执。Phase 4 最后稳定观察为北京时间 **12 月 4 日 14:52:06**，695 项中 163 完成、526 待执行、2 失败、4 阻塞，观察时 running 为 0。官方 PTv3、连续窗口和 Phase 5 的当前阶段未获 GitHub 原件，暂不能确认正在运行、已释放或已完成。 [执行账](EXPERIMENT_MATRIX.md#2026-12-05-执行资格与跨批次复用)
 - Draft PR #3 从 `b9925c0` 续做。`263b618` 加入 r03/r04 三种相机可用状态的真实首步入口、固定资源身份的独立 VINO 首步入口及明确的维护接续检查。计划合并为 21 训、98 评，比两套分别展开少 3 训、17 评。VINO 项目仍为 6 训、12 个评测定义。已有 L2 父臂先核运行源码、权重与实际协议，合并计划会阻止未经复用审查的重复训练。 [执行命令与固定资源](PROPOSAL_RUNBOOK.md#增量资源与真实首步)
 - 本地 Windows CPU 全库 367 项，347 通过、20 跳过。补齐各相机条件的 loss 回执后，增量执行、连续窗口、VINO 和 r03 四组专项共 21 项复测通过。21 个 DITR 方法的协议、r02 五个视觉恢复臂、两个 runbook 的 Bash 语法及冻结风险的 74 个 ID 均已离线核对。实际 H800、Linux 生产锁、真实资产加载及正式训评等待服务器回执。
-- 最早可用机会是在获批且已确认自然收尾的 Phase 4 维护边界。独立计划优先安排已就绪的 H800 资格诊断或单个完整配对，释放后原连续计划恢复同一 Phase 4，再进入保存的 Phase 5。 [边界选择及命令](CONTINUOUS_CAMPAIGN_RUNBOOK.md#pr-3-增量在自然边界接续)
+- 最早可用机会是在获批且已确认自然收尾的 Phase 4 维护边界。独立计划优先安排已就绪的 H800 资格诊断或单个完整配对，释放后原连续计划恢复同一 Phase 4，再进入保存的 Phase 5。 [边界选择及命令](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续)
 - 74 个冻结风险节点仍只确认在最后原始快照中待执行。GitHub 对 `c17e194` 返回 422，尚缺完整部署源码、差异和真实数值回执。收到证据后逐项决定直接复用、同权补评或受影响臂补训。匹配的全量旧成绩保留，场景边车缺失时按同权重补齐。当前类型和数值证据不足以授予新方法真实执行资格或确定论文主线。 [风险取证](PROPOSAL_RUNBOOK.md#74-项冻结视觉风险的独立验证)
 
 ## 2026-12-05 r04 科研方法增量

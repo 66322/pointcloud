@@ -146,11 +146,95 @@ git -C "$publish" diff --cached --stat
 
 审核暂存的轻量回执后执行 `git -C "$publish" commit -m "Upload continuous experiment receipts"` 及 `git -C "$publish" push origin HEAD:main`。运行代码继续留在对应开发分支。若远端已更新，先同步回执分支，保留已有提交。
 
-## PR #3 增量在自然边界接续
+## 优先池自然停点的独立接续
 
-当前 `priority_pool` 停点的精确状态预期是 `paused_for_review`；余下原任务仍有 pending。收到实际回执后确认该状态、105 个选中节点均终态、原控制器及 GPU 项目进程退出。现有 `--after` 只接受前序批次整体终态，现有维护登记只接受运行中的 Phase 4 控制器。两种接口都无法直接把已停在 `paused_for_review` 的池视为已批准增量窗口。禁止为绕过检查写旧 `status.json`、伪造维护回执或找一个较旧的终态。 [停点实现](../pointcloud_lab/continuous_campaign.py) · [增量准入](../pointcloud_lab/research_window.py)
+`5f27cc9` 仍负责当前优先池。从新的固定检出运行 `pointcloud_lab.review_handoff`。待机程序可由用户提前启动，会按 30 秒间隔读旧序列，等待控制器自行发布 `priority_pool / paused_for_review`。旧控制器无需热更新或预先知道新程序。在旧序列仍运行时，等待进程只持有新 run 的独立等待锁，读取少量 JSON，使用标准输出日志。尚未启动的旧自动恢复者属于调度运营条件，提交授权前核对 tmux/已有后台启动程序只保留当前序列；任何遵守项目锁的竞争派发都会在接续期间被拦截。
 
-若 105 项自然结束后选择直接接增量，工程需先补独立的停点评审准入。独立回执应绑定实际 `sequence.json`、冻结 `queue.json` 摘要、105 项终态集合、已退出的控制器身份、新实验白名单和用户授权；在原 run 锁与共用 GPU 锁取得后重新核对，只写新批次。恢复原序列再校验同一回执及增量终态。该新入口本轮未投入运行。沿用当前代码的可执行路径是用户后续明确批准恢复旧序列后，再在一处训练自然结束的合法边界登记新 maintenance ID；全体旧 Phase 4 仍可保留 pending。若原队列已整体终态，则直接用真正的 `--after`。
+```mermaid
+flowchart TD
+    accTitle: 优先池独立增量接续
+    accDescr: 先审查精确任务与依赖，再等待旧控制器在优先池自然停点退出。增量通过共同 GPU 锁后执行，终态再交还。
+    plan["预览与确认授权摘要"] --> watch["独立进程等待旧序列"]
+    watch --> stop{"105 项及 3 个依赖均已终态？"}
+    stop -->|"仍运行"| watch
+    stop -->|"已自然停点"| locks["取得原序列、原 run 及 GPU 锁后再核对"]
+    locks --> probes["复用已完成对照，执行已批准的首步"]
+    probes --> run["执行白名单内的已就绪任务"]
+    run --> release["验终态并记录交还"]
+```
+
+### 只读预检与创建授权草案
+
+从 [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 取已经审阅的完整提交。若此版本还没有独立检出，先用下面的命令。这一步写入新 worktree，不操作原恢复检出、原训练目录或 GPU。已有同版本干净检出时沿用 `lab`。
+
+```bash
+base=/home/jovyan/zzx/pointcloud
+sha='<已审阅的完整 PR #3 提交>'
+lab="$base/workspace/worktrees/core-review-${sha:0:12}"
+mkdir -p "$base/workspace/worktrees"
+test ! -e "$lab"
+git clone --no-checkout https://github.com/66322/pointcloud.git "$lab"
+git -C "$lab" switch --detach "$sha"
+test "$(git -C "$lab" rev-parse HEAD)" = "$sha"
+test -z "$(git -C "$lab" status --porcelain)"
+# 在当前独立终端使用服务器已有的 DITR 解释器，不安装或升级包。
+conda activate pointcept-torch2.5.0-cu12.4
+```
+
+随后执行计划预览。解释器为现有环境的已验证副本或现有只读使用环境。`core_pool a` 只展开真实配置，无服务器数据、下载或 GPU。创建计划、复制注册表和授予文件只写入新 `workspace/resources/research-plans/`。`--qualify` 以实际训练任务 ID 加帧索引登记一项独立 H800 首步，可重复指定。高风险或外部资源方法只在同身份的已有首步可验证，或本次授权的对应首步通过后进入训练。训练父节点先检查历史匹配与保留权重，未通过的必复用父臂保持阻塞。
+
+```bash
+base=/home/jovyan/zzx/pointcloud
+frozen="$base/runs/phase4_full_20261130_r01"
+seq="$base/runs/continuous_r01"
+cd "$lab"
+py="$(command -v python)"
+"$py" -B -m pointcloud_lab.continuous_campaign --frozen "$frozen" --out "$seq" --status
+"$py" -B -m pointcloud_lab.core_pool a
+
+home="$base/workspace/resources/research-plans"
+stamp="$(date -u +%Y%m%d_%H%M%S)"
+mkdir -p "$home"
+plan="$home/core_a_$stamp.json"
+selection="$home/core_a_$stamp.selection.json"
+paths="$home/core_a_$stamp.paths.json"
+grant="$home/core_a_$stamp.grant.json"
+out="$base/runs/core_a_$stamp"
+cp -- "$frozen/paths.json" "$paths"
+"$py" -B -m pointcloud_lab.core_pool a --plan "$plan" --selection "$selection"
+"$py" -B -m pointcloud_lab.review_handoff prepare --grant "$grant" --plan "$plan" \
+  --paths "$paths" --out "$out" --selection "$selection"
+```
+
+草案打印确切 SHA-256、节点数及尚未展开条件。用 `cat "$grant"` 审阅 `whitelist`、`first_updates`、路径和 checkout 身份。用户对具体摘要授权后才执行下列命令。若要在同一次授权中订入代表性首步，创建新的草案文件，并在 prepare 加如 `--qualify STAGE2-IMG-02__autonomy_geometric_query_train=0`。已经同协议复用或缺少资源的节点不会执行额外首步。资源扩展用 `core_pool b` 或合并去重的 `ab`；安装、权重和数据应在授权前准备。原生 VINO 保持独立解释器，可在已审核的增量整体终态后使用其现有 `--after "$out"` 入口另行批准。
+
+### 一次批准后等待、恢复与交还
+
+```bash
+# grant 和 py 沿用上一段；手工以已经审阅并确认的完整 SHA-256 替换下行。
+approved='<已批准的 grant SHA-256>'
+launch="$base/workspace/tmp/$(basename "$out").launch"
+mkdir -- "$launch"
+CUDA_DEVICE_ORDER=PCI_BUS_ID PYTHONDONTWRITEBYTECODE=1 \
+  nohup "$py" -B -u -m pointcloud_lab.review_handoff watch --grant "$grant" --authorize "$approved" \
+  </dev/null >"$launch/console.log" 2>&1 &
+printf '%s\n' "$!" >"$launch/watcher.pid"
+"$py" -B -m pointcloud_lab.review_handoff status --grant "$grant"
+tail -n 60 "$launch/console.log"
+```
+
+自然停点要求 105 项实际 ID 和 3 个旧依赖全部为终态，完整队列目录仍可能有未入池条目。准入同时校验原始释放存档、冻结计划／路径／帧顺序／快照摘要和冻结目录登记的运行版本，并记录停点原始队列文件的 SHA-256。执行会持有旧连续序列与旧 Phase 4 控制器的文件锁，以及项目 GPU0/1 和两个设备锁；增量子进程继承这些锁。出现其它阶段、已接续、白名单变化、锁争用、共享磁盘或 CUDA 故障就停止。普通首步失败保留独立日志并阻塞对应训练与依赖；独立分支可继续。默认档位使用同一计划中已批准节点，检查共享 CPU、GPU 0/1，不扩大任务集。服务器快照尚待实际验收。
+
+已初始化增量意外退出，在状态显示原控制器和原增量进程退出后，用相同草案摘要执行 `resume`，使用原代码、配置、权重与训练断点。增量对自己的代码、配置与注册表留 SHA 清单，恢复和释放都核验，已完成节点跳过。首步有失败证据时保留失败，重新诊断使用另获授权的新运行。若 watch 在生成 `queue.json` 前退出且输出不存在，可重启同一 watch。若只留下部分初始化文件，保留故障目录，审查后改用新 run ID 与新 grant。释放命令在没有旧/新任务仍活动且增量已整体终态时生效，为独立 run 写 `review_release.json`。随后另行决定是否使用原恢复入口与真实旧队列；释放本身不触发旧阶段或者 Phase 5。
+
+```bash
+"$py" -B -m pointcloud_lab.review_handoff resume --grant "$grant" --authorize "$approved"
+"$py" -B -m pointcloud_lab.review_handoff release --grant "$grant" --authorize "$approved"
+"$py" -B -m pointcloud_lab.review_handoff status --grant "$grant"
+```
+
+## PR #3 既有维护窗口接续（备选）
+
 
 先用本手册的只读 `--status`，核对原 `sequence.json`、窗口和 Phase 5 的 `status.json`，并确认原始 PTv3 回执、进程身份和维护 ID。观察到一张卡短暂空闲时仍由 PR #2 持有项目锁和派发权。旧窗口带自动释放授权，终态后会直接恢复冻结 Phase 4；该自动转换本身不能承载新批准的工作。
 

@@ -2,7 +2,9 @@
 
 ## 科研阅读入口（按研究问题查实验）
 
-12 月 6 日 16:24 用户报告已恢复 Phase 4，16:32 L2 Control 和整图 518 分别为 380/9,376、240/9,376 步。518 已执行实际优化器更新，DINO 冻结且在 eval。两者稳态约 0.484、0.727 s/step，约 50% 差异包含训练协议差异。分辨率的直接比较使用共享 screen Control。运行观察不进入下表的终态指标。 [运行观察](../records/experiments/phase4_full_20261130_r01/receipts/recovery_20261206.reported.json) · [当前候选池](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-优先池之后的-ae-候选)
+CORE-IMAGE（视觉表达）、CORE-POINT（三维表达）、CORE-ALIGN（二维到三维关联）、CORE-FUSION（结构及信息交互）为四个同级主问题。把现有结果继续按实际对照阅读；旧 F/A/Q/M 等保留作索引。决定下一步先看各分支直接对照、正常精度及计算代价，低覆盖、降质、时序及迁移各按其可回答的问题部署。 [研究投入盘点](EXPERIMENT_MATRIX.md#四个核心方向的科研投入) · [A–C 真实任务计划](NEXT_PHASE_EXECUTION_PLAN.md#四个核心方向与-abc-执行池)
+
+12 月 6 日 16:24 用户报告已恢复 Phase 4，16:32 L2 Control 和整图 518 分别为 380/9,376、240/9,376 步。518 已执行实际优化器更新，DINO 冻结且在 eval。两者稳态约 0.484、0.727 s/step，约 50% 差异包含训练协议差异。分辨率的直接比较使用共享 screen Control。运行观察不进入下表的终态指标。 [运行观察](../records/experiments/phase4_full_20261130_r01/receipts/recovery_20261206.reported.json) · [当前候选池](NEXT_PHASE_EXECUTION_PLAN.md#四个核心方向与-abc-执行池)
 
 最近原始回执为 main `ab9f30e`，北京时间 2026-12-06 15:35:59 连续窗口、15:35:51 冻结 Phase 4。以下按问题组织实际研究证据，同一任务跨主题引用不重复计数。 [窗口原始回执](../records/server_uploads/continuous_r01_window/20261206_073559_253797_UTC/progress.json)
 

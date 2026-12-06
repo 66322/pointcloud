@@ -14,6 +14,12 @@
 
 Git 忽略 `/workspace/`、`runs/`、模型权重、数据、完整日志和本地注册表。保留 `/home/jovyan/zzx/` 的其他科研项目。既有 `runs`、锁、环境和数据可以保留原路径，资源注册表引用实际只读位置。
 
+## Windows 工作区治理
+
+Windows 项目根为 `G:/postgraduate/大论文/github_pointcloud/`。主工作树 `pointcloud` 当前属于 Antigravity 本地研究分支，Codex 的 `pointcloud_research_r03`、Claude 恢复目录 `pointcloud_claude_recovered` 及其他研究树共同登记在 Git。当前登记九个工作树，现有树保留原位置。新 worktree 通过 Git 在项目内统一的 `workspace/worktrees/` 建立，名称用负责人和实际分支，如 `codex-core-next`，避免同一分支被多处检出。固定第三方仓、可复用权重、临时日志、旧归档分别放入 `workspace/third_party/`、`workspace/resources/`、`workspace/tmp/`、`workspace/archive/`。同时保持既有数据、已发布权重及排障 Git 快照的原绝对引用。
+
+共同仓库运行 `git worktree list --porcelain` 确认工作树登记，逐树运行 `git --no-optional-locks -C <path> status --short --branch`，与固定远端分支核对再决定后续迁移。Git 自身的 worktree 操作受其注册关系约束；当前只读盘点，其他研究分支由原负责人维护。若准备用主工作树下的 workspace，先在该 checkout 运行 `git check-ignore workspace/worktrees/probe`。尚未包含忽略规则的研究分支可采用同一个 `github_pointcloud/workspace`，保留其它分支的独立文件。
+
 ## 只读检查
 
 在最新版 PR #3 的独立检出中执行。以下命令打印到 stdout。活动期先做小额主路径检查，先查看实际终端输出再决定是否扩大样本。运行命令不读取 CUDA、下载文件或扫描其他科研项目。两个 PID 来自 16:32 用户观察，后续以当前回执登记的 PID 替换。

@@ -2,6 +2,25 @@
 
 基线使用 [官方 PTv3 完整复现](PTV3_OFFICIAL_PARITY_AUDIT.md) 的 80.62%（作者 50 轮协议、完整分片、十组 TTA）。内部两轮 Batch 6 与作者权重结果分别记账。优先从 `litept_repro`、`pointcloud_ptv3_official`、`pointcloud_data`、共享 HF/Torch 缓存和已登记 `paths.json` 定位实际可用资产。`unset` 只表示当时未登记。运行了小额路径探查后，再决定需要下载的条目。
 
+## 一次发现资源与检查登记
+
+在独立检出根执行下列命令。它扫描固定项目目录和已登记的项目内缓存，限制深度和每个根的条目。默认 stdout 为精简候选，`--json` 为详细根、路径、大小及可核仓库 HEAD。发现结果只说明候选或已登记路径，联网、下载、权重 SHA、环境、CPU 接口、真实 GPU、训练和正式评测分别由相应证据更新。即使某个候选未出现在预算内，也优先报告未发现并按已知路径再查。
+
+```bash
+cd "$lab"
+base=/home/jovyan/zzx/pointcloud
+paths="$base/runs/phase4_full_20261130_r01/paths.json"
+CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  nice -n 15 ionice -c 3 python -B -m pointcloud_lab.resource_discovery --registry "$paths"
+# 可选保存详细元数据，仅写新 workspace 文件。
+mkdir -p "$base/workspace/tmp"
+CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  nice -n 15 ionice -c 3 python -B -m pointcloud_lab.resource_discovery --registry "$paths" --json \
+  >"$base/workspace/tmp/resources_$(date -u +%Y%m%d_%H%M%S).json"
+```
+
+输出候选后，将经过检查的实际路径只登记在下一轮独立 `paths` 副本，已有原位资产优先复用。SHAs、许可和隔离环境按下表及下载命令逐个核。资产或 ABI 未找到时留作资源阻塞。当前 Conda 与运行中的注册表继续服务原队列。CV CUDA 编译、VINO panoptic 法向预处理和大批权重下载留到单独批准的低负载窗口。
+
 ## 点云主干
 
 | 资源 | 固定源码、权重与成本 | 数据和接入边界 |
@@ -12,6 +31,7 @@
 | VINO，P209 | `AdrianKruse/VINO@16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2`。两份户外 checkpoint 各 343,119,145 bytes，stage1/stage2 的 SHA 不同。全局注意力随帧 token 增加有明显代价。 | 原生索引需要 nuScenes LiDARSeg、panoptic 和作者法向预处理。项目 XYZ 作为空间坐标，七维特征为强度＋法向外积的六个分量。独立 Python 3.12、Torch 2.8.0/cu126、FlashAttention、spconv-cu126、torch-scatter、pointops、pointgroup_ops、pointseg；复用作者 lock。项目三对先用冻结 Volt，随机也是同构冻结，RGB 用独立冻结 DINOv2-S/14。作者线性探针、端到端微调、项目在线 RGB 分独立实验。 [SHA、预处理及命令](PROPOSAL_RUNBOOK.md#vino-环境数据和已核验发布摘要) · [作者仓库](https://github.com/AdrianKruse/VINO/tree/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2) |
 | Sonata-S、Concerto Base、Utonia Tiny | 统一入口 `Pointcept/PointTransformerV3@4e277e6802eb3a6299fd71f707394d918b96f5fc`。预训练分别 154,699,705 / 433,990,557 / 37,390,848 bytes，合计约 626 MB。参数量以加载后的 encoder 计数，文件大小用于估计 I/O。 | B8 使用其作者变换和 inverse，输入几何 XYZ，RGB/normal 位置目前填中性值，项目不使用强度、真实法向或在线 RGB。每个 preset 配同结构同种子冻结随机臂、只训练读出头。Python ≥3.10、Torch ≥2.10 和匹配 Triton/CUDA，依实际 preset 核扩展，使用独立环境。 [作者 preset](https://github.com/Pointcept/PointTransformerV3/blob/4e277e6802eb3a6299fd71f707394d918b96f5fc/src/point_transformer_v3/presets.py) |
 | MixPT-S，P202 | 作者项目页 Code TBU。外部约 14.1M，固定 TZ 序列、窗口/池化全局交替；论文 nuScenes 无 TTA 80.6、A6000 体素化整模型前向约 19.2 ms。暂无可固定作者资产。 | 对应 `STAGE2-PT-01` 和 C-Fast。待公布源码、nuScenes 配置、许可、PointRoPE/FlashAttention/spconv ABI 再登记真实输入和 H800 配对。 [作者项目](https://minkyunseo.github.io/MixPT/) |
+| DOS，P210 | AAAI 论文确认可见点软图与 Zipf 原型蒸馏，未核到可固定的作者代码和 nuScenes 权重。 | 先保留 B8 冻结对照与跨域预训练研究映射，待公开资产才登记 ABI 和输入通道。 [原论文](https://ojs.aaai.org/index.php/AAAI/article/download/39030/42992) |
 | PhasorPT，P201 | 论文约 22.6M，连续相位池化、反池化和 value-rotating attention。未核验到可固定官方代码/权重。 | 对应 B7 的几何表达、B9 强纯点和 OPR 的采样问题。作者非卷积骨干及可选稀疏卷积教师与本项目小几何分支不同。等作者配置再核点属性、注意力后端和训练代价。 [作者预印本](https://arxiv.org/abs/2611.37160) |
 
 B8 权重固定复查清单。Sonata 使用 `facebook/sonata`，按模型库许可和访问条件；Concerto 与 Utonia 按各自非商业及研究条款。
@@ -48,7 +68,7 @@ Volt 发布修订 `KadirYilmaz/Volt@89bd38832843a99c18b37a7c6a4d20183809a645`。
 | --- | --- | --- |
 | nuScenes | 根须含 `info/nuscenes_infos_10sweeps_{train,val}.pkl`，`raw/samples/LIDAR_TOP`、六个相机、`raw/lidarseg/v1.0-trainval` 和官方元数据。VINO 额外 `panoptic/v1.0-trainval`。 | 固定项目 28,130 train / 6,019 val keyframe，用 LiDAR token 核对点数和原序、时间戳标定、笛卡尔投影、label 映射与相机条件。相机监督的点投影只覆盖对应可见点，其来源是逐点人工语义标签；新缓存按该映射验明。 [nuScenes 官方](https://www.nuscenes.org/nuscenes) |
 | SemanticKITTI | 注册 `semantickitti_root` 与有必要时独立 `semantickitti_color_root`，支持 `dataset/sequences`、`sequences` 或数字序列根；`08` 需 `velodyne`、`labels`、`calib.txt`、左 `image_2`。 | 00–07、09–10 train 19,130、08 val 4,071、11–21 test 20,351；测试标签密封。原始 Nx4；标签低 16 位语义/高 16 位实例，按原生 19 类或另审跨库映射。检查 `times.txt` 数量与 point/label 对应，不以图像数代替验证完整性。 [作者数据](http://www.semantic-kitti.org/dataset.html) · [项目完整目录检查](PROPOSAL_RUNBOOK.md#自主基础网络实验) |
-| SemanticSTF | 注册 `semanticstf_root`，官方名单、`val/velodyne`、`val/labels`、`val/images` 与 `calib` 左相机内外参。 | train 1,326 / val 250 / test 500；用实际官方验证名单天气分组、Nx4、原点 label 长度、左图尺寸与原始点序。原生 19 类与 STF→nuScenes 共同 9 类分别报可映射点数；边界和覆盖记录原点分母。 [发布源](https://github.com/xiaoaoran/SemanticSTF) · [项目命令](PROPOSAL_RUNBOOK.md#semanticstf-真实天气验证) |
+| SemanticSTF | 注册 `semanticstf_root`，官方名单、`val/velodyne`、`val/labels`、`val/images` 与 `calib` 左相机内外参。 | train 1,326 / val 250 / test 500；用实际官方验证名单天气分组、Nx5（读取 XYZ 与强度）、原点 label 长度、左图尺寸与原始点序。原生 19 类与 STF→nuScenes 共同 9 类分别报可映射点数；边界和覆盖记录原点分母。 [发布源](https://github.com/xiaoaoran/SemanticSTF) · [项目命令](PROPOSAL_RUNBOOK.md#semanticstf-真实天气验证) |
 | 其他数据 | 目录、缓存、license、split 与资产所有权先审。 | 明确相机数、原点和时序，建立可比较映射后才入项目。Waymo 当前未有本机合格数据证据。 |
 
 已实现的异构入口支持固定六相机 nuScenes，以及原生单左相机 KITTI/STF；各批次审 `cam_valid_mask`、投影有效性、原点顺序和类别映射。不要把一张图重复六次。已登记硬编码六相机的候选（尤其 VINO 六相机项目臂）须过单相机真实接口检查再扩库。
@@ -70,7 +90,19 @@ SK 图像单独归档时再传 `--candidate "semantickitti_color_root=$sk_color"
 
 对于只读的 SK 全目录验收，保留独立注册表并在低负载时运行 `python -B -m pointcloud_lab.semantic_kitti_benchmark inventory --paths "$paths"`，同时审输出的 `ready` 与细项，不以文件名数量替代点序验收。配置修改只在后续独立检出的本地注册表复制后进行。完整 inventory、tar 解包、VINO 法向预处理、下载和扩展编译等可能显著占磁盘、CPU 与内存带宽，放到低负载或优先池结束后经用户确认执行。可先做本地目录元数据、单帧和固定版本校验。
 
-## 准备命令
+## 整库验收与准备命令
+
+SemanticKITTI 使用已有官方序列 inventory，SemanticSTF 工具验证官方 train/val/test 清单、标定、尺寸、点记录／标签字节数。附加 `--contents` 才读取 STF 点、标签内容并校验 PNG，报告有效 9 类及几何覆盖。FPS 或异构模型资格以独立真帧和正式 GPU 回执判断。
+
+```bash
+nice -n 15 ionice -c 3 python -B -m pointcloud_lab.dataset_inventory semantickitti --root "$sk"
+nice -n 15 ionice -c 3 python -B -m pointcloud_lab.dataset_inventory semanticstf --root "$stf"
+# 大量内容检查适合较空闲时段。先做官方 val 250 帧。
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES='' nice -n 15 ionice -c 3 \
+  python -B -m pointcloud_lab.dataset_inventory semanticstf --root "$stf" --split val --contents
+```
+
+Windows 本地 STF 已通过 1,326/250/500 全布局检查，250 帧验证集另通过内容检查。共 11,830,742 原始点、7,330,002 共同类别有效标签、936,178 点在左相机几何视野（7.91%）。SK 本地样本仅用于 08 首帧接口，全库验收需服务器真实路径。
 
 ```bash
 base=/home/jovyan/zzx/pointcloud
@@ -105,4 +137,4 @@ fi
 printf '%s  %s\n' c7b33977cc5e32b931faf32997b974bf9387152831f563e333620ee2e89af5ef "$dst/$file" | sha256sum -c -
 ```
 
-VINO 源码、缓存、环境统一沿 [隔离安装和权重命令](PROPOSAL_RUNBOOK.md#vino-环境数据和已核验发布摘要)，先只读发现原位源码、权重和已处理索引，并检查独立解释器。CUDA 安装和首步分别立回执。当前 DITR Conda 的锁定环境供活动任务继续使用。后续真正派发须经 [自然调度边界](CONTINUOUS_CAMPAIGN_RUNBOOK.md#pr-3-增量在自然边界接续) 和候选组门槛。
+VINO 源码、缓存、环境统一沿 [隔离安装和权重命令](PROPOSAL_RUNBOOK.md#vino-环境数据和已核验发布摘要)，先只读发现原位源码、权重和已处理索引，并检查独立解释器。CUDA 安装和首步分别立回执。当前 DITR Conda 的锁定环境供活动任务继续使用。后续真正派发须经 [自然调度边界](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续) 和候选组门槛。

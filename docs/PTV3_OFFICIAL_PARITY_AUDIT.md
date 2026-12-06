@@ -18,7 +18,24 @@ PTv3 实际独立复现已经采用固定原生 Pointcept 代码（v1.5.1 基础
 
 OPR 先做只读 CPU 采样审查。对同一帧顺序和原始标签取真实 2.5 cm inverse，并按实际恒等变换另建单次 5 cm 回填索引。累积每个组的原始点数、有效标签数、混合标签组数、组内非多数点数，以及边界、小目标、距离分层。用多数标签在每组共享预测下的 `Σ组内最大类计数 / Σ有效标签点数` 给出 OA 上限；该决策产生一份参考混淆和 mIoU，各类 IoU 的最优选择不必等同多数标签。已有匹配恒等与单次预测时再比较其实际 Δ，不需要训练。缺真实 nuScenes 标签/原点映射时以诊断设计交接，跨库单帧只能验证接口。如需新正式推理请求另列待讨论。
 
-### OPR 小样本执行
+### OPR 真实数据 CPU 入口
+
+在独立固定 DITR 源码与兼容环境下使用。入口只构造原作者验证集和变换，使用已登记的 6,019 帧索引：默认由 seed 20261101 选 24 个不同场景各一帧，也可用 `--tokens` 传入明确 token。真帧读取包括六路相机来保留原始几何视野，会发生实际 CPU/磁盘读取。先做单帧，适合低负载时再扩到 24 帧。`--instance-strata` 仅在官方框标注齐全时启用体积小于 1m³ 的辅助统计。
+
+```bash
+cd "$lab"
+base=/home/jovyan/zzx/pointcloud
+work="$base/workspace/tmp"
+mkdir -p "$work"
+paths="$base/runs/phase4_full_20261130_r01/paths.json"
+CUDA_VISIBLE_DEVICES='' TMPDIR="$work" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  nice -n 15 ionice -c 3 python -B -m pointcloud_lab.opr_nuscenes --paths "$paths" --frames 1 \
+  >"$work/opr_$(date -u +%Y%m%d_%H%M%S).json"
+```
+
+结果记录固定 DITR 提交、配置摘要、实际 token、scene、原点映射 SHA、完整分片覆盖、逐帧/逐场景/全局 16×16 混淆矩阵。完整分片（含 TTA）的共享约束用真实 2.5 cm inverse；单次恒等 5 cm 用相同代码的组合索引。统计以混淆矩阵求和后再算 IoU，使用原始距离 0–15/15–35/35+ 米、1 米密度格 ≤3/4–15/>15、同格多语义边界代理、small 类别及相机几何可见性。忽略标签不进分母。全局多数标签 OA 是每组共享输出的上限，参考 mIoU 是该规则产生的指标。完整分片与单次推理的真实 mIoU 不在这次 CPU 诊断中。Windows 已用冻结上游 `GridSample` 核对真实算法的合成索引；服务器完整真帧数据证据仍待执行。下一节保留手工复核路径。
+
+### OPR 小样本手工复核
 
 先使用固定 DITR 源码、同一 nuScenes token 和已授权路径，只跑 CPU 读帧和变换。原始点标签须是测试数据类返回的 `origin_segment`（项目 0–15，忽略为 -1）。从与本观察相同的初步变换得到 `inverse_25`；单次 5 cm 口径对这组代表点做同样的恒等几何增强、用作者 5 cm test voxelizer 的组映射 `inverse_50`，合成 `inverse_50[inverse_25]`。不要用从原始点直接取整的 5 cm 分组替代。这里单次 5 cm 表示每 5 cm 格只保留一个预测；模式 `test` 的组映射可用于在同一组选择一个预测，其返回的所有分片不用于此项单次比较。完整分片每个 2.5 cm 代表点可获得独立归并结果。
 

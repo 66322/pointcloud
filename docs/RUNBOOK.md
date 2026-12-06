@@ -1,6 +1,6 @@
 # 当前实验执行手册（精简流程）
 
-**2026-12-05 入口** · [交接记录](HANDOFF.md) · [状态和复用矩阵](EXPERIMENT_MATRIX.md#2026-12-05-执行资格与跨批次复用) · [资源和 H800 首步](PROPOSAL_RUNBOOK.md#增量资源与真实首步) · [连续运行与增量接续](CONTINUOUS_CAMPAIGN_RUNBOOK.md#pr-3-增量在自然边界接续)
+**2026-12-05 入口** · [交接记录](HANDOFF.md) · [状态和复用矩阵](EXPERIMENT_MATRIX.md#2026-12-05-执行资格与跨批次复用) · [资源和 H800 首步](PROPOSAL_RUNBOOK.md#增量资源与真实首步) · [连续运行与增量接续](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续)
 
 以下为 2026-11-02 的历史执行说明。 [实验总表](EXPERIMENT_MASTER.md)
 

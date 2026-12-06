@@ -1125,7 +1125,7 @@ python -m scripts.prepare_vino --source "$vino_source" --data-root "$vino_data" 
 
 ## 增量资源与真实首步
 
-部署时由获授权操作者在 `/home/jovyan/zzx/` 下从 [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 选定已审核的完整提交，检出到独立目录。下文 `$lab` 指该独立检出，`$paths` 指它为 DITR 单独准备的本地路径文件，`$phase4` 指原冻结批次，`$maint` 指实际已归档的增量维护 ID。任何带 `--run` 或 `--authorize-maintenance` 的命令以 [自然边界](CONTINUOUS_CAMPAIGN_RUNBOOK.md#pr-3-增量在自然边界接续) 所列条件为准。CPU 下载和文件预检可先做，独立安装和构建产生的文件、缓存及临时文件均位于 `/home/jovyan/zzx/`。
+部署时由获授权操作者在 `/home/jovyan/zzx/` 下从 [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 选定已审核的完整提交，检出到独立目录。下文 `$lab` 指该独立检出，`$paths` 指它为 DITR 单独准备的本地路径文件，`$phase4` 指原冻结批次，`$maint` 指实际已归档的增量维护 ID。任何带 `--run` 或 `--authorize-maintenance` 的命令以 [自然边界](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续) 所列条件为准。CPU 下载和文件预检可先做，独立安装和构建产生的文件、缓存及临时文件均位于 `/home/jovyan/zzx/`。
 
 ### VINO 环境、数据和已核验发布摘要
 
