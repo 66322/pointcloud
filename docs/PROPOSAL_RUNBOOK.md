@@ -913,7 +913,7 @@ bash scripts/start_campaign.sh phase4_correspondence_r01 \
 - DINOv3 本地路径字段为 dinov3_repo、dinov3_commit、dinov3_vitl16_weight。使用官方授权的 ViT-L/16 权重和原始文件名，核对官方代码与许可证。B5 比较输入固定 448×672。
 - LitePT 本地路径字段为 litept_repo、litept_commit。使用官方独立实现，检查 FlashAttention、spconv 及 PointROPE 依赖的兼容性。B8 四组使用统一末端融合、从头训练点分支，DINOv2 预训练子树来自兼容基线权重。LitePT 严格依赖例见[官方源码](https://github.com/prs-eth/LitePT)，DINOv3 权重许可与接口见[官方仓库](https://github.com/facebookresearch/dinov3)。
 - 前一关键帧 LiDAR 和图像实验默认从 data_root/raw/v1.0-trainval/sample.json 读取场景关系，特殊布局使用 paths.local.json 中的 nuscenes_samples。统计历史图像新增覆盖使用既有 view_coverage.py。历史图像模型只读取早于当前 LiDAR 的曝光，使用同场景位姿对齐，无状态配对在 TTA 中不会重复写入。用相同 0、1、3 路保留条件比较历史同样掉线与仅当前掉线。
-- D0 使用 run_diagnostics --task d0_stratified，提供相同 tokens 的融合和纯点云预测目录，按原点索引流式统计。evaluate 的 --injection-stages none、0 至 3、drop0 至 drop3 分别用于同权重对照；--counterfactual 支持中心擦除、纹理移位和投影类别区域干预。语义干预使用 class_erase 或 class_texture，搭配可重复的 --counterfactual-class 指定 nuScenes 训练类 ID。干预在原始图像上先于 TTA，使用逐点标签仅为划定诊断区域。
+- D0 使用 run_diagnostics --task d0_stratified，提供相同 tokens 的融合和纯点云预测目录，按原点索引流式统计。evaluate 的 --injection-stages none、0 至 3、drop0 至 drop3 分别用于 24 帧同权重干预，编号 0/1/2/3 对应从粗到细的 dec3/dec2/dec1/dec0。原视觉池化使用 segment_csr 的 max 归约。--counterfactual 支持中心擦除、纹理移位和投影类别区域干预。语义干预使用 class_erase 或 class_texture，搭配可重复的 --counterfactual-class 指定 nuScenes 训练类 ID。干预在原始图像上先于 TTA，使用逐点标签仅为划定诊断区域。
 
 ### B20 独立校准
 

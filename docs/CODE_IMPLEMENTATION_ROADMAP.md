@@ -1,5 +1,7 @@
 # 实验代码实施路线图
 
+2026-12-06 的实测结果、资源缺口和首批派发顺序见 [连续窗口复盘](../records/experiments/continuous_r01_window/README.md) 与 [优先级计划](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-恢复后的执行顺序)。本页保留机制实现与匹配对照。旧资格与状态按各标题的历史时间解读。
+
 ## r03 研究网络验收与执行
 
 当前以 Draft PR #1 `bb47f391` 为父分支，Draft PR #2 包含 r02 实现和本节验收改动。历史预算和回执继续按原记录解释。真实训练资格使用 [unified_runner.py](../pointcloud_lab/unified_runner.py) 读取 [r02 计划](../configs/training/research_model_r02.json)，从同一队列展开逻辑取得每个方法的有效协议。真实 CUDA 冒烟读一个可指定的 nuScenes 训练样本，实际短训仍为单卡 Batch 6、seed 20261101、两轮。

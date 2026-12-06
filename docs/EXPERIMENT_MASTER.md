@@ -2,26 +2,26 @@
 
 ## 科研阅读入口（按研究问题查实验）
 
-最近已核验：main 8c1da8e；北京时间2026-12-05 15:01:13队列观察、15:06:49指标补充。以下按研究问题组织实际开展的实验，同一任务跨主题引用不重复计数。历史时间线原样保留在下方。
+最近原始回执为 main `ab9f30e`，北京时间 2026-12-06 15:35:59 连续窗口、15:35:51 冻结 Phase 4。以下按问题组织实际研究证据，同一任务跨主题引用不重复计数。 [窗口原始回执](../records/server_uploads/continuous_r01_window/20261206_073559_253797_UTC/progress.json)
 
 | 研究方向 | 做了什么 / 直接对照 | 代表结果（mIoU%，不同协议分账） | 分析与下一步 | 完整记录 |
 |---|---|---|---|---|
-| 基线复现 | DITR；PTv3作者权重及单卡50轮 | DITR82.48；PTv3 10 TTA80.31；自训普通验证78.17 | 作者复评成功；自训10 TTA待回执 | [连续窗口](../records/experiments/continuous_r01_window/README.md)、[DITR](../records/experiments/view_assignment_fullval_20261101_r02/README.md) |
+| 基线复现 | DITR；PTv3 作者权重及单 H800 从零 50 轮 | DITR 82.48；PTv3 官方十 TTA 80.31/80.62；自训训练期 5 cm 验证 78.17 | 完整复现结束；只在确需统一协议参照时考虑同自训权重完整分片 × 单恒等 | [连续窗口](../records/experiments/continuous_r01_window/README.md)、[DITR](../records/experiments/view_assignment_fullval_20261101_r02/README.md) |
 | 多视角融合 | 同权重last/first/mean，微调均值及中心选择 | 同权重82.48/82.55/82.64；历史两轮82.20→82.47；十轮82.58→82.70 | 小幅正向，核查重叠点与计算代价 | [原权重](../records/experiments/view_assignment_fullval_20261101_r02/README.md)、[早期多路线](../records/experiments/multi_route_20261101_r01/README.md)、[Phase4](../records/experiments/phase4_full_20261130_r01/README.md) |
-| 图像特征与取样 | Bilinear、局部均值/注意力、中心权重 | 历史两轮control82.20，bilinear82.36，local_average81.86，local_attention82.21；Phase4 +4px双线性+0.15pp | 未证实额外抗偏移；保留其他视觉增强竞争方案 | [早期多路线](../records/experiments/multi_route_20261101_r01/README.md)、[Phase4](../records/experiments/phase4_full_20261130_r01/README.md) |
+| 图像特征与取样 | 历史取样及新两轮 2× 线性／双路线性对照 | 2× 线性六路 −0.091 pp，固定前视 +0.829 pp；正常边界和小目标变化小 | 先检验实际输入 518、局部高分辨率和 RGB 细节预算；AnchorUp/FreqFusion 本体待资源与 CUDA 资格 | [新窗口](../records/experiments/continuous_r01_window/README.md#36-视觉上采样标尺) · [历史取样](../records/experiments/multi_route_20261101_r01/README.md) |
 | 点云几何与边界 | 随机纯点、B33绝对、相对、B34边界 | 两轮62.99/63.25/62.89/63.04 | Absolute+0.26pp；单种子，B34代价高，待专项分层 | [连续窗口](../records/experiments/continuous_r01_window/README.md) |
 | 跨模态对应 | L2 Center/Offset/Geom/ImgDepth | 两轮77.3772/78.3921/78.7109/78.7564；Offset±3°比Center约+1.39/+1.41pp | Offset保留；Geom额外相对抗扰动未证实；ImgDepth补扰动 | [L2](../records/analyses/phase4_l2_review_20261204.md)、[补充](../records/analyses/phase4_l2_followup_20261204.md) |
 | 模态质量与交互 | Oneway/Asym，暗化、模糊、稀疏等 | clean79.0943→79.2491；五条件差约0.14–0.16pp | 未见明显额外抗退化优势；保留独立门控和质量分解 | [L2](../records/analyses/phase4_l2_review_20261204.md) |
 | 缺图训练 | Control及相机dropout | 十轮uniform：6路82.58→82.03，0路37.27→73.29；历史2轮3路60.79→73.13 | 鲁棒性收益及正常精度代价；匹配纯点比较仍需充分训练 | [Phase4](../records/experiments/phase4_full_20261130_r01/README.md)、[早期缺失](../records/experiments/multi_route_20261101_r01/README.md) |
 | 蒸馏与后备 | Asym/Distill，Prior待 | none67.3632/67.2923；中远距约+1.81pp | 非直接对照，不能归因蒸馏，补Prior | [L2补充](../records/analyses/phase4_l2_followup_20261204.md) |
-| 自主网络 | A随机点骨干+冻结预训练视觉，与两轮纯点参照 | 六路79.43、三路64.53、随机1路42.89、前视39.38；纯点62.99 | 整体+16.44pp，单路严重退化；补A none/B/C及同结构缺图训练 | [连续窗口](../records/experiments/continuous_r01_window/README.md) |
-| 注入层级与传播 | D0同权重层级干预，D2/D3/D4、时序EMA、实例大小 | D0最细级影响大（24帧）；三路EMA+2.22pp，动态代理类误分增1066 | 区分干预和重训；查固定盲区、时序误差、代价 | [Phase4诊断](../records/experiments/phase4_full_20261130_r01/README.md) |
+| 自主网络 | A/B 共用两轮预算，C 传播臂固定前视训练 | A/B 六路 79.43/74.06，前视 39.38/53.06、无图 30.20/49.46，纯点 62.99 | 比较共同训练条件的 A/B/C，先用 C0 血缘、点头辅助监督和同结构相机故障增强核对后备路径 | [A/B、开销与分层](../records/experiments/continuous_r01_window/README.md#34-ab-正常精度纯点路径与输入开销) |
+| 注入层级与传播 | D0 24 帧同权重层级干预；C 多级训练后的局部传播对照 | D0 编号 0 为最粗 `dec3`，与重训比较分账。可靠传播独立训练六路 +0.5116 pp，同权重净正确点 −15,294 | 优先匹配 encoder/decoder 重训与粗细单层干预，传播按受益/伤害、类别、距离及开销检验 | [Phase 4](../records/experiments/phase4_full_20261130_r01/README.md) · [传播](../records/experiments/continuous_r01_window/README.md#35-c-视觉传播的两类比较) |
 | 多数据集与布局 | SemanticKITTI首帧、SemanticSTF 250帧几何覆盖 | 原始点16.18%（SK单帧）、7.91%（STF），不是分割分数 | 输入契约已验证，正式跨库训评待 | [SK](../records/experiments/het_p2_sk_native_frame08_20261201/README.md)、[STF](../records/experiments/het_d1_semanticstf_val_20261201/README.md) |
-| 数值与效率 | CSR旧版首步、视觉路径对照、吞吐 | 旧CSR两臂首步非有限；Control及十视觉诊断完成 | 保留负例与修复血缘，74风险逐项准入；效率与精度分账 | [连续窗口](../records/experiments/continuous_r01_window/README.md)、[风险表](../records/analyses/phase4_invalid_visual_risk_20261203.md) |
+| 数值与效率 | 旧 CSR、五对视觉数值诊断与有效 AMP | 旧 CSR 两项非有限；4 对代表覆盖通过；B23 Attention 两项完成而覆盖不足 | 74 个风险任务以源码与数据为凭逐项审查；训练评测开销和计算访次分账 | [连续窗口](../records/experiments/continuous_r01_window/README.md) · [风险表](../records/analyses/phase4_invalid_visual_risk_20261203.md) |
 
 ### 尚未完成（不计作已验证成果）
 
-Phase4 163/695完成（23训91评49诊断）、526待、2失败、4阻塞，15:01:05+08稳定观察仍暂停。连续窗口27/58完成、2运行、2失败、27待。Phase5尚无启动回执。[冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261205_070105_656114_UTC/progress.json) · [窗口回执](../records/server_uploads/continuous_r01_window/20261205_070113_254149_UTC/progress.json)。
+Phase 4 完成 163/695（23 训、91 评、49 诊断），526 待、2 失败、4 阻塞。连续窗口 56 完成、2 失败。用户报告自动恢复出现导入问题；新控制器待授权启动。Phase 5 常规阶段尚无启动回执。 [冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261206_073551_472107_UTC/progress.json) · [检查点和优先候选](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-恢复后的执行顺序)
 
 [Draft PR3 0d7f779](https://github.com/66322/pointcloud/tree/0d7f77938b5e2880e520d4957b375d52bc5b6e73) r03/r04去重21训98评，VINO6训12评，代码及CPU资格不等于正式H800结果；[开发矩阵](https://github.com/66322/pointcloud/blob/0d7f77938b5e2880e520d4957b375d52bc5b6e73/docs/EXPERIMENT_MATRIX.md)。
 

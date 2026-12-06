@@ -1,5 +1,54 @@
 # 双 H800 连续实验执行
 
+## 2026-12-06 从窗口终态恢复并按科研顺序派发
+
+适用于已终态的 `continuous_r01_window`。原始上传确认 56 完成、2 失败，Phase 4 仍为 163/695 完成、526 待执行。自动恢复报告 `ModuleNotFoundError: scripts.check_visual_risk_queue`。PR #2 的恢复函数在 `hold_frozen_visual_risks` 中导入 checkout 外层的 `scripts`，后续还会读取 Markdown 表。生产冻结快照构建只复制 `pointcloud_lab/` 及明示配置，包快照缺少这两个源码外依赖。回执分别记录窗口 `a08b953`、Phase 4 `5154324`，以及部分工作的运行源码/上游 dirty 状态。实际失败进程的完整 `sys.path` 以服务器原日志为准。本次针对相同快照目录形状独立复现了缺失导入与修复路径。
+
+74 个 ID 现在随 Python 包分发，原 Markdown 仍是科研风险及原因的证据表，回归测试对比两者全部 ID 和任务类型。新控制器负责验证、分批和风险隔离。Phase 4 的训练与评测命令由原 `run/code` 包构造，子任务继续在该目录执行，旧代码快照无需改动。运行前检查冻结队列 695 项定义摘要，现有终态任务不再执行，原队列的失败文件和恢复前状态随新派发归档保留。
+
+### 复制执行
+
+只有获批准后才使用 `--launch`。以下克隆到全新目录，并把新控制器固定到包含本手册的审核提交。首次在现有服务器训练环境激活成功后运行。解释器通过 `command -v python` 固定为当前已验证的环境。下面的 `git rev-parse` 打印实际部署 SHA，应与本次批准的提交核对。
+
+```bash
+set -euo pipefail
+base=/home/jovyan/zzx
+lab="$base/pointcloud_recovery_20261206"
+branch=codex/claude-research-continuation-r03
+test ! -e "$lab"
+git clone --no-checkout https://github.com/66322/pointcloud.git "$lab"
+git -C "$lab" switch --detach "origin/$branch"
+git -C "$lab" rev-parse HEAD
+git -C "$lab" status --short
+cd "$lab"
+conda activate pointcept-torch2.5.0-cu12.4
+export POINTCLOUD_PYTHON="$(command -v python)"
+bash scripts/resume_continuous_review.sh --check first_review 0,1
+frozen=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
+python -B -m scripts.audit_frozen_resources \
+  --progress records/server_uploads/phase4_full_20261130_r01/20261206_073551_472107_UTC/progress.json \
+  --paths "$frozen/paths.json"
+```
+
+预检读取原序列的参数和原始维护释放归档，确认窗口所有节点终态、Phase 5 未派发、旧控制器已退出、GPU 0/1 的目标卡空闲、冻结命令可构造。若仍显示维护未释放或有旧任务，保留现场，按实际记录核验后再批准。预检既可双卡，也可用末参数 `0` 或 `1` 限定单卡派发。
+
+```bash
+cd "$lab"
+bash scripts/resume_continuous_review.sh --launch first_review 0,1
+launch=/home/jovyan/zzx/pointcloud/runs/_launch/continuous_r01_research_review
+tmux -S "$launch/tmux.sock" list-sessions
+tail -n 80 "$launch/console.log"
+python -B -m pointcloud_lab.continuous_campaign \
+  --frozen /home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01 \
+  --out /home/jovyan/zzx/pointcloud/runs/continuous_r01 --status
+```
+
+同一 tmux 会话自动领取第一检查点的 6 训、12 评。未就绪依赖不会挤占 GPU，独立任务在另一个实验失败时仍可运行。到达 `paused_for_review` 时已派子任务自然收尾，保留剩余任务。意外退出时检查旧进程和锁，再用同一 `--launch first_review 0,1` 从已存断点/状态接续。确认首轮证据后要继续累计优先池，只把阶段换为 `priority_pool`。明确批准回到完整既有计划时才使用 `all`，优先池覆盖完后恢复普通待执行顺序，Phase 4 终态才进入原序列已保存的 Phase 5。改优先级要更新独立清单和审批记录，保留工作快照及原任务配置。普通故障只阻塞依赖项，共享环境故障沿用暂停规则。 [检查点与预算](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-恢复后的执行顺序)
+
+若需撤回排序策略，也在自然复盘点进行。在新检出提交只改变排序的清单版本，保留 catalog 和 74 项隔离；先用 `pointcloud_lab.dispatch_priority` 比较两次预览，复盘后显式选择新清单重新启动序列。原运行的旧启动脚本不负责识别本次审查边界。
+
+结果通过本手册后面的原始上传方式收集。针对第一检查点，在独立同步检出运行 `python -B scripts/collect_server_receipts.py --run "$frozen"`，另附 `resources/dispatch_priority.json` 的审核后轻量摘要，核对观察时间和已派发队列。上传目录追加新时间戳，保留窗口终态和原失败两项。提交只包括经审查的轻量记录。
+
 使用独立检出启动一次。现有 `campaign` 在每个阶段内按单任务依赖派发，物理 GPU 0、1 各运行一个任务。阶段之间沿用项目共用锁、设备锁和 Phase 4 原控制器恢复入口。
 
 | 阶段 | 自动执行 |

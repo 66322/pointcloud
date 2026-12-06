@@ -17,7 +17,7 @@
 
 ## 当前安排
 
-第一波继续按冻结的 Batch 6 和单种子 20261101 运行，正式验证使用完整 6,019 帧。最新仓库回执与逐项分析见下方批次报告。下一批先准备有效池化首步和独立纯点对照，Batch Size 专项等第一波自然结束。融合位置、图像特征、时序、蒸馏与跨库候选按匹配证据调整顺序。 [阶段结果](records/experiments/phase4_full_20261130_r01/README.md) · [正确性审查](records/analyses/phase4_code_review_20261130.md#2026-12-03-源码复核与修复)
+第一轮项目实验使用 Batch 6 和单种子 20261101，正式验证使用完整 6,019 帧。官方 PTv3 单卡硬件适配复现已完成。连续维护窗口完成 56 项、失败 2 项，下一检查点在批准后优先并行补 L2 Control 和真实图像输入 518，再交叉推进点云几何与融合位置。 [回执分析](records/experiments/continuous_r01_window/README.md) · [优先级](docs/NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-恢复后的执行顺序) · [恢复运行](docs/CONTINUOUS_CAMPAIGN_RUNBOOK.md#2026-12-06-从窗口终态恢复并按科研顺序派发)
 
 | 已有观察 | 可比较的数值 |
 |---|---:|
