@@ -930,6 +930,8 @@ def run(args, suite):
                                 for job in jobs]
         print(json.dumps(preview, ensure_ascii=False, indent=2))
         return
+    if suite.get("requires_review_grant") and grant is None:
+        raise ValueError("This research suite requires a review grant with real first-update qualification")
     campaign.validate_server_output(output)
     if args.resume:
         if args.method or args.group or args.after or args.retention_review:

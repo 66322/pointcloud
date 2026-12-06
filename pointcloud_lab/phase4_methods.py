@@ -115,7 +115,9 @@ AUTONOMOUS_C = ("autonomy_c", "autonomy_c_aux", "autonomy_c_protected", "autonom
                 "autonomy_c_missing_aux", "autonomy_c_missing_balanced", *AUTONOMOUS_PMM, *AUTONOMOUS_PROPAGATION)
 AUTONOMOUS_POINT = ("autonomy_lite_only", "autonomy_lite_xyz", "autonomy_lite_ring_id")
 AUTONOMOUS_LITE = ("autonomy_late_lite", "autonomy_c_fast", *AUTONOMOUS_POINT)
-AUTONOMOUS_FUSED = (*AUTONOMOUS_B, *AUTONOMOUS_C, *AUTONOMOUS_QUERY, "autonomy_a_fresh")
+AUTONOMOUS_REGION = ("autonomy_region_semantic", "autonomy_region_point", "autonomy_region_mean",
+                     "autonomy_region_affinity", "autonomy_region_affinity_aux")
+AUTONOMOUS_FUSED = (*AUTONOMOUS_B, *AUTONOMOUS_C, *AUTONOMOUS_QUERY, *AUTONOMOUS_REGION, "autonomy_a_fresh")
 AUTONOMOUS_METHODS = (*AUTONOMOUS_FUSED, *AUTONOMOUS_POINT, "autonomy_a_sync")
 CAMERA_LAYOUT_METHODS = frozenset(AUTONOMOUS_FUSED) - {"autonomy_a_fresh"}
 LIDAR_DISTILL_METHODS = frozenset({"het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp"})
@@ -188,6 +190,10 @@ DIRECT_CONTROLS = {
     "autonomy_c_pmm": "autonomy_c_pmm_zero",
     "autonomy_c_prop_fixed": "autonomy_c_prop_off",
     "autonomy_c_prop_reliable": "autonomy_c_prop_fixed",
+    "autonomy_region_point": "autonomy_region_semantic",
+    "autonomy_region_mean": "autonomy_region_point",
+    "autonomy_region_affinity": "autonomy_region_mean",
+    "autonomy_region_affinity_aux": "autonomy_region_affinity",
     **dict.fromkeys(PURE_DETAIL_METHODS, "b9_fresh_lidar"),
     "b27_cross_ptv3_dinov2": "b8_cross_ptv3_dinov2",
     "b27_cross_litept_dinov2": "b8_cross_litept_dinov2",

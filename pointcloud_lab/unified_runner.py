@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .phase4_methods import INCIDENCE_METHODS, LIDAR_DISTILL_METHODS, AUTONOMOUS_C, BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
-from .phase4_methods import AUTONOMOUS_PMM, AUTONOMOUS_PROPAGATION, PURE_DETAIL_METHODS
+from .phase4_methods import AUTONOMOUS_PMM, AUTONOMOUS_PROPAGATION, AUTONOMOUS_REGION, PURE_DETAIL_METHODS
 from .point_lineage import C0_METHODS, validate_c0
 
 
@@ -33,6 +33,8 @@ VIEW_SMOKE_TARGETS = {
     "p_state_uniform": ".lab_state_token.", "p_state_reason": ".lab_state_token.",
     "p_state_pool": ".lab_state_token.", "b25_route_dense": ".proj_image_feat.",
     "b25_route_fixed": ".proj_image_feat.", "b25_route_support": ".proj_image_feat.",
+    **dict.fromkeys(AUTONOMOUS_REGION, "lab_phase4.detail"),
+    "autonomy_region_semantic": "lab_phase4.semantic",
 }
 
 
@@ -741,7 +743,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         if view_matrix and not amp:
             raise RuntimeError("View qualification requires AMP enabled in the DITR config")
         scaler = torch.amp.GradScaler("cuda") if amp else None
-        mechanism = method if method in PURE_DETAIL_METHODS | set(AUTONOMOUS_PMM) else None
+        mechanism = method if method in (*PURE_DETAIL_METHODS, *AUTONOMOUS_PMM, *AUTONOMOUS_REGION) else None
         resumable = view_matrix or fresh_point or read_json(protocol_file).get("schema") == "phase4_suite_v1"
         if resumable:
             # Two verified optimizer steps in a small schedule with space to resume.
@@ -754,6 +756,14 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
                                steps=3 if method in PAST_IMAGE_METHODS else 1,
                                require_point_update=resumable, mechanism=mechanism,
                                parameter_target=VIEW_SMOKE_TARGETS.get(method))
+        if method in AUTONOMOUS_REGION[2:]:
+            measured = result.get("mechanism", {})
+            required = ("region_fine_points", "region_coarse_points")
+            if method == "autonomy_region_affinity_aux":
+                required += ("region_supervised_points",)
+            if not all(measured.get(key, 0) > 0 for key in required):
+                raise RuntimeError("Region smoke needs observations at both scales and auxiliary labels when enabled; "
+                                   "select --frame-index")
         if neighbor_steps:
             result["neighbor_parity"] = verify_neighbor_backends(model, batch, policy, neighbor_steps, amp=amp)
         state = Path(tmp) / "real.pth"

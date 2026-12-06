@@ -199,6 +199,7 @@ def qualified(manifest, method, grant, protocol_sha=None):
         if not summary.is_relative_to((PROJECT / "runs").resolve()):
             return False
         row, digest = payload(summary)
+        from .phase4_methods import AUTONOMOUS_REGION
         from .unified_runner import VIEW_SMOKE_TARGETS
 
         if method in VIEW_SMOKE_TARGETS:
@@ -209,6 +210,14 @@ def qualified(manifest, method, grant, protocol_sha=None):
                     or min(views["clean"]["available_projected_points"],
                            views["only_front"]["available_projected_points"]) <= 0
                     or views["none"]["available_projected_points"] != 0):
+                return False
+        if method in AUTONOMOUS_REGION:
+            if "H800" not in row.get("cuda_device", ""):
+                return False
+            keys = ("region_fine_points", "region_coarse_points") if method in AUTONOMOUS_REGION[2:] else ()
+            if method == "autonomy_region_affinity_aux":
+                keys += ("region_supervised_points",)
+            if not all(row.get("mechanism", {}).get(key, 0) > 0 for key in keys):
                 return False
         return (digest == record.get("summary_sha256")
                 and read_json(summary.parent / "status.json")["status"] == "completed"
@@ -278,7 +287,7 @@ def hold_unqualified(jobs, manifest, grant, out=None, lock_fds=()):
             continue
         probes = grant.get("first_updates", {})
         required = (job["id"] in probes or method in EXTERNAL_METHODS
-                    or method.startswith(("p_", "b12_", "b13_", "b14_", "b23_", "b25_route_")))
+                    or method.startswith(("p_", "b12_", "b13_", "b14_", "b23_", "b25_route_", "autonomy_region_")))
         if not required:
             continue
         protocol_sha = sha256(out / (job["phase"] + "_protocol.json")) if out and job.get("phase") else None
