@@ -1304,6 +1304,20 @@ rgb=(--arm rgb --rgb-weights "$weights/dinov2s14.safetensors"
   --maintenance-run "$phase4" --maintenance-id "$maint" --authorize-maintenance
 ```
 
+项目 VINO 端到端对照使用同一 2304 维 Volt-B 架构、同一 stage1 或 stage2 权重、输入和两轮 Batch 6 协议，仅切换 `--backbone-mode frozen|finetune`。DINO 继续冻结。首步需见 Volt 第 1/12 层 QKV、语义头及 RGB 臂投影头实际更新，检查完整、仅前、全缺图和严格重载。项目此臂使用同一项目优化器，仍与作者原生端到端配置分开记录。只有同一 checkout、输入摘要和实验臂下通过 Batch 6 H800 首步，才可用 `--qualification` 放行未来正式微调。 [固定 Volt 实现](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/pointcept/models/volt/volt_base.py) · [作者端到端配置](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/configs/nuscenes/semseg-vino-ft.py)
+
+```bash
+# 沿用上方的独立解释器和 common/rgb 数组。仅在前批终态且本操作获批后使用 --run。
+qual="$base/runs/vino_stage1_rgb_finetune_first_01"
+"$vino_python" -B -m scripts.vino_online "${common[@]}" "${rgb[@]}" \
+  --backbone-mode finetune --smoke-frames 6 --frame-index 0 --out "$qual"
+"$vino_python" -B -m scripts.vino_online "${common[@]}" "${rgb[@]}" \
+  --backbone-mode finetune --smoke-frames 6 --frame-index 0 --out "$qual" --after "$prior" --run
+"$vino_python" -B -m scripts.vino_online "${common[@]}" "${rgb[@]}" \
+  --backbone-mode finetune --qualification "$qual" --out "$base/runs/vino_stage1_rgb_finetune_01" \
+  --after "$qual" --run
+```
+
 最新回执显示既有 L2 训练合格且保有真实权重时，保留原分数，并按需要用同权重补缺失条件和 `scene_confusions.json`。核对 `p_asym`、`p_center`、`p_offset` 的实际执行源码与 checkpoint 身份，现有自动复用要求相同运行源码或已有审查过的等价快照。创建新批次后核对 `reuse.json`，没有通过时合并计划会拒绝发起重复训练。只有明确证实需要重新采集训练证据时，才另生成带 `--permit-parent-training <方法>` 的独立计划。若只是评测条件或场景边车变化，独立保留新结果，比较时确认同场景、同点序、同标签和同 TTA。 [配对矩阵](EXPERIMENT_MATRIX.md#2026-12-05-执行资格与跨批次复用)
 
 同权补评可用登记的生产评测器。下例以 L2 Center 的 sparse 为例，`$trained` 指完成的训练目录，`$tokens` 指原配对的完整 token 列表，`$reeval` 使用新目录。脚本拿到单卡维护许可后运行，外层与子进程共用已验证的锁；结果在 `$reeval/evaluation`。为两个配对臂采用相同的评测器和显式参数。

@@ -25,9 +25,11 @@ CORE-IMAGE（视觉表达）、CORE-POINT（三维表达）、CORE-ALIGN（二�
 
 ### 尚未完成（不计作已验证成果）
 
-Phase 4 完成 163/695（23 训、91 评、49 诊断），526 待、2 失败、4 阻塞。连续窗口 56 完成、2 失败。用户报告自动恢复出现导入问题；新控制器待授权启动。Phase 5 常规阶段尚无启动回执。 [冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261206_073551_472107_UTC/progress.json) · [检查点和优先候选](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-恢复后的执行顺序)
+Phase 4 完成 163/695（23 训、91 评、49 诊断），526 待、2 失败、4 阻塞。连续窗口 56 完成、2 失败。按用户实时回传，优先池 105 项由独立恢复控制器执行。Phase 5 常规阶段尚无启动回执。 [冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261206_073551_472107_UTC/progress.json) · [检查点和优先候选](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-恢复后的执行顺序)
 
 [Draft PR3 0d7f779](https://github.com/66322/pointcloud/tree/0d7f77938b5e2880e520d4957b375d52bc5b6e73) r03/r04去重21训98评，VINO6训12评，代码及CPU资格不等于正式H800结果；[开发矩阵](https://github.com/66322/pointcloud/blob/0d7f77938b5e2880e520d4957b375d52bc5b6e73/docs/EXPERIMENT_MATRIX.md)。
+
+已登记 AB 合并去重，八个历史训练父臂需复用，只在原优先池自然停点和获批后接续。区域对应与 VINO 同构微调已通过本地接口检查，分别待真帧首步与正式结果。 [执行矩阵](EXPERIMENT_MATRIX.md#区域对应与项目-vino-微调) · [AB 准入](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续)
 
 ### 更新规则
 

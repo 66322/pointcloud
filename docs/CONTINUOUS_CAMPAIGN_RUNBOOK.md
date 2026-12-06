@@ -165,11 +165,11 @@ flowchart TD
 
 ### 只读预检与创建授权草案
 
-从 [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 取已经审阅的完整提交。若此版本还没有独立检出，先用下面的命令。这一步写入新 worktree，不操作原恢复检出、原训练目录或 GPU。已有同版本干净检出时沿用 `lab`。
+AB 采用 Draft PR #3 的 `e319c72` 工作树，后续区域融合使用独立源码版本和授权。固定 AB 提交使原方法实现的运行指纹可核验。这一步只准备独立检出。已有同版本干净检出时沿用 `lab`。 [Draft PR #3](https://github.com/66322/pointcloud/pull/3)
 
 ```bash
 base=/home/jovyan/zzx/pointcloud
-sha='<已审阅的完整 PR #3 提交>'
+sha='e319c72702314deb85456292951809f3150dfbdb'
 lab="$base/workspace/worktrees/core-review-${sha:0:12}"
 mkdir -p "$base/workspace/worktrees"
 test ! -e "$lab"
@@ -181,7 +181,7 @@ test -z "$(git -C "$lab" status --porcelain)"
 conda activate pointcept-torch2.5.0-cu12.4
 ```
 
-随后执行计划预览。解释器为现有环境的已验证副本或现有只读使用环境。`core_pool a` 只展开真实配置，无服务器数据、下载或 GPU。创建计划、复制注册表和授予文件只写入新 `workspace/resources/research-plans/`。`--qualify` 以实际训练任务 ID 加帧索引登记一项独立 H800 首步，可重复指定。高风险或外部资源方法只在同身份的已有首步可验证，或本次授权的对应首步通过后进入训练。训练父节点先检查历史匹配与保留权重，未通过的必复用父臂保持阻塞。
+随后执行 AB 计划预览。使用此处所登记的 AB 工程提交和已验证的 DITR 解释器。预览显示资源缺件、完整期望节点和可核对的条件匹配控制；历史权重与正式 CUDA 资格在真实路径上依次核验。无 `--paths` 时只展开静态配置。带 `--paths` 时读取资源注册和路径元数据，缺件与连带控制分别报告。创建计划、复制注册表和授予文件只写入新 `workspace/resources/research-plans/`。`--qualify` 以实际训练任务 ID 加帧索引登记一项独立 H800 首步，可重复指定。高风险或外部资源方法只在同身份的已有首步可验证，或本次授权的对应首步通过后进入训练。训练父节点先检查训练协议、源码快照、权重与完整有效更新；评测复用再核条件、TTA、原点和场景边车。自然停点的 Phase 4 回执经队列摘要验证后也可供复用。八个必复用父臂若核验失败，连带候选停在对应分支，其他就绪分支可派发。
 
 ```bash
 base=/home/jovyan/zzx/pointcloud
@@ -190,23 +190,23 @@ seq="$base/runs/continuous_r01"
 cd "$lab"
 py="$(command -v python)"
 "$py" -B -m pointcloud_lab.continuous_campaign --frozen "$frozen" --out "$seq" --status
-"$py" -B -m pointcloud_lab.core_pool a
+"$py" -B -m pointcloud_lab.core_pool ab
 
 home="$base/workspace/resources/research-plans"
 stamp="$(date -u +%Y%m%d_%H%M%S)"
 mkdir -p "$home"
-plan="$home/core_a_$stamp.json"
-selection="$home/core_a_$stamp.selection.json"
-paths="$home/core_a_$stamp.paths.json"
-grant="$home/core_a_$stamp.grant.json"
-out="$base/runs/core_a_$stamp"
+plan="$home/core_ab_$stamp.json"
+selection="$home/core_ab_$stamp.selection.json"
+paths="$home/core_ab_$stamp.paths.json"
+grant="$home/core_ab_$stamp.grant.json"
+out="$base/runs/core_ab_$stamp"
 cp -- "$frozen/paths.json" "$paths"
-"$py" -B -m pointcloud_lab.core_pool a --plan "$plan" --selection "$selection"
+"$py" -B -m pointcloud_lab.core_pool ab --paths "$paths" --plan "$plan" --selection "$selection"
 "$py" -B -m pointcloud_lab.review_handoff prepare --grant "$grant" --plan "$plan" \
   --paths "$paths" --out "$out" --selection "$selection"
 ```
 
-草案打印确切 SHA-256、节点数及尚未展开条件。用 `cat "$grant"` 审阅 `whitelist`、`first_updates`、路径和 checkout 身份。用户对具体摘要授权后才执行下列命令。若要在同一次授权中订入代表性首步，创建新的草案文件，并在 prepare 加如 `--qualify STAGE2-IMG-02__autonomy_geometric_query_train=0`。已经同协议复用或缺少资源的节点不会执行额外首步。资源扩展用 `core_pool b` 或合并去重的 `ab`；安装、权重和数据应在授权前准备。原生 VINO 保持独立解释器，可在已审核的增量整体终态后使用其现有 `--after "$out"` 入口另行批准。
+草案打印确切 SHA-256、节点数及尚未展开条件。用 `cat "$grant"` 审阅 `whitelist`、`first_updates`、路径和 checkout 身份。用户对具体摘要授权后才执行下列命令。若要在同一次授权中订入代表性首步，创建新的草案文件，并在 prepare 加如 `--qualify STAGE2-IMG-02__autonomy_geometric_query_train=0`。已经同协议复用或缺少资源的节点不会执行额外首步。AB 首次采用合并去重白名单，共 33 个训练节点和 55 个评测节点，包括可复用节点。先按资产盘点填写未来批次的注册表，保留已完成权重并只给缺真实资格的新臂登记首步。原生 VINO 保持独立解释器，可在已审核的增量整体终态后使用其现有 `--after "$out"` 入口另行批准。
 
 ### 一次批准后等待、恢复与交还
 
@@ -231,6 +231,24 @@ tail -n 60 "$launch/console.log"
 "$py" -B -m pointcloud_lab.review_handoff resume --grant "$grant" --authorize "$approved"
 "$py" -B -m pointcloud_lab.review_handoff release --grant "$grant" --authorize "$approved"
 "$py" -B -m pointcloud_lab.review_handoff status --grant "$grant"
+```
+
+### 独立区域融合首步
+
+AB 仍以本节登记的工程提交派发。区域套件在包含 `research_region_fusion.json` 的干净检出预览；正式使用自己的授权摘要、选帧和输出目录。只有原序列仍在合法自然停点并完成上一批锁交接时，才可按上述 watch / resume / release 流程使用。`--qualify` 可用每臂实际具备前视、其他视角、同帧双尺度支持的帧索引；每个待训练臂须有同身份的合格首步，直接对照先通过。样本不足时相应分支保持阻塞，检查 `qualification/<任务>/summary.json` 或失败日志。
+
+```bash
+region_plan="$PWD/configs/training/research_region_fusion.json"
+"$py" -B -m pointcloud_lab.campaign --plan "$region_plan" --group CORE-REGION-FUSION \
+  --paths "$paths" --preview --preview-details
+
+# 已审核帧索引示例，填写实际索引后只生成授权草案。
+probe=()
+for arm in semantic point mean affinity affinity_aux; do
+  probe+=(--qualify "CORE-REGION-FUSION__autonomy_region_${arm}_train=$frame")
+done
+"$py" -B -m pointcloud_lab.review_handoff prepare --grant "$region_grant" --plan "$region_plan" \
+  --paths "$paths" --out "$region_out" --group CORE-REGION-FUSION "${probe[@]}"
 ```
 
 ## PR #3 既有维护窗口接续（备选）

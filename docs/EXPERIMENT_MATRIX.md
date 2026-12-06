@@ -1,5 +1,16 @@
 # 完整路线与实际执行矩阵
 
+## 区域对应与项目 VINO 微调
+
+| 实验 | 直接对照 | 此次实现范围与状态 |
+| --- | --- | --- |
+| 区域语义基准 → 局部细节 | `autonomy_region_semantic` → `autonomy_region_point` | 独立视觉路径使用冻结 DINO token。3×3 有效邻域残差提供局部细节，保持输入分辨率和原投影布局。 |
+| 区域支持 → 特征亲和 | `point` → `mean` → `affinity` | 同一帧内对 0.4/1.2 m 区域的其他直接可见点做均值，继而按点特征对中心、细区与粗区视觉语义加权。保持 PTv3 采样格与原盲点纯点路径。区域候选继续依赖原投影获得观测。 |
+| 独立视觉辅助监督 | `affinity` → `affinity_aux` | 共享视觉语义头，用实际可见投影点的三维语义标签监督融合前视觉表征。评估独立视觉监督，使用稀疏点标签。 |
+| VINO 项目微调 | 各自相同 stage1/2 初始化及 point/RGB 结构的 frozen → finetune | 同一 Volt-B 末三层 2304 维结构及项目两轮协议，解冻点骨干。RGB 臂 DINO 保持冻结。已接通实际梯度、显存、三视野与严格重载检查，等待独立 H800。 |
+
+区域套件共 5 训、15 评，固定两个 epoch、Batch 6、seed 20261101、`clean/only_front/none`、完整 6,019 帧单恒等评测，登记场景、可见覆盖和小实例统计。与 B2/B32 多层视觉、r04 原像素查询、B27/B30/C 向盲点传递和 Autonomy A/B/C 已有编码器/解码器注入方案各用原实现比较。区域套件的机制报告先看可见点，按相同条件和统计口径配对读结果。新套件和 VINO 微调独立于本轮 AB。 [区域配置](../configs/training/research_region_fusion.json) · [运行入口](CONTINUOUS_CAMPAIGN_RUNBOOK.md#独立区域融合首步) · [VINO 准入](PROPOSAL_RUNBOOK.md#增量资源与真实首步)
+
 ## 四个核心方向的科研投入
 
 以下是 GitHub 15:35 原始回执的 695 节点冻结 Phase 4 与 58 节点连续窗口，合计 753 个原运行节点。训练、正式评测及现场诊断分开计数。累计 GPU 小时是有起止时间的非 CPU 任务墙钟之和，包含官方 50 轮，无完整遥测时不能拿来推断设备利用率。状态栏与 16:32 的用户回传独立；当时 CORE-IMAGE 和 CORE-ALIGN 各有一项正在训练。74 项风险在原始回执列 pending，审计层仍单列资格保留。 [逐节点映射](../records/analyses/core_research_catalog_20261206.csv)
