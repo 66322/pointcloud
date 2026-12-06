@@ -1,0 +1,53 @@
+{
+  "artifacts": {
+    "provenance.json": {
+      "arm": "train",
+      "commit": "f3dc35db13adb6048b048129662fa664f107e7d9",
+      "config": "<project_root>/pointcloud_ptv3_official/_weights/nuscenes/config.py",
+      "data": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+      "physical_gpu": "0",
+      "root": "<project_root>/pointcloud_ptv3_official",
+      "weight": "<project_root>/pointcloud_ptv3_official/_weights/nuscenes/model_best.pth"
+    },
+    "status.json": {
+      "ended_at": "2026-12-05T03:09:21.752789+00:00",
+      "started_at": "2026-12-04T08:41:30.994949+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "best_weight": "<project_root>/pointcloud/runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth",
+      "best_weight_sha256": "48a47d123a78c488f9e3767113b078e3bd7b8845e2cd4d9d9d36f3a7254e7400",
+      "epochs": 50,
+      "optimizer_updates": 117155
+    }
+  },
+  "camera_count": null,
+  "condition": "official_val_tta10",
+  "dependencies": [
+    "PTV3-OFFICIAL-NUSCENES__probe"
+  ],
+  "ended_at": "2026-12-05T03:09:23.285390+00:00",
+  "exit_code": 0,
+  "groups": [],
+  "het_model": null,
+  "id": "PTV3-OFFICIAL-NUSCENES__train",
+  "kind": "train",
+  "method": "native_ptv3_train",
+  "omitted": {},
+  "phase": "PTV3-OFFICIAL-NUSCENES",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-04T08:41:30.891172+00:00",
+        "gpu": "0",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "official_num_workers": 16,
+    "settings": {}
+  },
+  "run_id": "continuous_r01_window",
+  "started_at": "2026-12-04T08:41:30.893541+00:00",
+  "status": "completed"
+}
