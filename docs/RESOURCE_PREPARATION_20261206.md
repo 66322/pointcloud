@@ -19,7 +19,7 @@ B8 权重固定复查清单。Sonata 使用 `facebook/sonata`，按模型库许�
 | Preset | 发布修订 / 文件 | SHA-256 |
 | --- | --- | --- |
 | `sonata_small` | `facebook/sonata@df99897472c09f91ba9288da0a034aacffc0b010` / `sonata_small.pth` | `ee5dae277dde1d164499579a6b17d0bd38df4e4286b0f1ba21a82f8cc14270d1` |
-| `concerto_base_origin` | `Pointcept/Concerto@efc130718a564eba0ce4899318f3c20b19d9c752` / `concerto_base_origin.pth` | `734ec9cfa7924e9d268c4af697e39dcd22469aa64205b448a9d79634e78c2a89` |
+| `concerto_origin` | `Pointcept/Concerto@efc130718a564eba0ce4899318f3c20b19d9c752` / `concerto_base_origin.pth` | `734ec9cfa7924e9d268c4af697e39dcd22469aa64205b448a9d79634e78c2a89` |
 | `utonia_tiny` | `Pointcept/Utonia@9457f025e36c7001ee962a542f0d27a5b600e1e7` / `utonia_tiny.pth` | `e49a1944403d4ec3df459537fb7d5b132326736d0ebdb7c5a74868f3fa50d137` |
 
 Volt 发布修订 `KadirYilmaz/Volt@89bd38832843a99c18b37a7c6a4d20183809a645`。以下是包含分割权重的作者实验产物，按对应的作者配置严格加载。先核已有缓存，按需要只准备一份。 [作者发布元数据](https://huggingface.co/api/models/KadirYilmaz/Volt/revision/89bd38832843a99c18b37a7c6a4d20183809a645?blobs=true)
