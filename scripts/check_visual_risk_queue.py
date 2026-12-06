@@ -3,23 +3,14 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
-import re
 
 from pointcloud_lab.campaign import DONE, TERMINAL, dependency_state
 from pointcloud_lab.common import read_json
-
-
-ROOT = Path(__file__).resolve().parents[1]
-REGISTRY = ROOT / "records/analyses/phase4_invalid_visual_risk_20261203.md"
-ENTRY = re.compile(r"^\| `([A-Za-z0-9_-]+)` \| (train|eval) \|", re.MULTILINE)
+from pointcloud_lab.visual_risk_registry import RISK_TASKS, verify_risk_jobs
 
 
 def risk_ids():
-    rows = ENTRY.findall(REGISTRY.read_text(encoding="utf-8"))
-    result = dict(rows)
-    if len(result) != len(rows) or Counter(result.values()) != {"train": 28, "eval": 46}:
-        raise ValueError("The registered 74-task risk table has changed")
-    return result
+    return dict(RISK_TASKS)
 
 
 def receipt_path(terminal, evidence, run_id, job_id):
@@ -56,16 +47,9 @@ def inspect(queue, *, receipt=None):
     progress = snapshot.get("schema") in {"server_receipt_v1", "server_receipt_v2"}
     run_id = snapshot["run_id"] if progress else queue.parent.name
     jobs = snapshot["jobs"]
-    by_id = {job["id"]: job for job in jobs}
-    registry = risk_ids()
-    if len(by_id) != len(jobs):
-        raise ValueError("Duplicate queue job IDs")
-    missing = registry.keys() - by_id.keys()
-    if missing:
-        raise ValueError(f"Queue is missing {len(missing)} registered risk tasks")
+    by_id = verify_risk_jobs(jobs)
+    registry = RISK_TASKS
     selected = [job for job in jobs if job["id"] in registry]
-    if any(job["kind"] != registry[job["id"]] for job in selected):
-        raise ValueError("Queue task kind disagrees with the risk registry")
     if any((missing_deps := set(job["dependencies"]) - by_id.keys()) for job in selected):
         raise ValueError(f"Missing risk task dependencies: {sorted(missing_deps)}")
     statuses = TERMINAL | {"pending", "running", "paused"}

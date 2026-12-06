@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -102,7 +103,9 @@ def verify_released_increment(frozen, out, original_id, increment_id, marker):
 
 def drive(args, frozen, out):
     window_run, phase5_run = stage_runs(out)
-    window, window_groups, phase5, phase5_groups = plans()
+    priority_file = getattr(args, "priority_file", None)
+    review_stage = getattr(args, "review_stage", None)
+    gpus = getattr(args, "gpus", "0,1")
     auth = ["--maintenance-run", str(frozen), "--maintenance-id", args.maintenance_id,
             "--authorize-maintenance"]
     identity = {"frozen": str(frozen), "maintenance_id": args.maintenance_id,
@@ -113,6 +116,9 @@ def drive(args, frozen, out):
             if read_json(identity_file) != identity:
                 raise ValueError("Restart the sequence with the original frozen run, inputs and authorization")
         else:
+            if priority_file:
+                raise RuntimeError("Priority-based recovery only resumes an already recorded continuous sequence")
+            window, window_groups, phase5, phase5_groups = plans()
             write_json(out / "window_plan.json", window)
             write_json(out / "phase5_plan.json", phase5)
             write_json(out / "stage_groups.json", {"window": window_groups, "phase5": phase5_groups})
@@ -123,9 +129,19 @@ def drive(args, frozen, out):
             print(f"START {stage}: {run}", flush=True)
             campaign.atomic_json(out / "sequence.json", {"stage": stage, "run": str(run), "at": timestamp()})
             command = [sys.executable, "-u", "-m", "pointcloud_lab.campaign", "--continuous", "--out", str(run)]
-            subprocess.run([*command, *extras], cwd=campaign.ROOT, pass_fds=(lock.fileno(),), check=True)
+            env = dict(os.environ)
+            env.pop("PYTHONPATH", None)
+            subprocess.run([*command, *extras, "--gpus", gpus], cwd=campaign.ROOT, env=env,
+                           pass_fds=(lock.fileno(),), check=True)
+            state = queue_status(run)["state"]
+            if stage == "frozen_phase4" and review_stage and state == "paused_for_review":
+                campaign.atomic_json(out / "sequence.json", {"stage": stage, "run": str(run),
+                                                            "review_stage": review_stage,
+                                                            "status": state, "at": timestamp()})
+                return False
             if not terminal(run):
-                raise RuntimeError(f"{stage} stopped before terminal status: {queue_status(run)['state']}")
+                raise RuntimeError(f"{stage} stopped before terminal status: {state}")
+            return True
 
         increment_id = getattr(args, "resume_after_maintenance_id", None)
         if increment_id and not terminal(frozen):
@@ -133,6 +149,12 @@ def drive(args, frozen, out):
                 raise RuntimeError("An incremental Phase 4 resume requires the original window to be terminal")
             verify_released_increment(frozen, out, args.maintenance_id, increment_id, maintenance.read_marker(frozen))
 
+        if priority_file:
+            if not terminal(window_run):
+                raise RuntimeError("Priority-based recovery requires the original window to be terminal")
+            from .dispatch_priority import build_scope
+
+            build_scope(read_json(priority_file), read_json(frozen / "queue.json")["jobs"], review_stage)
         if not terminal(window_run):
             if (window_run / "queue.json").is_file():
                 extras = ["--resume", *auth]
@@ -153,7 +175,11 @@ def drive(args, frozen, out):
                 verify_released_increment(frozen, out, args.maintenance_id, increment_id, record)
             elif record.get("status") != "released":
                 maintenance.release_dispatch(frozen, args.maintenance_id)
-            launch(frozen, "frozen_phase4", ["--resume", "--hold-unqualified-visual"])
+            extras = ["--resume", "--hold-unqualified-visual"]
+            if priority_file:
+                extras += ["--priority-file", str(priority_file.resolve()), "--review-stage", review_stage]
+            if not launch(frozen, "frozen_phase4", extras):
+                return
 
         if not terminal(phase5_run):
             if (phase5_run / "queue.json").is_file():
@@ -177,12 +203,17 @@ def main():
     parser.add_argument("--official-ptv3", type=Path)
     parser.add_argument("--maintenance-id")
     parser.add_argument("--authorize-window-and-release", action="store_true")
+    parser.add_argument("--priority-file", type=Path)
+    parser.add_argument("--review-stage")
+    parser.add_argument("--gpus", choices=("0", "1", "0,1"), default="0,1")
     parser.add_argument("--resume-after-maintenance-id",
                         help="Resume a recorded Phase 4 stage after the operator releases a separate maintenance ID")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--status", action="store_true")
     mode.add_argument("--preview", action="store_true")
     args = parser.parse_args()
+    if bool(args.priority_file) != bool(args.review_stage) or (args.priority_file and (args.status or args.preview)):
+        parser.error("Priority-based recovery requires both a priority file and an explicit review stage")
     frozen, out = args.frozen.resolve(), args.out.resolve()
     if args.status:
         window_run, phase5_run = stage_runs(out)
@@ -190,7 +221,8 @@ def main():
         payload = {"sequence": campaign.optional_json(out / "sequence.json"),
                    "maintenance": {key: marker.get(key) for key in ("id", "status", "queue_sha256")},
                    "phase4": queue_status(frozen), "window": queue_status(window_run),
-                   "phase5": queue_status(phase5_run)}
+                   "phase5": queue_status(phase5_run),
+                   "phase4_priority": campaign.optional_json(frozen / "resources/dispatch_priority.json")}
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     elif args.preview:
         window, window_groups, phase5, phase5_groups = plans()

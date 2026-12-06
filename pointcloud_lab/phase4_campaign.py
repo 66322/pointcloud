@@ -530,7 +530,8 @@ def same_runtime_snapshot(output, prior):
     management = {"campaign.py", "phase4_campaign.py", "proposal_queue.py", "diagnostic_campaign.py",
                   "queue_resources.py", "throughput.py", "resource_monitor.py",
                   "artifact_cleanup.py", "export_record.py", "proposal_record.py", "prepare_point_probe.py",
-                  "research_window.py", "continuous_campaign.py", "official_ptv3.py"}
+                  "research_window.py", "continuous_campaign.py", "official_ptv3.py",
+                  "dispatch_priority.py", "visual_risk_registry.py"}
 
     def sources(run):
         directory = run / "code"
@@ -809,15 +810,15 @@ def continuous_diagnostics(jobs):
 
 
 def hold_frozen_visual_risks(output, jobs):
-    from scripts.check_visual_risk_queue import risk_ids
+    from .visual_risk_registry import RISK_TASKS, verify_risk_jobs
 
     if output.name != "phase4_full_20261130_r01":
         raise ValueError("The visual risk registry only applies to the registered frozen Phase 4 run")
-    registry = risk_ids()
-    if not registry.keys() <= {job["id"] for job in jobs}:
-        raise ValueError("Frozen Phase 4 identifiers do not match the visual risk registry")
+    verify_risk_jobs(jobs)
+    if any(job["id"] in RISK_TASKS and job["status"] == "running" for job in jobs):
+        raise RuntimeError("Resolve already-running visual risk tasks before protected dispatch")
     for job in jobs:
-        if job["id"] in registry and job["status"] == "pending":
+        if job["id"] in RISK_TASKS and job["status"] == "pending":
             job.update(status="blocked", error="Unqualified frozen visual path; use a separate repaired run")
 
 
@@ -846,6 +847,11 @@ def run(args, suite):
     continuous = getattr(args, "continuous", False)
     native_inputs = getattr(args, "official_ptv3", None)
     hold_visual = getattr(args, "hold_unqualified_visual", False)
+    priority_file = getattr(args, "priority_file", None)
+    review_stage = getattr(args, "review_stage", None)
+    if (priority_file or review_stage) and not (priority_file and review_stage and hold_visual):
+        raise ValueError("Use --priority-file and --review-stage with protected Phase 4 recovery")
+    gpus = tuple(getattr(args, "gpus", "0,1").split(","))
     if native_inputs and (not window or not continuous or args.resume):
         raise ValueError("Native PTv3 enrollment requires a fresh, explicitly authorized continuous maintenance run")
     if hold_visual and (not continuous or not args.resume or window):
@@ -1006,6 +1012,9 @@ def run(args, suite):
         if review:
             write_json(output / "retention_review.json", review)
         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
+    priority_record = output / "resources" / "dispatch_priority.json"
+    ranks, selected_ids = None, None
+    builder = command
     with campaign.controller_lock(output):
         if args.resume:
             from .maintenance import OPEN, read_marker
@@ -1013,6 +1022,17 @@ def run(args, suite):
             if read_marker(output).get("status") in OPEN:
                 raise RuntimeError("Release the authorized maintenance window before resuming dispatch")
             jobs = read_json(output / "queue.json")["jobs"]
+            if priority_record.exists() and not priority_file:
+                raise RuntimeError("Resume this reviewed Phase 4 dispatch with an explicit priority file and review stage")
+        if priority_file:
+            from .dispatch_priority import build_scope
+            from .maintenance import frozen_controller_call
+
+            policy = read_json(priority_file)
+            ranks, selected_ids, closure = build_scope(policy, jobs, review_stage)
+
+            def builder(job, run, _index, frames):
+                return frozen_controller_call(run, "command", [job, frames])
         pause = campaign.optional_json(output / "resources/pause.json") or {}
         if pause.get("status") == "stopping":
             raise RuntimeError("Finish the targeted performance pause before resuming this queue")
@@ -1033,6 +1053,7 @@ def run(args, suite):
                     active_attempt = True
                     if window:
                         campaign.atomic_json(output / "controller.json", {"pid": os.getpid(), "started_at": timestamp()})
+                    prior_status = campaign.optional_json(output / "status.json") if priority_file else None
                     if args.resume:
                         resumed = prepare_resume(output, jobs, args.restart_paused)
                         if resumed:
@@ -1040,6 +1061,18 @@ def run(args, suite):
                             campaign.atomic_json(output / "resources/pause.json", resumed)
                     if hold_visual:
                         hold_frozen_visual_risks(output, jobs)
+                    if priority_file:
+                        priority_record.parent.mkdir(exist_ok=True)
+                        record = {"stage": review_stage, "gpus": list(gpus), "policy": policy,
+                                  "dispatch_source": git_state(campaign.ROOT), "created_at": timestamp(),
+                                  "frozen_source": campaign.optional_json(output / "code/snapshot.json"),
+                                  "prior_status": prior_status,
+                                  "additional_dependencies": sorted(closure)}
+                        campaign.atomic_json(priority_record, record)
+                        archive = priority_record.parent / "dispatch_priority_history"
+                        archive.mkdir(exist_ok=True)
+                        stamp = record["created_at"].replace(":", "").replace("+", "_").replace(".", "_")
+                        campaign.atomic_json(archive / f"{stamp}.json", record)
                     if suite.get("reuse_prior_runs", True) and any(
                             job["status"] == "pending" and
                             (job["kind"] == "train" or job.get("diagnostic") == "het_eval") for job in jobs):
@@ -1061,9 +1094,12 @@ def run(args, suite):
                             paths[key] for key in ("data_root", "decoded_train_cache", "decoded_val_cache")
                             if paths.get(key) and Path(paths[key]).exists()
                         ]))
-                    state = campaign.execute_queue(output, jobs, len(tokens), command_builder=command, reporter=report,
-                                                   managed_resources=True, shared_cpu=shared_cpu,
-                                                   **({"pause_shared_errors": True, "priority": continuation_priority}
+                    state = campaign.execute_queue(output, jobs, len(tokens), command_builder=builder, reporter=report,
+                                                   managed_resources=True, shared_cpu=shared_cpu, gpus=gpus,
+                                                   selected_ids=selected_ids,
+                                                   **({"pause_shared_errors": True, "priority": (
+                                                       (lambda job: ranks.get(job["id"], len(ranks)))
+                                                       if ranks is not None else continuation_priority)}
                                                       if continuous else {}),
                                                    **({"lock_fds": lock_fds} if lock_fds else {}))
                     campaign.atomic_json(output / "status.json", {"status": state, "ended_at": timestamp()})

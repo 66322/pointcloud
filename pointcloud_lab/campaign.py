@@ -429,12 +429,19 @@ def queue_summary(job, result):
 
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
                   managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None, lock_fds=(),
-                  pause_shared_errors=False, priority=None):
+                  pause_shared_errors=False, priority=None, selected_ids=None, gpus=("0", "1")):
     command_builder = command_builder or job_command
     reporter = reporter or write_reports
     draining = drain_evals is not None
+    if not gpus or len(set(gpus)) != len(gpus) or set(gpus) - {"0", "1"}:
+        raise ValueError("Dispatch must select physical GPU 0 and/or 1")
+    if draining and selected_ids is not None:
+        raise ValueError("Review scope and maintenance draining are separate operations")
     paused = False
     by_id, active = {job["id"]: job for job in jobs}, {}
+    if any(job["status"] == "pending" and job.get("gpu_affinity") not in {*gpus, None}
+           and (selected_ids is None or job["id"] in selected_ids) for job in jobs):
+        raise ValueError("A selected pending task requires another physical GPU")
     for job in jobs:
         if job["status"] == "running":
             gpu = "cpu" if job["kind"] == "cpu_diag" else job["gpu"]
@@ -534,7 +541,8 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 del active[gpu]
                 save()
             for job in jobs:
-                if ((not draining or job["id"] in drain_evals) and job["status"] == "pending"
+                if ((not draining or job["id"] in drain_evals)
+                        and (selected_ids is None or job["id"] in selected_ids) and job["status"] == "pending"
                         and dependency_state(job, by_id) == "blocked"):
                     job.update(status="blocked", error="A required training/validation job failed")
                     save()
@@ -545,7 +553,12 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     return "paused_shared_error"
                 time.sleep(poll_seconds)
                 continue
-            for gpu in ("cpu", "0", "1"):
+            if selected_ids is not None and not active and all(
+                    by_id[job_id]["status"] in TERMINAL for job_id in selected_ids):
+                if any(job["status"] not in TERMINAL for job in jobs):
+                    return "paused_for_review"
+                break
+            for gpu in ("cpu", *gpus):
                 if gpu in active:
                     continue
                 if shared_cpu is not None:
@@ -555,6 +568,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                         continue
                 eligible = (job for job in jobs if job["status"] == "pending"
                             and (not draining or job["id"] in drain_evals)
+                            and (selected_ids is None or job["id"] in selected_ids)
                             and (job["kind"] == "cpu_diag") == (gpu == "cpu")
                             and job.get("gpu_affinity", gpu) == gpu
                             and dependency_state(job, by_id) == "ready")
@@ -722,6 +736,10 @@ def main():
     parser.add_argument("--continuous", action="store_true", help="Pause new dispatch on a shared execution failure")
     parser.add_argument("--hold-unqualified-visual", action="store_true",
                         help="Hold registered visual-risk IDs when resuming the frozen Phase 4")
+    parser.add_argument("--priority-file", type=Path, help="Reviewed frozen Phase 4 dispatch order")
+    parser.add_argument("--review-stage", help="Stop naturally after this cumulative priority stage, or all")
+    parser.add_argument("--gpus", choices=("0", "1", "0,1"), default="0,1",
+                        help="Physical GPUs available for new suite tasks")
     parser.add_argument("--retention-review", help="Reviewed Phase 4 training artifact decisions")
     parser.add_argument("--workers", type=int, help="Requested DataLoader workers for a new Phase 5 suite")
     parser.add_argument("--prefetch-factor", type=int, help="Requested prefetch per worker for a new Phase 5 suite")
@@ -741,7 +759,8 @@ def main():
     if request(args):
         parser.error("Independent maintenance execution requires an approved research suite")
     if (args.group or args.method or args.diagnostic_job or args.official_ptv3 or args.continuous
-            or args.hold_unqualified_visual or args.retention_review or args.restart_paused
+            or args.hold_unqualified_visual or args.priority_file or args.review_stage
+            or args.gpus != "0,1" or args.retention_review or args.restart_paused
             or args.workers is not None or args.prefetch_factor is not None or args.archive_paired_predictions):
         parser.error("Stage and diagnostic job selection require a phase4_suite_v1 plan")
     if plan.get("schema") == "proposal_v1":

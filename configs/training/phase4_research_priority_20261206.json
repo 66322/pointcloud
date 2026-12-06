@@ -1,0 +1,220 @@
+{
+  "schema": "phase4_dispatch_priority_v1",
+  "run_id": "phase4_full_20261130_r01",
+  "catalog_sha256": "549848e083995706f87112a13eb07f4cf0bd53246a903f49eae7d28eb95055df",
+  "receipt_commit": "ab9f30ea9b982dab64584717ef27399f550a08c8",
+  "stages": [
+    {
+      "id": "first_review",
+      "groups": [
+        {
+          "id": "shared-screen-control",
+          "jobs": [
+            "EXP-L-RECOVERY__screen_control_train",
+            "EXP-L-RECOVERY__screen_control_clean"
+          ]
+        },
+        {
+          "id": "l2-reference",
+          "jobs": [
+            "EXP-L2__seed_20261101_control_train",
+            "EXP-L2__seed_20261101_control_clean",
+            "EXP-L2__seed_20261101_control_tx_020",
+            "EXP-L2__seed_20261101_control_none",
+            "EXP-L2__seed_20261101_control_only_front"
+          ]
+        },
+        {
+          "id": "visual-input-518",
+          "jobs": [
+            "EXP-B-IMG__screen_b1_input_518_train",
+            "EXP-B-IMG__screen_b1_input_518_clean"
+          ]
+        },
+        {
+          "id": "lidar-local-geometry",
+          "jobs": [
+            "EXP-B-POINT__screen_b7_local_geom_train",
+            "EXP-B-POINT__screen_b7_local_geom_clean"
+          ]
+        },
+        {
+          "id": "matched-fusion-position",
+          "jobs": [
+            "EXP-B-FUSION-POS__screen_b9_decoder_residual_matched_train",
+            "EXP-B-FUSION-POS__screen_b9_decoder_residual_matched_clean",
+            "EXP-B-FUSION-POS__screen_b9_encoder_residual_train",
+            "EXP-B-FUSION-POS__screen_b9_encoder_residual_clean"
+          ]
+        },
+        {
+          "id": "l2-imgdepth-translation",
+          "jobs": [
+            "EXP-L2__seed_20261101_p_imgdepth_tx_020"
+          ]
+        },
+        {
+          "id": "l2-prior-core",
+          "jobs": [
+            "EXP-L2__seed_20261101_p_prior_train",
+            "EXP-L2__seed_20261101_p_prior_clean",
+            "EXP-L2__seed_20261101_p_prior_only_front",
+            "EXP-L2__seed_20261101_p_prior_none"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "priority_pool",
+      "groups": [
+        {
+          "id": "local-high-resolution",
+          "jobs": [
+            "EXP-B-IMG__screen_b1_local_hires_control_train",
+            "EXP-B-IMG__screen_b1_local_hires_control_clean",
+            "EXP-B-IMG__screen_b1_local_hires_dino_train",
+            "EXP-B-IMG__screen_b1_local_hires_dino_clean"
+          ]
+        },
+        {
+          "id": "l2-reject-core",
+          "jobs": [
+            "EXP-L2__seed_20261101_p_reject_train",
+            "EXP-L2__seed_20261101_p_reject_clean",
+            "EXP-L2__seed_20261101_p_reject_tx_020",
+            "EXP-L2__seed_20261101_p_reject_yaw_m3",
+            "EXP-L2__seed_20261101_p_reject_yaw_p3"
+          ]
+        },
+        {
+          "id": "point-voxel-range-and-normals",
+          "jobs": [
+            "EXP-B-POINT__screen_b7_point_voxel_range_train",
+            "EXP-B-POINT__screen_b7_point_voxel_range_clean",
+            "EXP-B-POINT__screen_b7_normals_curvature_train",
+            "EXP-B-POINT__screen_b7_normals_curvature_clean"
+          ]
+        },
+        {
+          "id": "rgb-detail-placement",
+          "jobs": [
+            "EXP-B-IMG__screen_b3_uniform_detail_train",
+            "EXP-B-IMG__screen_b3_uniform_detail_clean",
+            "EXP-B-IMG__screen_b3_geometry_depth_detail_train",
+            "EXP-B-IMG__screen_b3_geometry_depth_detail_clean"
+          ]
+        },
+        {
+          "id": "complement-supervision",
+          "jobs": [
+            "EXP-B-QUALITY__screen_b15_static_evidential_train",
+            "EXP-B-QUALITY__screen_b15_static_evidential_clean",
+            "EXP-B-QUALITY__screen_b15_complement_train",
+            "EXP-B-QUALITY__screen_b15_complement_clean"
+          ]
+        },
+        {
+          "id": "coarse-fine-decoder",
+          "jobs": [
+            "EXP-B-POINT__screen_b9_only_dec3_train",
+            "EXP-B-POINT__screen_b9_only_dec3_clean",
+            "EXP-B-POINT__screen_b9_only_dec0_train",
+            "EXP-B-POINT__screen_b9_only_dec0_clean",
+            "EXP-B-POINT__screen_b9_only_dec2_train",
+            "EXP-B-POINT__screen_b9_only_dec2_clean",
+            "EXP-B-POINT__screen_b9_only_dec1_train",
+            "EXP-B-POINT__screen_b9_only_dec1_clean",
+            "EXP-B-POINT__screen_b9_drop_dec3_train",
+            "EXP-B-POINT__screen_b9_drop_dec3_clean",
+            "EXP-B-POINT__screen_b9_drop_dec0_train",
+            "EXP-B-POINT__screen_b9_drop_dec0_clean",
+            "EXP-B-POINT__screen_b9_drop_dec2_train",
+            "EXP-B-POINT__screen_b9_drop_dec2_clean",
+            "EXP-B-POINT__screen_b9_drop_dec1_train",
+            "EXP-B-POINT__screen_b9_drop_dec1_clean"
+          ]
+        },
+        {
+          "id": "visual-layer-mixing",
+          "jobs": [
+            "EXP-B-IMG__screen_b2_multilayer_train",
+            "EXP-B-IMG__screen_b2_multilayer_clean"
+          ]
+        },
+        {
+          "id": "l2-imgdepth-yaw",
+          "jobs": [
+            "EXP-L2__seed_20261101_p_imgdepth_yaw_m1",
+            "EXP-L2__seed_20261101_p_imgdepth_yaw_p1",
+            "EXP-L2__seed_20261101_p_imgdepth_yaw_m3",
+            "EXP-L2__seed_20261101_p_imgdepth_yaw_p3"
+          ]
+        },
+        {
+          "id": "visual-backbone-adaptation",
+          "jobs": [
+            "EXP-B-IMG__screen_b4_backbone_lora_train",
+            "EXP-B-IMG__screen_b4_backbone_lora_clean",
+            "EXP-B-IMG__screen_b4_backbone_adapter_train",
+            "EXP-B-IMG__screen_b4_backbone_adapter_clean",
+            "EXP-B-IMG__screen_b4_full_finetune_train",
+            "EXP-B-IMG__screen_b4_full_finetune_clean"
+          ]
+        },
+        {
+          "id": "positional-robustness",
+          "jobs": [
+            "EXP-B-FUSION-POS__robust_b9_decoder_residual_matched_cam3",
+            "EXP-B-FUSION-POS__robust_b9_decoder_residual_matched_cam1",
+            "EXP-B-FUSION-POS__robust_b9_decoder_residual_matched_cam0",
+            "EXP-B-FUSION-POS__robust_b9_encoder_residual_cam3",
+            "EXP-B-FUSION-POS__robust_b9_encoder_residual_cam1",
+            "EXP-B-FUSION-POS__robust_b9_encoder_residual_cam0"
+          ]
+        },
+        {
+          "id": "point-other-representations",
+          "jobs": [
+            "EXP-B-POINT__screen_b7_fourier_xyz_train",
+            "EXP-B-POINT__screen_b7_fourier_xyz_clean",
+            "EXP-B-POINT__screen_b7_frnet_1x3_ring_train",
+            "EXP-B-POINT__screen_b7_frnet_1x3_ring_clean"
+          ]
+        },
+        {
+          "id": "l2-remaining-matched-conditions",
+          "jobs": [
+            "EXP-L2__seed_20261101_control_yaw_m1",
+            "EXP-L2__seed_20261101_control_yaw_p1",
+            "EXP-L2__seed_20261101_control_yaw_m3",
+            "EXP-L2__seed_20261101_control_yaw_p3",
+            "EXP-L2__seed_20261101_control_dark",
+            "EXP-L2__seed_20261101_control_blur",
+            "EXP-L2__seed_20261101_control_sparse",
+            "EXP-L2__seed_20261101_control_dark_sparse",
+            "EXP-L2__seed_20261101_control_triple_a",
+            "EXP-L2__seed_20261101_control_triple_b",
+            "EXP-L2__seed_20261101_control_only_front_right",
+            "EXP-L2__seed_20261101_control_only_back_right",
+            "EXP-L2__seed_20261101_control_only_back",
+            "EXP-L2__seed_20261101_control_only_back_left",
+            "EXP-L2__seed_20261101_control_only_front_left",
+            "EXP-L2__seed_20261101_p_reject_yaw_m1",
+            "EXP-L2__seed_20261101_p_reject_yaw_p1",
+            "EXP-L2__seed_20261101_p_reject_dark",
+            "EXP-L2__seed_20261101_p_reject_blur",
+            "EXP-L2__seed_20261101_p_reject_sparse",
+            "EXP-L2__seed_20261101_p_reject_dark_sparse",
+            "EXP-L2__seed_20261101_p_prior_triple_a",
+            "EXP-L2__seed_20261101_p_prior_triple_b",
+            "EXP-L2__seed_20261101_p_prior_only_front_right",
+            "EXP-L2__seed_20261101_p_prior_only_back_right",
+            "EXP-L2__seed_20261101_p_prior_only_back",
+            "EXP-L2__seed_20261101_p_prior_only_back_left",
+            "EXP-L2__seed_20261101_p_prior_only_front_left"
+          ]
+        }
+      ]
+    }
+  ]
+}
