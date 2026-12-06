@@ -18,6 +18,52 @@ PTv3 实际独立复现已经采用固定原生 Pointcept 代码（v1.5.1 基础
 
 OPR 先做只读 CPU 采样审查。对同一帧顺序和原始标签取真实 2.5 cm inverse，并按实际恒等变换另建单次 5 cm 回填索引。累积每个组的原始点数、有效标签数、混合标签组数、组内非多数点数，以及边界、小目标、距离分层。用多数标签在每组共享预测下的 `Σ组内最大类计数 / Σ有效标签点数` 给出 OA 上限；该决策产生一份参考混淆和 mIoU，各类 IoU 的最优选择不必等同多数标签。已有匹配恒等与单次预测时再比较其实际 Δ，不需要训练。缺真实 nuScenes 标签/原点映射时以诊断设计交接，跨库单帧只能验证接口。如需新正式推理请求另列待讨论。
 
+### OPR 小样本执行
+
+先使用固定 DITR 源码、同一 nuScenes token 和已授权路径，只跑 CPU 读帧和变换。原始点标签须是测试数据类返回的 `origin_segment`（项目 0–15，忽略为 -1）。从与本观察相同的初步变换得到 `inverse_25`；单次 5 cm 口径对这组代表点做同样的恒等几何增强、用作者 5 cm test voxelizer 的组映射 `inverse_50`，合成 `inverse_50[inverse_25]`。不要用从原始点直接取整的 5 cm 分组替代。这里单次 5 cm 表示每 5 cm 格只保留一个预测；模式 `test` 的组映射可用于在同一组选择一个预测，其返回的所有分片不用于此项单次比较。完整分片每个 2.5 cm 代表点可获得独立归并结果。
+
+下面 Python 片段放在已经构造好固定验证 `dataset` 的 CPU 读帧入口。写入使用 `workspace/tmp` 内的独立目录，记录同一次初步抽样、帧 token、种子、配置摘要及 DITR HEAD。样本只做一个有限场景切片，首次确认实际 `test_crop`、原始 velodyne 点数与输出对应。源函数见 [DITR 测试数据流](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/defaults.py) 和项目的 [原点归并](../pointcloud_lab/calibration.py)。
+
+```python
+from copy import deepcopy
+from pathlib import Path
+import numpy as np
+
+np.random.seed(20261101)
+sample = dataset.transform(dataset.get_data(index))  # 固定验证集，通过实际 LiDAR token 取 index
+inverse_25 = sample.pop("inverse").reshape(-1)
+labels = sample.pop("origin_segment").reshape(-1)
+sample.pop("segment")
+sample.pop("name")
+assert len(inverse_25) == len(labels)
+assert inverse_25.max() < len(sample["coord"])
+# 先在构造验证配置时明确设置 test_cfg.aug_transform = [[]]。
+assert len(dataset.aug_transform) == 1
+identity = dataset.aug_transform[0](deepcopy(sample))
+voxelizer = deepcopy(dataset.test_voxelize)
+assert voxelizer.mode == "test" and float(voxelizer.grid_size) == 0.05
+voxelizer.return_inverse = True
+voxelizer(identity)
+inverse_50 = identity["inverse"].reshape(-1)
+assert inverse_50.shape == (len(sample["coord"]),)
+out = Path(opr_sample_dir)
+np.save(out / "labels.npy", labels, allow_pickle=False)
+np.save(out / "inverse_25.npy", inverse_25, allow_pickle=False)
+np.save(out / "inverse_50_composed.npy", inverse_50[inverse_25], allow_pickle=False)
+```
+
+```bash
+# 从新 PR #3 检出运行；$frame 指上述独立目录，$token 指实际 LiDAR token。
+for item in 'ditr_2p5_inverse:inverse_25' 'single_5cm_composed:inverse_50_composed'; do
+  mapping="$(cut -d: -f1 <<< "$item")"
+  file="$(cut -d: -f2 <<< "$item")"
+  python -B -m pointcloud_lab.opr_diagnostic --mapping "$mapping" --token "$token" \
+    --inverse "$frame/$file.npy" --labels "$frame/labels.npy"
+done
+```
+
+对齐原点布尔 mask 后追加 `--stratum 'boundary=/…/boundary.npy'`、`small`、`far` 或 `sparse`。边界、小目标、距离和密度沿现有分层协议或预登记定义，取原始坐标和原点标签/实例来源，报有效点分母。全帧的多数标签 OA 是每组只给一个预测时的上限；分层使用全帧同一个多数决策和实际点子集。多数决策的 mIoU 为参考；跨帧合并混淆矩阵再算 mIoU。报告混合组比例、组内非多数点、真实错误、同权完整分片 vs 单次各自的受影响子集、推理与全链耗时。若主要误差发生在纯标签组、且完整分片下碰撞极少，优先改分类或几何；若真实误差集中于有足够支持的混合组，再评是否值得逐点恢复。无新增 GPU 推理或全量 I/O 授权时仅核代表帧和现存预测。
+
 ## 官方复现执行方案
 
 以下为本次已完成复现的执行记录与命令。新比较优先复用已保存的官方与自训权重。

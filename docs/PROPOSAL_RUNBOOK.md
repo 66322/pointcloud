@@ -228,7 +228,7 @@ python -m scripts.check_visual_risk_queue \
 
 ~~~bash
 receipt=records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/progress.json
-python -m scripts.audit_frozen_resources --progress "$receipt" --paths configs/paths.local.json
+python -B -m pointcloud_lab.resource_audit --progress "$receipt" --paths configs/paths.local.json
 suite=configs/training/phase5_heterogeneous_suite.json
 bash scripts/start_campaign.sh phase5_pure_point_2ep_r01 --plan "$suite" \
   --group STAGE2-PT-01 --method autonomy_lite_only --preview --preview-details
@@ -620,10 +620,10 @@ bash scripts/start_campaign.sh phase4_occlusion_24ep_r01 --plan "$suite" \
 AnyUp 采用原论文的窗口注意力与公开权重，需 Python 3.10 或更高。固定源码和下载校验如下。[AnyUp 官方仓库](https://github.com/wimmerth/anyup)
 
 ~~~bash
-mkdir -p external/pretrained
-anyup_repo="$PWD/external/anyup"
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/{third_party,resources/pretrained}
+anyup_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/anyup"
 anyup_pin=351807a9c4287368732cc247f26c7c81c9139af4
-anyup_weight="$PWD/external/pretrained/anyup_paper.pth"
+anyup_weight="/home/jovyan/zzx/pointcloud/workspace/resources/pretrained/anyup_paper.pth"
 if [[ ! -d "$anyup_repo/.git" ]]; then
   git clone https://github.com/wimmerth/anyup.git "$anyup_repo"
 fi
@@ -660,6 +660,7 @@ AnyUp 正式冒烟采用 b1_anyup_official 与 configs/training/b_suite/b1_b4_im
 suite=configs/training/phase4_b1_b25_suite.json
 python -m pip install 'timm==1.0.24' 'huggingface-hub==0.36.0' 'omegaconf==2.3.0' \
   'safetensors==0.6.2' 'einops==0.8.1' matplotlib
+# 脚本打印登记 JSON，不再编辑当前 checkout 的注册表。
 bash scripts/prepare_s14_upsamplers.sh dinov2
 bash scripts/prepare_s14_upsamplers.sh uplift
 bash scripts/prepare_s14_upsamplers.sh jafar
@@ -683,10 +684,10 @@ bash scripts/start_campaign.sh phase4_s14_upsampling_r01 --plan "$suite" --group
 从官方入口申请 DINOv3 的 ViT-L/16 LVD1689M 权重访问。把批准邮件中的对应下载 URL 输入服务器，保留原文件名。官方全套环境文档要求 PyTorch ≥2.7.1。本项目先验证当前 Pointcept 环境里的 PyTorch Hub 骨干路径。若 Torch 或编译扩展不兼容，用独立环境重建 spconv/FlashAttention 并复验 DITR 冒烟。[授权与环境说明](https://github.com/facebookresearch/dinov3#pretrained-backbones)
 
 ~~~bash
-mkdir -p external/pretrained
-dino_repo="$PWD/external/dinov3"
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/{third_party,resources/pretrained}
+dino_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/dinov3"
 dino_pin=6876159a11b4df116f30f667f8c9888617df0751
-dino_weight="$PWD/external/pretrained/dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth"
+dino_weight="/home/jovyan/zzx/pointcloud/workspace/resources/pretrained/dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth"
 if [[ ! -d "$dino_repo/.git" ]]; then
   git clone https://github.com/facebookresearch/dinov3.git "$dino_repo"
 fi
@@ -723,9 +724,9 @@ python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/p
 作者安装说明给出 Torch 2.4.1+cu124。项目继续用现有 Torch 2.5.1+cu124；这个组合与目标 FlashAttention、spconv-cu124、torch-scatter 的实际 ABI 尚须在 H800 验证。纯 PyTorch PointROPE 是官方回退，CUDA 编译的起点为固定 `setup.py` 里的 sm_90。先记录实际包版本和回退类型。如果要替换包或自行编译，只在同一 Torch/CUDA 的独立 Conda 副本和单独构建目录做。保留另一份源码检出供导入审计。 [官方环境](https://github.com/prs-eth/LitePT#environment) · [固定 PointROPE 构建](https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/libs/pointrope/setup.py)
 
 ~~~bash
-# 只在独立检出下运行，第一段不查询 GPU。
-mkdir -p external
-litept_repo="$PWD/external/litept"
+# 先审既有 litept_repro 或已登记原位源码，确认缺失才使用下列新检出路径。
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/third_party
+litept_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/litept"
 litept_pin=436d04801c8151faebe66a1b2d368a9711e7e6aa
 if [[ ! -e "$litept_repo" ]]; then
   git clone --no-checkout https://github.com/prs-eth/LitePT.git "$litept_repo"
@@ -738,13 +739,14 @@ python -c 'import torch, flash_attn, spconv.pytorch, torch_scatter; print(torch.
 
 ~~~bash
 # 仅在现有依赖不兼容或需要对照 CUDA PointROPE 时执行。
-env_path=/home/jovyan/zzx/envs/pointcloud_litept_t251
+env_path=/home/jovyan/zzx/pointcloud/workspace/resources/litept/env-t251
+mkdir -p "$(dirname "$env_path")"
 conda create -p "$env_path" --clone "$CONDA_PREFIX"
 conda activate "$env_path"
 python -c 'import torch; assert torch.__version__ == "2.5.1+cu124"; print(torch.version.cuda)'
 nvcc --version
-mkdir -p runs/_plans
-pointrope_build=$(mktemp -d "$PWD/runs/_plans/pointrope.XXXXXX")
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/tmp
+pointrope_build=$(mktemp -d /home/jovyan/zzx/pointcloud/workspace/tmp/pointrope.XXXXXX)
 cp -R "$litept_repo/libs/pointrope" "$pointrope_build/src"
 python -m pip wheel --no-deps --no-build-isolation --wheel-dir "$pointrope_build/wheels" "$pointrope_build/src"
 python -m pip install --no-deps "$pointrope_build"/wheels/pointrope-*.whl
@@ -753,7 +755,7 @@ python -m pip install --no-deps "$pointrope_build"/wheels/pointrope-*.whl
 若克隆环境的扩展缺失，可以仅在该环境获取对应构建。spconv 与 cumm 每次只保留一套 CUDA 变体。不要把下载命令用于已通过导入的扩展。先根据 pip 的平台结果、Python ABI、`torch._C._GLIBCXX_USE_CXX11_ABI` 和 CUDA 工具链选轮子。下面三个下载/构建项各自独立，根据缺项执行。安装所选包后再次运行真实冒烟。 [spconv-cu124](https://pypi.org/project/spconv-cu124/2.3.8/) · [PyG Torch 2.5/cu124 wheel](https://data.pyg.org/whl/torch-2.5.0%2Bcu124.html) · [FlashAttention 固定发布](https://github.com/Dao-AILab/flash-attention/releases/tag/v2.7.4.post1)
 
 ~~~bash
-wheel_dir="$PWD/external/litept_wheels"
+wheel_dir="/home/jovyan/zzx/pointcloud/workspace/resources/litept/wheels"
 mkdir -p "$wheel_dir"
 python -m pip download --only-binary=:all: --dest "$wheel_dir" 'spconv-cu124==2.3.8'
 python -m pip download --only-binary=:all: --no-deps --no-index \
@@ -768,9 +770,9 @@ python -m pip wheel --no-deps --no-build-isolation --wheel-dir "$wheel_dir" 'fla
 
 ~~~bash
 # 可选，独立下载作者复评原件。项目随机训练可跳过。
-mkdir -p external/litept_reference
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/resources/litept/reference
 revision=a8e76e92efbb2061639f5c683968bc5d248ee002
-reference="$PWD/external/litept_reference/nuscenes_litept_s_best.pth"
+reference="/home/jovyan/zzx/pointcloud/workspace/resources/litept/reference/nuscenes_litept_s_best.pth"
 if [[ ! -e "$reference" ]]; then
   curl --fail --location --output "$reference.part" \
     "https://huggingface.co/prs-eth/LitePT/resolve/$revision/nuscenes-semseg-litept-small-v1m1/model/model_best.pth"
@@ -798,13 +800,14 @@ bash scripts/start_campaign.sh phase4_weather_r01 --plan "$suite" --group EXP-B-
 
 ~~~bash
 suite=configs/training/phase4_b1_b25_suite.json
-repo="$PWD/external/official_ptv3"
+repo="/home/jovyan/zzx/pointcloud/workspace/third_party/official_ptv3"
 pin=4e277e6802eb3a6299fd71f707394d918b96f5fc
 if [[ ! -d "$repo/.git" ]]; then
-  mkdir -p external
+  mkdir -p /home/jovyan/zzx/pointcloud/workspace/third_party
   git clone https://github.com/Pointcept/PointTransformerV3.git "$repo"
 fi
 git -C "$repo" switch --detach "$pin"
+# 逐条审阅输出并仅登记于新检出的本地 paths，脚本不直接写注册表。
 for preset in sonata_small concerto_origin utonia_tiny; do
   python -m pointcloud_lab.prepare_point_probe --repo "$repo" --preset "$preset"
 done
@@ -855,10 +858,10 @@ bash scripts/start_campaign.sh phase4_extrinsic_r01 --plan "$suite" \
 两组从 DITR 权重初始化，额外模块在本项目监督下训练。FreqFusion 使用 CUDA CARAFE。在服务器的 Pointcept 环境核对 mmcv.ops.carafe 可用，编译时匹配现有 Torch、CUDA 和 H100 架构。Rein 使用作者发布的 simple_reins 特征适配器。[FreqFusion 官方仓库](https://github.com/Linwei-Chen/FreqFusion) · [Rein 特征代码](https://github.com/w1oves/Rein/tree/train/simple_reins)
 
 ~~~bash
-mkdir -p external
-freq_repo="$PWD/external/freqfusion"
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/third_party
+freq_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/freqfusion"
 freq_pin=3fb0c70637a3c194fb74294d3ce4681958b26241
-rein_repo="$PWD/external/rein"
+rein_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/rein"
 rein_pin=38b688ea7236b0aa58d1186dcaf37a240816bd81
 if [[ ! -d "$freq_repo/.git" ]]; then
   git clone https://github.com/Linwei-Chen/FreqFusion.git "$freq_repo"
@@ -1106,7 +1109,7 @@ python -m scripts.prepare_vino --source "$vino_source" --data-root "$vino_data" 
 
 ### 74 项冻结视觉风险的独立验证
 
-GitHub 最后稳定归档时间为 12 月 4 日 14:52:06（北京时间）。离线检查 28 训、46 评的全部 74 个登记 ID 均为 pending。当前活跃进度以新的真实回执为准。 `c17e194` 在本地对象和 GitHub 提交端点均未解析，实际部署源码、补丁和有效池化血缘需新回执确认。 [风险原始登记](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [最后稳定快照](../records/server_uploads/phase4_full_20261130_r01/20261204_065206_682483_UTC/progress.json)
+以下 12 月 4 日 14:52:06 的归档是风险表历史基点。12 月 6 日 15:35 回执仍无 74 项的新资格证据。离线检查 28 训、46 评的全部 74 个登记 ID 均为 pending。当前活跃进度以新的真实回执为准。 `c17e194` 在本地对象和 GitHub 提交端点均未解析，实际部署源码、补丁和有效池化血缘需新回执确认。 [风险原始登记](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [最后稳定快照](../records/server_uploads/phase4_full_20261130_r01/20261204_065206_682483_UTC/progress.json)
 
 - 接到真实归档后先用 `scripts.check_visual_risk_queue --queue` 按冻结 ID 只读筛选。记录完整源码 SHA、快照 SHA、固定 DITR SHA、权重摘要和实际首步 AMP。索取与 `c17e194` 对应源码包或提交，在独立本地检出逐段核对 `validity.masked_visual_max` 与 legacy CSR 路径，作输入、归约、梯度和检查点血缘对照。视觉候选 NaN 传播与 Valid Pool/Valid Both 的首步数值问题各用自己的回执。
 - 保留 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 的五个旧/修正直接对照。用既有 `STAGE1-DIAG-05-VISUAL` 验证同初始化同 batch、有效候选数、loss、unscaled gradient、AMP step 与权重。另用 `STAGE1-DIAG-05` 验证有效池化路径或登记通过证明。真实 CUDA 代表项先于组内扩展。
@@ -1136,13 +1139,14 @@ GitHub 最后稳定归档时间为 12 月 4 日 14:52:06（北京时间）。离
 目标环境为 Linux x86_64、Python 3.12、Torch 2.8.0/cu126、torchvision 0.23.0、spconv-cu126、FlashAttention、torch-scatter 及作者本地 pointops、pointgroup_ops、pointseg。编译选择与 Torch ABI 匹配的 CUDA 12.6 工具链及 sm_90，保留 `uv pip freeze` 和扩展实测。作者环境从与 DITR 无关的解释器启动，下载和构建也使用独立目录。 [作者依赖与锁](https://github.com/AdrianKruse/VINO/tree/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2) · [Volt 发布元数据](https://huggingface.co/api/models/adrkruse/VINO/revision/cb9c7e6b88a0cd92640e05164194d589801d4db5?blobs=true) · [RGB 发布元数据](https://huggingface.co/api/models/timm/vit_small_patch14_dinov2.lvd142m/revision/4610ca143709d58a633b6397a74412c2c3842454?blobs=true)
 
 ```bash
-base=/home/jovyan/zzx/vino_execution
-source="$base/VINO"
+workspace=/home/jovyan/zzx/pointcloud/workspace
+base="$workspace/resources/vino"
+source="$workspace/third_party/VINO"
 weights="$base/weights"
 export TMPDIR="$base/tmp" UV_CACHE_DIR="$base/cache/uv" UV_PYTHON_INSTALL_DIR="$base/python"
 export UV_PROJECT_ENVIRONMENT="$base/env" XDG_CACHE_HOME="$base/cache" HF_HOME="$base/cache/hf"
 export TORCH_HOME="$base/cache/torch" PIP_CACHE_DIR="$base/cache/pip" UV_LINK_MODE=copy
-mkdir -p "$TMPDIR" "$weights"
+mkdir -p "$TMPDIR" "$weights" "$(dirname "$source")"
 if [[ ! -e "$source" ]]; then
   git clone --no-checkout https://github.com/AdrianKruse/VINO.git "$source"
   git -C "$source" switch --detach 16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2
@@ -1225,9 +1229,10 @@ PY
 | 其他已登记资源 | PMM 等同更新预算的合格 C0 点权重及教师；STF 等官方 250 帧名单及左相机标定；KITTI 等原生 08 点、图、标定、标签及实际模型类别映射。DINOv3/AnyUp/Rein 等按既有注册和授权使用，缺项只阻塞对应选组。 [实际预览与跨库资源](#自主基础网络实验) · [已登记外部模型](RESOURCE_EXPERIMENT_RUNBOOK.md) |
 
 ```bash
-extras=/home/jovyan/zzx/pointcloud_research_assets
+extras=/home/jovyan/zzx/pointcloud/workspace/resources/r03_r04
 mkdir -p "$extras"
-anchorup_repo="$extras/anchorup"
+anchorup_repo=/home/jovyan/zzx/pointcloud/workspace/third_party/anchorup
+mkdir -p "$(dirname "$anchorup_repo")"
 anchorup_pin=8e899109dab1d6f09577b9c81923a34eac4633f2
 if [[ ! -e "$anchorup_repo" ]]; then
   git clone --no-checkout https://github.com/KotaroHorikawa/AnchorUp.git "$anchorup_repo"
@@ -1251,7 +1256,7 @@ CUDA_VISIBLE_DEVICES='' python -B -c 'from mmcv.ops import carafe; import mmcv; 
 如克隆的 DITR 环境需自编 CARAFE，可用 MMCV v2.2.0 源码 `3a5fb4b96ab1b241e7379adf7c326ef6edef6515` 作为固定候选。先检查 `python -c 'import torch; print(torch.__version__, torch.version.cuda, torch._C._GLIBCXX_USE_CXX11_ABI)'` 和 `nvcc --version`，在与实跑包一致的独立环境、CUDA 工具链和 `/home/jovyan/zzx/` 下的缓存目录构建。该组合待 H800 实证。
 
 ```bash
-mmcv_src="$extras/mmcv_2_2_0"
+mmcv_src=/home/jovyan/zzx/pointcloud/workspace/third_party/mmcv_2_2_0
 if [[ ! -e "$mmcv_src" ]]; then
   git clone --no-checkout https://github.com/open-mmlab/mmcv.git "$mmcv_src"
   git -C "$mmcv_src" switch --detach 3a5fb4b96ab1b241e7379adf7c326ef6edef6515

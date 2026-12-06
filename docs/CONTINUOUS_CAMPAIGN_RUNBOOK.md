@@ -2,6 +2,8 @@
 
 ## 2026-12-06 从窗口终态恢复并按科研顺序派发
 
+当前已运行，用户报告 16:24 实际选择 `priority_pool`，恢复树为 `/home/jovyan/zzx/pointcloud/workspace/recovery/20261206`，代码 `5f27cc9`。本次 105 项完毕自动停止，Phase 5 保留待授权。下面的 `first_review` 是部署前另一合法选项，勿用于重新启动本轮。 [16:32 运行观察](../records/experiments/phase4_full_20261130_r01/receipts/recovery_20261206.reported.json) · [目录治理](SERVER_WORKSPACE_RUNBOOK.md)
+
 适用于已终态的 `continuous_r01_window`。原始上传确认 56 完成、2 失败，Phase 4 仍为 163/695 完成、526 待执行。自动恢复报告 `ModuleNotFoundError: scripts.check_visual_risk_queue`。PR #2 的恢复函数在 `hold_frozen_visual_risks` 中导入 checkout 外层的 `scripts`，后续还会读取 Markdown 表。生产冻结快照构建只复制 `pointcloud_lab/` 及明示配置，包快照缺少这两个源码外依赖。回执分别记录窗口 `a08b953`、Phase 4 `5154324`，以及部分工作的运行源码/上游 dirty 状态。实际失败进程的完整 `sys.path` 以服务器原日志为准。本次针对相同快照目录形状独立复现了缺失导入与修复路径。
 
 74 个 ID 现在随 Python 包分发，原 Markdown 仍是科研风险及原因的证据表，回归测试对比两者全部 ID 和任务类型。新控制器负责验证、分批和风险隔离。Phase 4 的训练与评测命令由原 `run/code` 包构造，子任务继续在该目录执行，旧代码快照无需改动。运行前检查冻结队列 695 项定义摘要，现有终态任务不再执行，原队列的失败文件和恢复前状态随新派发归档保留。
@@ -12,8 +14,9 @@
 
 ```bash
 set -euo pipefail
-base=/home/jovyan/zzx
-lab="$base/pointcloud_recovery_20261206"
+base=/home/jovyan/zzx/pointcloud
+mkdir -p "$base/workspace/recovery"
+lab="$base/workspace/recovery/future_$(date -u +%Y%m%d_%H%M%S)"
 branch=codex/claude-research-continuation-r03
 test ! -e "$lab"
 git clone --no-checkout https://github.com/66322/pointcloud.git "$lab"
@@ -25,7 +28,7 @@ conda activate pointcept-torch2.5.0-cu12.4
 export POINTCLOUD_PYTHON="$(command -v python)"
 bash scripts/resume_continuous_review.sh --check first_review 0,1
 frozen=/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01
-python -B -m scripts.audit_frozen_resources \
+python -B -m pointcloud_lab.resource_audit \
   --progress records/server_uploads/phase4_full_20261130_r01/20261206_073551_472107_UTC/progress.json \
   --paths "$frozen/paths.json"
 ```
@@ -127,14 +130,14 @@ tail -n 50 "$out/console.log"
 `dependency_ready` 是当前队列依赖已满足的待执行数。资源未展开见 `unexpanded`，它统计阶段或方法原因。GPU 分派、配置和失败原因在对应 `queue.json`，轻量指标与原生 PTv3 比较在 `summary.json` / `comparison.csv`，长任务日志保存在服务器。上传用原轻量收集器。只在确认输出内容可公开后提交到 GitHub。
 
 ```bash
-publish=$(mktemp -d /home/jovyan/zzx/receipts-continuous-XXXXXX)
+sync_dir=/home/jovyan/zzx/pointcloud/workspace/sync
+mkdir -p "$sync_dir"
+publish=$(mktemp -d "$sync_dir/receipts-continuous-XXXXXX")
 git fetch origin main
 git worktree add --detach "$publish" origin/main
 for folder in "$phase4" "$out/${out##*/}_window" "$out/${out##*/}_phase5"; do
   [[ -f "$folder/queue.json" ]] || continue
-  receipt=$(python -B scripts/collect_server_receipts.py --run "$folder" --gpu-observation)
-  mkdir -p "$publish/${receipt%/*}"
-  cp -a "$receipt" "$publish/$receipt"
+  receipt=$(cd "$publish" && python -B scripts/collect_server_receipts.py --run "$folder" --gpu-observation)
   git -C "$publish" add -- "$receipt"
 done
 git -C "$publish" diff --cached --check
@@ -144,6 +147,10 @@ git -C "$publish" diff --cached --stat
 审核暂存的轻量回执后执行 `git -C "$publish" commit -m "Upload continuous experiment receipts"` 及 `git -C "$publish" push origin HEAD:main`。运行代码继续留在对应开发分支。若远端已更新，先同步回执分支，保留已有提交。
 
 ## PR #3 增量在自然边界接续
+
+当前 `priority_pool` 停点的精确状态预期是 `paused_for_review`；余下原任务仍有 pending。收到实际回执后确认该状态、105 个选中节点均终态、原控制器及 GPU 项目进程退出。现有 `--after` 只接受前序批次整体终态，现有维护登记只接受运行中的 Phase 4 控制器。两种接口都无法直接把已停在 `paused_for_review` 的池视为已批准增量窗口。禁止为绕过检查写旧 `status.json`、伪造维护回执或找一个较旧的终态。 [停点实现](../pointcloud_lab/continuous_campaign.py) · [增量准入](../pointcloud_lab/research_window.py)
+
+若 105 项自然结束后选择直接接增量，工程需先补独立的停点评审准入。独立回执应绑定实际 `sequence.json`、冻结 `queue.json` 摘要、105 项终态集合、已退出的控制器身份、新实验白名单和用户授权；在原 run 锁与共用 GPU 锁取得后重新核对，只写新批次。恢复原序列再校验同一回执及增量终态。该新入口本轮未投入运行。沿用当前代码的可执行路径是用户后续明确批准恢复旧序列后，再在一处训练自然结束的合法边界登记新 maintenance ID；全体旧 Phase 4 仍可保留 pending。若原队列已整体终态，则直接用真正的 `--after`。
 
 先用本手册的只读 `--status`，核对原 `sequence.json`、窗口和 Phase 5 的 `status.json`，并确认原始 PTv3 回执、进程身份和维护 ID。观察到一张卡短暂空闲时仍由 PR #2 持有项目锁和派发权。旧窗口带自动释放授权，终态后会直接恢复冻结 Phase 4；该自动转换本身不能承载新批准的工作。
 
@@ -175,7 +182,7 @@ flowchart TD
 ```bash
 cd "$lab"
 export CUDA_DEVICE_ORDER=PCI_BUS_ID PYTHONDONTWRITEBYTECODE=1
-plan_home=/home/jovyan/zzx/pointcloud_research_plans
+plan_home=/home/jovyan/zzx/pointcloud/workspace/resources/research-plans
 mkdir -p "$plan_home"
 plan="$plan_home/pr3_r03r04_01.json"
 python -B -m scripts.prepare_research_increment --out "$plan"

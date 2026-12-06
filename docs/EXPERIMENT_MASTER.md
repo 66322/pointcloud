@@ -2,6 +2,8 @@
 
 ## 科研阅读入口（按研究问题查实验）
 
+12 月 6 日 16:24 用户报告已恢复 Phase 4，16:32 L2 Control 和整图 518 分别为 380/9,376、240/9,376 步。518 已执行实际优化器更新，DINO 冻结且在 eval。两者稳态约 0.484、0.727 s/step，约 50% 差异包含训练协议差异。分辨率的直接比较使用共享 screen Control。运行观察不进入下表的终态指标。 [运行观察](../records/experiments/phase4_full_20261130_r01/receipts/recovery_20261206.reported.json) · [当前候选池](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-优先池之后的-ae-候选)
+
 最近原始回执为 main `ab9f30e`，北京时间 2026-12-06 15:35:59 连续窗口、15:35:51 冻结 Phase 4。以下按问题组织实际研究证据，同一任务跨主题引用不重复计数。 [窗口原始回执](../records/server_uploads/continuous_r01_window/20261206_073559_253797_UTC/progress.json)
 
 | 研究方向 | 做了什么 / 直接对照 | 代表结果（mIoU%，不同协议分账） | 分析与下一步 | 完整记录 |

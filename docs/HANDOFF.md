@@ -1,6 +1,15 @@
 # 两台电脑的当前交接记录
 
-## 2026-12-06 窗口终态与恢复入口
+## 2026-12-06 实际恢复、目录治理与后续准备
+
+- 北京时间 16:24，用户报告 Phase 4 已用 `5f27cc9a61fa18f704c4795b60927e8087c033b4` 在 `/home/jovyan/zzx/pointcloud/workspace/recovery/20261206` 恢复，原批次路径是 `/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01`。实际选择 `priority_pool` 29 训、76 评，105 项后停止，未选首个 18 项后暂停，也未选自动 Phase 5。16:32，GPU 0 L2 Control 到第 380/9,376 步，GPU 1 `b1_input_518` 到第 240/9,376 步，518 已实际更新且 DINO frozen/eval。 [用户回传运行观察](../records/experiments/phase4_full_20261130_r01/receipts/recovery_20261206.reported.json)
+- 最近的服务器直接上传仍是 main `ab9f30e` 的 15:35 窗口和冻结回执。窗口 56 完成、2 失败；官方 PTv3 作者与自训同完整十 TTA 为 80.31%/80.62%。74 项冻结视觉风险等 `c17e194` 血缘、有效训练和场景证据。Phase 5 无连续启动证据。 [正式窗口](../records/experiments/continuous_r01_window/README.md) · [最新矩阵](EXPERIMENT_MATRIX.md)
+- 后续审计从新的独立检出执行。项目命名入口 `python -B -m pointcloud_lab.resource_audit`，历史模块及直接文件兼容，支持在内存试登路径及 SK/STF 单帧。原失败 cwd/sys.path 未保存；本地覆盖了同名 scripts 包和检出外文件入口。目录只读审计、迁移兼容及回退见下方，历史目录在本次 105 项自然结束后再议。 [只读检查](SERVER_WORKSPACE_RUNBOOK.md)
+- 已读 Antigravity 分支两份调研；确认作者 Volt 已公开源码和监督权重，VINO 独立环境，两份户外 SSL 权重各自固定。MixPT/PhasorPT 作者可用资产待查；LFR、AnchorUp、UnsupSeg Bias、CableMoE 先映射已有 B1–B4/B7/B9/B15/B18、A/B/C、r03/r04。 [资源与数据](RESOURCE_PREPARATION_20261206.md) · [研究映射](research/20261206_antigravity_mapping.md) · [候选组与预算](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-优先池之后的-ae-候选)
+- 本地全量 375 项，355 通过、20 跳过；六份运行手册共 105 段 Bash 过语法检查，另验证 S/14 脚本。SK/STF 各一帧完成 CPU 点、标签、图像和标定解码。Linux 运行锁、H800 首步与 nuScenes 真实 OPR 数值待服务器证据。
+- 当前任务无需热更新。下一步先收严格的 105 项终态与 CPU 路径审计，用已匹配的权重、场景和评测补闭环；独立新批次按实际自然边界、项目锁和用户授权接续。 [原点诊断](PTV3_OFFICIAL_PARITY_AUDIT.md#原始点恢复与-opr-待确认诊断) · [增量接续](CONTINUOUS_CAMPAIGN_RUNBOOK.md#pr-3-增量在自然边界接续)
+
+## 2026-12-06 窗口终态与恢复入口（部署前记录）
 
 - 原始回执 main `ab9f30e` 已合入 Draft PR #3，确保后续分支携带 main 上的全部有效回执。PR #1 头 `bb47f39`、PR #2 头 `a08b953` 分别保留，原窗口记录以 `a08b953` 执行。工程恢复提交 `74e922c`。本轮仅本地与 GitHub，服务器启动在用户确认后执行。
 - 稳定终态为窗口 56 完成、2 失败，PTv3 作者/自训官方十 TTA 80.31/80.62，A/B/C 及真实视觉线性对照已经归档。可靠传播独立训练六路比 Off 高 0.5116 pp，同权重开关净正确点 −15,294。 [按科研问题整理的 58 项报告](../records/experiments/continuous_r01_window/README.md)
