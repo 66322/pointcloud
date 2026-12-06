@@ -24,3 +24,6 @@ _weights/
 .env
 *.pem
 *.key
+
+# Local checkouts, resources, and temporary server artifacts
+/workspace/

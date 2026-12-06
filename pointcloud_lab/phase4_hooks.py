@@ -18,7 +18,7 @@ from .extensions_b23_b25 import LongTailSmallObjectLoss, semantic_boundary
 from .phase4_multimodal import METHODS as MULTIMODAL, install_multimodal, model_result
 from .phase4_sampling import OCCLUSION, REJECTION, SEARCH, VIEWS, CorrespondenceAssignment
 from .sampling import assign_sampled, point_validity
-from .validity import install_isolated_injection
+from .validity import VISUAL_ROUTE_METHODS, install_isolated_injection
 from .image_branch import install_backbone_image_treatment
 
 from .phase4_methods import (AUTONOMOUS_METHODS, BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, POINT_PROBE_METHODS, PTV3_CONFIG_METHODS,
@@ -361,7 +361,7 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
             model.forward = MethodType(forward, model)
         return policy
 
-    if method in {"b25_missing_token", "b25_seq_ib"}:
+    if method in {"b25_missing_token", "b25_seq_ib", *VISUAL_ROUTE_METHODS}:
         original = image_module.assign_image_feat
 
         def assign(data, maps, patch, missing=None):
@@ -369,9 +369,8 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
             return original(data, maps, patch, missing)
 
         image_module.assign_image_feat = assign
-        install_isolated_injection(
-            model, image_module,
-            treatment="missing_token" if method == "b25_missing_token" else "point_gate")
+        treatment = {"b25_missing_token": "missing_token", "b25_seq_ib": "point_gate"}.get(method, method)
+        install_isolated_injection(model, image_module, treatment=treatment)
         return policy
 
     if method in {"b6_ssm_memoryless", "b6_ssm_morton", "b6_ssm_hilbert"}:

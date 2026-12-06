@@ -1,0 +1,77 @@
+{
+  "schema": "proposal_v1",
+  "id": "r04_observation_state",
+  "seeds": [
+    20261101
+  ],
+  "control_method": "p_center",
+  "protocol": {
+    "id": "paired_mixed_14_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "proposal_inputs": true,
+    "methods": [
+      "p_center",
+      "p_state_uniform",
+      "p_state_reason",
+      "p_state_pool"
+    ],
+    "proposal_training": "mixed"
+  },
+  "groups": {
+    "matched": {
+      "methods": [
+        "p_center",
+        "p_state_uniform",
+        "p_state_reason",
+        "p_state_pool"
+      ],
+      "conditions": [
+        "only_front",
+        "none"
+      ]
+    }
+  },
+  "external_methods": [],
+  "contrasts": [
+    {
+      "id": "missing_token",
+      "method": "p_state_uniform",
+      "reference": "p_center",
+      "conditions": [
+        "clean",
+        "only_front",
+        "none"
+      ]
+    },
+    {
+      "id": "event_cue",
+      "method": "p_state_reason",
+      "reference": "p_state_uniform",
+      "conditions": [
+        "clean",
+        "only_front",
+        "none"
+      ]
+    },
+    {
+      "id": "pooled_state",
+      "method": "p_state_pool",
+      "reference": "p_state_reason",
+      "conditions": [
+        "clean",
+        "only_front",
+        "none"
+      ]
+    }
+  ],
+  "scene_confusions": true,
+  "report_registered_contrasts": true
+}

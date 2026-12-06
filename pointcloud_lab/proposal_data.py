@@ -13,9 +13,9 @@ CALIBRATION_POINT_KEYS = ("lab_camera_xyz",)
 CALIBRATION_FRAME_KEYS = ("lab_camera_intrinsics", "lab_calib_target")
 
 
-def configure_fields(split, calibration=False):
+def configure_fields(split, calibration=False, *, intrinsics=False, point_range=False):
     """Carry point metadata through *both* upstream voxel samplers, frame data through Collect."""
-    if calibration:
+    if calibration or intrinsics:
         from pointcept.datasets.transform import TRANSFORMS
 
         if "LabCameraAffine" not in TRANSFORMS.module_dict:
@@ -33,7 +33,10 @@ def configure_fields(split, calibration=False):
     for step in transforms:
         if step["type"] in {"GridSample", "Collect"}:
             points = POINT_KEYS + (CALIBRATION_POINT_KEYS if calibration else ())
-            frames = FRAME_KEYS + (CALIBRATION_FRAME_KEYS if calibration else ())
+            if point_range:
+                points += ("lab_sensor_coord",)
+            frames = FRAME_KEYS + (CALIBRATION_FRAME_KEYS if calibration else
+                                   ("lab_camera_intrinsics",) if intrinsics else ())
             extra = points + (frames if step["type"] == "Collect" else ())
             step["keys"] = tuple(dict.fromkeys((*step["keys"], *extra)))
 
@@ -114,7 +117,7 @@ def corrupt_image(images, condition):
     return result
 
 
-def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration=False, neighbors=None):
+def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration=False, intrinsics=False, neighbors=None):
     names = tuple(cameras)
     sizes = np.broadcast_to(np.asarray(hw), (len(names), 2))
     if np.any(sizes <= 0):
@@ -127,7 +130,7 @@ def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration
     yaw_rotation = np.array([[cs, 0, sn], [0, 1, 0], [-sn, 0, cs]])
     error_trans = np.array([.20 if condition == "tx_020" else 0., 0., 0.])
     uvs, depths, masks, axes, centers = [], [], [], [], []
-    vectors, intrinsics, targets = [], [], []
+    vectors, matrices, targets = [], [], []
     new_condition = condition in SE3_CONDITIONS or condition == "se3_train"
     if new_condition:
         from scipy.spatial.transform import Rotation
@@ -155,9 +158,10 @@ def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration
         depths.append(z.astype(np.float32))
         axes.append(np.arctan2(rotation[1, 2], rotation[0, 2]))
         centers.append(center)
+        if calibration or intrinsics:
+            matrices.append(intrinsic.astype(np.float32))
         if calibration:
             vectors.append(q.astype(np.float32))
-            intrinsics.append(intrinsic.astype(np.float32))
             targets.append(np.concatenate((-angle, -translation @ error_rot)).astype(np.float32))
     uv = np.stack(uvs, axis=1) if names else np.empty((len(xyz), 0, 2), np.float32)
     mask = np.stack(masks, axis=1) if names else np.empty((len(xyz), 0), bool)
@@ -173,17 +177,21 @@ def camera_geometry(xyz, cameras, hw, condition, keep_names=None, *, calibration
             pose[i, j] = adjacent, np.sin(angle), np.cos(angle), np.linalg.norm(centers[j] - centers[i])
     output = dict(image_coord=uv, image_mask=mask, lab_depth=(np.stack(depths, axis=1) if names else uv[..., 0]),
                   lab_primary=primary, lab_keep=keep[None], lab_pose=pose[None])
+    if calibration or intrinsics:
+        output["lab_camera_intrinsics"] = np.asarray(matrices, dtype=np.float32).reshape(1, len(names), 3, 3)
     if calibration:
         output.update(lab_camera_xyz=(np.stack(vectors, axis=1) if names else np.empty((len(xyz), 0, 3), np.float32)),
-                      lab_camera_intrinsics=np.asarray(intrinsics, dtype=np.float32).reshape(1, -1, 3, 3),
                       lab_calib_target=np.asarray(targets, dtype=np.float32).reshape(1, -1, 6))
     return output
 
 
-def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False, neighbors=None, output_hw=None):
+def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False, intrinsics=False, neighbors=None,
+                  output_hw=None, point_range=False):
     selected = retained_indices(raw["coord"], str(raw["name"]), condition)
     frame = {k: raw[k][selected] for k in ("coord", "strength", "segment")}
     frame["name"] = raw["name"]
+    if point_range:
+        frame["lab_sensor_coord"] = frame["coord"].copy()
     images = raw["image"]
     if len(images) != len(cameras):
         raise ValueError("RGB input and calibration must have the same camera order and count")
@@ -191,7 +199,7 @@ def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False
         if not isinstance(images, np.ndarray) or images.ndim != 4:
             raise ValueError("Per-camera native sizes require an explicit network input size")
         geometry = camera_geometry(frame["coord"], cameras, images.shape[1:3], condition, keep_names,
-                                   calibration=calibration, neighbors=neighbors)
+                                   calibration=calibration, intrinsics=intrinsics, neighbors=neighbors)
     else:
         from PIL import Image
 
@@ -200,10 +208,10 @@ def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False
             raise ValueError("Expected positive network image dimensions")
         sizes = np.asarray([img.shape[:2] for img in images]).reshape(-1, 2)
         geometry = camera_geometry(frame["coord"], cameras, sizes, condition, keep_names,
-                                   calibration=calibration, neighbors=neighbors)
+                                   calibration=calibration, intrinsics=intrinsics, neighbors=neighbors)
         scale = np.asarray([w, h], dtype=np.float32) / sizes[:, ::-1]
         geometry["image_coord"] = (geometry["image_coord"] * scale).astype(np.float32)
-        if calibration:
+        if calibration or intrinsics:
             geometry["lab_camera_intrinsics"][0, :, :2, :] *= scale[..., None]
         images = (np.stack([np.asarray(Image.fromarray(img).resize((w, h), Image.Resampling.BILINEAR))
                             for img in images]) if cameras else np.empty((0, h, w, 3), dtype=np.uint8))
@@ -216,19 +224,23 @@ def prepare_frame(raw, cameras, condition, keep_names=None, *, calibration=False
 
 class ProposalReader:
     """Keep upstream raw reads/cache usable with spawn and ordered eval prefetch."""
-    def __init__(self, dataset, condition, cached=None, training_distribution="mixed", *, calibration=False):
+    def __init__(self, dataset, condition, cached=None, training_distribution="mixed", *, calibration=False,
+                 intrinsics=False, point_range=False):
         self.dataset = dataset
         self.reader = cached if cached is not None else partial(type(dataset).get_data, dataset)
         self.condition = condition
         self.training_distribution = training_distribution
         self.calibration = calibration
+        self.intrinsics = intrinsics
+        self.point_range = point_range
 
     def __call__(self, index):
         raw = self.reader(index)
         info = self.dataset.data_list[index % len(self.dataset.data_list)]
         condition, keep = (training_condition(self.training_distribution) if self.condition == "train"
                            else (self.condition, None))
-        return prepare_frame(raw, info["cams"], condition, keep, calibration=self.calibration)
+        return prepare_frame(raw, info["cams"], condition, keep, calibration=self.calibration,
+                             intrinsics=self.intrinsics, point_range=self.point_range)
 
 
 def route_groups(geometry):

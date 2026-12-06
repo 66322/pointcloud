@@ -1,5 +1,7 @@
 # 实验代码实施路线图
 
+2026-12-06 的实测结果、资源缺口和首批派发顺序见 [连续窗口复盘](../records/experiments/continuous_r01_window/README.md) 与 [优先级计划](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-恢复后的执行顺序)。本页保留机制实现与匹配对照。旧资格与状态按各标题的历史时间解读。
+
 ## r03 研究网络验收与执行
 
 当前以 Draft PR #1 `bb47f391` 为父分支，Draft PR #2 包含 r02 实现和本节验收改动。历史预算和回执继续按原记录解释。真实训练资格使用 [unified_runner.py](../pointcloud_lab/unified_runner.py) 读取 [r02 计划](../configs/training/research_model_r02.json)，从同一队列展开逻辑取得每个方法的有效协议。真实 CUDA 冒烟读一个可指定的 nuScenes 训练样本，实际短训仍为单卡 Batch 6、seed 20261101、两轮。
@@ -165,6 +167,12 @@ python -m pointcloud_lab.semantic_kitti_benchmark train --mode ditr --treatment 
 | 3. C36/P234 PMM 缺图目标 · C | FuseAdapt 冻结共享视觉模型，使用私有低秩适配和交互残差。训练时在缺失输入下预测完整输入教师的潜特征。先复用 `autonomous.install_autonomous` 与 `STAGE2-MISS-01`，新增训练期轻量预测头及停止梯度的完整输入教师目标，只用有参考投影的点监督。部署继续使用同一纯点兜底。 [FuseAdapt 原文](https://arxiv.org/abs/2610.21779) | 固定 Plan C、训练缺图抽样、头容量与优化预算，匹配 PMM 权重零／非零。先两轮，报告 clean 与 6/3/1/0 路、固定盲区、额外教师显存和 DINO 调用。教师对遮挡和错投影的误差可能被蒸馏，首次只评估已核定的对应。 |
 
 视角聚合优先复用 B23 有效均值与 `STAGE2-VIEW-01`。多尺度注入复用 D0 阶段诊断及现有训练臂。组合前固定相机布局与投影条件，防止把覆盖、对齐或主干差异归因为融合。
+
+## 2026-12-04 证据驱动的执行优先级
+
+当前暂不扩展模型代码。先真实数值诊断，再纯点PTv3/B33/B34冒烟与匹配4训4评，保留C0权重。PointOps保持诊断用途，正式路径用SciPy。r03实际实现/维护修复在Draft PR #2 ab0dd777，尚未合入main；服务器独立检出CPU预检已通过，H800尚未验证。恢复Phase4后优先取得L2 Control、P-Reject/P-Prior及ImgDepth结果，保留Offset优先候选与其他分支的独立研究价值。训练Batch Size专项暂停；下文历史安排不覆盖该决定。 [阶段分析](../records/analyses/phase4_l2_review_20261204.md)
+
+2026-12-03。以本轮审计的 GitHub `main` 和冻结回执为依据。顺序先处理会导致结论不可信的路径，再做真实数据可执行验证和外部依赖，最后补新的科学机制。原覆盖审计之后按以下增量继续实施，冻结主队列不变。 [覆盖报告](CODE_COVERAGE_AUDIT.md) · [逐 ID 清单](../records/analyses/experiment_code_coverage.csv)
 
 ## 本批实现与放行顺序
 

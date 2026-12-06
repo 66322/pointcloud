@@ -10,7 +10,13 @@ from .visual_numeric import STAGE as VISUAL_NUMERIC_STAGE
 
 
 NUMERIC_DIAGNOSTIC_GROUPS = frozenset({"STAGE1-DIAG-05", VISUAL_NUMERIC_STAGE})
-WINDOW_GROUPS = NUMERIC_DIAGNOSTIC_GROUPS | frozenset({
+CONTINUATION_GROUPS = frozenset({
+    "EXP-R03-INDEPENDENT-GATE", "EXP-R03-METRIC-OFFSET", "EXP-R03-METRIC-LOCAL",
+    "EXP-R04-TOKEN-TEMPLATE", "EXP-R04-CALIBRATION-COVARIANCE", "EXP-R04-PIXEL-DETAIL",
+    "EXP-R04-FACTORED-GATE", "EXP-R04-RANGE-CONTEXT", "EXP-R04-OBSERVATION-STATE",
+    "EXP-R04-DECODER-ROUTE",
+})
+WINDOW_GROUPS = NUMERIC_DIAGNOSTIC_GROUPS | CONTINUATION_GROUPS | frozenset({
     "STAGE2-PT-01",
     "EXP-R02-B34-PTV3", "EXP-R02-B33-PTV3", "EXP-R02-C33-ANCHORUP",
     "EXP-R02-B3-PROJECTION", "EXP-R02-C36-PMM", "EXP-R02-HET-VISPROP",
@@ -46,6 +52,8 @@ def validate_selection(suite, groups, jobs, protocols):
     job_ids = {job["id"] for job in jobs}
     for job in jobs:
         allowed_groups = selected
+        if job.get("proposal"):
+            allowed_groups = selected | {f"{group}/seed_20261101" for group in selected & CONTINUATION_GROUPS}
         phase = job["phase"]
         if (phase in diagnostics and stages[phase].get("task") == "diagnostics"
                 and job["kind"] == "gpu_diag" and job.get("diagnostic") == "first_update"):

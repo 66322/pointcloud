@@ -115,7 +115,9 @@ AUTONOMOUS_C = ("autonomy_c", "autonomy_c_aux", "autonomy_c_protected", "autonom
                 "autonomy_c_missing_aux", "autonomy_c_missing_balanced", *AUTONOMOUS_PMM, *AUTONOMOUS_PROPAGATION)
 AUTONOMOUS_POINT = ("autonomy_lite_only", "autonomy_lite_xyz", "autonomy_lite_ring_id")
 AUTONOMOUS_LITE = ("autonomy_late_lite", "autonomy_c_fast", *AUTONOMOUS_POINT)
-AUTONOMOUS_FUSED = (*AUTONOMOUS_B, *AUTONOMOUS_C, *AUTONOMOUS_QUERY, "autonomy_a_fresh")
+AUTONOMOUS_REGION = ("autonomy_region_semantic", "autonomy_region_point", "autonomy_region_mean",
+                     "autonomy_region_affinity", "autonomy_region_affinity_aux")
+AUTONOMOUS_FUSED = (*AUTONOMOUS_B, *AUTONOMOUS_C, *AUTONOMOUS_QUERY, *AUTONOMOUS_REGION, "autonomy_a_fresh")
 AUTONOMOUS_METHODS = (*AUTONOMOUS_FUSED, *AUTONOMOUS_POINT, "autonomy_a_sync")
 CAMERA_LAYOUT_METHODS = frozenset(AUTONOMOUS_FUSED) - {"autonomy_a_fresh"}
 LIDAR_DISTILL_METHODS = frozenset({"het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp"})
@@ -124,7 +126,8 @@ PURE_DETAIL_METHODS = frozenset({"ptv3_b34_boundary", "ptv3_b33_absolute", "ptv3
 PHASE5_METHODS = (*COMPETITIVE_CORRESPONDENCE, "het_b19_shared_decoder", "het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp", *PROPAGATION_METHODS,
                   *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS, *AUTONOMOUS_METHODS,
                   *sorted(PURE_DETAIL_METHODS), "b1_anchorup_l14_official", "b3_freqfusion_projection_guard")
-NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS
+R04_NATIVE_METHODS = ("b25_route_dense", "b25_route_fixed", "b25_route_support")
+NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS + R04_NATIVE_METHODS
 
 # These historical IDs remain discoverable while the required inputs are developed.
 BLOCKED_METHODS = {
@@ -180,15 +183,36 @@ EXTERNAL_METHODS = {
 }
 
 DIRECT_CONTROLS = {
+    "b25_route_fixed": "b25_route_dense",
+    "b25_route_support": "b25_route_fixed",
     "b1_anchorup_l14_official": "b1_grid_2x_linear",
     "b3_freqfusion_projection_guard": "b3_official_freqfusion",
     "autonomy_c_pmm": "autonomy_c_pmm_zero",
     "autonomy_c_prop_fixed": "autonomy_c_prop_off",
     "autonomy_c_prop_reliable": "autonomy_c_prop_fixed",
+    "autonomy_region_point": "autonomy_region_semantic",
+    "autonomy_region_mean": "autonomy_region_point",
+    "autonomy_region_affinity": "autonomy_region_mean",
+    "autonomy_region_affinity_aux": "autonomy_region_affinity",
     **dict.fromkeys(PURE_DETAIL_METHODS, "b9_fresh_lidar"),
     "b27_cross_ptv3_dinov2": "b8_cross_ptv3_dinov2",
     "b27_cross_litept_dinov2": "b8_cross_litept_dinov2",
     "p_offset": "p_center",
+    "p_offset_metric": "p_offset",
+    "p_offset_metric_local": "p_offset_metric",
+    "p_offset_token_template": "p_offset",
+    "p_offset_cov_constant": "p_offset_metric",
+    "p_offset_cov_geometry": "p_offset_metric",
+    "p_detail_uniform": "p_center",
+    "p_detail_geometry": "p_center",
+    "p_gate_appearance": "p_asym_independent",
+    "p_gate_factored": "p_asym_independent",
+    "p_context_fixed": "p_center",
+    "p_context_adaptive": "p_center",
+    "p_state_uniform": "p_center",
+    "p_state_reason": "p_center",
+    "p_state_pool": "p_center",
+    "p_asym_independent": "p_asym",
     "p_calib_aux": "p_center",
     "p_calib_se3": "p_calib_aux",
     "p_calib_oracle": "p_calib_se3",

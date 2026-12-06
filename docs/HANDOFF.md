@@ -1,5 +1,77 @@
 # 两台电脑的当前交接记录
 
+## 2026-12-06 AB 接续与新增网络
+
+- 下一批采用 AB，执行 checkout 固定在 `e319c72`。静态白名单 33 训、55 评、8 个训练父臂必须复用。60 个节点登记同协议直接对照依赖。经摘要核验的 Phase 4 自然停点可读取完成产物，未核过的父权重及直接对照各自阻塞。实际资源、可复用数和 H800 资格以新独立回执为准。 [AB 运行手册](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续)
+- 新增区域融合 5 训、15 评，独立于 AB。点级语义、局部 token 细节、双尺度区域均值、特征亲和、视觉辅助监督逐项配对。VINO 在同构同初始权重下支持项目端到端 Volt 更新，沿用独立作者运行环境。两者均已做 CPU 接口与控制核对。定向检查 48 项，47 通过、1 跳过；相关手册 98 段 Bash 语法检查通过。等待真实 H800 首步。 [实验配对](EXPERIMENT_MATRIX.md#区域对应与项目-vino-微调) · [VINO 资格](PROPOSAL_RUNBOOK.md#增量资源与真实首步)
+- 最新 GitHub 原始回执仍为 main `ab9f30e` 的北京时间 15:35 上传。原窗口 56 完成、2 失败，Phase 5 无启动回执。74 个风险节点最后上传均 pending，`c17e194` 完整回执及源码未到。PTv3 50 轮同权恒等补评已备入口，OPR 增加实际分片覆盖与逆索引检查。当前 105 项活动任务未操作。 [风险与权重](PROPOSAL_RUNBOOK.md#74-项冻结视觉风险的独立验证) · [恒等复评](PTV3_OFFICIAL_PARITY_AUDIT.md#已完成-50-轮权重的恒等复评)
+
+## 2026-12-06 四个核心方向与独立自然停点
+
+- 从 Draft PR #3 的 `0d878fa` 接续。核验 main `ab9f30e`、PR #1 `bb47f39`、PR #2 `a08b953`、Antigravity `26c4891`（已入 main）和 Claude 原样恢复 `1dd9cb9` / 原补丁 `2b2fb4b`。最近正式服务器上传仍是 15:35，16:32 是用户运行观察，未见优先池终态或新的 `c17e194` 证据。
+- 四个同级 CORE 方向按实际机制映射到 695 冻结节点及 58 窗口节点，另附 Phase 5 和 r03/r04 并标记未展开。当前 105 项 29 训/76 评，跨模态对应的 34 项评测只对应 2 项训练，下一轮增加单机制对照而减少扰动组合。A/B 合并 33 训/55 评，8 个历史训练必复用，资产未就绪分支独立阻塞。 [投入矩阵](EXPERIMENT_MATRIX.md#四个核心方向的科研投入) · [准入候选池](NEXT_PHASE_EXECUTION_PLAN.md#四个核心方向与-abc-执行池)
+- `review_handoff` 可在新的固定检出由用户提前启动等待。验证原 `priority_pool` `paused_for_review`、105 项和 3 依赖、原始释放及完整队列身份；在原 run 及 GPU 0/1 共用锁上核验。授权摘要、选中训练/评测、代表首步、独立增量状态、断点和交还写入独立 run。部署前仍需服务器自然停点及授权回执。 [预检、授权、wait/resume/release 命令](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续)
+- 新增统一有限目录资源发现、SK/STF 布局审计和完整 STF 验证内容读取。Windows 本地 STF 1,326/250/500 布局通过，250 帧均可读，936,178 个几何可见点。nuScenes OPR 已以冻结 `GridSample` 合成输入核对两种映射、逐场景聚合，真实数据统计仍待服务器。VINO/Volt 各用独立环境继续，MixPT/PhasorPT/DOS 跟踪作者资产。 [资源与数据](RESOURCE_PREPARATION_20261206.md) · [CPU OPR](PTV3_OFFICIAL_PARITY_AUDIT.md#opr-真实数据-cpu-入口)
+- 已走通本地真实配置的 AB whitelisting：缺任何外部资源时 54 个节点仍可进入下一步审计，34 个带原因留待。Windows 全套测试 387 项（367 通过、20 跳过），Linux 原生 flock 竞争/释放和 112 段 Bash 语法检查通过。生产 Linux/H800 资格以实际授权窗口的服务器回执为准。
+- Windows 主仓及其他八棵工作树均完成只读登记核查，本次只改 PR #3 工作树。当前旧服务器运行、数据和软件环境由原工作流继续。 [目录治理](SERVER_WORKSPACE_RUNBOOK.md#windows-工作区治理)
+
+## 2026-12-06 实际恢复、目录治理与后续准备
+
+- 北京时间 16:24，用户报告 Phase 4 已用 `5f27cc9a61fa18f704c4795b60927e8087c033b4` 在 `/home/jovyan/zzx/pointcloud/workspace/recovery/20261206` 恢复，原批次路径是 `/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01`。实际选择 `priority_pool` 29 训、76 评，105 项后停止，未选首个 18 项后暂停，也未选自动 Phase 5。16:32，GPU 0 L2 Control 到第 380/9,376 步，GPU 1 `b1_input_518` 到第 240/9,376 步，518 已实际更新且 DINO frozen/eval。 [用户回传运行观察](../records/experiments/phase4_full_20261130_r01/receipts/recovery_20261206.reported.json)
+- 最近的服务器直接上传仍是 main `ab9f30e` 的 15:35 窗口和冻结回执。窗口 56 完成、2 失败；官方 PTv3 作者与自训同完整十 TTA 为 80.31%/80.62%。74 项冻结视觉风险等 `c17e194` 血缘、有效训练和场景证据。Phase 5 无连续启动证据。 [正式窗口](../records/experiments/continuous_r01_window/README.md) · [最新矩阵](EXPERIMENT_MATRIX.md)
+- 后续审计从新的独立检出执行。项目命名入口 `python -B -m pointcloud_lab.resource_audit`，历史模块及直接文件兼容，支持在内存试登路径及 SK/STF 单帧。原失败 cwd/sys.path 未保存；本地覆盖了同名 scripts 包和检出外文件入口。目录只读审计、迁移兼容及回退见下方，历史目录在本次 105 项自然结束后再议。 [只读检查](SERVER_WORKSPACE_RUNBOOK.md)
+- 已读 Antigravity 分支两份调研；确认作者 Volt 已公开源码和监督权重，VINO 独立环境，两份户外 SSL 权重各自固定。MixPT/PhasorPT 作者可用资产待查；LFR、AnchorUp、UnsupSeg Bias、CableMoE 先映射已有 B1–B4/B7/B9/B15/B18、A/B/C、r03/r04。 [资源与数据](RESOURCE_PREPARATION_20261206.md) · [研究映射](research/20261206_antigravity_mapping.md) · [候选组与预算](NEXT_PHASE_EXECUTION_PLAN.md#四个核心方向与-abc-执行池)
+- 本地全量 375 项，355 通过、20 跳过；六份运行手册共 105 段 Bash 过语法检查，另验证 S/14 脚本。SK/STF 各一帧完成 CPU 点、标签、图像和标定解码。Linux 运行锁、H800 首步与 nuScenes 真实 OPR 数值待服务器证据。
+- 当前任务无需热更新。下一步先收严格的 105 项终态与 CPU 路径审计，用已匹配的权重、场景和评测补闭环；独立新批次按实际自然边界、项目锁和用户授权接续。 [原点诊断](PTV3_OFFICIAL_PARITY_AUDIT.md#原始点恢复与-opr-待确认诊断) · [增量接续](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续)
+
+## 2026-12-06 窗口终态与恢复入口（部署前记录）
+
+- 原始回执 main `ab9f30e` 已合入 Draft PR #3，确保后续分支携带 main 上的全部有效回执。PR #1 头 `bb47f39`、PR #2 头 `a08b953` 分别保留，原窗口记录以 `a08b953` 执行。工程恢复提交 `74e922c`。本轮仅本地与 GitHub，服务器启动在用户确认后执行。
+- 稳定终态为窗口 56 完成、2 失败，PTv3 作者/自训官方十 TTA 80.31/80.62，A/B/C 及真实视觉线性对照已经归档。可靠传播独立训练六路比 Off 高 0.5116 pp，同权重开关净正确点 −15,294。 [按科研问题整理的 58 项报告](../records/experiments/continuous_r01_window/README.md)
+- 冻结 Phase 4 163 完成、526 待、2 失败、4 阻塞。74 个风险 ID 按包内登记保护，`c17e194` 完整部署证据及 B23 Attention 有效覆盖仍待。回归更正 D0 编号 0/1/2/3 到 `dec3/dec2/dec1/dec0`，保留 24 帧干预含义和原点 inverse 口径。 [冻结观察与优先级](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-恢复后的执行顺序)
+- 经真仓 Git 快照复现旧导入错误。新包快照不带 `scripts/` 或 `records/` 也通过保护检查，原 `5154324` 包可构造七个首批就绪命令。Windows CPU 全量 371 项，351 通过、20 跳过。生产 Linux 锁、实际 GPU 与服务器维护状态由获批后的只读入口复核。 [tmux 启动、断点与上传](CONTINUOUS_CAMPAIGN_RUNBOOK.md#2026-12-06-从窗口终态恢复并按科研顺序派发)
+- 首选 `first_review`，两卡先 L2 Control 与整图 518，随后穿插 B7、匹配 B9、ImgDepth 同权重平移和 P-Prior 核心评测，累计 6 训、12 评后自然停在 `paused_for_review`。完整优先池 29 训、76 评。r03/r04、VINO、其他外部骨干按已登记资源和 H800 资格进入后续，不新增 Claude/Antigravity 候选网络或锁定论文主线。 [配对与时长](NEXT_PHASE_EXECUTION_PLAN.md#2026-12-06-恢复后的执行顺序)
+
+## 2026-12-05 论文复现与第一轮 Batch 规则（历史补充）
+
+- 仅关键基线或效果突出且有明确科研比较价值的论文考虑完整复现，新增对象先与用户讨论并获同意；调研和协议核查不等于获准训练。已批准 PTv3 原计划继续，其他候选不自动扩展复现任务。
+- 自训权重最终必须用作者正式评测协议（含原论文 TTA）评价；训练期验证遵循作者选模流程。为项目内比较或分析 TTA 效果，必要时同权重同验证集补充普通协议，已有匹配成绩复用，不默认双评或重训。PTv3 自训十 TTA 最新仍待回执，78.17% 普通验证非最终论文协议成绩。
+- 第一轮已确认项目内部实验统一 Batch6，首轮规划跑完后才讨论增大 batch 与专项；已批准论文原协议复现除外。首轮结束不自动变更，新增批量须获用户认可并设置匹配对照。保持原活动队列、断点、配置和 PR 不变。
+
+## 2026-12-05 论文复现长期规则
+
+选定论文需分别记录公开成绩、作者权重官方复评、按作者代码及原初始化/完整训练/官方评测独立复现。硬件允许在 GPU0/1 调整卡数和 batch，优先保留有效全局 batch；其余科研协议尽量原样，必要偏差逐项登记。不把 Batch6、两轮、默认seed 套入官方复现。PTv3 单卡 Batch12 50轮已完成训练，作者权重80.31%，自训十TTA待回执。详见 [AGENTS](../AGENTS.md#3-固定实验原则不得擅自改变)、[复现记录模板](RECORD_TEMPLATE.md)、[PTv3协议](PTV3_OFFICIAL_PARITY_AUDIT.md)。原活动队列和开发PR不变；下次接手续同步此规范。
+
+## 2026-12-05 15:06:49+08 已归档结果与科研入口
+
+- 证据main ac6b49e、8c1da8e；PR3开发头0d7f779依赖PR2 a08b953（未合并）。服务器活动快照保持PR2。15:01:13+08窗口27完成、2运行、2失败、27待；15:01:05+08 Phase4 163/695完成，526待、2失败、4阻塞；Phase5无启动回执。
+- 官方作者80.31%十TTA；自训50轮完成，普通验证78.17%（用户日志），scratch完整评测当时运行。纯点/B33绝对/相对/B34两轮62.99/63.25/62.89/63.04%；A六路79.43、三路64.53、随机一路42.89、前视39.38，none当时运行。旧CSR两臂首步失败。
+- [主题实验总表](EXPERIMENT_MASTER.md)、[连续窗口科研报告](../records/experiments/continuous_r01_window/README.md)、[批次目录](../records/experiments/README.md)为科研阅读入口。每次新结果更新主题行和批次分析，不只追加日期。
+- 下一步收集scratch、A none及后续结果；四纯点原summary超过2MB，补充已获总体逐类，固定分层需从原summary嵌套结构提取，不重复评测。c17e194与74风险准入仍待。保持单seed、Batch6、GPU0/1；PR3真机验证按已授权自然边界。
+
+## 2026-12-05 真实执行资格与增量接续
+
+- 远端 `main` 仍为 `97caeb2`，PR #2 为 `a08b953`。两条 PR 讨论及远端分支没有更新的原始服务器回执。Phase 4 最后稳定观察为北京时间 **12 月 4 日 14:52:06**，695 项中 163 完成、526 待执行、2 失败、4 阻塞，观察时 running 为 0。官方 PTv3、连续窗口和 Phase 5 的当前阶段未获 GitHub 原件，暂不能确认正在运行、已释放或已完成。 [执行账](EXPERIMENT_MATRIX.md#2026-12-05-执行资格与跨批次复用)
+- Draft PR #3 从 `b9925c0` 续做。`263b618` 加入 r03/r04 三种相机可用状态的真实首步入口、固定资源身份的独立 VINO 首步入口及明确的维护接续检查。计划合并为 21 训、98 评，比两套分别展开少 3 训、17 评。VINO 项目仍为 6 训、12 个评测定义。已有 L2 父臂先核运行源码、权重与实际协议，合并计划会阻止未经复用审查的重复训练。 [执行命令与固定资源](PROPOSAL_RUNBOOK.md#增量资源与真实首步)
+- 本地 Windows CPU 全库 367 项，347 通过、20 跳过。补齐各相机条件的 loss 回执后，增量执行、连续窗口、VINO 和 r03 四组专项共 21 项复测通过。21 个 DITR 方法的协议、r02 五个视觉恢复臂、两个 runbook 的 Bash 语法及冻结风险的 74 个 ID 均已离线核对。实际 H800、Linux 生产锁、真实资产加载及正式训评等待服务器回执。
+- 最早可用机会是在获批且已确认自然收尾的 Phase 4 维护边界。独立计划优先安排已就绪的 H800 资格诊断或单个完整配对，释放后原连续计划恢复同一 Phase 4，再进入保存的 Phase 5。 [边界选择及命令](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续)
+- 74 个冻结风险节点仍只确认在最后原始快照中待执行。GitHub 对 `c17e194` 返回 422，尚缺完整部署源码、差异和真实数值回执。收到证据后逐项决定直接复用、同权补评或受影响臂补训。匹配的全量旧成绩保留，场景边车缺失时按同权重补齐。当前类型和数值证据不足以授予新方法真实执行资格或确定论文主线。 [风险取证](PROPOSAL_RUNBOOK.md#74-项冻结视觉风险的独立验证)
+
+## 2026-12-05 r04 科研方法增量
+
+- [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 继续沿用 PR #2 的基点和原分支。四个实现提交依次为 `0fcdbd3` 匹配 Token 模板和标定协方差、`d318ee5` 等预算几何细节和可靠性分解、`1b6290c` 距离密度邻域/三个观测状态/逐点注入路由、`f9c944e` VINO 原生 Volt 与在线 RGB。B32 逐点语义层、B23 多视角几何加权、B7/B33 点几何、LitePT-S 已有点云和融合入口直接复用。
+- [r04 方案与对照](research/20261205_methods_r04.md) 对 R03 保持原臂并新增同横纵归一、同裁剪的 Token 尺度对照。用相同模板比较 `p_offset_metric`，再比较固定与按点协方差。其他新增组覆盖按需像素级细节、外观质量和几何对应可靠性、原始量程与局部密度、条件缺失码及跨层计数，以及全层/固定最细层/按支持自适应单层注入。
+- [r04 执行矩阵](EXPERIMENT_MATRIX.md#2026-12-05-r04-实际新增) 七组预览为 19 训、87 评，其中 15 个新臂和 4 个既有父臂。项目统一用 seed 20261101、Batch 6、两轮。VINO/Volt 原生入口独立登记，三种初始化分别配同骨干纯点和实时 RGB，共 6 个训练与 12 个去重评测定义。作者线性和微调分别按其官方预算保存。全部为未派发定义。
+- Windows CPU 全库 363 项，343 通过、20 跳过。12 项新增测试全部通过，15 个新增 DITR 臂经真实入口预览。VINO 作者固定实现的体素、法向投影、采集与合批在合成扫描上通过，两个 fragments 共六行，七通道与原点投影一致。公开 VINO 和 DINO 权重严格加载、真实 H800 更新及显存吞吐仍待验。
+- [安全接续、命令、风险恢复计划](PROPOSAL_RUNBOOK.md#2026-12-05-r04-接续与资源) 记录新检出、核对和单独派发。最近稳定上传为北京时间 12 月 4 日 14:52:06，28 训/46 评共 74 个冻结风险节点全部 pending。GitHub 与本地尚无可核对的 `c17e194` 完整对象，等待实际回执验证有效池化血缘。新电脑先拉现有 PR #3 分支和轻量回执。服务器在 PR #2 独立快照运行期间仅离线预览，待已授权空窗再按已有项目锁接续。
+
+## 2026-12-05 Claude 续做接班
+
+- [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 以 Draft PR #2 `a08b953` 为第一父基点，集成 main `97caeb2` 的历史记录。原样恢复提交 `1dd9cb9` 已推送至 `recovery/claude-applied-20261204`，补丁归档仍在 `recovery/claude-local-20261204@2b2fb4b`。
+- 新方法为 `p_asym_independent`、`p_offset_metric`、`p_offset_metric_local`。独立门控和固定度量臂进入默认本地预览，局部尺度需要显式选组。三者均待真实 CUDA、AMP 和正式评价。新增场景边车、对照 CLI 及 receipt index，检查原始点、标签、帧、场景和评测协议。 [方案与去重](research/claude_continuation_20261204.md) · [影响复核](../records/analyses/claude_review_20261205.md)
+- Windows CPU 全库回归 351 项，331 通过、20 跳过。最后的点逆映射与单组冒烟入口调整后，Proposal 20 项和 Phase 4 执行 22 项复测通过。八个原方法从补丁基点严格加载后，在同一有限输入上逐位相同。SemanticSTF 一张真帧共 111,392 点、8,070 个原尺寸有效投影，验证非等比缩放后焦距，两个度量臂以替代特征完成 CPU 前向。SemanticKITTI 08 真帧 123,389 点经单相机非等比缩放后保留 19,961 个投影，当前证据为数据合同。
+- GitHub 可靠快照仍为北京时间 12 月 4 日 14:52:06。官方 PTv3 与连续队列的 16:42 状态来自用户当时观察。下一步先从 GitHub 更新实际回执，核对已完成纯点、L2 父权重与 `c17e194` 的完整血缘，再在适当阶段安排代表 H800 验证。当前研发沿用 seed 20261101 和 Batch 6，作者复现另登记。 [续做命令与资源](PROPOSAL_RUNBOOK.md#r03-独立续做)
+
 ## 2026-12-04 双卡连续实验与 L2 分析
 
 - 最近稳定上传为北京时间 14:52:06，Phase 4 共 695 项，163 完成、526 待执行（162 项满足依赖）、2 失败、4 阻塞。严格最近 24 小时新增 4 训、34 评。回执尚无实时维护授权字段，启动时核验 `r03-research-01` 的实际标记和冻结队列指纹。 [24 小时 L2 科研分析及逐类回执](../records/analyses/phase4_l2_24h_20261204.md)
@@ -54,6 +126,12 @@
 - Windows Python 3.11、Torch 2.5.1+CPU 全量回归 292 项，285 通过、7 跳过。相机专项 8 项全过，含固定 DITR 源码的提取和赋值合同。跳过项涉及 Linux 锁及 pidfd、Windows 符号链接权限、额外固定源码目录和可选作者模型资源。
 - 纯 PTv3 的 2/50 轮单臂各离线展开一训一评，专用 CPU 回归 7 项通过。LitePT-S 官方源码及配置指纹通过，H800 Torch/CUDA ABI 回执待补。先按 r01 路线核对相机真帧及纯点资格，再选图像两项、点云两项或融合三项中证据最匹配的单机制。 [PTv3/LitePT-S 复核](PTV3_OFFICIAL_PARITY_AUDIT.md#r01-训练入口与依赖验收) · [候选路线](CODE_IMPLEMENTATION_ROADMAP.md)
 - 本轮仅做本地开发、CPU 检查和 GitHub 分支评审准备。Phase 4 冻结源码、队列、历史实验配置和原始回执的文件内容与开发基准一致。
+
+## 2026-12-04 最新阶段交接（11:06:32+08:00 回执，非实时）
+
+- 最新原始回执上传 `cf99c92`，161完成、2失败4阻塞、2运行526待执行。新增6训35评，已整理[结果、直接对照、分层、训练代价与后续优先级](../records/analyses/phase4_l2_review_20261204.md)。L2 Control、P-Prior、P-Reject未完成，禁止提前因果归因。
+- 用户日志维护 `r03-research-01` draining，当前两项 p_distill_none / p_imgdepth_clean 仍在运行；以新查询确认状态，不重复申请维护。独立检出 `/home/jovyan/zzx/pointcloud_r03_admission_ab0dd777`，Draft PR #2 ab0dd777 基于PR #1 bb47f39。CPU真实配置准入4项、pidfd、冻结诊断源码读取已过，尚无本轮CUDA结果。待paused及GPU0/1空闲后，按草稿分支维护手册合并派发 STAGE1-DIAG-05 与 STAGE1-DIAG-05-VISUAL（15节点），分析后安排四种纯点冒烟和共享基线4训4评。Phase4恢复需要明确授权。
+- 训练Batch Size专项暂停。新的可比较训练固定Batch6、seed20261101；不擅自更改冻结队列、不扩大科研候选、不重复训练已严格匹配的产物。main只更新结果和计划，未合并草稿PR。下一步取实际诊断及纯点回执。
 
 ## 2026-12-03 执行入口与资源准备
 
@@ -417,3 +495,7 @@ PY
 - records/experiments/<run_id>/：reported_results.json、CSV、用户原始摘录、逐类JSON、带时间的进度快照。
 - records/analyses/：描述性解释、失败与恢复。
 - 每次交接同时更新本文件；公开GitHub仅放轻量证据。完整产物留服务器，凭据不进Git。同步步骤见[GITHUB_SYNC](GITHUB_SYNC.md)。
+
+## 2026-12-04 14:52 CST 补充回执
+
+见 [L2 补充复盘](../records/analyses/phase4_l2_followup_20261204.md)。冻结 Phase 4 163 completed / 526 pending / 2 failed / 4 blocked，0 running。Distill none 67.2923%，ImgDepth clean 78.7564%。继续补齐严格匹配对照；官方 PTv3 独立 Batch12 复现优先，但不阻塞其余已就绪任务。统一任务队列尚待 Codex 落地，不变更原冻结队列或既有 Batch6 协议。

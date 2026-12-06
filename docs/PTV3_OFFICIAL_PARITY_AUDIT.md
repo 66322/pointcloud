@@ -1,6 +1,103 @@
 # 官方 PTv3 nuScenes 与项目纯点基线核验
 
+## 官方 PTv3 已完成的复现结果
+
+用户明确要求：选定论文不仅复评作者权重，还按原作者代码和完整训练方式复现，除硬件适配外尽量保持训练与评测协议。项目内部 Batch6、两轮、seed20261101 与官方复现分账。
+
+PTv3 实际独立复现已经采用固定原生 Pointcept 代码（v1.5.1 基础 72a7993，服务器兼容提交 f3dc35d）、官方随机初始化、50轮、seed28024989、单 H800 全局 Batch12，作者公开四卡每卡3、全局12。保留官方训练配置及十组 TTA 精测。单卡每卡12与四卡每卡3即使全局一致，非同步 BN、Mix3D 局部组批、DDP采样及随机流仍可能不同；因此登记为**官方协议的单卡硬件适配复现**，不是逐细节等价的四卡复现。发布配置历史执行 Git SHA 未完全公开，不能声称完全重建作者环境。
+
+北京时间 12-06 15:35:59 回执确认原协议完整复现终态。官方报告 80.30%，作者权重完整 TTA 80.31/87.24/94.63，自训最佳权重完整 TTA 80.62/86.63/94.73（mIoU/mAcc/OA）。自训 117,155 次有效更新，训练期 5 cm 采样验证最佳 78.17% 来自用户日志。同一自训权重的完整分片单组恒等增强成绩在现有回执未找到。 [配置与权重 SHA、逐类和预算](../records/experiments/continuous_r01_window/README.md#2-官方基线独立协议)
+
+进一步明确：作者最终公开成绩对应十组 TTA，必须用自训最佳权重进行同协议精测；作者训练期验证/选模与最终精测是不同阶段，并非每轮必须十组 TTA。必要时另对同一最佳 checkpoint 做项目普通评测，若已有训练期验证严格满足该普通协议可复用，否则单独补评。普通验证78.17%不能替代十 TTA 成绩。双评不是重新训练，也不是默认所有候选重复评测。新增完整论文复现（包括 DITR、LitePT、VINO 等候选）先与用户讨论获批准，不自动派发。
+
+既有 b9_fresh_lidar 的 Batch6、2轮、单TTA 62.99% 属项目独立纯点筛选，非官方完整复现。下方原审计的四卡严格等价要求保留为差异分析，不要求实际改用四张卡；未来以用户授权 GPU0/1 的硬件适配方案为准。不改现有训练或重跑已完成任务。
+
+## 原始点恢复与 OPR 待确认诊断
+
+固定 DITR 和本次原生 PTv3 的正式完整分片评测先对原始扫描做 2.5 cm 初步采样，保留原标签及 inverse。之后按每次增强做 5 cm 测试分片，轮换每格代表点，用分片的 index 回到 2.5 cm 代表点域归并概率，最后按 inverse 恢复原始点。能共享最终预测的是同一初步 inverse 组。完整 5 cm 分片会依次覆盖格中的不同代表点；若独立做单次 5 cm 推理再回填，则需要另外定义其共享预测和点序。训练期的 5 cm 采样验证也单独登记。 [Pointcept 固定测试器](https://github.com/Pointcept/Pointcept/blob/72a799353c568c29a3365c02a15129ebe7fe637a/pointcept/engines/test.py) · [项目原点聚合](../pointcloud_lab/calibration.py)
+
+OPR 先做只读 CPU 采样审查。对同一帧顺序和原始标签取真实 2.5 cm inverse，并按实际恒等变换另建单次 5 cm 回填索引。累积每个组的原始点数、有效标签数、混合标签组数、组内非多数点数，以及边界、小目标、距离分层。用多数标签在每组共享预测下的 `Σ组内最大类计数 / Σ有效标签点数` 给出 OA 上限；该决策产生一份参考混淆和 mIoU，各类 IoU 的最优选择不必等同多数标签。已有匹配恒等与单次预测时再比较其实际 Δ，不需要训练。缺真实 nuScenes 标签/原点映射时以诊断设计交接，跨库单帧只能验证接口。如需新正式推理请求另列待讨论。
+
+### OPR 真实数据 CPU 入口
+
+在独立固定 DITR 源码与兼容环境下使用。入口只构造原作者验证集和变换，使用已登记的 6,019 帧索引：默认由 seed 20261101 选 24 个不同场景各一帧，也可用 `--tokens` 传入明确 token。真帧读取包括六路相机来保留原始几何视野，会发生实际 CPU/磁盘读取。先做单帧，适合低负载时再扩到 24 帧。`--instance-strata` 仅在官方框标注齐全时启用体积小于 1m³ 的辅助统计。
+
+```bash
+cd "$lab"
+base=/home/jovyan/zzx/pointcloud
+work="$base/workspace/tmp"
+mkdir -p "$work"
+paths="$base/runs/phase4_full_20261130_r01/paths.json"
+CUDA_VISIBLE_DEVICES='' TMPDIR="$work" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  nice -n 15 ionice -c 3 python -B -m pointcloud_lab.opr_nuscenes --paths "$paths" --frames 1 \
+  >"$work/opr_$(date -u +%Y%m%d_%H%M%S).json"
+```
+
+结果记录固定 DITR 提交、配置摘要、实际 token、scene、原点映射 SHA、完整分片覆盖、逐帧/逐场景/全局 16×16 混淆矩阵。完整分片（含 TTA）的共享约束用真实 2.5 cm inverse；单次恒等 5 cm 用相同代码的组合索引。统计以混淆矩阵求和后再算 IoU，使用原始距离 0–15/15–35/35+ 米、1 米密度格 ≤3/4–15/>15、同格多语义边界代理、small 类别及相机几何可见性。忽略标签不进分母。全局多数标签 OA 是每组共享输出的上限，参考 mIoU 是该规则产生的指标。完整分片与单次推理的真实 mIoU 不在这次 CPU 诊断中。Windows 已用冻结上游 `GridSample` 核对真实算法的合成索引；服务器完整真帧数据证据仍待执行。下一节保留手工复核路径。
+
+### OPR 小样本手工复核
+
+先使用固定 DITR 源码、同一 nuScenes token 和已授权路径，只跑 CPU 读帧和变换。原始点标签须是测试数据类返回的 `origin_segment`（项目 0–15，忽略为 -1）。从与本观察相同的初步变换得到 `inverse_25`；单次 5 cm 口径对这组代表点做同样的恒等几何增强、用作者 5 cm test voxelizer 的组映射 `inverse_50`，合成 `inverse_50[inverse_25]`。不要用从原始点直接取整的 5 cm 分组替代。这里单次 5 cm 表示每 5 cm 格只保留一个预测；模式 `test` 的组映射可用于在同一组选择一个预测，其返回的所有分片不用于此项单次比较。完整分片每个 2.5 cm 代表点可获得独立归并结果。
+
+下面 Python 片段放在已经构造好固定验证 `dataset` 的 CPU 读帧入口。写入使用 `workspace/tmp` 内的独立目录，记录同一次初步抽样、帧 token、种子、配置摘要及 DITR HEAD。样本只做一个有限场景切片，首次确认实际 `test_crop`、原始 velodyne 点数与输出对应。源函数见 [DITR 测试数据流](https://github.com/RWTHVision/ditr/blob/f66d1dadb82e97ded7750567a043e4783305b01c/pointcept/datasets/defaults.py) 和项目的 [原点归并](../pointcloud_lab/calibration.py)。
+
+```python
+from copy import deepcopy
+from pathlib import Path
+import numpy as np
+
+np.random.seed(20261101)
+sample = dataset.transform(dataset.get_data(index))  # 固定验证集，通过实际 LiDAR token 取 index
+inverse_25 = sample.pop("inverse").reshape(-1)
+labels = sample.pop("origin_segment").reshape(-1)
+sample.pop("segment")
+sample.pop("name")
+assert len(inverse_25) == len(labels)
+assert inverse_25.max() < len(sample["coord"])
+# 先在构造验证配置时明确设置 test_cfg.aug_transform = [[]]。
+assert len(dataset.aug_transform) == 1
+identity = dataset.aug_transform[0](deepcopy(sample))
+voxelizer = deepcopy(dataset.test_voxelize)
+assert voxelizer.mode == "test" and float(voxelizer.grid_size) == 0.05
+voxelizer.return_inverse = True
+voxelizer(identity)
+inverse_50 = identity["inverse"].reshape(-1)
+assert inverse_50.shape == (len(sample["coord"]),)
+out = Path(opr_sample_dir)
+np.save(out / "labels.npy", labels, allow_pickle=False)
+np.save(out / "inverse_25.npy", inverse_25, allow_pickle=False)
+np.save(out / "inverse_50_composed.npy", inverse_50[inverse_25], allow_pickle=False)
+```
+
+```bash
+# 从新 PR #3 检出运行；$frame 指上述独立目录，$token 指实际 LiDAR token。
+for item in 'ditr_2p5_inverse:inverse_25' 'single_5cm_composed:inverse_50_composed'; do
+  mapping="$(cut -d: -f1 <<< "$item")"
+  file="$(cut -d: -f2 <<< "$item")"
+  python -B -m pointcloud_lab.opr_diagnostic --mapping "$mapping" --token "$token" \
+    --inverse "$frame/$file.npy" --labels "$frame/labels.npy"
+done
+```
+
+对齐原点布尔 mask 后追加 `--stratum 'boundary=/…/boundary.npy'`、`small`、`far` 或 `sparse`。边界、小目标、距离和密度沿现有分层协议或预登记定义，取原始坐标和原点标签/实例来源，报有效点分母。全帧的多数标签 OA 是每组只给一个预测时的上限；分层使用全帧同一个多数决策和实际点子集。多数决策的 mIoU 为参考；跨帧合并混淆矩阵再算 mIoU。报告混合组比例、组内非多数点、真实错误、同权完整分片 vs 单次各自的受影响子集、推理与全链耗时。若主要误差发生在纯标签组、且完整分片下碰撞极少，优先改分类或几何；若真实误差集中于有足够支持的混合组，再评是否值得逐点恢复。无新增 GPU 推理或全量 I/O 授权时仅核代表帧和现存预测。
+
+## 已完成 50 轮权重的恒等复评
+
+从实现本入口的独立检出执行。默认读取连续窗口内正式训练/十组 TTA 的实际路径与身份，因此不需要手填权重位置。预览只核回执和文件存在；同一个自训权重的完整分片单组恒等在获准的独立 GPU 窗口执行，严格校验记录中的 SHA-256。保持原点 inverse、数据、点序及 6,019 帧，新增独立输出，与训练期间采样验证分开。
+
+~~~bash
+base=/home/jovyan/zzx/pointcloud
+out="$base/runs/official_ptv3_identity_01"
+python -B -m pointcloud_lab.official_ptv3_identity --out "$out"
+# 仅在本评测获批且实际上一个项目 GPU 批次（例如 AB）终态后执行。
+python -B -m pointcloud_lab.official_ptv3_identity --out "$out" --after "$prior" --gpu 0 --run
+~~~
+
+已完成的输出会拒绝重复运行；若中断，同配置身份和独立结果目录追加 `--resume`。该入口不会产生新训练。使用与官方运行一致的已验证解释器。生产结果仍待实际回执。
+
 ## 官方复现执行方案
+
+以下为本次已完成复现的执行记录与命令。新比较优先复用已保存的官方与自训权重。
 
 独立登记为 `PTV3-OFFICIAL-NUSCENES`。检验作者权重在本机原生评测下能否接近模型库的 **80.3%**，以及同一评测下单 H800 从零训练的差距。采用 Pointcept `v1.5.1`（`72a799353c568c29a3365c02a15129ebe7fe637a`）和同一作者发布归档的配置与 `model_best.pth`。归档未记录精确的训练源码 SHA。作者使用四卡、全局 Batch 12；本次单卡同样使用 Batch 12、50 轮及发布配置的 seed `28024989`。逐卡 BatchNorm、Mix3D 和随机流可能不同，比较结果应保留这一协议区别。 [源码](https://github.com/Pointcept/Pointcept/tree/72a799353c568c29a3365c02a15129ebe7fe637a) · [发布成绩](https://huggingface.co/Pointcept/PointTransformerV3/blob/5e25cfaf759289b03db1f90f143b3dc5172929d3/README.md) · [发布资产](https://huggingface.co/Pointcept/PointTransformerV3/tree/5e25cfaf759289b03db1f90f143b3dc5172929d3/nuscenes-semseg-pt-v3m1-0-base)
 

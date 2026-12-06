@@ -115,7 +115,8 @@ def frame_geometry(root, name, cameras, hw):
     return points[:, :3], raw, visible
 
 
-def read_frame(root, name, cameras, hw, *, label_space="common9", with_images=True, split="val"):
+def read_frame(root, name, cameras, hw, *, label_space="common9", with_images=True, split="val", intrinsics=False,
+               point_range=False):
     from PIL import Image
     folder = Path(root) / split
     points, raw = raw_scan(root, name, split)
@@ -129,7 +130,7 @@ def read_frame(root, name, cameras, hw, *, label_space="common9", with_images=Tr
         if im.size[::-1] != layout.sizes_hw[layout.front_index]:
             raise ValueError("Image dimensions differ from the left-camera calibration")
         frame["image"] = np.asarray(im.convert("RGB"))[None]
-    result = prepare_frame(frame, cameras, "clean")
+    result = prepare_frame(frame, cameras, "clean", intrinsics=intrinsics, point_range=point_range)
     result["cam_valid_mask"] = np.asarray(layout.available)[None]
     return result
 
@@ -144,7 +145,7 @@ def heading_alignment(stf_front, source_front):
 
 
 def build_dataset(config, root, tokens, source_front=None, *, label_space="common9",
-                  split="val", with_images=True, test_mode=True):
+                  split="val", with_images=True, test_mode=True, intrinsics=False, point_range=False):
     from pointcept.datasets.defaults import DefaultDataset
     names = manifest(root, split)
     if tokens is None:
@@ -164,7 +165,7 @@ def build_dataset(config, root, tokens, source_front=None, *, label_space="commo
 
         def get_data(self, idx):
             frame = read_frame(root, self.data_list[idx % len(self.data_list)], cameras, hw,
-                               label_space=label_space, with_images=with_images, split=split)
+                               label_space=label_space, with_images=with_images, split=split, intrinsics=intrinsics, point_range=point_range)
             # Perform projection in the native calibrated frame before rotating the PTv3 inputs.
             if align is not None:
                 frame["coord"] = frame["coord"] @ align.T

@@ -1,0 +1,128 @@
+{
+  "artifacts": {
+    "evaluation.json": {
+      "commit": "f3dc35db13adb6048b048129662fa664f107e7d9",
+      "config_sha256": "e76714dbd93b7eed2e436df0cc2041072d17b1225ef0fd9897283d47edb68804",
+      "data": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+      "frames": 6019,
+      "tta": 10,
+      "weight_sha256": "e2774d2fa1dd33e640a514afe0bd1e5af94eb08be19d08d1f9402f20dfd6db94"
+    },
+    "provenance.json": {
+      "arm": "author",
+      "commit": "f3dc35db13adb6048b048129662fa664f107e7d9",
+      "config": "<project_root>/pointcloud_ptv3_official/_weights/nuscenes/config.py",
+      "data": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+      "physical_gpu": "1",
+      "root": "<project_root>/pointcloud_ptv3_official",
+      "weight": "<project_root>/pointcloud_ptv3_official/_weights/nuscenes/model_best.pth"
+    },
+    "status.json": {
+      "ended_at": "2026-12-04T15:28:24.885171+00:00",
+      "started_at": "2026-12-04T08:40:45.677427+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "author_reported_miou_pct": 80.3,
+      "frames": 6019,
+      "macc_pct": 87.24,
+      "miou_pct": 80.31,
+      "oa_pct": 94.63000000000001,
+      "per_class": {
+        "barrier": {
+          "accuracy_pct": 89.95,
+          "iou_pct": 80.53
+        },
+        "bicycle": {
+          "accuracy_pct": 64.07000000000001,
+          "iou_pct": 53.75
+        },
+        "bus": {
+          "accuracy_pct": 96.96000000000001,
+          "iou_pct": 96.0
+        },
+        "car": {
+          "accuracy_pct": 94.28999999999999,
+          "iou_pct": 92.01
+        },
+        "construction_vehicle": {
+          "accuracy_pct": 68.92,
+          "iou_pct": 52.28
+        },
+        "driveable_surface": {
+          "accuracy_pct": 98.61999999999999,
+          "iou_pct": 97.16
+        },
+        "manmade": {
+          "accuracy_pct": 95.78999999999999,
+          "iou_pct": 91.22
+        },
+        "motorcycle": {
+          "accuracy_pct": 90.64,
+          "iou_pct": 88.87
+        },
+        "other_flat": {
+          "accuracy_pct": 85.58,
+          "iou_pct": 75.56
+        },
+        "pedestrian": {
+          "accuracy_pct": 88.64,
+          "iou_pct": 84.43
+        },
+        "sidewalk": {
+          "accuracy_pct": 86.67,
+          "iou_pct": 76.92999999999999
+        },
+        "terrain": {
+          "accuracy_pct": 86.13,
+          "iou_pct": 76.14999999999999
+        },
+        "traffic_cone": {
+          "accuracy_pct": 79.80000000000001,
+          "iou_pct": 71.76
+        },
+        "trailer": {
+          "accuracy_pct": 83.96000000000001,
+          "iou_pct": 74.18
+        },
+        "truck": {
+          "accuracy_pct": 90.89,
+          "iou_pct": 84.57000000000001
+        },
+        "vegetation": {
+          "accuracy_pct": 94.86,
+          "iou_pct": 89.57000000000001
+        }
+      },
+      "tta": 10,
+      "weight_sha256": "e2774d2fa1dd33e640a514afe0bd1e5af94eb08be19d08d1f9402f20dfd6db94"
+    }
+  },
+  "camera_count": null,
+  "condition": "official_val_tta10",
+  "dependencies": [],
+  "ended_at": "2026-12-04T15:28:37.665546+00:00",
+  "exit_code": 0,
+  "groups": [],
+  "het_model": null,
+  "id": "PTV3-OFFICIAL-NUSCENES__author",
+  "kind": "eval",
+  "method": "native_ptv3_author",
+  "omitted": {},
+  "phase": "PTV3-OFFICIAL-NUSCENES",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-04T08:40:45.531031+00:00",
+        "gpu": "1",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "official_num_workers": 1,
+    "settings": {}
+  },
+  "run_id": "continuous_r01_window",
+  "started_at": "2026-12-04T08:40:45.533240+00:00",
+  "status": "completed"
+}

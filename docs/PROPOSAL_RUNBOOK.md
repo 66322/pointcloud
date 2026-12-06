@@ -228,7 +228,7 @@ python -m scripts.check_visual_risk_queue \
 
 ~~~bash
 receipt=records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/progress.json
-python -m scripts.audit_frozen_resources --progress "$receipt" --paths configs/paths.local.json
+python -B -m pointcloud_lab.resource_audit --progress "$receipt" --paths configs/paths.local.json
 suite=configs/training/phase5_heterogeneous_suite.json
 bash scripts/start_campaign.sh phase5_pure_point_2ep_r01 --plan "$suite" \
   --group STAGE2-PT-01 --method autonomy_lite_only --preview --preview-details
@@ -620,10 +620,10 @@ bash scripts/start_campaign.sh phase4_occlusion_24ep_r01 --plan "$suite" \
 AnyUp 采用原论文的窗口注意力与公开权重，需 Python 3.10 或更高。固定源码和下载校验如下。[AnyUp 官方仓库](https://github.com/wimmerth/anyup)
 
 ~~~bash
-mkdir -p external/pretrained
-anyup_repo="$PWD/external/anyup"
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/{third_party,resources/pretrained}
+anyup_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/anyup"
 anyup_pin=351807a9c4287368732cc247f26c7c81c9139af4
-anyup_weight="$PWD/external/pretrained/anyup_paper.pth"
+anyup_weight="/home/jovyan/zzx/pointcloud/workspace/resources/pretrained/anyup_paper.pth"
 if [[ ! -d "$anyup_repo/.git" ]]; then
   git clone https://github.com/wimmerth/anyup.git "$anyup_repo"
 fi
@@ -660,6 +660,7 @@ AnyUp 正式冒烟采用 b1_anyup_official 与 configs/training/b_suite/b1_b4_im
 suite=configs/training/phase4_b1_b25_suite.json
 python -m pip install 'timm==1.0.24' 'huggingface-hub==0.36.0' 'omegaconf==2.3.0' \
   'safetensors==0.6.2' 'einops==0.8.1' matplotlib
+# 脚本打印登记 JSON，不再编辑当前 checkout 的注册表。
 bash scripts/prepare_s14_upsamplers.sh dinov2
 bash scripts/prepare_s14_upsamplers.sh uplift
 bash scripts/prepare_s14_upsamplers.sh jafar
@@ -683,10 +684,10 @@ bash scripts/start_campaign.sh phase4_s14_upsampling_r01 --plan "$suite" --group
 从官方入口申请 DINOv3 的 ViT-L/16 LVD1689M 权重访问。把批准邮件中的对应下载 URL 输入服务器，保留原文件名。官方全套环境文档要求 PyTorch ≥2.7.1。本项目先验证当前 Pointcept 环境里的 PyTorch Hub 骨干路径。若 Torch 或编译扩展不兼容，用独立环境重建 spconv/FlashAttention 并复验 DITR 冒烟。[授权与环境说明](https://github.com/facebookresearch/dinov3#pretrained-backbones)
 
 ~~~bash
-mkdir -p external/pretrained
-dino_repo="$PWD/external/dinov3"
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/{third_party,resources/pretrained}
+dino_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/dinov3"
 dino_pin=6876159a11b4df116f30f667f8c9888617df0751
-dino_weight="$PWD/external/pretrained/dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth"
+dino_weight="/home/jovyan/zzx/pointcloud/workspace/resources/pretrained/dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth"
 if [[ ! -d "$dino_repo/.git" ]]; then
   git clone https://github.com/facebookresearch/dinov3.git "$dino_repo"
 fi
@@ -723,9 +724,9 @@ python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths configs/p
 作者安装说明给出 Torch 2.4.1+cu124。项目继续用现有 Torch 2.5.1+cu124；这个组合与目标 FlashAttention、spconv-cu124、torch-scatter 的实际 ABI 尚须在 H800 验证。纯 PyTorch PointROPE 是官方回退，CUDA 编译的起点为固定 `setup.py` 里的 sm_90。先记录实际包版本和回退类型。如果要替换包或自行编译，只在同一 Torch/CUDA 的独立 Conda 副本和单独构建目录做。保留另一份源码检出供导入审计。 [官方环境](https://github.com/prs-eth/LitePT#environment) · [固定 PointROPE 构建](https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/libs/pointrope/setup.py)
 
 ~~~bash
-# 只在独立检出下运行，第一段不查询 GPU。
-mkdir -p external
-litept_repo="$PWD/external/litept"
+# 先审既有 litept_repro 或已登记原位源码，确认缺失才使用下列新检出路径。
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/third_party
+litept_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/litept"
 litept_pin=436d04801c8151faebe66a1b2d368a9711e7e6aa
 if [[ ! -e "$litept_repo" ]]; then
   git clone --no-checkout https://github.com/prs-eth/LitePT.git "$litept_repo"
@@ -738,13 +739,14 @@ python -c 'import torch, flash_attn, spconv.pytorch, torch_scatter; print(torch.
 
 ~~~bash
 # 仅在现有依赖不兼容或需要对照 CUDA PointROPE 时执行。
-env_path=/home/jovyan/zzx/envs/pointcloud_litept_t251
+env_path=/home/jovyan/zzx/pointcloud/workspace/resources/litept/env-t251
+mkdir -p "$(dirname "$env_path")"
 conda create -p "$env_path" --clone "$CONDA_PREFIX"
 conda activate "$env_path"
 python -c 'import torch; assert torch.__version__ == "2.5.1+cu124"; print(torch.version.cuda)'
 nvcc --version
-mkdir -p runs/_plans
-pointrope_build=$(mktemp -d "$PWD/runs/_plans/pointrope.XXXXXX")
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/tmp
+pointrope_build=$(mktemp -d /home/jovyan/zzx/pointcloud/workspace/tmp/pointrope.XXXXXX)
 cp -R "$litept_repo/libs/pointrope" "$pointrope_build/src"
 python -m pip wheel --no-deps --no-build-isolation --wheel-dir "$pointrope_build/wheels" "$pointrope_build/src"
 python -m pip install --no-deps "$pointrope_build"/wheels/pointrope-*.whl
@@ -753,7 +755,7 @@ python -m pip install --no-deps "$pointrope_build"/wheels/pointrope-*.whl
 若克隆环境的扩展缺失，可以仅在该环境获取对应构建。spconv 与 cumm 每次只保留一套 CUDA 变体。不要把下载命令用于已通过导入的扩展。先根据 pip 的平台结果、Python ABI、`torch._C._GLIBCXX_USE_CXX11_ABI` 和 CUDA 工具链选轮子。下面三个下载/构建项各自独立，根据缺项执行。安装所选包后再次运行真实冒烟。 [spconv-cu124](https://pypi.org/project/spconv-cu124/2.3.8/) · [PyG Torch 2.5/cu124 wheel](https://data.pyg.org/whl/torch-2.5.0%2Bcu124.html) · [FlashAttention 固定发布](https://github.com/Dao-AILab/flash-attention/releases/tag/v2.7.4.post1)
 
 ~~~bash
-wheel_dir="$PWD/external/litept_wheels"
+wheel_dir="/home/jovyan/zzx/pointcloud/workspace/resources/litept/wheels"
 mkdir -p "$wheel_dir"
 python -m pip download --only-binary=:all: --dest "$wheel_dir" 'spconv-cu124==2.3.8'
 python -m pip download --only-binary=:all: --no-deps --no-index \
@@ -768,9 +770,9 @@ python -m pip wheel --no-deps --no-build-isolation --wheel-dir "$wheel_dir" 'fla
 
 ~~~bash
 # 可选，独立下载作者复评原件。项目随机训练可跳过。
-mkdir -p external/litept_reference
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/resources/litept/reference
 revision=a8e76e92efbb2061639f5c683968bc5d248ee002
-reference="$PWD/external/litept_reference/nuscenes_litept_s_best.pth"
+reference="/home/jovyan/zzx/pointcloud/workspace/resources/litept/reference/nuscenes_litept_s_best.pth"
 if [[ ! -e "$reference" ]]; then
   curl --fail --location --output "$reference.part" \
     "https://huggingface.co/prs-eth/LitePT/resolve/$revision/nuscenes-semseg-litept-small-v1m1/model/model_best.pth"
@@ -798,13 +800,14 @@ bash scripts/start_campaign.sh phase4_weather_r01 --plan "$suite" --group EXP-B-
 
 ~~~bash
 suite=configs/training/phase4_b1_b25_suite.json
-repo="$PWD/external/official_ptv3"
+repo="/home/jovyan/zzx/pointcloud/workspace/third_party/official_ptv3"
 pin=4e277e6802eb3a6299fd71f707394d918b96f5fc
 if [[ ! -d "$repo/.git" ]]; then
-  mkdir -p external
+  mkdir -p /home/jovyan/zzx/pointcloud/workspace/third_party
   git clone https://github.com/Pointcept/PointTransformerV3.git "$repo"
 fi
 git -C "$repo" switch --detach "$pin"
+# 逐条审阅输出并仅登记于新检出的本地 paths，脚本不直接写注册表。
 for preset in sonata_small concerto_origin utonia_tiny; do
   python -m pointcloud_lab.prepare_point_probe --repo "$repo" --preset "$preset"
 done
@@ -855,10 +858,10 @@ bash scripts/start_campaign.sh phase4_extrinsic_r01 --plan "$suite" \
 两组从 DITR 权重初始化，额外模块在本项目监督下训练。FreqFusion 使用 CUDA CARAFE。在服务器的 Pointcept 环境核对 mmcv.ops.carafe 可用，编译时匹配现有 Torch、CUDA 和 H100 架构。Rein 使用作者发布的 simple_reins 特征适配器。[FreqFusion 官方仓库](https://github.com/Linwei-Chen/FreqFusion) · [Rein 特征代码](https://github.com/w1oves/Rein/tree/train/simple_reins)
 
 ~~~bash
-mkdir -p external
-freq_repo="$PWD/external/freqfusion"
+mkdir -p /home/jovyan/zzx/pointcloud/workspace/third_party
+freq_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/freqfusion"
 freq_pin=3fb0c70637a3c194fb74294d3ce4681958b26241
-rein_repo="$PWD/external/rein"
+rein_repo="/home/jovyan/zzx/pointcloud/workspace/third_party/rein"
 rein_pin=38b688ea7236b0aa58d1186dcaf37a240816bd81
 if [[ ! -d "$freq_repo/.git" ]]; then
   git clone https://github.com/Linwei-Chen/FreqFusion.git "$freq_repo"
@@ -913,7 +916,7 @@ bash scripts/start_campaign.sh phase4_correspondence_r01 \
 - DINOv3 本地路径字段为 dinov3_repo、dinov3_commit、dinov3_vitl16_weight。使用官方授权的 ViT-L/16 权重和原始文件名，核对官方代码与许可证。B5 比较输入固定 448×672。
 - LitePT 本地路径字段为 litept_repo、litept_commit。使用官方独立实现，检查 FlashAttention、spconv 及 PointROPE 依赖的兼容性。B8 四组使用统一末端融合、从头训练点分支，DINOv2 预训练子树来自兼容基线权重。LitePT 严格依赖例见[官方源码](https://github.com/prs-eth/LitePT)，DINOv3 权重许可与接口见[官方仓库](https://github.com/facebookresearch/dinov3)。
 - 前一关键帧 LiDAR 和图像实验默认从 data_root/raw/v1.0-trainval/sample.json 读取场景关系，特殊布局使用 paths.local.json 中的 nuscenes_samples。统计历史图像新增覆盖使用既有 view_coverage.py。历史图像模型只读取早于当前 LiDAR 的曝光，使用同场景位姿对齐，无状态配对在 TTA 中不会重复写入。用相同 0、1、3 路保留条件比较历史同样掉线与仅当前掉线。
-- D0 使用 run_diagnostics --task d0_stratified，提供相同 tokens 的融合和纯点云预测目录，按原点索引流式统计。evaluate 的 --injection-stages none、0 至 3、drop0 至 drop3 分别用于同权重对照；--counterfactual 支持中心擦除、纹理移位和投影类别区域干预。语义干预使用 class_erase 或 class_texture，搭配可重复的 --counterfactual-class 指定 nuScenes 训练类 ID。干预在原始图像上先于 TTA，使用逐点标签仅为划定诊断区域。
+- D0 使用 run_diagnostics --task d0_stratified，提供相同 tokens 的融合和纯点云预测目录，按原点索引流式统计。evaluate 的 --injection-stages none、0 至 3、drop0 至 drop3 分别用于 24 帧同权重干预，编号 0/1/2/3 对应从粗到细的 dec3/dec2/dec1/dec0。原视觉池化使用 segment_csr 的 max 归约。--counterfactual 支持中心擦除、纹理移位和投影类别区域干预。语义干预使用 class_erase 或 class_texture，搭配可重复的 --counterfactual-class 指定 nuScenes 训练类 ID。干预在原始图像上先于 TTA，使用逐点标签仅为划定诊断区域。
 
 ### B20 独立校准
 
@@ -1031,3 +1034,321 @@ git push origin main
 ~~~
 
 核对原始回执后再更新交接和总表。记录种子、初始化、预算、数据划分、相机名或扰动、执行提交、复用来源、最终指标和失败原因。大权重、预测和完整日志留服务器。CPU 覆盖分析可单独提交轻量摘要，注明采样范围和分母。
+
+## r03 独立续做
+
+以 [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 的已审核提交建立新的服务器检出。保留原冻结 Phase 4、连续控制器和官方 PTv3 快照。先查 GitHub 最新回执，确认 `continuous_r01` 的阶段、前序终态和已有父权重后，再通过既有 GPU 0/1 共用锁接续。源码、计划及新运行目录均位于 `/home/jovyan/zzx/`。 [任务矩阵与对照](EXPERIMENT_MATRIX.md#2026-12-05-claude-续做-r03)
+
+本地无资产预览，及服务器将来使用同一命令显式增加 `--paths "$paths"` 做资源筛查。
+
+```bash
+python -m pointcloud_lab.campaign --plan configs/training/research_continuation_r03.json --preview --preview-details
+python -m pointcloud_lab.campaign --plan configs/training/research_continuation_r03.json --group EXP-R03-METRIC-LOCAL --preview
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol configs/training/r03_metric_local.json --method p_offset_metric_local --gpu 0 --preview
+```
+
+实际派发前核对真实源帧的有效投影、每相机变换后内参、完整/部分/全部缺图、第一步 AMP 更新和预期参数梯度。先复用同训练预算与有效版本已证实匹配的直接对照。对于冻结 Phase 4 训练权重，分别核对有效初始化、更新预算、数据变换和源码，合格的旧权重可用于当前版本的独立评测，不因现有分数缺场景边车直接重训。未证实可复用的预览节点仍为计划节点。场景统计路径需要原始 nuScenes `sample.json`、原点标签和验证索引。
+
+新评测默认流式写出 `scene_confusions.json`，同时留档门、候选覆盖、原始像素投影位移及分层摘要。点预测通过 fragment 索引还原并核对标签顺序，整场景配对摘要区分完整 val 与同子集。可在本地对两个完成评测目录执行以下命令。需要正式检验时，先确认场景可交换性和多重比较口径，再显式设置 `--permutations`。
+
+```bash
+python -m pointcloud_lab.compare --reference "$reference" --candidate "$candidate" --scene-confusions --out "$comparison"
+python -m pointcloud_lab.receipt_index --run-id "$run_id" --suite r03
+```
+
+服务器后续采集仍使用 `python -m scripts.collect_server_receipts --run "$run"` 的既有轻量回执入口。原计划中的 74 个冻结视觉风险节点以登记 ID、原始回执、代表 CUDA 样例和独立补跑批次继续管理。 [风险表](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [分项复核](../records/analyses/claude_review_20261205.md)
+
+VINO 先检查独立作者环境与公开户外权重，再用 `python -m scripts.prepare_vino --help` 生成单卡作者配置的预检。该入口只读取路径与固定源码，输出拟执行参数。真实权重加载、法向预处理、CUDA ABI、验证集索引和推理精度分别留档。 [VINO 执行设计](research/claude_continuation_20261204.md#vino-预检与复现分臂)
+
+## 2026-12-05 r04 接续与资源
+
+[Draft PR #3](https://github.com/66322/pointcloud/pull/3) 使用独立方案 `configs/training/research_methods_r04.json`。完整预览七组共 19 训、87 评，含 15 个新实验臂和 4 个既有父臂。六组 Proposal 共享可合并的训练节点与评测；原生路由三臂另走 HET 入口。项目内采用 seed 20261101、Batch 6、两轮初筛。正式效果、H800 显存和吞吐待回执。
+
+### 单组检查与跨快照接续
+
+以下预览从独立检出中执行，服务器仍运行 PR #2 快照时也可在本机运行。第二条在将来用真实路径加 `--paths "$paths"` 做资源检查。实验条件、场景统计和直接对照由方案固定。
+
+```bash
+suite=configs/training/research_methods_r04.json
+python -m pointcloud_lab.campaign --plan "$suite" --preview
+python -m pointcloud_lab.campaign --plan "$suite" --group EXP-R04-TOKEN-TEMPLATE --preview --preview-details
+python -m pointcloud_lab.unified_runner --mode real_ditr_smoke --protocol "$suite" \
+  --method p_offset_token_template --gpu 0 --preview
+```
+
+1. GitHub 拉取 PR #3 分支到独立检出，使用本地忽略文件登记资源。原 PR #2 的活动快照、队列、控制器与输出继续分别保留。等实际回执确认在用批次结束、既有控制器退出及 GPU 0/1 可用，再按既有项目控制器锁执行新作业。一次仅有一个项目 GPU 批次。
+2. 优先核对四个历史父臂 `p_offset`、`p_offset_metric`、`p_center`、`p_asym_independent`。复用需要一致的有效模型实现、初始化与训练预算、数据划分和变换、标签空间、点顺序，以及权重 SHA。旧评测还需同条件和场景证据。对已有合格权重、缺新条件或场景边车的臂，按新版本 `evaluate --trained-run` 向新目录补所缺评测。跨快照模型可证明同算法但自动复用未识别时，用所属训练配置的 `train --method` 显式运行新增候选，逐条件使用 `evaluate` 接上已核对的旧父臂。检查明细后再整组派发，避免默认节点重复历史训练。
+3. 新组和同运行时缺项用已有 `scripts/start_campaign.sh`，沿用 `--after` 指向真实先前批次。先取各组代表臂一帧更新回执，再跑现有两轮配对。保留原点混淆、范围/深度/可用性、原生路由 projected rows 及耗时。短训用于归因与可行性筛查。单次负结果先核查观测条件与训练预算。
+
+有新回执后使用 `python -m pointcloud_lab.receipt_index --run-id "$run_id" --suite r04`。Proposal 的同条件数据满足原点和场景契约时继续用 `pointcloud_lab.compare --scene-confusions`。
+
+### VINO 与 Volt 的作者复现和项目配对
+
+| 轨道 | 模型与预算 | 证据口径 |
+|---|---|---|
+| 作者线性 | 固定作者提交，Volt-B、户外 stage1 与 stage2 各一臂，原配置 Batch 4 / 5 轮 | 16 类、官方 Train/Val 十扫元数据、原生验证与十组 TTA。记录单卡执行口径和权重 SHA。先跑同一原点输入、标签逆映射及一批真实 CUDA |
+| 作者微调 | 固定作者提交与公开初始化，原配置 Batch 16 / 3 轮 | 单列复现计划，记录资源与划分。作者监督 Volt-B 成绩另作公开参照 |
+| 项目线性探针 | random、stage1、stage2 三种初始化各自配纯点／实时 RGB。在一个初始化内冻结相同 Volt、同一头起点，Batch 6 / 两轮，seed 20261101 | 六个训练臂，加每个纯点一次与每个 RGB 的 clean、only_front、none 三条件，共 12 个去重评测定义。两个不同预训练权重之间的差异单列。作者公布的成绩进入其原协议表 |
+
+作者权重的下游 CheckpointLoader 把 `state_dict` 的点骨干键映射到 `module.backbone.*`。项目适配直接严格加载 Volt，接受作者无前缀键或统一 `module.` 前缀，缺键和多键报错。真实 release tensor 仍待本机或真机读入。作者输入是 `strength / 255` 加估计法向的六项外积投影，按 5 cm 体素索引输入 Volt-B。12 层、宽度 768、最后 3 层拼接为 2304 维，通过原生逆索引对齐传入点。项目用小规模调度验证，作者训练、监督及预训练成绩各有独立表格。stage2 用同步图像的教师特征做预训练，运行期纯点臂无实时图像。项目独立 RGB 臂按投影提取冻结 DINOv2-S/14 token，取有效视图均值，零初始化无偏置残差后进入同一语义头。训练固定按 LiDAR token 以 25% 全缺、25% 仅前、50% 六路模拟，保持两臂点增强 RNG 一致。标定仅使用原始 LiDAR 点，像素和有效掩码沿作者原点索引同步采样。全缺图时颜色编码器调用为零。延迟、显存和正式分数待测。 [作者论文](https://arxiv.org/html/2611.07176v1) · [权重发布](https://huggingface.co/adrkruse/VINO) · [点云配置](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/configs/nuscenes/semseg-vino-lin.py) · [timm 视觉权重](https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m/tree/4610ca1)
+
+独立 VINO 环境使用 Linux x86_64、Python 3.12、Torch 2.8.0 / CUDA 12.6、torchvision 0.23、spconv-cu126、FlashAttention、torch-scatter 和作者本地 pointops/pointgroup_ops/pointseg。按固定源码的依赖文件构建。项目 DITR 与 LitePT 沿用各自已登记环境。LitePT-S 复用已有 C-Fast、原生纯点与末端融合，下一台电脑按已固定的 LitePT 源和现有真帧入口验证 CUDA、FlashAttention、PointROPE 和严格加载。随机 Volt 是同一作者网络的初始化控制，无须再移植一个 Volt。 [VINO 依赖](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/pyproject.toml) · [LitePT 已有入口](#litept-算子检查与真实单帧冒烟)
+
+```bash
+# 以下命令默认只预检，路径指向将来已准备的本地资产。
+python -m scripts.prepare_vino --source "$vino_source" --data-root "$vino_data" \
+  --weights-dir "$vino_weights" --run-dir "$author_run" --python "$vino_python" \
+  --gpu 0 --stage 1 --track linear
+"$vino_python" -m scripts.vino_online --source "$vino_source" --data-root "$vino_data" \
+  --out "$probe_out" --initialization stage1 --point-weights "$vino_weights/vino_outdoor_stage1.pth" \
+  --arm rgb --camera-root "$ditr_data" --train-info "$camera_train_info" \
+  --val-info "$camera_val_info" --rgb-weights "$timm_dino_local" --gpu 0
+```
+
+项目入口将来在空窗追加 `--run` 才进入作者训练器，并检查固定源码、资产、专用新输出目录、项目锁与所选设备使用状态。点云和 RGB 均用同一个 launcher。换成 `--arm point` 时省略相机与 RGB 参数。随机初始化省略点权重参数。项目评测用训练产出的明确 checkpoint，传 `--checkpoint`，为每条件选新路径和 `--eval-views`。用 `probe_inputs.json` 记录作者基础配置、权重、索引和评测 checkpoint 摘要。先核对 train/val 的 LiDAR token 和扫描路径、真实法向和七通道、原点大小、至少一次权重严格加载、AMP 更新及缺图。随后才安排两轮配对。
+
+### 74 项冻结视觉风险的独立验证
+
+以下 12 月 4 日 14:52:06 的归档是风险表历史基点。12 月 6 日 15:35 回执仍无 74 项的新资格证据。离线检查 28 训、46 评的全部 74 个登记 ID 均为 pending。当前活跃进度以新的真实回执为准。 `c17e194` 在本地对象和 GitHub 提交端点均未解析，实际部署源码、补丁和有效池化血缘需新回执确认。 [风险原始登记](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [最后稳定快照](../records/server_uploads/phase4_full_20261130_r01/20261204_065206_682483_UTC/progress.json)
+
+- 接到真实归档后先用 `scripts.check_visual_risk_queue --queue` 按冻结 ID 只读筛选。记录完整源码 SHA、快照 SHA、固定 DITR SHA、权重摘要和实际首步 AMP。索取与 `c17e194` 对应源码包或提交，在独立本地检出逐段核对 `validity.masked_visual_max` 与 legacy CSR 路径，作输入、归约、梯度和检查点血缘对照。视觉候选 NaN 传播与 Valid Pool/Valid Both 的首步数值问题各用自己的回执。
+- 保留 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 的五个旧/修正直接对照。用既有 `STAGE1-DIAG-05-VISUAL` 验证同初始化同 batch、有效候选数、loss、unscaled gradient、AMP step 与权重。另用 `STAGE1-DIAG-05` 验证有效池化路径或登记通过证明。真实 CUDA 代表项先于组内扩展。
+- 合格训练和完整评测直接引用原 ID。有合格权重而原评测的遮罩分支有影响时，先同 checkpoint 和同 frame/TTA 配对补评。若原训练实证受污染，只复训对应最短合格对照及确有依赖的评测。缺血缘先标为待核，缺权重先查留存回执。补修批次、产物目录和轻量回执单独编号，附原 ID 映射，原实验定义和已经归档的原件各自保留。
+- 每条受影响链保留冻结任务 ID、父 ID、完整 `c17e194…` SHA 或可核源码包、执行补丁与文件摘要、DITR 上游 SHA、实际 train/eval 分支、相机条件和权重摘要。对五个候选归约核对全有效、部分无效、全无效，以及无效值 NaN/Inf 是否在归约前排除。对 Valid Pool／Both 另核原点逆映射、CSR/Scatter、有梯度归约和 AMP step。收到完整证据后将以下分支写入原风险表的后续分析。
+
+| 所获证据 | 资格决定 |
+|---|---|
+| 训练和评估均未触及问题，或同输入输出及必要梯度证实与修正路径等价 | 复用原权重和匹配评测，保留原任务状态与实际源码身份。 |
+| 训练合格，误差仅在评测或原点统计路径 | 独立同权重、同帧同 TTA 补评。保留旧指标并注明适用条件。 |
+| 训练前向、梯度或更新受影响，或证实训练产物不能支撑新对照 | 优先修正后配对代表首步，证实后对受影响的原预算臂补训和依赖评测。 |
+| 源码/运行身份、训练状态或权重证据待收 | 保持待核。原快照中的 74 个 ID 不因某个代表显卡测试通过而批量放行。 |
+
+## 增量资源与真实首步
+
+部署时由获授权操作者在 `/home/jovyan/zzx/` 下从 [Draft PR #3](https://github.com/66322/pointcloud/pull/3) 选定已审核的完整提交，检出到独立目录。下文 `$lab` 指该独立检出，`$paths` 指它为 DITR 单独准备的本地路径文件，`$phase4` 指原冻结批次，`$maint` 指实际已归档的增量维护 ID。任何带 `--run` 或 `--authorize-maintenance` 的命令以 [自然边界](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续) 所列条件为准。CPU 下载和文件预检可先做，独立安装和构建产生的文件、缓存及临时文件均位于 `/home/jovyan/zzx/`。
+
+### VINO 环境、数据和已核验发布摘要
+
+| 资源 | 固定版本或文件 | SHA-256 |
+|---|---|---|
+| VINO/Volt 源码 | `AdrianKruse/VINO@16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2`，用同一提交的 `uv.lock` | Git 完整提交 |
+| 户外 stage1 | HF `adrkruse/VINO@cb9c7e6b88a0cd92640e05164194d589801d4db5`，`vino_outdoor_stage1.pth`，343,119,145 字节 | `1ae4b92954b42b8d22321032d24a1c7d90fbbe33f91d7129274ed12cfcdbbc84` |
+| 户外 stage2 | 同一发布修订，`vino_outdoor_stage2.pth`，343,119,145 字节 | `5dd91840c260faa6eb52e47255229767d11fbcafc03de169742a3ae655b057a1` |
+| RGB DINOv2-S/14 | HF `timm/vit_small_patch14_dinov2.lvd142m@4610ca143709d58a633b6397a74412c2c3842454`，`model.safetensors`，88,240,510 字节 | `04d27f3400d059fc0cfd7d17dd1909a75bf3ea8fb3eeb48b97cb99e57ee20081` |
+
+目标环境为 Linux x86_64、Python 3.12、Torch 2.8.0/cu126、torchvision 0.23.0、spconv-cu126、FlashAttention、torch-scatter 及作者本地 pointops、pointgroup_ops、pointseg。编译选择与 Torch ABI 匹配的 CUDA 12.6 工具链及 sm_90，保留 `uv pip freeze` 和扩展实测。作者环境从与 DITR 无关的解释器启动，下载和构建也使用独立目录。 [作者依赖与锁](https://github.com/AdrianKruse/VINO/tree/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2) · [Volt 发布元数据](https://huggingface.co/api/models/adrkruse/VINO/revision/cb9c7e6b88a0cd92640e05164194d589801d4db5?blobs=true) · [RGB 发布元数据](https://huggingface.co/api/models/timm/vit_small_patch14_dinov2.lvd142m/revision/4610ca143709d58a633b6397a74412c2c3842454?blobs=true)
+
+```bash
+workspace=/home/jovyan/zzx/pointcloud/workspace
+base="$workspace/resources/vino"
+source="$workspace/third_party/VINO"
+weights="$base/weights"
+export TMPDIR="$base/tmp" UV_CACHE_DIR="$base/cache/uv" UV_PYTHON_INSTALL_DIR="$base/python"
+export UV_PROJECT_ENVIRONMENT="$base/env" XDG_CACHE_HOME="$base/cache" HF_HOME="$base/cache/hf"
+export TORCH_HOME="$base/cache/torch" PIP_CACHE_DIR="$base/cache/pip" UV_LINK_MODE=copy
+mkdir -p "$TMPDIR" "$weights" "$(dirname "$source")"
+if [[ ! -e "$source" ]]; then
+  git clone --no-checkout https://github.com/AdrianKruse/VINO.git "$source"
+  git -C "$source" switch --detach 16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2
+fi
+test "$(git -C "$source" rev-parse HEAD)" = 16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2
+test -z "$(git -C "$source" status --porcelain)"
+CUDA_VISIBLE_DEVICES='' TORCH_CUDA_ARCH_LIST=9.0 uv sync --project "$source" --locked --python 3.12
+vino_python="$UV_PROJECT_ENVIRONMENT/bin/python"
+CUDA_VISIBLE_DEVICES='' "$vino_python" -B -c 'import torch, torchvision, spconv.pytorch, flash_attn, torch_scatter, pointops, pointgroup_ops, pointseg; assert torch.__version__.split("+")[0]=="2.8.0" and torch.version.cuda=="12.6"; print(torch.__version__, torchvision.__version__)'
+uv pip freeze --python "$vino_python" > "$base/installed.txt"
+
+fetch_checked() {
+  local url="$1" dest="$2" digest="$3" part
+  if [[ ! -e "$dest" ]]; then
+    part=$(mktemp "$dest.XXXXXX")
+    curl --fail --location --retry 3 --output "$part" "$url" || return
+    printf '%s  %s\n' "$digest" "$part" | sha256sum --check --status || return
+    mv -n -- "$part" "$dest"
+  fi
+  printf '%s  %s\n' "$digest" "$dest" | sha256sum --check
+}
+release=https://huggingface.co/adrkruse/VINO/resolve/cb9c7e6b88a0cd92640e05164194d589801d4db5
+fetch_checked "$release/vino_outdoor_stage1.pth" "$weights/vino_outdoor_stage1.pth" 1ae4b92954b42b8d22321032d24a1c7d90fbbe33f91d7129274ed12cfcdbbc84
+fetch_checked "$release/vino_outdoor_stage2.pth" "$weights/vino_outdoor_stage2.pth" 5dd91840c260faa6eb52e47255229767d11fbcafc03de169742a3ae655b057a1
+fetch_checked https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m/resolve/4610ca143709d58a633b6397a74412c2c3842454/model.safetensors \
+  "$weights/dinov2s14.safetensors" 04d27f3400d059fc0cfd7d17dd1909a75bf3ea8fb3eeb48b97cb99e57ee20081
+```
+
+原始数据用已授权 nuScenes v1.0 trainval 点云、lidarseg 和 **panoptic**，需要 RGB 时另有六路 JPEG 与相机标定。Volt 的固定读取器将 `samples/LIDAR_TOP` 的 float32 原点按每行 5 项读取，lidarseg 为同点序 uint8，panoptic 为标签同长的 `npz["data"]`。VINO 通过作者 info 中的 `lidar_token/lidar_path/gt_segment_path/gt_panoptic_path` 定位数据，训练 28,130 帧、验证 6,019 帧。点模型使用强度和六项法向外积，法向经固定作者在线变换生成。相机分支用单独的 DITR train/val info，先以 `lidar_token` 联接，再核对原始扫描相对路径，并检查每相机尺寸及变换后的投影。 [nuScenes 官方下载](https://www.nuscenes.org/nuscenes) · [VINO 原生数据读取器](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/pointcept/datasets/nuscenes.py)
+
+如果现有索引缺 `gt_panoptic_path`，在新目录生成作者索引。作者脚本同时读取 v1.0-test 元数据与其依赖数据，trainval 和 test 共享 `raw` 根目录。已有合格 VINO train/val 索引时直接复用，不为项目探针额外下载 test。预处理依赖单独安装。 [固定预处理脚本](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/pointcept/datasets/preprocessing/nuscenes/preprocess_nuscenes_info.py)
+
+```bash
+# raw_nuscenes 指项目现有的绝对数据根。新目录用 raw 符号链接复用原件。
+vino_data="$base/nuscenes"
+mkdir -p "$vino_data"
+if [[ ! -e "$vino_data/raw" ]]; then ln -s -- "$raw_nuscenes" "$vino_data/raw"; fi
+test -d "$vino_data/raw/panoptic/v1.0-trainval"
+
+# 仅当没有匹配的原生索引时执行，输出须是新目录。
+uv venv --python 3.12 "$base/preprocess"
+uv pip install --python "$base/preprocess/bin/python" 'nuscenes-devkit==1.2.0'
+CUDA_VISIBLE_DEVICES='' "$base/preprocess/bin/python" -B \
+  "$source/pointcept/datasets/preprocessing/nuscenes/preprocess_nuscenes_info.py" \
+  --dataset_root "$vino_data/raw" --output_root "$vino_data" --max_sweeps 10
+```
+
+用已授权数据生成的可信本地 pickle 检查每个 split 的帧数、token 唯一性与原件抽样。以下预检不会启动 CUDA。正式训练前还需单卡真实首步。作者线性、端到端微调使用 `--track linear/finetune` 预检各自的预算。
+
+```bash
+cd "$lab"
+"$vino_python" -B - "$vino_data" <<'PY'
+import pickle
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+for split, count in (("train", 28130), ("val", 6019)):
+    with (root / "info" / f"nuscenes_infos_10sweeps_{split}.pkl").open("rb") as stream:
+        rows = pickle.load(stream)
+    assert len(rows) == len({row["lidar_token"] for row in rows}) == count
+    for key in ("lidar_path", "gt_segment_path", "gt_panoptic_path"):
+        assert all(key in row for row in rows)
+        assert all((root / "raw" / rows[i][key]).is_file() for i in (0, count // 2, count - 1))
+    print(split, count)
+PY
+"$vino_python" -B -m scripts.prepare_vino --source "$source" --data-root "$vino_data" \
+  --weights-dir "$weights" --run-dir "$base/runs/author_stage1_lin" --python "$vino_python" \
+  --gpu 0 --stage 1 --track linear
+```
+
+### DITR 共享资产、LitePT-S 和视觉恢复模块
+
+| 资源 | 核验与验证 |
+|---|---|
+| 基线 DITR 与场景统计 | 原 DITR 固定干净提交、兼容 checkpoint 和配置，继承实际发布的加载方式。用 `git rev-parse HEAD` 记录源码身份，用 `sha256sum` 对新搬运的 checkpoint 登记一次摘要。核对本地 paths 的 `info`、算法实际读取的 train/val 索引与 6,019 个验证 token。保留相机标定和原始相机 JPG，`nuscenes_samples` 指向原始 `sample.json`。 [前置资源](#r03-独立续做) |
+| LitePT-S | 源码 `436d04801c8151faebe66a1b2d368a9711e7e6aa`，同样的 nuScenes 原点 → 四通道项目输入。随机训练只需源码和算子。作者权重 revision `a8e76e92efbb2061639f5c683968bc5d248ee002`，152,723,619 字节，SHA-256 `95f151f6edcfbf315cd06df6afd261f2a2fde300d3c693dd26b1305d642ecc30`。依次走资源校验、LitePT CUDA/AMP 严格恢复、`autonomy_lite_only` 真实首步，再验需要 C-Fast 的融合臂。 [下载、固定扩展及命令](#litept-算子检查与真实单帧冒烟) |
+| AnchorUp | 作者源码 `8e899109dab1d6f09577b9c81923a34eac4633f2`，发布件 683,236 字节，摘要见下。原 378×672 输入、1024 通道 DINOv2-L Token 网格和同尺寸 54×96 双线性对照。优先在独立 DITR 环境副本测试 NATTEN，Torch 2.5.0+cu124 可从作者 NATTEN 0.17.5 对应 wheel 起步，实际 Torch 2.5.1 时按同 ABI 单独构建候选并测真实内核。 [作者权重](https://github.com/KotaroHorikawa/AnchorUp/releases/tag/weights) · [NATTEN 历史构建](https://natten.org/install/#0175) |
+| FreqFusion | 作者源码 `3fb0c70637a3c194fb74294d3ce4681958b26241`，项目模块从 DITR 初始化并训练。项目实验没有独立作者分割 checkpoint。需匹配实际 Torch/CUDA 的 MMCV CARAFE 编译扩展，先验证前后传，再跑作者臂与深度保护臂。 [固定源码与 Rein 资源](#官方-freqfusion-与-rein-资源) · [MMCV 构建](https://mmcv.readthedocs.io/en/latest/get_started/build.html) |
+| 其他已登记资源 | PMM 等同更新预算的合格 C0 点权重及教师；STF 等官方 250 帧名单及左相机标定；KITTI 等原生 08 点、图、标定、标签及实际模型类别映射。DINOv3/AnyUp/Rein 等按既有注册和授权使用，缺项只阻塞对应选组。 [实际预览与跨库资源](#自主基础网络实验) · [已登记外部模型](RESOURCE_EXPERIMENT_RUNBOOK.md) |
+
+```bash
+extras=/home/jovyan/zzx/pointcloud/workspace/resources/r03_r04
+mkdir -p "$extras"
+anchorup_repo=/home/jovyan/zzx/pointcloud/workspace/third_party/anchorup
+mkdir -p "$(dirname "$anchorup_repo")"
+anchorup_pin=8e899109dab1d6f09577b9c81923a34eac4633f2
+if [[ ! -e "$anchorup_repo" ]]; then
+  git clone --no-checkout https://github.com/KotaroHorikawa/AnchorUp.git "$anchorup_repo"
+  git -C "$anchorup_repo" switch --detach "$anchorup_pin"
+fi
+anchorup_weight="$extras/anchorup-bilinear-d128-25k.pth"
+fetch_checked https://github.com/KotaroHorikawa/AnchorUp/releases/download/weights/anchorup-bilinear-d128-25k.pth \
+  "$anchorup_weight" 5f0deb4d14bab3088bde642c8649eb2a36b92e6d0d346d2ee4f5d1375441805c
+# 将 anchorup_repo、anchorup_commit、anchorup_weight 写入新检出的 paths。
+CUDA_VISIBLE_DEVICES='' python -B - "$paths" <<'PY'
+import sys
+from pointcloud_lab.anchorup import anchorup_resources
+from pointcloud_lab.common import read_json
+print(anchorup_resources(read_json(sys.argv[1]), initialize=True)[0])
+PY
+# 在分别具备依赖的 DITR 副本先确认扩展导入。真实 CUDA 算子通过下面的单帧运行核证。
+CUDA_VISIBLE_DEVICES='' python -B -c 'from natten.functional import na2d_av, na2d_qk'
+CUDA_VISIBLE_DEVICES='' python -B -c 'from mmcv.ops import carafe; import mmcv; print(mmcv.__version__, carafe.__module__)'
+```
+
+如克隆的 DITR 环境需自编 CARAFE，可用 MMCV v2.2.0 源码 `3a5fb4b96ab1b241e7379adf7c326ef6edef6515` 作为固定候选。先检查 `python -c 'import torch; print(torch.__version__, torch.version.cuda, torch._C._GLIBCXX_USE_CXX11_ABI)'` 和 `nvcc --version`，在与实跑包一致的独立环境、CUDA 工具链和 `/home/jovyan/zzx/` 下的缓存目录构建。该组合待 H800 实证。
+
+```bash
+mmcv_src=/home/jovyan/zzx/pointcloud/workspace/third_party/mmcv_2_2_0
+if [[ ! -e "$mmcv_src" ]]; then
+  git clone --no-checkout https://github.com/open-mmlab/mmcv.git "$mmcv_src"
+  git -C "$mmcv_src" switch --detach 3a5fb4b96ab1b241e7379adf7c326ef6edef6515
+fi
+test "$(git -C "$mmcv_src" rev-parse HEAD)" = 3a5fb4b96ab1b241e7379adf7c326ef6edef6515
+mkdir -p "$extras/tmp" "$extras/pip_cache" "$extras/wheels"
+TMPDIR="$extras/tmp" PIP_CACHE_DIR="$extras/pip_cache" CUDA_VISIBLE_DEVICES='' \
+  FORCE_CUDA=1 MMCV_WITH_OPS=1 TORCH_CUDA_ARCH_LIST=9.0 \
+  python -m pip wheel --no-deps --no-build-isolation --wheel-dir "$extras/wheels" "$mmcv_src"
+# 在独立副本安装刚构建的确切 wheel 路径，先登记 sha256sum，再复查导入。
+```
+
+AnchorUp、FreqFusion 和深度保护的真帧命令沿用下节，令 `protocol=configs/training/research_model_r02.json`，分别取 `b1_anchorup_l14_official`、`b1_grid_2x_linear`、`b3_official_freqfusion`、`b3_freqfusion_projection_guard`、`b3_freqfusion_pair_control`。通过后记录 NATTEN 或 CARAFE 的包版本、代码身份和实际恢复网格峰值显存。环境修复后重新跑配对的代表臂。
+
+### 真实 H800 资格与评测复用
+
+优先各组选一个有真实机制支持的帧，检查有限 loss，AMP 未跳步，语义头与点主干改变、注册机制张量有非零梯度并更新，严格加载父权重和新权重后预测一致。相机条件固定为同一批原点和投影的 clean、only_front、none，单帧保留实际相机名。Observation 臂在 only_front 更新，以检验有几何但相机停用的分支。常规单帧核对显存作入口证据，两轮 Batch 6 的实际负载仍以生产首步为准。 [模型机制边界](research/20261205_methods_r04.md)
+
+```bash
+cd "$lab"
+method=p_offset_metric_local
+protocol=configs/training/r03_metric_local.json
+python -B -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths "$paths" \
+  --protocol "$protocol" --method "$method" --gpu 0 --preview
+smoke="/home/jovyan/zzx/pointcloud/runs/r03r04_smoke_${method}_01"
+python -B -m pointcloud_lab.unified_runner --mode real_ditr_smoke --paths "$paths" \
+  --protocol "$protocol" --method "$method" --frame-index 0 --gpu 0 --out "$smoke" \
+  --maintenance-run "$phase4" --maintenance-id "$maint" --authorize-maintenance
+```
+
+其他 Proposal 臂使用对应的 `configs/training/r03_*.json` 或 `r04_*.json`。原生 `b25_route_*` 用 `configs/training/research_methods_r04.json`，保持该组的 `random_one` 训练登记，同一真帧三条件诊断提供机制覆盖。真实满图无有效候选、仅前相机无覆盖、条件缺失码无梯度等应保留失败回执，按原点和相机支持选择另一帧。归档 `summary.json`、`status.json`、维护回执和实际代码/配置身份。非维护模式可在合法终态后用 `--after "$prior" --out "$smoke"`。
+
+VINO 先各取一个随机纯点与一组 stage1 RGB 真实首步，stage1/2 权重分别严格核验，再各做相关纯点/RGB 臂。RGB 合格项要求 Volt 与 DINO 保持冻结、语义头与 RGB 投影矩阵均更新，全缺图 DINO 调用为零、替换缺图像素不改变 logits，并严格重载整套项目权重。用 `--smoke-frames 1` 优先验证数据和算子，再可用 `--smoke-frames 6` 实测 Batch 6。评估完整场景前确认实际 fragment 的原点逆索引、16 类和作者十组 TTA。
+
+```bash
+# camera_root 指含 raw/ 的 DITR 资源目录，两个 camera info 指实际 train/val pickle。
+common=(--source "$source" --data-root "$vino_data" --initialization stage1
+        --point-weights "$weights/vino_outdoor_stage1.pth" --gpu 0)
+rgb=(--arm rgb --rgb-weights "$weights/dinov2s14.safetensors"
+     --camera-root "$camera_root" --train-info "$train_camera_info" --val-info "$val_camera_info")
+"$vino_python" -B -m scripts.vino_online "${common[@]}" "${rgb[@]}" \
+  --smoke-frames 1 --frame-index 0 --out "$base/runs/stage1_rgb_first_01"
+"$vino_python" -B -m scripts.vino_online "${common[@]}" "${rgb[@]}" \
+  --smoke-frames 1 --frame-index 0 --out "$base/runs/stage1_rgb_first_01" --run \
+  --maintenance-run "$phase4" --maintenance-id "$maint" --authorize-maintenance
+```
+
+项目 VINO 端到端对照使用同一 2304 维 Volt-B 架构、同一 stage1 或 stage2 权重、输入和两轮 Batch 6 协议，仅切换 `--backbone-mode frozen|finetune`。DINO 继续冻结。首步需见 Volt 第 1/12 层 QKV、语义头及 RGB 臂投影头实际更新，检查完整、仅前、全缺图和严格重载。项目此臂使用同一项目优化器，仍与作者原生端到端配置分开记录。只有同一 checkout、输入摘要和实验臂下通过 Batch 6 H800 首步，才可用 `--qualification` 放行未来正式微调。 [固定 Volt 实现](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/pointcept/models/volt/volt_base.py) · [作者端到端配置](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/configs/nuscenes/semseg-vino-ft.py)
+
+```bash
+# 沿用上方的独立解释器和 common/rgb 数组。仅在前批终态且本操作获批后使用 --run。
+qual="$base/runs/vino_stage1_rgb_finetune_first_01"
+"$vino_python" -B -m scripts.vino_online "${common[@]}" "${rgb[@]}" \
+  --backbone-mode finetune --smoke-frames 6 --frame-index 0 --out "$qual"
+"$vino_python" -B -m scripts.vino_online "${common[@]}" "${rgb[@]}" \
+  --backbone-mode finetune --smoke-frames 6 --frame-index 0 --out "$qual" --after "$prior" --run
+"$vino_python" -B -m scripts.vino_online "${common[@]}" "${rgb[@]}" \
+  --backbone-mode finetune --qualification "$qual" --out "$base/runs/vino_stage1_rgb_finetune_01" \
+  --after "$qual" --run
+```
+
+最新回执显示既有 L2 训练合格且保有真实权重时，保留原分数，并按需要用同权重补缺失条件和 `scene_confusions.json`。核对 `p_asym`、`p_center`、`p_offset` 的实际执行源码与 checkpoint 身份，现有自动复用要求相同运行源码或已有审查过的等价快照。创建新批次后核对 `reuse.json`，没有通过时合并计划会拒绝发起重复训练。只有明确证实需要重新采集训练证据时，才另生成带 `--permit-parent-training <方法>` 的独立计划。若只是评测条件或场景边车变化，独立保留新结果，比较时确认同场景、同点序、同标签和同 TTA。 [配对矩阵](EXPERIMENT_MATRIX.md#2026-12-05-执行资格与跨批次复用)
+
+同权补评可用登记的生产评测器。下例以 L2 Center 的 sparse 为例，`$trained` 指完成的训练目录，`$tokens` 指原配对的完整 token 列表，`$reeval` 使用新目录。脚本拿到单卡维护许可后运行，外层与子进程共用已验证的锁；结果在 `$reeval/evaluation`。为两个配对臂采用相同的评测器和显式参数。
+
+```bash
+python -B - "$phase4" "$maint" "$paths" "$trained" "$tokens" "$reeval" <<'PY'
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from pointcloud_lab.common import fresh_dir
+from pointcloud_lab.research_window import admit, record_execution, supervised_command
+
+phase4, maintenance_id, paths, trained, tokens, runs = sys.argv[1:]
+out = Path(runs).resolve()
+with admit({"run": str(Path(phase4).resolve()), "id": maintenance_id}, out, gpu="0") as (proof, fds):
+    fresh_dir(out)
+    with record_execution(out, proof) as receipt:
+        argv = [sys.executable, "-B", "-m", "pointcloud_lab.evaluate", "--paths", paths,
+                "--trained-run", trained, "--tokens", tokens, "--expected-frames", "6019",
+                "--experiment", "configs/experiments/default_assignment.json", "--gpu", "0",
+                "--proposal-condition", "sparse", "--metrics-only", "--scene-confusions",
+                "--out", str(out / "evaluation")]
+        command, env = supervised_command(argv, fds, os.environ)
+        env["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+        with (out / "evaluation.log").open("wb") as log:
+            subprocess.run(command, env=env, pass_fds=fds, stdin=subprocess.DEVNULL,
+                           stdout=log, stderr=subprocess.STDOUT, check=True)
+        receipt["status"] = "completed"
+PY
+```
+
+使用 `python -m pointcloud_lab.compare --reference "$reference" --candidate "$candidate" --scene-confusions --out "$comparison"` 汇总匹配场景区间。两个评测的权重各自追溯到其父臂。补评是同一组实验的新度量，不计独立训练重复。

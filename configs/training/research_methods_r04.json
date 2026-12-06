@@ -1,0 +1,73 @@
+{
+  "schema": "phase4_suite_v1",
+  "seed": 20261101,
+  "gpus": [
+    0,
+    1
+  ],
+  "max_jobs_per_gpu": 1,
+  "shared_cpu_budget": true,
+  "stages": [
+    {
+      "id": "EXP-R04-TOKEN-TEMPLATE",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_token_template.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R04-CALIBRATION-COVARIANCE",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_calibration_covariance.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R04-PIXEL-DETAIL",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_pixel_detail.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R04-FACTORED-GATE",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_factored_gate.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R04-RANGE-CONTEXT",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_range_context.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R04-OBSERVATION-STATE",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/r04_observation_state.json",
+      "deps": []
+    },
+    {
+      "id": "EXP-R04-DECODER-ROUTE",
+      "task": "het_training",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/phase5_view_training.json",
+      "deps": [],
+      "training_condition": "random_one",
+      "propagation_strata": true,
+      "tests": [
+        "clean",
+        "only_front",
+        "none"
+      ],
+      "pairs": {
+        "b25_route_fixed": "b25_route_dense",
+        "b25_route_support": "b25_route_fixed"
+      }
+    }
+  ]
+}

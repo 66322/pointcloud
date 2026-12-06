@@ -11,7 +11,7 @@ from torch.nn import functional as F
 from .camera_layout import projected_batch, projected_feature_maps, require_finite_visual
 from .common import git_state
 from .phase4_methods import (AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_PMM, AUTONOMOUS_POINT,
-                             AUTONOMOUS_PROPAGATION, AUTONOMOUS_QUERY, AUTONOMOUS_SHARED)
+                             AUTONOMOUS_PROPAGATION, AUTONOMOUS_QUERY, AUTONOMOUS_REGION, AUTONOMOUS_SHARED)
 from .phase4_multimodal import masked_ce, model_result, partial_camera_data, validate_fusion_layers
 from .point_lineage import C0_METHODS
 from .proposal_model import point_only_unpool
@@ -304,6 +304,10 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
             image_width = point_width
         if method in AUTONOMOUS_B:
             model.lab_phase4 = DualExpert(point_width, image_width, classes)
+        elif method in AUTONOMOUS_REGION:
+            from .region_correspondence import RegionalVisualFusion
+
+            model.lab_phase4 = RegionalVisualFusion(point_width, image_width, classes)
         else:
             model.lab_phase4 = nn.Sequential(nn.Linear(point_width + image_width, 64), nn.GELU(), nn.Linear(64, classes))
             nn.init.zeros_(model.lab_phase4[-1].weight)
@@ -393,13 +397,21 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
         timing = getattr(self, "lab_autonomous_timing", None)
         with timing.measure("visual_extract") if timing else nullcontext():
             maps, patch = projected_feature_maps(encoder, inputs, api.get_image_feat)
+        detail = None
         with timing.measure("assignment") if timing else nullcontext():
             if method in AUTONOMOUS_QUERY:
                 visual, valid, dense_bytes = query_tokens(inputs, maps, patch, api, method, upsampler)
             else:
                 valid = point_validity(inputs, maps, patch)
-                visual = api.assign_image_feat(dict(inputs, image_mask=valid), maps, patch, None)
+                observed = dict(inputs, image_mask=valid)
+                visual = api.assign_image_feat(observed, maps, patch, None)
                 dense_bytes = 0
+                if method in AUTONOMOUS_REGION and method != "autonomy_region_semantic":
+                    from .region_correspondence import local_visual_detail
+
+                    detail_maps = local_visual_detail(maps, patch, sample.image_sizes)
+                    detail = api.assign_image_feat(observed, detail_maps, patch, None)
+                    dense_bytes = detail_maps.numel() * detail_maps.element_size()
         if not self.training:
             audit = self.lab_visual_audit
             count = valid.sum().detach()
@@ -407,7 +419,10 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
             audit["forwards_with_vision"] += 1
             audit["max_token_bytes"] = max(audit["max_token_bytes"], maps.numel() * maps.element_size())
             audit["max_dense_grid_bytes"] = max(audit["max_dense_grid_bytes"], dense_bytes)
-            audit["max_assigned_bytes"] = max(audit["max_assigned_bytes"], visual.numel() * visual.element_size())
+            assigned = visual.numel() * visual.element_size()
+            if detail is not None:
+                assigned += detail.numel() * detail.element_size()
+            audit["max_assigned_bytes"] = max(audit["max_assigned_bytes"], assigned)
         visible = valid.any(-1)
         if method in AUTONOMOUS_PROPAGATION:
             direct = visible
@@ -416,7 +431,17 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
                 propagation_counts(direct.sum(), (support & ~direct).sum())
             visible = support
         targets = data.get("segment") if self.training else None
-        if method in AUTONOMOUS_B:
+        if method in AUTONOMOUS_REGION:
+            mode = method.removeprefix("autonomy_region_").removesuffix("_aux")
+            delta, visual_logits = self.lab_phase4(point.feat, visual, detail, data["coord"],
+                                                   sample.frame_offsets, visible, mode, stats=stats)
+            combined = base + delta.to(base.dtype)
+            if method == "autonomy_region_affinity_aux" and targets is not None:
+                labels = targets.reshape(-1)
+                extra = .25 * masked_ce(visual_logits, labels, visible)
+                if stats is not None:
+                    stats["region_supervised_points"] = (visible & (labels >= 0)).sum().detach()
+        elif method in AUTONOMOUS_B:
             combined, visual_logits = self.lab_phase4(point.feat, visual, method)
             if method == "autonomy_b_aux" and targets is not None:
                 extra = .25 * masked_ce(visual_logits, targets.reshape(-1), visible)

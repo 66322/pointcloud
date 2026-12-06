@@ -108,7 +108,7 @@ def make_jobs(plan, output):
 
 
 def dependency_state(job, by_id):
-    states = [by_id[key]["status"] for key in job["dependencies"]]
+    states = [by_id[key]["status"] for key in (*job["dependencies"], *job.get("review_controls", ()))]
     if any(state in {"failed", "blocked"} for state in states):
         return "blocked"
     return "ready" if all(state in DONE for state in states) else "waiting"
@@ -228,26 +228,60 @@ def gpu_idle(gpu):
 
 def process_alive(pid, output=None):
     try:
-        os.kill(int(pid), 0)
-    except (ProcessLookupError, ValueError):
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        return windows_process_alive(pid)
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, OverflowError):
         return False
     except PermissionError:
         return True
-    proc = Path(f"/proc/{pid}/cmdline")
-    if output is not None and proc.is_file():
-        try:
-            raw = proc.read_bytes()
-            if os.fsencode(output) in raw:
-                return True
-            args = [os.fsdecode(arg) for arg in raw.split(b"\0") if arg]
-            if "--out" in args and args.index("--out") + 1 < len(args):
-                declared = Path(args[args.index("--out") + 1])
-                base = Path(f"/proc/{pid}/cwd").resolve(strict=True)
-                return (base / declared).resolve() == Path(output).resolve()
+
+    process = Path(f"/proc/{pid}")
+    if not Path("/proc/self/stat").exists():
+        return True
+    try:
+        fields = (process / "stat").read_bytes().rsplit(b") ", 1)[-1].split()
+        if not fields or fields[0] in {b"Z", b"X"}:
             return False
-        except (FileNotFoundError, ProcessLookupError):
+        if output is None:
+            return True
+        args = [os.fsdecode(arg) for arg in (process / "cmdline").read_bytes().split(b"\0") if arg]
+        if "--out" not in args or args.index("--out") + 1 == len(args):
             return False
-    return True
+        declared = Path(args[args.index("--out") + 1])
+        cwd = (process / "cwd").resolve(strict=True)
+        return (cwd / declared).resolve() == Path(output).resolve()
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    except PermissionError:
+        return True
+
+
+def windows_process_alive(pid):
+    # os.kill(pid, 0) sends a console event on Windows. Wait on a read-only
+    # process handle instead, requiring only the SYNCHRONIZE access right.
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel.OpenProcess(0x00100000, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == 5  # Access denied is inconclusive.
+    try:
+        return kernel.WaitForSingleObject(handle, 0) == 258  # WAIT_TIMEOUT
+    finally:
+        kernel.CloseHandle(handle)
 
 
 def controller_lock(output, filename="controller.lock", *, shared=False):
@@ -395,12 +429,19 @@ def queue_summary(job, result):
 
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
                   managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None, lock_fds=(),
-                  pause_shared_errors=False, priority=None):
+                  pause_shared_errors=False, priority=None, selected_ids=None, gpus=("0", "1")):
     command_builder = command_builder or job_command
     reporter = reporter or write_reports
     draining = drain_evals is not None
+    if not gpus or len(set(gpus)) != len(gpus) or set(gpus) - {"0", "1"}:
+        raise ValueError("Dispatch must select physical GPU 0 and/or 1")
+    if draining and selected_ids is not None:
+        raise ValueError("Review scope and maintenance draining are separate operations")
     paused = False
     by_id, active = {job["id"]: job for job in jobs}, {}
+    if any(job["status"] == "pending" and job.get("gpu_affinity") not in {*gpus, None}
+           and (selected_ids is None or job["id"] in selected_ids) for job in jobs):
+        raise ValueError("A selected pending task requires another physical GPU")
     for job in jobs:
         if job["status"] == "running":
             gpu = "cpu" if job["kind"] == "cpu_diag" else job["gpu"]
@@ -500,7 +541,8 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 del active[gpu]
                 save()
             for job in jobs:
-                if ((not draining or job["id"] in drain_evals) and job["status"] == "pending"
+                if ((not draining or job["id"] in drain_evals)
+                        and (selected_ids is None or job["id"] in selected_ids) and job["status"] == "pending"
                         and dependency_state(job, by_id) == "blocked"):
                     job.update(status="blocked", error="A required training/validation job failed")
                     save()
@@ -511,7 +553,12 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     return "paused_shared_error"
                 time.sleep(poll_seconds)
                 continue
-            for gpu in ("cpu", "0", "1"):
+            if selected_ids is not None and not active and all(
+                    by_id[job_id]["status"] in TERMINAL for job_id in selected_ids):
+                if any(job["status"] not in TERMINAL for job in jobs):
+                    return "paused_for_review"
+                break
+            for gpu in ("cpu", *gpus):
                 if gpu in active:
                     continue
                 if shared_cpu is not None:
@@ -521,6 +568,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                         continue
                 eligible = (job for job in jobs if job["status"] == "pending"
                             and (not draining or job["id"] in drain_evals)
+                            and (selected_ids is None or job["id"] in selected_ids)
                             and (job["kind"] == "cpu_diag") == (gpu == "cpu")
                             and job.get("gpu_affinity", gpu) == gpu
                             and dependency_state(job, by_id) == "ready")
@@ -670,6 +718,8 @@ def main():
     parser.add_argument("--plan", default="configs/training/multi_route_queue.json")
     parser.add_argument("--after", help="Wait for this existing batch; reuse completed same-budget work")
     add_arguments(parser)
+    parser.add_argument("--review-grant", type=Path, help="Approved independent Phase 4 review handoff")
+    parser.add_argument("--authorize-review", help="Exact SHA-256 of the reviewed handoff grant")
     parser.add_argument("--out")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--restart-paused", action="store_true",
@@ -688,6 +738,10 @@ def main():
     parser.add_argument("--continuous", action="store_true", help="Pause new dispatch on a shared execution failure")
     parser.add_argument("--hold-unqualified-visual", action="store_true",
                         help="Hold registered visual-risk IDs when resuming the frozen Phase 4")
+    parser.add_argument("--priority-file", type=Path, help="Reviewed frozen Phase 4 dispatch order")
+    parser.add_argument("--review-stage", help="Stop naturally after this cumulative priority stage, or all")
+    parser.add_argument("--gpus", choices=("0", "1", "0,1"), default="0,1",
+                        help="Physical GPUs available for new suite tasks")
     parser.add_argument("--retention-review", help="Reviewed Phase 4 training artifact decisions")
     parser.add_argument("--workers", type=int, help="Requested DataLoader workers for a new Phase 5 suite")
     parser.add_argument("--prefetch-factor", type=int, help="Requested prefetch per worker for a new Phase 5 suite")
@@ -704,10 +758,11 @@ def main():
         if args.restart_paused and not args.resume:
             parser.error("--restart-paused requires --resume")
         return run(args, plan)
-    if request(args):
-        parser.error("Independent maintenance execution requires an approved research suite")
+    if request(args) or args.review_grant or args.authorize_review:
+        parser.error("Independent execution requires an approved research suite")
     if (args.group or args.method or args.diagnostic_job or args.official_ptv3 or args.continuous
-            or args.hold_unqualified_visual or args.retention_review or args.restart_paused
+            or args.hold_unqualified_visual or args.priority_file or args.review_stage
+            or args.gpus != "0,1" or args.retention_review or args.restart_paused
             or args.workers is not None or args.prefetch_factor is not None or args.archive_paired_predictions):
         parser.error("Stage and diagnostic job selection require a phase4_suite_v1 plan")
     if plan.get("schema") == "proposal_v1":
