@@ -31,8 +31,8 @@ def mappings(dataset, raw):
     sample.pop("segment")
     sample.pop("name")
     if (inverse.dtype.kind not in "iu" or len(inverse) != len(labels) or np.any(inverse < 0)
-            or len(inverse) == 0 or inverse.max() >= len(sample["coord"])):
-        raise ValueError("Invalid original-to-representative index")
+            or len(inverse) == 0 or not np.array_equal(np.unique(inverse), np.arange(len(sample["coord"])))):
+        raise ValueError("The initial inverse must cover every 2.5 cm representative exactly as a group")
     if len(dataset.aug_transform) != 1 or dataset.test_crop is not None:
         raise ValueError("Expected a single identity augmentation and uncropped test voxelization")
     representative_coords = sample["coord"].copy()
@@ -44,12 +44,17 @@ def mappings(dataset, raw):
         raise ValueError("Expected the pinned 5 cm test GridSample")
     voxelizer.return_inverse = True
     fragments = voxelizer(identity)
-    inverse_5cm = identity["inverse"]
-    if not np.array_equal(np.unique(np.concatenate([part["index"] for part in fragments])),
-                          np.arange(len(inverse_5cm))):
-        raise ValueError("Complete fragments do not cover every 2.5 cm representative")
-    if len(np.unique(inverse_5cm[fragments[0]["index"]])) != len(np.unique(inverse_5cm)):
-        raise ValueError("Single fragment does not cover every 5 cm group")
+    inverse_5cm = np.asarray(identity["inverse"]).reshape(-1)
+    if (inverse_5cm.dtype.kind not in "iu" or len(inverse_5cm) != len(representative_coords)
+            or np.any(inverse_5cm < 0) or not fragments):
+        raise ValueError("Invalid 5 cm test-voxel mapping")
+    fragment_rows = [np.asarray(part["index"]).reshape(-1) for part in fragments]
+    if not np.array_equal(np.unique(np.concatenate(fragment_rows)), np.arange(len(inverse_5cm))):
+        raise ValueError("Complete fragments do not cover exactly the 2.5 cm representative indices")
+    groups = np.unique(inverse_5cm)
+    if len(fragment_rows[0]) != len(groups) or not np.array_equal(
+            np.unique(inverse_5cm[fragment_rows[0]]), groups):
+        raise ValueError("The identity fragment must contain one representative per 5 cm group")
     return labels, {"ditr_2p5_inverse": inverse, "single_5cm_composed": inverse_5cm[inverse]}, len(fragments)
 
 

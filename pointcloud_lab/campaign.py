@@ -108,7 +108,7 @@ def make_jobs(plan, output):
 
 
 def dependency_state(job, by_id):
-    states = [by_id[key]["status"] for key in job["dependencies"]]
+    states = [by_id[key]["status"] for key in (*job["dependencies"], *job.get("review_controls", ()))]
     if any(state in {"failed", "blocked"} for state in states):
         return "blocked"
     return "ready" if all(state in DONE for state in states) else "waiting"

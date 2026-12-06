@@ -97,6 +97,9 @@ def prepare(plan, paths, out, groups, ids, probes=None):
         jobs = select_jobs(jobs, ids)
     if not jobs:
         raise ValueError("The selection has no registered runnable job definitions")
+    approved = {j["id"] for j in jobs}
+    if any(set(suite.get("review_controls", {}).get(j["id"], ())) - approved for j in jobs):
+        raise ValueError("The whitelist must include the approved condition-matched controls")
     approved_probes = probes or {}
     if set(approved_probes) - {job["id"] for job in jobs if job["kind"] == "train"}:
         raise ValueError("A first-update probe must name an approved training node")
@@ -167,6 +170,23 @@ def restrict(grant, jobs):
     if any(set(job["dependencies"]) - ids for job in result):
         raise ValueError("Resource filtering made an approved dependency unavailable")
     return result, sorted(allowed.keys() - ids)
+
+
+def attach_controls(suite, jobs):
+    by_id = {j["id"]: j for j in jobs}
+    for job in jobs:
+        required = suite.get("review_controls", {}).get(job["id"], ())
+        missing = set(required) - by_id.keys()
+        job["review_controls"] = [key for key in required if key in by_id]
+        if missing and job["status"] == "pending":
+            job.update(status="blocked", error="Approved direct control unavailable: " + ", ".join(sorted(missing)))
+    changed = True
+    while changed:
+        changed = False
+        for job in jobs:
+            if job["status"] == "pending" and campaign.dependency_state(job, by_id) == "blocked":
+                job.update(status="blocked", error="Registered parent or direct control did not qualify")
+                changed = True
 
 
 def qualified(manifest, method, grant, protocol_sha=None):

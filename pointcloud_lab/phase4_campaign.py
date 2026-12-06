@@ -530,7 +530,7 @@ def same_runtime_snapshot(output, prior):
     management = {"campaign.py", "phase4_campaign.py", "proposal_queue.py", "diagnostic_campaign.py",
                   "queue_resources.py", "throughput.py", "resource_monitor.py",
                   "artifact_cleanup.py", "export_record.py", "proposal_record.py", "prepare_point_probe.py",
-                  "research_window.py", "continuous_campaign.py", "official_ptv3.py",
+                  "research_window.py", "continuous_campaign.py", "official_ptv3.py", "official_ptv3_identity.py",
                   "dispatch_priority.py", "visual_risk_registry.py", "review_handoff.py",
                   "workspace_audit.py", "resource_audit.py", "resource_discovery.py", "dataset_inventory.py",
                   "opr_diagnostic.py", "opr_nuscenes.py", "core_catalog.py", "core_pool.py"}
@@ -753,7 +753,7 @@ def reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens):
     return reused
 
 
-def reuse_registered(output, preferred, jobs, paths, tokens, runs):
+def reuse_registered(output, preferred, jobs, paths, tokens, runs, *, stopped_queue_sha256=None):
     matches = campaign.optional_json(output / "reuse.json") or {"jobs": [], "sources": {}}
     prior = [Path(preferred)] if preferred else []
     for registry in dict.fromkeys((runs.resolve(), output.parent.resolve())):
@@ -769,6 +769,14 @@ def reuse_registered(output, preferred, jobs, paths, tokens, runs):
     for item in prior:
         state = campaign.optional_json(item / "status.json")
         if state and state["status"] in {"completed", "completed_with_failures", "failed"}:
+            terminal.append(item)
+        elif item == Path(preferred or ".") and stopped_queue_sha256 and state and state["status"] == "paused_for_review":
+            from .common import sha256
+
+            queue = item / "queue.json"
+            if sha256(queue) != stopped_queue_sha256 or any(
+                    job["status"] == "running" for job in read_json(queue)["jobs"]):
+                raise ValueError("Verified stopped queue changed before reuse")
             terminal.append(item)
     for allow_cleaned in (False, True):
         for item in terminal:
@@ -1125,13 +1133,11 @@ def run(args, suite):
                         prior = (str(review_handoff.locations()[0]) if grant else
                                  window["run"] if window else selection["after"])
                         reused = reuse_registered(output, prior, [job for job in jobs if not job.get("official_ptv3")],
-                                                 paths, tokens, SERVER_RUNS)
+                                                 paths, tokens, SERVER_RUNS,
+                                                 stopped_queue_sha256=receipt["proof"]["frozen_queue_sha256"]
+                                                 if grant else None)
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                         campaign.atomic_json(output / "reuse.json", reused)
-                    if grant:
-                        qualification_file = paths.get("review_gpu_qualifications")
-                        qualification = campaign.optional_json(Path(qualification_file)) if qualification_file else {}
-                        review_handoff.hold_unqualified(jobs, qualification, grant, output, lock_fds)
                     if unresolved := missing_required_reuse(suite, jobs):
                         if not grant:
                             raise RuntimeError("Historical training needs verified reuse or a deliberate rerun decision: "
@@ -1139,6 +1145,13 @@ def run(args, suite):
                         for job in jobs:
                             if job["id"] in unresolved:
                                 job.update(status="blocked", error="Historical parent lacks verified reuse")
+                    if grant:
+                        review_handoff.attach_controls(suite, jobs)
+                        qualification_file = paths.get("review_gpu_qualifications")
+                        qualification = campaign.optional_json(Path(qualification_file)) if qualification_file else {}
+                        review_handoff.hold_unqualified(jobs, qualification, grant, output, lock_fds)
+                        review_handoff.attach_controls(suite, jobs)
+                        campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                     campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
                     shared_cpu = None
                     if phase5 and jobs:

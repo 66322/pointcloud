@@ -13,6 +13,7 @@ from .common import read_json, sha256, timestamp, write_json
 BASE = "72a799353c568c29a3365c02a15129ebe7fe637a"
 CONFIG = "e76714dbd93b7eed2e436df0cc2041072d17b1225ef0fd9897283d47edb68804"
 WEIGHT = "e2774d2fa1dd33e640a514afe0bd1e5af94eb08be19d08d1f9402f20dfd6db94"
+SCRATCH_WEIGHT = "48a47d123a78c488f9e3767113b078e3bd7b8845e2cd4d9d9d36f3a7254e7400"
 NAMES = ("probe", "train", "author", "scratch")
 
 
@@ -78,7 +79,7 @@ def command(job, run, by_id):
     return cmd
 
 
-def evaluation_summary(log, names):
+def evaluation_summary(log, names, *, tta=10):
     content = log.read_text(encoding="utf-8", errors="replace")
     overall = re.findall(r"Val result: mIoU/mAcc/allAcc ([\d.]+)/([\d.]+)/([\d.]+)", content)
     rows = re.findall(r"Class_(\d+) - (\S+) Result: iou/accuracy ([\d.]+)/([\d.]+)", content)
@@ -87,11 +88,11 @@ def evaluation_summary(log, names):
     scores = dict(zip(("miou_pct", "macc_pct", "oa_pct"), (100 * float(value) for value in overall[0])))
     scores["per_class"] = {name: {"iou_pct": 100 * float(iou), "accuracy_pct": 100 * float(acc)}
                            for _, name, iou, acc in rows}
-    scores.update(frames=6019, tta=10, author_reported_miou_pct=80.3)
+    scores.update(frames=6019, tta=tta, author_reported_miou_pct=80.3)
     return scores
 
 
-def run(args, inputs, out, view):
+def run(args, inputs, out, view, *, lock_fds=()):
     import torch
     from pointcept.engines.defaults import default_config_parser, default_setup
     from pointcept.utils.config import Config
@@ -146,7 +147,12 @@ def run(args, inputs, out, view):
                 raise ValueError("Native resume requires its original rolling checkpoint")
             options.update(resume="True", weight=str(checkpoint))
     else:
+        identity_only = args.arm == "scratch_identity"
         path = inputs["config"]
+        if identity_only:
+            config.data.test.test_cfg.aug_transform = [[]]
+            path = out / "identity_config.py"
+            config.dump(str(path))
         options["weight"] = inputs["weight"] if args.arm == "author" else args.weight
         if not Path(options["weight"]).is_file():
             raise ValueError("Official evaluation checkpoint is missing")
@@ -155,8 +161,13 @@ def run(args, inputs, out, view):
         if len(NuScenesDataset(split="val", data_root=inputs["data"])) != 6019:
             raise ValueError("Official testing requires all 6019 nuScenes val frames")
         identity_path = out / "evaluation.json"
-        identity = {"config_sha256": CONFIG, "data": inputs["data"], "weight_sha256": sha256(options["weight"]),
-                    "commit": inputs["commit"], "frames": 6019, "tta": 10}
+        digest = sha256(options["weight"])
+        if identity_only and digest != SCRATCH_WEIGHT:
+            raise ValueError("Identity evaluation requires the recorded 80.62% checkpoint")
+        identity = {"config_sha256": CONFIG, "data": inputs["data"], "weight_sha256": digest,
+                    "commit": inputs["commit"], "frames": 6019, "tta": 1 if identity_only else 10}
+        if identity_only:
+            identity.update(protocol="official_full_fragments_identity", effective_config_sha256=sha256(path))
         if args.resume and identity_path.is_file() and read_json(identity_path) != identity:
             raise ValueError("Cannot reuse native predictions with changed evaluation inputs")
         write_json(identity_path, identity)
@@ -164,11 +175,16 @@ def run(args, inputs, out, view):
             (out / "test.log").rename(out / f"test_interrupted_{timestamp().replace(':', '-')}.log")
 
     cli = Path(inputs["root"]) / ("tools/train.py" if train else "tools/test.py")
-    subprocess.run([sys.executable, "-u", str(cli), "--num-gpus", "1", "--config-file", str(path),
-                    "--options", *(f"{key}={value}" for key, value in options.items())],
-                   cwd=inputs["root"], env=view, check=True)
+    command = [sys.executable, "-u", str(cli), "--num-gpus", "1", "--config-file", str(path),
+               "--options", *(f"{key}={value}" for key, value in options.items())]
+    if lock_fds:
+        from .research_window import supervised_command
+
+        command, view = supervised_command(command, lock_fds, view)
+    subprocess.run(command, cwd=inputs["root"], env=view, check=True,
+                   **({"pass_fds": lock_fds} if lock_fds else {}))
     if not train:
-        result = evaluation_summary(out / "test.log", config.data.names)
+        result = evaluation_summary(out / "test.log", config.data.names, tta=identity["tta"])
         result["weight_sha256"] = identity["weight_sha256"]
         return result
     # These checkpoints were produced by the launched, pinned trainer.

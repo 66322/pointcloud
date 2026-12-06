@@ -1,6 +1,7 @@
 """Generate auditable, bounded candidate selections from existing research definitions."""
 import argparse
 from collections import Counter
+from graphlib import TopologicalSorter
 import json
 from pathlib import Path
 
@@ -41,6 +42,30 @@ C = {
 REUSE_REQUIRED = ("b9_fresh_lidar", "ptv3_b33_absolute", "ptv3_b33_relative", "p_asym", "p_center",
                   "p_offset", "autonomy_a_fresh", "autonomy_b_shared", "b1_grid_2x_linear",
                   "b3_freqfusion_pair_control")
+
+
+def direct_control_dependencies(rows):
+    by_cell = {}
+    for job in rows:
+        for group, comparison in job.get("het_comparisons", {}).items():
+            key = (group, job["het_condition"], comparison["method"])
+            if key in by_cell:
+                raise ValueError(f"Ambiguous registered control cell: {key}")
+            by_cell[key] = job
+    added = {}
+    for (group, condition, method), job in by_cell.items():
+        control = job["het_comparisons"][group]["control"]
+        if control == method:
+            continue
+        paired = by_cell.get((group, condition, control))
+        if paired is None or bool(paired.get("single_augmentation")) != bool(job.get("single_augmentation")):
+            raise ValueError(f"Missing condition-matched control: {group}/{condition}/{method} → {control}")
+        added.setdefault(job["id"], set()).add(paired["id"])
+        if job["train_job"] != paired["train_job"]:
+            added.setdefault(job["train_job"], set()).add(paired["train_job"])
+    graph = {job["id"]: {*job["dependencies"], *added.get(job["id"], ())} for job in rows}
+    TopologicalSorter(graph).prepare()
+    return {key: sorted(value) for key, value in added.items()}
 
 
 def build(wave, output):
@@ -85,6 +110,8 @@ def build(wave, output):
         else:
             hours["low"] += .85
             hours["high"] += 1.2
+    if wave in {"a", "b", "ab"}:
+        plan["review_controls"] = direct_control_dependencies(rows)
     plan["require_reused_job_ids"] = [j["id"] for j in rows
                                      if j["kind"] == "train" and j["method"] == "control"
                                      and "EXP-R02-C33-ANCHORUP" in j["groups"]]
@@ -92,7 +119,8 @@ def build(wave, output):
                  "historical_required": [j["id"] for j in rows if j["kind"] == "train"
                                          and (j["method"] in REUSE_REQUIRED
                                               or j["id"] in plan["require_reused_job_ids"])],
-                 "nominal_gpu_hours": {k: round(v, 1) for k, v in hours.items()}, "unexpanded": pending}
+                 "nominal_gpu_hours": {k: round(v, 1) for k, v in hours.items()}, "unexpanded": pending,
+                 "direct_controls": plan.get("review_controls", {})}
     return plan, selection, rows
 
 
@@ -101,12 +129,25 @@ def main():
     parser.add_argument("wave", choices=("a", "b", "c", "ab"))
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--selection", type=Path)
+    parser.add_argument("--paths", type=Path, help="Read-only check of the available local resource registration")
     args = parser.parse_args()
     if bool(args.plan) != bool(args.selection):
         parser.error("Pass both explicit outputs, or neither for read-only preview")
     if args.plan and (args.plan.exists() or args.selection.exists() or args.plan.resolve() == args.selection.resolve()):
         parser.error("Pool outputs must be distinct and new")
-    plan, selection, _ = build(args.wave, ROOT / "runs/static-preview")
+    output = ROOT / "runs/static-preview"
+    plan, selection, rows = build(args.wave, output)
+    if args.paths:
+        from .review_handoff import attach_controls, report_rows, restrict
+
+        _, expanded, pending = expand(plan, ROOT, output, selection["groups"],
+                                      read_json(args.paths), allow_blocked=True)
+        usable, missing = restrict({"whitelist": report_rows(rows), "out": str(output)}, expanded)
+        attach_controls(plan, usable)
+        selection["resource_preview"] = {"present_nodes": dict(Counter(j["kind"] for j in usable)),
+                                         "missing_ids": missing, "unexpanded": pending,
+                                         "missing_control_ids": [j["id"] for j in usable if j["status"] == "blocked"],
+                                         "reuse_and_gpu_unverified": True}
     if args.plan:
         with args.plan.open("x", encoding="utf-8") as stream:
             json.dump(plan, stream, ensure_ascii=False, indent=2)
