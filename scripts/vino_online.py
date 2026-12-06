@@ -2,13 +2,39 @@
 import argparse
 from contextlib import ExitStack, nullcontext
 import json
+import math
 import os
 import sys
 from pathlib import Path
 
 from pointcloud_lab import research_window
-from pointcloud_lab.common import git_state, sha256, timestamp, write_json
+from pointcloud_lab.common import git_state, read_json, sha256, timestamp, write_json
 from scripts.prepare_vino import (OUTDOOR_WEIGHT_SHA256, RGB_WEIGHT_SHA256, SOURCE_COMMIT)
+
+
+def require_finetune_qualification(directory, inputs):
+    trained = read_json(directory / "probe_inputs.json")
+    summary = read_json(directory / "summary.json")
+    status = read_json(directory / "status.json")
+    keys = ("project_git", "author_commit", "arm", "initialization", "backbone_mode", "seed",
+            "batch_size", "epochs", "input_sha256")
+    views = {"clean", "only_front", "none"} if inputs["arm"] == "rgb" else {"point"}
+    gradients = summary.get("updated_grad_l2", {})
+    required = {"backbone.blocks.0.attn.qkv.weight", "backbone.blocks.11.attn.qkv.weight",
+                "seg_heads.Default.weight"}
+    if inputs["arm"] == "rgb":
+        required.add("online_rgb.project.weight")
+    if (status.get("status") != "completed" or summary.get("status") != "vino_first_update_ok"
+            or any(trained.get(key) != inputs[key] for key in keys)
+            or inputs["project_git"]["dirty"] or "H800" not in trained.get("gpu", "")
+            or summary.get("frames") != 6 or summary.get("frozen_volt") is not False
+            or summary.get("amp_update") is not True or summary.get("strict_reload") is not True
+            or summary.get("peak_allocated_bytes", 0) <= 0 or not math.isfinite(summary.get("loss", math.inf))
+            or not all(0 < gradients.get(key, 0) < math.inf for key in required)
+            or set(summary.get("views", {})) != views or not all(
+                row.get("finite_logits") and math.isfinite(row.get("loss", math.inf))
+                for row in summary["views"].values())):
+        raise ValueError("Run the matching Batch-6 H800 first update before training project Volt")
 
 
 def main():
@@ -19,6 +45,8 @@ def main():
         parser.add_argument("--" + key, type=Path)
     parser.add_argument("--initialization", choices=("random", "stage1", "stage2"), required=True)
     parser.add_argument("--arm", choices=("point", "rgb"), required=True)
+    parser.add_argument("--backbone-mode", choices=("frozen", "finetune"), default="frozen")
+    parser.add_argument("--qualification", type=Path, help="Matching completed Batch-6 H800 first-update run")
     parser.add_argument("--eval-views", choices=("clean", "only_front", "none"), default="clean")
     parser.add_argument("--gpu", choices=("0", "1"), required=True)
     parser.add_argument("--run", action="store_true", help="Execute in the independent author CUDA environment")
@@ -34,8 +62,16 @@ def main():
         parser.error(str(error))
     if args.frame_index < 0 or (args.checkpoint and args.smoke_frames):
         parser.error("Use a nonnegative frame index and select either a first update or checkpoint evaluation")
-    if args.run and args.smoke_frames and not (window or args.after):
-        parser.error("Real VINO first-update evidence requires --after or an authorized maintenance receipt")
+    if args.run and not (window or args.after):
+        parser.error("VINO execution requires --after or an authorized maintenance receipt")
+    finetune = args.backbone_mode == "finetune"
+    finetune_training = finetune and not (args.smoke_frames or args.checkpoint)
+    if finetune and args.initialization == "random":
+        parser.error("The project fine-tuning comparison uses matched published stage1 or stage2 initialization")
+    if args.qualification and not finetune_training:
+        parser.error("--qualification is for project fine-tuning training")
+    if args.run and finetune_training and not args.qualification:
+        parser.error("Project fine-tuning training requires a matching Batch-6 first update")
     source, out = args.source.resolve(), args.out.resolve()
     config = source / "configs/nuscenes/semseg-vino-lin.py"
     if not out.is_relative_to(Path("/home/jovyan/zzx/").resolve()):
@@ -69,6 +105,7 @@ def main():
     if not args.run:
         print(json.dumps({"arm": args.arm, "initialization": args.initialization, "config": str(config),
                           "source_matches_pin": pinned, "missing": missing, "gpu": args.gpu,
+                          "backbone_mode": args.backbone_mode, "qualification_required": finetune_training,
                           "batch_size": 6, "seed": 20261101, "epochs": 2,
                           "mode": "first_update" if args.smoke_frames else "evaluate" if args.checkpoint else "train",
                           "smoke_frames": args.smoke_frames, "eval_views": args.eval_views,
@@ -81,6 +118,24 @@ def main():
     for path, digest in expected.items():
         if hashes[path] != digest:
             raise ValueError(f"Weight SHA-256 differs from the pinned publication: {path.name}")
+
+    probe_inputs = {"project_git": git_state(Path(__file__).resolve().parents[1]),
+                    "author_commit": SOURCE_COMMIT, "arm": args.arm, "initialization": args.initialization,
+                    "backbone_mode": args.backbone_mode, "seed": 20261101, "batch_size": 6, "epochs": 2,
+                    "input_sha256": {str(path.resolve()): digest for path, digest in hashes.items()}}
+    if finetune_training:
+        qualification = args.qualification.resolve(strict=True)
+        if not qualification.is_relative_to(Path("/home/jovyan/zzx/pointcloud/runs").resolve()):
+            raise ValueError("Use a first-update receipt under the project runs directory")
+        require_finetune_qualification(qualification, probe_inputs)
+    if args.checkpoint:
+        parent_receipt = args.checkpoint.resolve().parent.parent / "probe_inputs.json"
+        if finetune or parent_receipt.is_file():
+            parent_inputs = read_json(parent_receipt)
+            for key in ("author_commit", "arm", "initialization", "backbone_mode"):
+                expected_mode = "frozen" if key == "backbone_mode" else None
+                if parent_inputs.get(key, expected_mode) != probe_inputs[key]:
+                    raise ValueError(f"Checkpoint provenance differs in {key}")
 
     os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
@@ -107,6 +162,7 @@ def main():
             proof, _ = locks.enter_context(research_window.admit(window, out, gpu=args.gpu if args.smoke_frames else None))
         else:
             locks.enter_context(project_gpu_lock(out))
+            locks.enter_context(project_gpu_lock(out, diagnostic_gpu=args.gpu))
         if not gpu_idle(args.gpu):
             raise RuntimeError("Selected GPU is already in use")
         register_adapters()
@@ -116,18 +172,16 @@ def main():
                                 point_weights=absolute(args.point_weights), rgb_weights=absolute(args.rgb_weights),
                                 camera_root=absolute(args.camera_root), train_info=absolute(args.train_info),
                                 val_info=absolute(args.val_info), eval_views=args.eval_views,
-                                checkpoint=absolute(args.checkpoint))
+                                checkpoint=absolute(args.checkpoint), freeze_backbone=not finetune)
         (out / "model").mkdir(parents=True, exist_ok=False)
         locks.enter_context(controller_lock(out))
         execution = locks.enter_context(research_window.record_execution(out, proof) if window else nullcontext({}))
         write_json(out / "probe_inputs.json", {
-            "project_git": git_state(Path(__file__).resolve().parents[1]),
-            "author_commit": SOURCE_COMMIT, "arm": args.arm, "initialization": args.initialization,
-            "seed": cfg.seed, "batch_size": cfg.batch_size, "epochs": cfg.epoch,
+            **probe_inputs,
             "eval_views": args.eval_views, "torch": str(torch.__version__), "cuda": torch.version.cuda,
             "gpu": torch.cuda.get_device_name(0),
-            "input_sha256": {str(path.resolve()): digest for path, digest in hashes.items()},
             "physical_gpu": args.gpu,
+            "qualification": str(args.qualification.resolve()) if args.qualification else None,
         })
         write_json(out / "status.json", {"status": "running", "started_at": timestamp()})
         try:

@@ -28,8 +28,9 @@ def check_first_update(cfg, out, frame_index, frames, rgb):
 
     if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
         raise RuntimeError("VINO first update needs one explicitly selected CUDA GPU")
-    if not cfg.enable_amp or cfg.gradient_accumulation_steps != 1 or not cfg.model.freeze_backbone:
-        raise ValueError("Expected the registered frozen Volt probe with AMP and one update per batch")
+    if not cfg.enable_amp or cfg.gradient_accumulation_steps != 1:
+        raise ValueError("The project VINO protocol requires AMP and one optimizer update per batch")
+    frozen = cfg.model.freeze_backbone
     amp_dtype = {"float16": torch.float16, "bfloat16": torch.bfloat16}[cfg.amp_dtype]
     torch.cuda.reset_peak_memory_stats()
     set_seed(cfg.seed)
@@ -48,13 +49,17 @@ def check_first_update(cfg, out, frame_index, frames, rgb):
     cases = view_batches(batch, rgb)
 
     model = build_model(deepcopy(cfg.model)).cuda().train()
-    if model.backbone.training or any(p.requires_grad for p in model.backbone.parameters()):
-        raise RuntimeError("Frozen Volt backbone must remain in eval mode")
+    if model.backbone.training == frozen or any(p.requires_grad == frozen for p in model.backbone.parameters()):
+        raise RuntimeError("Volt trainability differs from the requested backbone mode")
     if rgb and (model.online_rgb.encoder.training or any(p.requires_grad for p in model.online_rgb.encoder.parameters())):
         raise RuntimeError("Frozen DINO encoder must remain in eval mode")
     targets = {"seg_heads.Default.weight": model.seg_heads["Default"].weight}
     if rgb:
         targets["online_rgb.project.weight"] = model.online_rgb.project.weight
+    if not frozen:
+        for block in (0, cfg.model.backbone.depth - 1):
+            name = f"blocks.{block}.attn.qkv.weight"
+            targets[f"backbone.{name}"] = model.backbone.get_parameter(name)
     optimizer = build_optimizer(deepcopy(cfg.optimizer), model, deepcopy(cfg.param_dicts))
     optimizer.zero_grad(set_to_none=True)
     members = {id(parameter) for group in optimizer.param_groups for parameter in group["params"]}
@@ -74,14 +79,14 @@ def check_first_update(cfg, out, frame_index, frames, rgb):
     grad_norms = {name: p.grad.detach().float().norm().item() if p.grad is not None else 0.
                   for name, p in targets.items()}
     if not all(0 < norm < float("inf") for norm in grad_norms.values()):
-        raise RuntimeError(f"VINO first update missed a trainable head: {grad_norms}")
+        raise RuntimeError(f"VINO first update missed a trainable parameter: {grad_norms}")
     if cfg.clip_grad is not None:
         torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.clip_grad, error_if_nonfinite=True)
     scale = scaler.get_scale()
     scaler.step(optimizer)
     scaler.update()
     if scaler.get_scale() < scale or any(torch.equal(before[name], p.detach()) for name, p in targets.items()):
-        raise RuntimeError("AMP skipped the update or a VINO head did not change")
+        raise RuntimeError("AMP skipped the update or a tracked VINO parameter did not change")
 
     def infer(network, data):
         with torch.inference_mode(), torch.autocast("cuda", dtype=amp_dtype):
@@ -133,6 +138,6 @@ def check_first_update(cfg, out, frame_index, frames, rgb):
     return {"status": "vino_first_update_ok", "frames": frames, "frame_indices": list(range(frame_index, frame_index + frames)),
             "points": len(batch["coord"]), "labeled_points": int((batch["segment"] >= 0).sum()),
             "loss": train_loss, "updated_grad_l2": grad_norms,
-            "amp_dtype": cfg.amp_dtype, "amp_update": True, "frozen_volt": True, "strict_reload": True,
+            "amp_dtype": cfg.amp_dtype, "amp_update": True, "frozen_volt": frozen, "strict_reload": True,
             "views": report, "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
             "peak_reserved_bytes": torch.cuda.max_memory_reserved()}

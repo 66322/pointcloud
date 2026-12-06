@@ -108,7 +108,8 @@ def add_rgb_projection(native, cameras, camera_root, condition):
 
 
 def configure_project_probe(cfg, *, data_root, output, point_weights, rgb_weights,
-                            camera_root, train_info, val_info, eval_views, checkpoint=None):
+                            camera_root, train_info, val_info, eval_views, checkpoint=None,
+                            freeze_backbone=True):
     """Edit only the independent project probe; keep the published transform order."""
     cfg.seed, cfg.batch_size, cfg.epoch, cfg.eval_epoch, cfg.mix_prob = 20261101, 6, 2, 1, 0.
     cfg.num_worker = 8
@@ -116,6 +117,7 @@ def configure_project_probe(cfg, *, data_root, output, point_weights, rgb_weight
     cfg.weight = str(checkpoint) if checkpoint else None
     cfg.data.train.loop = 2
     cfg.model.type = "ProjectVinoProbe"
+    cfg.model.freeze_backbone = freeze_backbone
     cfg.model.point_weights = str(point_weights) if point_weights else None
     cfg.model.rgb_weights = str(rgb_weights) if rgb_weights else None
     for split in ("train", "val", "test"):

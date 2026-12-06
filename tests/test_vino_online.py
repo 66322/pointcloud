@@ -8,7 +8,9 @@ import torch
 from PIL import Image
 from torch import nn
 
+from pointcloud_lab.common import write_json
 from pointcloud_lab.eval_conditions import RING
+from scripts.vino_online import require_finetune_qualification
 from pointcloud_lab.vino_fusion import (FRAME_VISUAL, POINT_VISUAL, SIZE, OnlineVisualResidual,
                                        add_rgb_projection, configure_project_probe,
                                        strict_author_backbone, use_views)
@@ -97,11 +99,13 @@ class VinoOnlineTests(unittest.TestCase):
                                                val=Config(transform=[collect()]),
                                                test=Config(test_cfg=Config(post_transform=[collect()]))),
                                    model=Config())
-        for rgb in (None, "dino.pth"):
+        for rgb, freeze in ((None, True), ("dino.pth", True), ("dino.pth", False)):
             cfg = make()
             configure_project_probe(cfg, data_root="native", output="out", point_weights=None, rgb_weights=rgb,
-                                    camera_root="rgb", train_info="train", val_info="val", eval_views="only_front")
+                                    camera_root="rgb", train_info="train", val_info="val", eval_views="only_front",
+                                    freeze_backbone=freeze)
             self.assertEqual((cfg.batch_size, cfg.seed, cfg.data.train.loop), (6, 20261101, 2))
+            self.assertEqual(cfg.model.freeze_backbone, freeze)
             for split in ("train", "val", "test"):
                 entry = cfg.data[split]
                 collect = (entry.test_cfg.post_transform if split == "test" else entry.transform)[0]
@@ -109,3 +113,25 @@ class VinoOnlineTests(unittest.TestCase):
                 self.assertEqual(tuple(collect["keys"][2:]), (*POINT_VISUAL, FRAME_VISUAL) if rgb else ())
                 if rgb:
                     self.assertEqual(entry.camera_condition, "mixed" if split == "train" else "only_front")
+
+    def test_finetune_qualification_binds_real_batch_and_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            inputs = {"project_git": {"sha": "test", "dirty": ""}, "author_commit": "author",
+                      "arm": "point", "initialization": "stage1", "backbone_mode": "finetune",
+                      "seed": 20261101, "batch_size": 6, "epochs": 2, "input_sha256": {"weights": "a"}}
+            summary = {"status": "vino_first_update_ok", "frames": 6, "frozen_volt": False, "loss": .4,
+                       "amp_update": True, "strict_reload": True, "peak_allocated_bytes": 100,
+                       "views": {"point": {"finite_logits": True, "loss": .4}},
+                       "updated_grad_l2": {"backbone.blocks.0.attn.qkv.weight": 1.,
+                                           "backbone.blocks.11.attn.qkv.weight": 2.,
+                                           "seg_heads.Default.weight": 1.}}
+            write_json(directory / "probe_inputs.json", dict(inputs, gpu="NVIDIA H800"))
+            write_json(directory / "status.json", {"status": "completed"})
+            write_json(directory / "summary.json", summary)
+            require_finetune_qualification(directory, inputs)
+            with self.assertRaisesRegex(ValueError, "matching Batch-6 H800"):
+                require_finetune_qualification(directory, dict(inputs, initialization="stage2"))
+            write_json(directory / "summary.json", dict(summary, frames=1))
+            with self.assertRaisesRegex(ValueError, "matching Batch-6 H800"):
+                require_finetune_qualification(directory, inputs)
