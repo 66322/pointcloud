@@ -1,0 +1,24 @@
+{
+  "artifacts": {},
+  "camera_count": null,
+  "condition": null,
+  "dependencies": [
+    "EXP-B-POINT__screen_b14_geometry_only_clean"
+  ],
+  "ended_at": null,
+  "exit_code": null,
+  "failure_category": "unclassified",
+  "groups": [
+    "EXP-B-POINT/medium"
+  ],
+  "het_model": null,
+  "id": "EXP-B-POINT__medium_b14_geometry_only_train",
+  "kind": "train",
+  "method": "b14_geometry_only",
+  "omitted": {},
+  "phase": "EXP-B-POINT_medium",
+  "resources": null,
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": null,
+  "status": "blocked"
+}

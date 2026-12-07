@@ -1,0 +1,24 @@
+{
+  "artifacts": {},
+  "camera_count": 6,
+  "condition": "clean",
+  "dependencies": [
+    "EXP-B-POINT__screen_b13_single_pixel_train"
+  ],
+  "ended_at": null,
+  "exit_code": null,
+  "failure_category": "unclassified",
+  "groups": [
+    "EXP-B-POINT/screen"
+  ],
+  "het_model": null,
+  "id": "EXP-B-POINT__screen_b13_single_pixel_clean",
+  "kind": "eval",
+  "method": "b13_single_pixel",
+  "omitted": {},
+  "phase": "EXP-B-POINT_screen",
+  "resources": null,
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": null,
+  "status": "blocked"
+}

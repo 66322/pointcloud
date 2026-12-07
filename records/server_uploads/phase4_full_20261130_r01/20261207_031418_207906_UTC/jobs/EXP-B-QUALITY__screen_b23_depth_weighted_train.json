@@ -1,0 +1,22 @@
+{
+  "artifacts": {},
+  "camera_count": null,
+  "condition": null,
+  "dependencies": [],
+  "ended_at": null,
+  "exit_code": null,
+  "failure_category": "unclassified",
+  "groups": [
+    "EXP-B-QUALITY/screen"
+  ],
+  "het_model": null,
+  "id": "EXP-B-QUALITY__screen_b23_depth_weighted_train",
+  "kind": "train",
+  "method": "b23_depth_weighted",
+  "omitted": {},
+  "phase": "EXP-B-QUALITY_screen",
+  "resources": null,
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": null,
+  "status": "blocked"
+}
