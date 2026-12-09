@@ -11,6 +11,7 @@ from .common import read_json
 PINS = {
     "anchorup_repo": "8e899109dab1d6f09577b9c81923a34eac4633f2",
     "litept_repo": "436d04801c8151faebe66a1b2d368a9711e7e6aa",
+    "dinov2_repo": "7764ea0f912e53c92e82eb78a2a1631e92725fc8",
     "dinov3_repo": "6876159a11b4df116f30f667f8c9888617df0751",
     "pointcept_ptv3_repo": "4e277e6802eb3a6299fd71f707394d918b96f5fc",
     "anyup_repo": "351807a9c4287368732cc247f26c7c81c9139af4",
