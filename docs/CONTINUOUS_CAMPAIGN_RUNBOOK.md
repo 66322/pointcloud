@@ -255,6 +255,8 @@ done
 
 `december` 合并 25 组经登记实验，静态展开为 70 训、148 评、3 同权重诊断。六个重设计组占 12 训、33 评、3 诊，其中三个 M1 平移评测按成对结果接续。其余沿用 AB、区域融合、r02–r04 和 Phase 5 的现有实现。11 个已有训练父臂优先只复用。其余 59 个训练节点的授权可包含原地首步。以下命令在已有合法自然停点上接续。本机预览计数不代表资源齐全或实际开始。 [白名单任务 ID](research/redesign_202612/DECEMBER_TASK_IDS.txt) · [科学对照及后续条件](research/redesign_202612/IMPLEMENTATION.md)
 
+服务器报告的 176 项资源初步满足和 45 项缺件来自原预检。新授权再过滤 Batch 2 的历史探针、缺少对照和下游节点，以新 grant 的 `whitelist` 和 `excluded` 为准。历史协议和已授权目录保留。资源恢复后生成新的补充授权；活动批次仍用自己的代码、注册表和原摘要。
+
 ### 独立检出、资源核验和白名单
 
 ~~~bash
@@ -284,16 +286,9 @@ paths="$plans/$name.paths.json"
 grant="$plans/$name.grant.json"
 launch="$base/workspace/tmp/$name.launch"
 mkdir -- "$launch"
-cp --no-clobber -- "$frozen/paths.json" "$paths"
-
-# 审核真实跟踪源码、配置、权重文件与 HF cache。此命令无需 CUDA。
-"$py" -B - "$paths" <<'PY'
-import json, sys
-from pointcloud_lab.common import read_json
-from pointcloud_lab.diagnostic_upstream import audit_upstream
-receipt, _ = audit_upstream(read_json(sys.argv[1]))
-print(json.dumps(receipt, ensure_ascii=False, indent=2))
-PY
+# 复用既有数据、权重和 HF cache。从已通过审计的源码检出读取代码。
+"$py" -B -m pointcloud_lab.research_resources --base-paths "$frozen/paths.json" --out "$paths" \
+  --ditr-root /home/jovyan/zzx/DITR_diagnostics_f66d1da --check-env
 
 "$py" -B -m pointcloud_lab.core_pool december --paths "$paths" --plan "$plan" --selection "$selection"
 probes=()
@@ -305,7 +300,32 @@ for id in "${probe_ids[@]}"; do probes+=(--qualify "$id=0"); done
   --paths "$paths" --out "$out" --selection "$selection" "${probes[@]}"
 ~~~
 
-如果严格源码审计遇到原目录的 HF 缓存路径冲突，在**准备 grant 前**将这个新注册表的 `ditr_root` 指向已经备好的 `/home/jovyan/zzx/DITR_diagnostics_f66d1da`，保留其他资源路径，重新执行同一个 `audit_upstream`。如果改动注册表后历史 checkout 身份不同，按复用回执核对，待核项不在后台默认重训。首步默认第 0 帧，遇到前视、深度或区域支持不足的候选，审阅白名单时可给对应节点另选一帧。注册表、计划、grant、任务 ID 和首步范围在授权后冻结。
+资源入口调用真实 `audit_upstream`，复用 `workspace/third_party` 的固定提交并校验已登记权重。原 DITR 树及缓存保持原位。资源注册和宿主导入检查分开报告。首步默认第 0 帧，遇到前视、深度或区域支持不足的候选，可在审阅白名单时为对应节点另选一帧。授权之后使用原注册表、计划、任务 ID 和首步范围。 [权重续传及依赖复验](RESOURCE_PREPARATION_20261206.md#december-服务器资源登记)
+
+### 补充资源或排入适应曲线
+
+补充批次使用新注册表和新 run ID。在上述预览命令增加 `--followup-of "$previous_grant"`。它只选上次授权中缺席、现已可用的节点及其依赖，已授权训练父节点只允许复用。适应曲线批次将 `core_pool december` 换成 `core_pool adaptation`，其余准入和首步参数生成流程相同。T1 使用 3 个相同 20 轮 OneCycle 训练，按 2、5、10、20 轮使用原验证集和同一协议评测，共 36 评。额外权重只保存变化的模型状态，沿用原滚动训练断点。
+
+需要一次授权自动接续多个已审核的 grant 时，创建一个新清单，按顺序记录各自的检出和 SHA。若首批已有控制器运行，新入口等待它发布终态，再核对释放回执。全局故障保留暂停，失去资源的单组节点不会扩大下一批授权。
+
+~~~bash
+# 第二批可以是资源补充或 adaptation。变量来自各批实际草案。
+chain="$plans/chain_$stamp.json"
+"$py" -B - "$chain" "$first_grant" "$first_sha" "$first_checkout" \
+  "$next_grant" "$next_sha" "$next_checkout" <<'PY'
+import json, sys
+destination, *values = sys.argv[1:]
+stages = [dict(zip(("grant", "sha256", "checkout"), values[i:i+3])) for i in range(0, len(values), 3)]
+with open(destination, "x", encoding="utf-8") as stream:
+    json.dump({"schema": "review_chain_v1", "stages": stages}, stream, indent=2)
+PY
+sha256sum "$chain"
+approved_chain='<已审核的链清单 SHA-256>'
+"$py" -B -m pointcloud_lab.review_chain --manifest "$chain" --authorize "$approved_chain" --check
+CUDA_DEVICE_ORDER=PCI_BUS_ID PYTHONDONTWRITEBYTECODE=1 \
+  nohup "$py" -B -u -m pointcloud_lab.review_chain --manifest "$chain" --authorize "$approved_chain" \
+  </dev/null >"$base/workspace/tmp/chain_$stamp.log" 2>&1 &
+~~~
 
 ### 一次启动与故障接续
 

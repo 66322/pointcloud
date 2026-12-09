@@ -138,3 +138,12 @@ printf '%s  %s\n' c7b33977cc5e32b931faf32997b974bf9387152831f563e333620ee2e89af5
 ```
 
 VINO 源码、缓存、环境统一沿 [隔离安装和权重命令](PROPOSAL_RUNBOOK.md#vino-环境数据和已核验发布摘要)，先只读发现原位源码、权重和已处理索引，并检查独立解释器。CUDA 安装和首步分别立回执。当前 DITR Conda 的锁定环境供活动任务继续使用。后续真正派发须经 [自然调度边界](CONTINUOUS_CAMPAIGN_RUNBOOK.md#优先池自然停点的独立接续) 和候选组门槛。
+## December 服务器资源登记
+
+使用 [连续队列独立检出](CONTINUOUS_CAMPAIGN_RUNBOOK.md#12-月重设计与已有候选的连续队列) 中的解释器。注册入口可以发现 `workspace/third_party` 中的六份固定源码。仅已通过固定提交或权重摘要检查的资产进入新的注册表。宿主检查分别报告 LitePT/PointROPE、AnchorUp/NATTEN 和 FreqFusion 的 MMCV CARAFE 导入状态。H800 前后向由独立队列的真实首步验证。
+
+- LitePT 从零训练用作者源码及当前 Torch ABI 的 spconv、FlashAttention、torch-scatter、PointROPE。记录 Python 回退与 CUDA 扩展的实际区别。Author checkpoint 留给独立复评。
+- AnchorUp 固定作者权重走 CPU 严格加载，再用登记的 CUDA NATTEN 运行首步。FreqFusion 在宿主检查需要实际解析到编译的 CARAFE。项目深度保护臂和作者模块各自走现有入口。
+- DINOv2-g/14 使用作者 register 版下载 URL。项目记录的 4,546,140,349 字节及 SHA-256 由两份相同的 LFS 元数据交叉核对。DINOv3 权重需登记用户取得的授权资产路径和可信完整 SHA-256。PointTransformerV3 源码齐全不代表旧 Batch 2 探针已获得本轮授权。 [DINOv2 作者仓](https://github.com/facebookresearch/dinov2#pretrained-models) · [LFS 元数据一](https://huggingface.co/WiserZhou/DINOv2/commit/28222eebc783f9b7a6fa4fb044cf689b62e5f05d) · [LFS 元数据二](https://huggingface.co/jaychempan/dinov2/blob/15e2a2c64852ecb14bb4fc28470bc9472bc9bd39/dinov2_vitg14_reg4_pretrain.pth)
+
+正在进行的 DINOv2-g 下载先让原下载进程完成，再用注册入口验收。若后续需要用项目入口下载，用新注册表并显式加 `--fetch dinov2_vitg14_reg_weight`。入口对同目录的 `.part` 续传，摘要匹配后才写最终文件名。正式目标已有文件时保留其字节。代理可通过当前命令的 `HTTPS_PROXY` 或 `--proxy` 提供，按服务器已获准的出口选择。可用 `--asset KEY=/绝对路径` 登记已经在原位的资源。本流程不安装或升级依赖。若宿主导入失败，将相关方法留到与作者算子匹配的独立解释器，再重跑 CPU 审计和出具 H800 回执。
