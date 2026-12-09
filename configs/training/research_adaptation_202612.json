@@ -1,0 +1,21 @@
+{
+  "schema": "phase4_suite_v1",
+  "id": "redesign_adaptation_202612",
+  "seed": 20261101,
+  "gpus": [0, 1],
+  "max_jobs_per_gpu": 1,
+  "shared_cpu_budget": true,
+  "requires_review_grant": true,
+  "admit_available_only": true,
+  "qualify_at_dispatch": true,
+  "validation_frames": 6019,
+  "stages": [
+    {
+      "id": "REDESIGN-T1-ADAPTATION",
+      "tier": "full_retrain",
+      "config": "configs/training/research_adaptation_proposal_202612.json",
+      "report_registered_contrasts": true,
+      "deps": []
+    }
+  ]
+}

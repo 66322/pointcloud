@@ -8,13 +8,19 @@ from .scene_metrics import SCENE_CONFUSIONS, paired_scene_summary
 
 def suite_scene_comparisons(jobs):
     """Read admitted direct controls from the queue and compare only matching scene evidence."""
-    cells = {(group, job["condition"], comparison["method"]): job
-             for job in jobs if job.get("scene_confusions")
-             for group, comparison in job.get("het_comparisons", {}).items()}
+    cells = {}
+    for job in jobs:
+        if not job.get("scene_confusions"):
+            continue
+        comparisons = {**job.get("proposal_comparisons", {}), **job.get("het_comparisons", {})}
+        for group in job["groups"]:
+            pair = comparisons.get(group, {})
+            method = pair.get("method", job["method"])
+            control = pair.get("control", method)
+            cells[group, job["condition"], job.get("checkpoint_epoch"), method] = (job, control)
     placebo = {job["visual_placebo"]: job for job in jobs if job.get("visual_placebo")}
-    requests = [(candidate, cells.get((group, condition, control)))
-                for (group, condition, method), candidate in cells.items()
-                if (control := candidate["het_comparisons"][group]["control"]) != method]
+    requests = [(candidate, cells.get((group, condition, epoch, control), (None, None))[0])
+                for (group, condition, epoch, method), (candidate, control) in cells.items() if control != method]
     requests.extend((job, placebo.get("real")) for name, job in placebo.items() if name != "real")
     reports = []
     for candidate, reference in requests:

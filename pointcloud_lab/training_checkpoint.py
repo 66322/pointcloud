@@ -8,6 +8,36 @@ import torch
 from .training_models import load_full_state
 
 
+VISION_STATE = "backbone.img_enc."
+
+
+def milestone_path(run, epoch):
+    return run / "model" / f"model_epoch_{epoch:03d}.pth"
+
+
+def save_milestone(path, model, *, method, protocol, epoch, attempts, updates):
+    encoder = model.backbone.img_enc
+    if encoder.training or any(parameter.requires_grad for parameter in encoder.parameters()):
+        raise ValueError("Adaptation snapshots require the registered frozen image encoder")
+    state = {key: value for key, value in model.state_dict().items() if not key.startswith(VISION_STATE)}
+    temporary = str(path) + ".tmp"
+    torch.save({"state_dict": state, "epoch": epoch, "attempts": attempts, "updates": updates,
+                "lab": {"method": method, "protocol": protocol, "layout": "adaptation_frozen_vision_v1"}}, temporary)
+    os.replace(temporary, path)
+
+
+def load_milestone(path, model, *, experiment, epoch):
+    snapshot = torch.load(path, map_location="cpu", weights_only=True)
+    expected = dict(experiment, layout="adaptation_frozen_vision_v1")
+    if snapshot.get("lab") != expected or snapshot.get("epoch") != epoch:
+        raise ValueError("Adaptation checkpoint does not match its training experiment and epoch")
+    final = model.state_dict()
+    learned = snapshot["state_dict"]
+    if set(learned) != {key for key in final if not key.startswith(VISION_STATE)}:
+        raise ValueError("Adaptation checkpoint differs from the registered model state")
+    model.load_state_dict(dict(final, **learned), strict=True)
+
+
 def save_training_checkpoint(path, model, optimizer, scheduler, scaler, policy, *,
                              method, protocol, epoch, next_batch, attempts, updates):
     payload = {

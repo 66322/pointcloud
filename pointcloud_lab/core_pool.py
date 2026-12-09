@@ -16,6 +16,7 @@ R04 = ROOT / "configs/training/research_methods_r04.json"
 FOUNDATION = ROOT / "configs/training/phase4_b1_b25_suite.json"
 REDESIGN = ROOT / "configs/training/research_redesign_202612.json"
 REGION = ROOT / "configs/training/research_region_fusion.json"
+ADAPTATION = ROOT / "configs/training/research_adaptation_202612.json"
 
 # Each entry retains its registered train parent and a small set of meaningful evaluations.
 A = {
@@ -54,6 +55,7 @@ DECEMBER = {
     "EXP-R02-HET-VISPROP": ((), ("only_front", "none")),
     "CORE-REGION-FUSION": ((), ("clean", "only_front", "none")),
 }
+T1 = {"REDESIGN-T1-ADAPTATION": ((), ("clean", "yaw_p3", "blur"))}
 REUSE_REQUIRED = ("b9_fresh_lidar", "ptv3_b33_absolute", "ptv3_b33_relative", "p_asym", "p_center",
                   "p_offset", "autonomy_a_fresh", "autonomy_b_shared", "b1_grid_2x_linear",
                   "b3_freqfusion_pair_control")
@@ -84,16 +86,16 @@ def direct_control_dependencies(rows):
 
 
 def build(wave, output):
-    requested = {"a": A, "b": B, "c": C, "ab": {**A, **B}, "december": DECEMBER}[wave]
-    sources = (REDESIGN, PHASE5, R02, FOUNDATION, R03, R04, REGION)
+    requested = {"a": A, "b": B, "c": C, "ab": {**A, **B}, "december": DECEMBER, "adaptation": T1}[wave]
+    sources = (REDESIGN, PHASE5, R02, FOUNDATION, R03, R04, REGION, ADAPTATION)
     stages = [stage for file in sources for stage in read_json(file)["stages"]
               if stage["id"] in requested]
     if len(stages) != len(requested):
         raise ValueError("Registered core pool groups changed")
     plan = dict(read_json(PHASE5), stages=stages, id=f"core_research_{wave}")
-    if wave == "december":
+    if wave in {"december", "adaptation"}:
         plan.update(requires_review_grant=True, qualify_at_dispatch=True, validation_frames=6019,
-                    hold_prior_revision=True)
+                    hold_prior_revision=True, admit_available_only=True)
     else:
         plan["require_reused_training"] = REUSE_REQUIRED
     groups = [stage["id"] for stage in stages]
@@ -141,36 +143,76 @@ def build(wave, output):
                                               or j["id"] in plan["require_reused_job_ids"])],
                  "nominal_gpu_hours": {k: round(v, 1) for k, v in hours.items()}, "unexpanded": pending,
                  "direct_controls": plan.get("review_controls", {})}
-    if wave == "december":
+    if wave in {"december", "adaptation"}:
         selection["first_update_train_job_ids"] = [j["id"] for j in rows if j["kind"] == "train"
                                                    and j["id"] not in selection["historical_required"]]
     return plan, selection, rows
 
 
+def followup_selection(plan, selection, available, previous):
+    registered = {job["id"]: job for job in available}
+    prior = set(previous["whitelist"])
+    wanted = set(registered) - prior
+    todo = list(wanted)
+    while todo:
+        key = todo.pop()
+        dependencies = set(registered[key]["dependencies"]) | set(plan.get("review_controls", {}).get(key, ()))
+        added = dependencies - wanted
+        wanted.update(added)
+        todo.extend(added)
+    if not wanted:
+        raise ValueError("No newly available registered tasks for a successor grant")
+    chosen = [job for job in available if job["id"] in wanted]
+    historical = prior & {job["id"] for job in chosen if job["kind"] == "train"}
+    plan["require_reused_job_ids"] = sorted(set(plan["require_reused_job_ids"]) | historical)
+    selection.update(job_ids=[job["id"] for job in chosen], counts=dict(Counter(job["kind"] for job in chosen)),
+                     historical_required=sorted(wanted.intersection(plan["require_reused_job_ids"])),
+                     first_update_train_job_ids=[key for key in selection["first_update_train_job_ids"]
+                                                 if key in wanted and key not in historical],
+                     direct_controls={k: v for k, v in plan.get("review_controls", {}).items() if k in wanted})
+    selection.pop("nominal_gpu_hours", None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("wave", choices=("a", "b", "c", "ab", "december"))
+    parser.add_argument("wave", choices=("a", "b", "c", "ab", "december", "adaptation"))
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--selection", type=Path)
     parser.add_argument("--paths", type=Path, help="Read-only check of the available local resource registration")
+    parser.add_argument("--followup-of", type=Path, help="Prior December grant. Select new tasks and their dependency closure")
     args = parser.parse_args()
     if bool(args.plan) != bool(args.selection):
         parser.error("Pass both explicit outputs, or neither for read-only preview")
+    if args.followup_of and (args.wave != "december" or not args.paths):
+        parser.error("A December successor requires its current resource registry")
     if args.plan and (args.plan.exists() or args.selection.exists() or args.plan.resolve() == args.selection.resolve()):
         parser.error("Pool outputs must be distinct and new")
     output = ROOT / "runs/static-preview"
     plan, selection, rows = build(args.wave, output)
     if args.paths:
-        from .review_handoff import attach_controls, report_rows, restrict
+        from .review_handoff import attach_controls, available_selection, report_rows, restrict
 
-        _, expanded, pending = expand(plan, ROOT, output, selection["groups"],
-                                      read_json(args.paths), allow_blocked=True)
-        usable, missing = restrict({"whitelist": report_rows(rows), "out": str(output)}, expanded)
+        registry = read_json(args.paths)
+        if plan.get("admit_available_only"):
+            protocols, _, _ = expand(plan, ROOT, output, selection["groups"], allow_blocked=True)
+            usable, excluded, pending, _ = available_selection(plan, registry, output, selection["groups"], protocols, rows)
+            missing = sorted(excluded)
+            selection["admission_excluded"] = excluded
+        else:
+            _, expanded, pending = expand(plan, ROOT, output, selection["groups"], registry, allow_blocked=True)
+            usable, missing = restrict({"whitelist": report_rows(rows), "out": str(output)}, expanded)
         attach_controls(plan, usable)
         selection["resource_preview"] = {"present_nodes": dict(Counter(j["kind"] for j in usable)),
                                          "missing_ids": missing, "unexpanded": pending,
                                          "missing_control_ids": [j["id"] for j in usable if j["status"] == "blocked"],
                                          "reuse_and_gpu_unverified": True}
+        if args.followup_of:
+            from .review_handoff import SCHEMA
+
+            previous = read_json(args.followup_of)
+            if previous.get("schema") != SCHEMA or set(previous["groups"]) != set(selection["groups"]):
+                parser.error("Expected a prior grant for the same December group scope")
+            followup_selection(plan, selection, usable, previous)
     if args.plan:
         with args.plan.open("x", encoding="utf-8") as stream:
             json.dump(plan, stream, ensure_ascii=False, indent=2)

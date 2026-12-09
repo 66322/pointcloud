@@ -243,7 +243,8 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 spec = {k: v for k, v in protocol.items() if k not in
                         {"id", "methods", "workers", "prefetch_factor", "profile_steps"}}
                 key = json.dumps((item["kind"], item["method"], spec, item.get("condition"),
-                                  item.get("camera_count"), item.get("shift_x"), item.get("scene_confusions")), sort_keys=True)
+                                  item.get("camera_count"), item.get("shift_x"), item.get("scene_confusions"),
+                                  item.get("checkpoint_epoch")), sort_keys=True)
                 original = item["id"]
                 streamed = item.get("metrics_only") or item.get("condition") == "stf_val" or (
                     proposal and master.get("proposal_training") == "se3_calibration") or (
@@ -477,24 +478,29 @@ def report(output, jobs):
     rows = []
     evaluations = [(group, job, evaluation_contrast(job, group))
                    for job in jobs if job["kind"] == "eval" for group in job["groups"]]
-    observed = {(group, job["condition"], contrast.get("method", job["method"])): job.get("summary", {}).get("miou_pct")
+    milestone_parents = {job["train_job"] for _, job, _ in evaluations if job.get("checkpoint_epoch") is not None}
+    final_epochs = {job["id"]: job.get("summary", {}).get("epochs") for job in jobs if job["id"] in milestone_parents}
+    observed = {(group, job["condition"], contrast.get("method", job["method"]), job.get("checkpoint_epoch")):
+                job.get("summary", {}).get("miou_pct")
                 for group, job, contrast in evaluations}
     coverage_curves = []
     for group, job, contrast in evaluations:
         score = job.get("summary", {}).get("miou_pct")
         method = contrast.get("method", job["method"])
         control = contrast.get("control", DIRECT_CONTROLS.get(method, job["control_method"]))
-        base = observed.get((group, job["condition"], control))
+        base = observed.get((group, job["condition"], control, job.get("checkpoint_epoch")))
         delta = None if base is None or score is None else round(score - base, 4)
         row = {"group": group, "method": method, "condition": job["condition"], "status": job["status"],
                "miou_pct": score, "delta_vs_control_pp": delta, "matched_control": control, "source": job["output"]}
+        if milestone_parents:
+            row["checkpoint_epoch"] = job.get("checkpoint_epoch", final_epochs.get(job.get("train_job")))
         rows.append(row)
         if not (group.startswith("EXP-HET-P1-C") or group in {"STAGE5-COV-CURVE", "STAGE5-COV-C1"}):
             continue
         summary = job.get("summary", {})
         point_only = job["condition"] == "point_only"
         pure_arm = "b9_fresh_lidar" if group == "STAGE5-COV-C1" else "point_only"
-        pure = observed.get((group, "point_only", pure_arm))
+        pure = observed.get((group, "point_only", pure_arm, None))
         # The pure-control curve uses the same predictions in each coverage stratum.
         if group == "STAGE5-COV-C1":
             conditions = HET_COVERAGE_LEVELS if point_only else (job["condition"],)
@@ -554,7 +560,8 @@ def same_runtime_snapshot(output, prior):
                   "research_window.py", "continuous_campaign.py", "official_ptv3.py", "official_ptv3_identity.py",
                   "dispatch_priority.py", "visual_risk_registry.py", "review_handoff.py",
                   "workspace_audit.py", "resource_audit.py", "resource_discovery.py", "dataset_inventory.py",
-                  "opr_diagnostic.py", "opr_nuscenes.py", "core_catalog.py", "core_pool.py"}
+                  "opr_diagnostic.py", "opr_nuscenes.py", "core_catalog.py", "core_pool.py",
+                  "review_chain.py", "review_first_update.py", "research_resources.py"}
 
     def sources(run):
         directory = run / "code"
@@ -668,7 +675,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             for eval_job in desired:
                 for old_eval in prior_jobs:
                     fields = (("kind", "het_condition", "single_augmentation", "autonomous_profile") if "het_condition" in eval_job
-                              else ("kind", "method", "condition", "camera_count", "shift_x"))
+                              else ("kind", "method", "condition", "camera_count", "shift_x", "checkpoint_epoch"))
                     if old_eval.get("train_job") != candidate["id"] or any(
                             old_eval.get(key) != eval_job.get(key) for key in fields):
                         continue
@@ -704,6 +711,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                             and (not eval_job.get("archive_paired_predictions")
                                  or prov.get("original_point_pred_cache") and (evaluated / "result").is_dir())
                             and prov.get("evaluation_condition") == cond
+                            and prov.get("checkpoint_epoch") == eval_job.get("checkpoint_epoch")
                             and prov.get("paths", {}).get("weight") == str(source / "model/model_last.pth")
                             and (not eval_job.get("scene_confusions") or (evaluated / "scene_confusions.json").is_file())
                             and (eval_job.get("metrics_only") or prov.get("dense_prediction_cache", True))
@@ -721,6 +729,9 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                     path, metrics = comparable[eval_job["id"]]
                     eval_job.update(status="reused", output=path, summary=metrics)
                     reused.append(eval_job["id"])
+                elif (epoch := eval_job.get("checkpoint_epoch")) is not None and not (
+                        source / "model" / f"model_epoch_{epoch:03d}.pth").is_file():
+                    eval_job.update(status="blocked", error="Historical adaptation snapshot missing for this epoch")
             break
         if train["status"] == "pending" and cleaned_candidate and allow_cleaned_missing:
             source, receipt, comparable = cleaned_candidate
@@ -996,7 +1007,9 @@ def run(args, suite):
                         job.update(status="blocked", error=f"Strict DITR source preflight: {error}")
             jobs = official_ptv3.jobs(output) + jobs
         if grant:
-            jobs, unavailable = review_handoff.restrict(grant, jobs)
+            jobs, unavailable = review_handoff.restrict(grant, jobs, prune_unavailable="excluded" in grant,
+                                                        controls=suite.get("review_controls"))
+            review_handoff.check_training_protocols(grant, protocols, jobs)
             pending["review_unavailable_jobs"] = unavailable
         c0_job = next((job for job in jobs if job["kind"] == "train" and job["method"] in C0_METHODS), None)
         if c0_job:

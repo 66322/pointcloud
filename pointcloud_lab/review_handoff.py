@@ -65,7 +65,8 @@ def report_rows(jobs):
              "camera_count", "shift_x", "single_augmentation", "proposal", "train_job",
              "autonomous_profile", "propagation_strata", "instance_strata", "seed", "diagnostic")
     return {j["id"]: dict({key: j.get(key) for key in fixed},
-                          **{key: j[key] for key in ("scene_confusions", "visual_placebo", "scene_gate") if key in j},
+                          **{key: j[key] for key in ("scene_confusions", "visual_placebo", "scene_gate", "checkpoint_epoch")
+                             if key in j},
                           dependencies=sorted(j["dependencies"]))
             for j in jobs}
 
@@ -77,6 +78,52 @@ def seal_inputs(output):
     paths.update(name for name in ("stf_tokens.json", "code/configs/experiments/default_assignment.json")
                  if (output / name).is_file())
     return {name: sha256(output / name) for name in sorted(paths)}
+
+
+def prune_dependencies(jobs, controls, excluded):
+    present = {job["id"] for job in jobs} - excluded.keys()
+    while True:
+        blocked = {}
+        for job in jobs:
+            if job["id"] not in present:
+                continue
+            missing = (set(job["dependencies"]) | set(controls.get(job["id"], ()))) - present
+            if missing:
+                blocked[job["id"]] = {"reason": "dependency_unavailable", "dependencies": sorted(missing)}
+        if not blocked:
+            return [job for job in jobs if job["id"] in present]
+        excluded.update(blocked)
+        present.difference_update(blocked)
+
+
+def available_selection(suite, paths, out, groups, protocols, selected):
+    controls = suite.get("review_controls", {})
+    excluded = {}
+    for job in selected:
+        if job["kind"] == "train":
+            protocol = protocols[job["phase"]]
+            if (protocol["seed"], protocol["batch_size"]) != (20261101, 6):
+                excluded[job["id"]] = {"reason": "training_protocol", "seed": protocol["seed"],
+                                       "batch_size": protocol["batch_size"]}
+    actual_protocols, expanded, pending = expand(suite, campaign.ROOT, out, groups, resources=paths,
+                                                allow_blocked=True)
+    eligible = prune_dependencies(selected, controls, excluded)
+    grant = {"whitelist": report_rows(eligible), "out": str(out)}
+    available, missing = restrict(grant, expanded, prune_unavailable=True, controls=controls)
+    expanded_ids = {job["id"] for job in expanded}
+    excluded.update({job_id: {"reason": "resource_unavailable" if job_id not in expanded_ids
+                              else "dependency_unavailable"} for job_id in missing})
+    admitted = {job["id"]: protocols[job["phase"]] for job in available if job["kind"] == "train"}
+    check_training_protocols({"training_protocols": admitted}, actual_protocols, available)
+    return available, excluded, pending, admitted
+
+
+def check_training_protocols(grant, protocols, jobs):
+    if "training_protocols" not in grant:
+        return
+    for job in jobs:
+        if job["kind"] == "train" and protocols[job["phase"]] != grant["training_protocols"].get(job["id"]):
+            raise ValueError(f"Approved effective training protocol changed: {job['id']}")
 
 
 def prepare(plan, paths, out, groups, ids, probes=None):
@@ -91,7 +138,7 @@ def prepare(plan, paths, out, groups, ids, probes=None):
     if not source["sha"] or source["dirty"]:
         raise ValueError("Prepare from a clean, fixed checkout")
     suite, plan_digest = payload(plan)
-    _, paths_digest = payload(paths)
+    registry, paths_digest = payload(paths)
     if suite.get("schema") != "phase4_suite_v1" or not groups or len(groups) != len(set(groups)):
         raise ValueError("Select distinct registered groups from a native suite")
     protocols, jobs, pending = expand(suite, campaign.ROOT, out, groups, allow_blocked=True)
@@ -108,10 +155,18 @@ def prepare(plan, paths, out, groups, ids, probes=None):
     for job in jobs:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,149}", job["id"]):
             raise ValueError("Invalid registered task ID")
-        if job["kind"] == "train":
+        if job["kind"] == "train" and not suite.get("admit_available_only"):
             proto = protocols[job["phase"]]
             if (proto["seed"], proto["batch_size"]) != (20261101, 6):
                 raise ValueError("An incremental training node violates seed/Batch 6")
+    admission = {}
+    if suite.get("admit_available_only"):
+        jobs, excluded, resources, effective = available_selection(suite, registry, out, groups, protocols, jobs)
+        if not jobs:
+            raise ValueError("No eligible tasks after resource and training protocol checks")
+        pending = {"static": pending, "resources": resources}
+        admission = {"excluded": excluded, "training_protocols": effective}
+        approved_probes = {key: frame for key, frame in approved_probes.items() if key in effective}
     grant = {"schema": SCHEMA, "sequence_identity_sha256": sequence_id, "source": source["sha"],
              "frozen_catalog_sha256": catalog_digest(queue["jobs"]), "frozen_selected": selected,
              "frozen_inputs": {name: sha256(frozen / name) for name in FROZEN_INPUTS},
@@ -119,7 +174,7 @@ def prepare(plan, paths, out, groups, ids, probes=None):
              "plan": str(plan.resolve(strict=True)), "plan_sha256": plan_digest,
              "paths": str(paths.resolve(strict=True)), "paths_sha256": paths_digest,
              "out": str(out), "groups": groups, "whitelist": report_rows(jobs), "unexpanded": pending,
-             "first_updates": approved_probes}
+             "first_updates": approved_probes, **admission}
     return grant
 
 
@@ -153,7 +208,7 @@ def verify_grant(path, digest, out):
     return grant
 
 
-def restrict(grant, jobs):
+def restrict(grant, jobs, *, prune_unavailable=False, controls=None):
     allowed = grant["whitelist"]
     result = [j for j in jobs if j["id"] in allowed]
     for key, row in report_rows(result).items():
@@ -168,9 +223,13 @@ def restrict(grant, jobs):
                     raise ValueError("Reused evidence is outside the registered runs root")
             elif not path.is_absolute() or path.resolve() != (output / "jobs" / job["id"]):
                 raise ValueError("An increment job's output differs from its registered destination")
+    if prune_unavailable:
+        result = prune_dependencies(result, controls or {}, {})
+    else:
+        ids = {j["id"] for j in result}
+        if any(set(job["dependencies"]) - ids for job in result):
+            raise ValueError("Resource filtering made an approved dependency unavailable")
     ids = {j["id"] for j in result}
-    if any(set(job["dependencies"]) - ids for job in result):
-        raise ValueError("Resource filtering made an approved dependency unavailable")
     return result, sorted(allowed.keys() - ids)
 
 
@@ -523,7 +582,8 @@ def main():
             json.dump(grant, stream, ensure_ascii=False, indent=2)
             stream.write("\n")
         print(json.dumps({"draft": str(grant_path), "sha256": sha256(grant_path),
-                          "jobs": len(grant["whitelist"]), "unexpanded": grant["unexpanded"]}, indent=2))
+                          "jobs": len(grant["whitelist"]), "unexpanded": grant["unexpanded"],
+                          "excluded": grant.get("excluded", {})}, indent=2))
         return
     grant = read_json(grant_path)
     out = fixed_location(grant["out"], PROJECT / "runs")

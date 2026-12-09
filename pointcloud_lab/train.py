@@ -132,7 +132,7 @@ def main():
         from pointcept.models import build_model
         from pointcept.datasets import build_dataset, point_collate_fn
         from .model_init import checkpoint_only_dino_init
-        from .training_checkpoint import restore_training_checkpoint, save_training_checkpoint
+        from .training_checkpoint import milestone_path, restore_training_checkpoint, save_milestone, save_training_checkpoint
         from .training_models import after_treatment_update, backward_treatment, install_treatment, load_full_state
         from .training_data import PairedDataset, EpochSampler, PairedCollator, initialize_worker
         from .training_setup import (ForwardPhaseProfile, build_training_optimizer, build_training_scheduler,
@@ -365,10 +365,15 @@ def main():
                     "camera_dropout", "camera_dropout_half", "whole_camera_dropout"} else None),
             "uniform_camera_keep_count": args.method == "uniform_camera_dropout",
             "augmentation_seed": "sample_seed(seed, epoch, row); model CPU/CUDA RNG isolated",
-            "evaluation": "final checkpoint only, original full validation TTA, separate process",
+            "evaluation": ("registered intermediate and final checkpoints, original full validation TTA"
+                           if protocol.get("checkpoint_epochs") else
+                           "final checkpoint only, original full validation TTA, separate process"),
         }, cfg.scheduler)
 
         def save_checkpoint(epoch, batch):
+            if batch == 0 and epoch in protocol.get("checkpoint_epochs", ()):
+                save_milestone(milestone_path(output, epoch), model, method=args.method, protocol=protocol,
+                               epoch=epoch, attempts=attempts, updates=updates)
             save_training_checkpoint(
                 resume_path, model, optimizer, scheduler, scaler, policy, method=args.method,
                 protocol=protocol, epoch=epoch, next_batch=batch, attempts=attempts, updates=updates,

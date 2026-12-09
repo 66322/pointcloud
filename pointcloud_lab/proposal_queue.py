@@ -61,6 +61,9 @@ def schedule(plan, output, seeds=None, with_stf=False):
             for cond in conditions[method]:
                 scene = {"scene_confusions": True, "metrics_only": True} if plan.get("scene_confusions") and cond != "stf_val" else {}
                 add(f"{phase}_{method}_{cond}", "eval", method, [train], train_job=train, condition=cond, **scene)
+                for epoch in protocols[phase].get("checkpoint_epochs", ()):
+                    add(f"{phase}_{method}_{cond}_epoch_{epoch:03d}", "eval", method, [train],
+                        train_job=train, condition=cond, checkpoint_epoch=epoch, **scene)
     return protocols, jobs
 
 
@@ -74,6 +77,8 @@ def command(job, output, by_id, frames):
     base = validation_command(output / "paths.json", by_id[job["train_job"]]["output"], output / tokens,
                               job["gpu"], job["output"], count,
                               output / "code/configs/experiments/default_assignment.json")
+    if job.get("checkpoint_epoch") is not None:
+        base.extend(("--checkpoint-epoch", str(job["checkpoint_epoch"])))
     if job.get("scene_confusions"):
         return base + ["--proposal-condition", cond, "--metrics-only", "--scene-confusions"]
     return base + ["--proposal-condition", cond] + (["--metrics-only"] if job.get("metrics_only") else [])
@@ -93,17 +98,18 @@ def csv_file(path, rows):
 def report(output, jobs):
     plan = read_json(output / "plan.json")
     selection = read_json(output / "selection.json")
-    scores = {(j["seed"], j["method"], j["condition"]): j["summary"] for j in jobs
+    scores = {(j["seed"], j["method"], j["condition"], j.get("checkpoint_epoch")): j["summary"] for j in jobs
               if j["kind"] == "eval" and j["status"] in campaign.DONE}
     rows = []
     for j in jobs:
         if j["kind"] != "eval":
             continue
         seed, method, cond = j["seed"], j["method"], j["condition"]
-        metric = scores.get((seed, method, cond), {})
+        epoch = j.get("checkpoint_epoch")
+        metric = scores.get((seed, method, cond, epoch), {})
         value = metric.get("miou_pct")
-        control = scores.get((seed, plan.get("control_method", "control"), cond), {}).get("miou_pct")
-        clean_metric = scores.get((seed, method, "clean"), {})
+        control = scores.get((seed, plan.get("control_method", "control"), cond, epoch), {}).get("miou_pct")
+        clean_metric = scores.get((seed, method, "clean", epoch), {})
         clean = clean_metric.get("miou_pct")
         if cond in {"sparse", "dark_sparse"}:
             clean = clean_metric.get("sparse_support_miou_pct")
@@ -112,6 +118,8 @@ def report(output, jobs):
         rows.append(dict(seed=seed, method=method, condition=cond, status=j["status"],
                          miou_pct=value, delta_vs_control_pp=diff, clean_loss_same_points_pp=drop,
                          macc_pct=metric.get("macc_pct"), oa_pct=metric.get("oa_pct")))
+        if plan["protocol"].get("checkpoint_epochs"):
+            rows[-1]["checkpoint_epoch"] = epoch or plan["protocol"]["epochs"]
     csv_file(output / "comparison.csv", rows)
     contrasts, paired = [], []
     for item in plan["contrasts"]:
@@ -122,8 +130,8 @@ def report(output, jobs):
         for seed in selection["seeds"]:
             differences = []
             for cond in conditions:
-                ref = scores.get((seed, item["reference"], cond), {}).get("miou_pct")
-                val = scores.get((seed, item["method"], cond), {}).get("miou_pct")
+                ref = scores.get((seed, item["reference"], cond, None), {}).get("miou_pct")
+                val = scores.get((seed, item["method"], cond, None), {}).get("miou_pct")
                 if ref is not None and val is not None:
                     differences.append(val - ref)
             delta = mean(differences) if len(differences) == len(conditions) else None

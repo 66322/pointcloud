@@ -61,6 +61,54 @@ class ReviewHandoffTest(unittest.TestCase):
         self.addCleanup(target.stop)
         return mock
 
+    def test_december_real_layout_isolates_legacy_budget_and_unavailable_control(self):
+        from pointcloud_lab import core_pool
+        from pointcloud_lab.phase4_campaign import expand
+
+        plan, selection, rows = core_pool.build("december", self.output)
+        self.assertEqual(len(rows), 221)
+        paths = self.output / "asset_fixture"
+        paths.mkdir()
+        resources = {key: str(paths) for key in ("ditr_root", "data_root", "hf_cache", "anchorup_repo")}
+        for key in ("config", "info", "weight", "nuscenes_samples", "anchorup_weight"):
+            path = paths / key
+            path.touch()
+            resources[key] = str(path)
+        resources["anchorup_commit"] = "fixture"
+        plan_file, config_file = paths / "plan.json", paths / "resources.json"
+        self.save(plan_file, plan)
+        self.save(config_file, resources)
+        with patch.object(handoff, "git_state", return_value={"sha": "fixture", "dirty": ""}):
+            grant = handoff.prepare(plan_file, config_file, self.output, selection["groups"], selection["job_ids"],
+                                    {job_id: 0 for job_id in selection["first_update_train_job_ids"]})
+        rejected = {key for key, row in grant["excluded"].items() if row.get("batch_size") == 2}
+        self.assertTrue(rejected)
+        self.assertTrue(all(key.startswith("EXP-B-POINT-FM") for key in rejected))
+        self.assertFalse(rejected & grant["first_updates"].keys())
+        self.assertFalse(rejected & grant["whitelist"].keys())
+        self.assertTrue(any(key.startswith("REDESIGN-M1") for key in grant["whitelist"]))
+        self.assertTrue(any(key.startswith("EXP-R02-C33-ANCHORUP") and "official_train" in key
+                            for key in grant["whitelist"]))
+        prior = {"whitelist": {key: row for key, row in grant["whitelist"].items()
+                               if "anchorup_l14_official" not in key}}
+        _, ready, _ = expand(plan, campaign.ROOT, self.output, selection["groups"], resources)
+        ready, _ = handoff.restrict(grant, ready, prune_unavailable=True, controls=plan["review_controls"])
+        successor_plan = dict(plan)
+        successor = dict(selection)
+        core_pool.followup_selection(successor_plan, successor, ready, prior)
+        self.assertTrue(any("anchorup_l14_official" in key for key in successor["first_update_train_job_ids"]))
+        self.assertTrue(any("b1_grid_2x_linear" in key for key in successor["historical_required"]))
+        del resources["anchorup_weight"]
+        protocols, expanded, _ = expand(plan, campaign.ROOT, self.output, selection["groups"], resources)
+        surviving, removed = handoff.restrict(grant, expanded, prune_unavailable=True, controls=plan["review_controls"])
+        handoff.check_training_protocols(grant, protocols, surviving)
+        self.assertTrue(any("anchorup_l14_official" in key for key in removed))
+        self.assertTrue(any(job["id"].startswith("REDESIGN-M0") for job in surviving))
+        one = next(job for job in surviving if job["kind"] == "train")
+        protocols[one["phase"]] = dict(protocols[one["phase"]], batch_size=2)
+        with self.assertRaisesRegex(ValueError, "effective training protocol changed"):
+            handoff.check_training_protocols(grant, protocols, surviving)
+
     @staticmethod
     def save(path, data):
         path.parent.mkdir(parents=True, exist_ok=True)

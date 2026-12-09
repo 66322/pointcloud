@@ -33,7 +33,7 @@ def validate_protocol(protocol):
     fields = {"id", "epochs", "batch_size", "workers", "prefetch_factor", "seed",
               "max_lr", "block_lr_ratio", "gate_hidden", "camera_dropout", "methods"}
     if not fields.issubset(protocol) or set(protocol) - fields - {"profile_steps", "proposal_inputs", "proposal_training",
-                                                                  "het_training"}:
+                                                                  "het_training", "checkpoint_epochs"}:
         raise ValueError(f"Training protocol keys must be {sorted(fields)}")
     for key in ("epochs", "batch_size", "prefetch_factor", "gate_hidden"):
         if not isinstance(protocol[key], int) or protocol[key] < 1:
@@ -47,6 +47,13 @@ def validate_protocol(protocol):
     if not 0 < protocol["camera_dropout"] < 1:
         raise ValueError("camera_dropout must be between zero and one")
     methods = protocol["methods"]
+    if "checkpoint_epochs" in protocol:
+        epochs = protocol["checkpoint_epochs"]
+        if (not protocol.get("proposal_inputs") or set(methods) - {"control", "p_reject", "p_imgdepth"}
+                or not isinstance(epochs, list) or not epochs
+                or any(type(epoch) is not int or not 0 < epoch < protocol["epochs"] for epoch in epochs)
+                or epochs != sorted(set(epochs))):
+            raise ValueError("Adaptation snapshots need ordered interior epochs and the matched frozen-vision arms")
     if "het_training" in protocol and (protocol["het_training"] not in {*HET_COVERAGE_LEVELS, "random_one"}
                                        or protocol.get("proposal_inputs")):
         raise ValueError("Named Phase 5 training requires registered native image conditions")

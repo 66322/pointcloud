@@ -49,6 +49,7 @@ def main():
     parser.add_argument("--local-occlusion-fraction", type=float, choices=(.25, .5))
     parser.add_argument("--metrics-only", action="store_true", help="Stream native TTA metrics without dense predictions")
     parser.add_argument("--trained-run", help="Completed lab training directory; install its saved treatment")
+    parser.add_argument("--checkpoint-epoch", type=int, help="Evaluate a registered intermediate adaptation snapshot")
     parser.add_argument("--camera-count", type=int, choices=(0, 1, 3, 6), default=6)
     parser.add_argument("--pixel-shift-x", type=float, default=0.0)
     parser.add_argument("--injection-stages", choices=("all", "none", "0", "1", "2", "3",
@@ -159,13 +160,21 @@ def main():
     paths, experiment, tokens = read_json(args.paths), read_json(args.experiment), read_json(args.tokens)
     if performance_steps and len(tokens) != args.performance_warmup + performance_steps:
         parser.error("The token list must cover exactly the warmup and measured TTA frames")
-    trained = None
+    trained = milestone = None
+    if args.checkpoint_epoch is not None and (not args.trained_run or study or deploy):
+        parser.error("An adaptation epoch requires a completed trained run and standard evaluation")
     if args.trained_run:
         trained_root = Path(args.trained_run).resolve()
         if read_json(trained_root / "status.json")["status"] != "completed":
             raise ValueError("Training must finish before final evaluation")
         trained = read_json(trained_root / "experiment.json")
         paths = dict(paths, weight=str(trained_root / "model/model_last.pth"))
+        if args.checkpoint_epoch is not None:
+            from .training_checkpoint import milestone_path
+
+            if args.checkpoint_epoch not in trained["protocol"].get("checkpoint_epochs", ()):
+                raise ValueError("Evaluation requested an unregistered adaptation epoch")
+            milestone = milestone_path(trained_root, args.checkpoint_epoch).resolve(strict=True)
         if experiment.get("assignment", "official") != "official":
             raise ValueError("Trained-run evaluation installs its own saved assignment treatment")
     if study:
@@ -401,6 +410,10 @@ def main():
                         install_treatment(model, original, trained["method"], trained["protocol"],
                                           extract=trained_extract, assign=assign, resources=paths, reloading=True)
                         load_full_state(model, paths["weight"])
+                        if milestone is not None:
+                            from .training_checkpoint import load_milestone
+
+                            load_milestone(milestone, model, experiment=trained, epoch=args.checkpoint_epoch)
                         if (phase4 and not point_only and not args.het_condition) or condition_adapter is not None:
                             from .eval_conditions import EvaluationAssignment
                             condition_adapter = EvaluationAssignment(None, args.camera_count, args.pixel_shift_x)
@@ -598,6 +611,8 @@ def main():
             "physical_gpu_requested": args.gpu,
             "kind": "trained_checkpoint_full_validation" if trained else "evaluation_intervention_not_retrained_method",
             "training_experiment": trained,
+            **({"checkpoint_epoch": args.checkpoint_epoch, "checkpoint_milestone": str(milestone)}
+               if milestone is not None else {}),
             "injection_stages": args.injection_stages,
             "single_augmentation": args.single_augmentation,
             **({"visual_pool_intervention": args.visual_pool_intervention} if args.visual_pool_intervention else {}),
