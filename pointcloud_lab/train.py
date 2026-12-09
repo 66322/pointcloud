@@ -120,7 +120,8 @@ def main():
             C0_METHODS | {PARENT}) else {}
         track_point_source = (args.method == PARENT and not (args.audit_first_update or benchmark_stop)
                               and (not args.resume or saved_provenance.get("point_inputs") is not None))
-        if qualifying or args.performance_mode or args.visual_candidate_audit or track_point_source or args.method in C0_METHODS:
+        if (qualifying or args.performance_mode or args.visual_candidate_audit or track_point_source
+                or args.method in (C0_METHODS | {"autonomy_a_sync"})):
             from .diagnostic_upstream import runtime_audit, verify_imports
 
             diagnostic_source = runtime_audit(paths, output)
@@ -326,8 +327,12 @@ def main():
             qualification = TrainingQualification(output / f"qualification-{tag}.json", model, cfg, protocol,
                                                   args.method, args.gpu, cursor, loader)
             instrumentation.callback(qualification.close)
+            optimizer_fields = ("lr", "weight_decay", "betas", "eps", "momentum", "fused", "foreach")
             qualification.report.update(upstream=diagnostic_source[0], cuda_amp_state=scaler.state_dict(),
-                                        scheduler_lr=scheduler.get_last_lr())
+                                        scheduler_lr=scheduler.get_last_lr(),
+                                        optimizer=type(optimizer).__name__,
+                                        optimizer_groups=[{field: group[field] for field in optimizer_fields if field in group}
+                                                          for group in optimizer.param_groups])
             qualification.write("running")
         total_attempts = len(loader) * protocol["epochs"]
         point_initialization = None

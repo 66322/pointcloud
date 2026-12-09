@@ -20,6 +20,30 @@ def plan():
 
 
 class CampaignTests(unittest.TestCase):
+    def test_repeated_sparse_tuner_failure_pauses_before_the_next_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "logs").mkdir()
+            jobs = [{"id": name, "kind": "train", "method": name, "status": "pending",
+                     "output": str(root / name), "dependencies": []} for name in ("control", "trial", "later")]
+            started = []
+
+            def launch(command, **kwargs):
+                started.append(command[0])
+                stream = kwargs["stdout"]
+                stream.write("!all_profile_res.empty() assert faild. can't find suitable algorithm for 0\n")
+                stream.flush()
+                return SimpleNamespace(pid=100 + len(started), poll=lambda: 1)
+
+            with patch("pointcloud_lab.campaign.subprocess.Popen", side_effect=launch), patch(
+                    "pointcloud_lab.campaign.gpu_idle", return_value=True), patch("pointcloud_lab.campaign.time.sleep"):
+                result = execute_queue(root, jobs, 6019, poll_seconds=0, pause_shared_errors=True,
+                                       command_builder=lambda job, *_: [job["id"]], reporter=lambda *_: None)
+            self.assertEqual(result, "paused_shared_error")
+            self.assertEqual(started, ["control", "trial"])
+            self.assertEqual([job["status"] for job in jobs], ["failed", "failed", "pending"])
+            self.assertTrue(jobs[1]["shared_error"])
+
     def test_default_has_nine_new_short_six_medium_and_twelve_stress_evaluations(self):
         jobs = make_jobs(plan(), Path("/run"))
         self.assertEqual(len(jobs), 50)
