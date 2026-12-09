@@ -58,7 +58,8 @@ def mock_ditr():
             self.serialized_order = indices[None]
             self.serialized_inverse = indices.argsort()[None]
             self.serialized_depth = 3
-            self.serialized_code = self.grid_coord[:, :1].T.long() << 3
+            grid = self.get("grid_coord", self.coord.floor())
+            self.serialized_code = grid[:, :1].T.long() << 3
 
         def sparsify(self):
             pass
@@ -187,7 +188,7 @@ def read_protocol(path):
 def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", amp=False, steps=1,
                   require_point_update=False, mechanism=None, parameter_target=None):
     import torch
-    from .phase4_methods import LSS_METHODS, REDESIGN_BLUR_METHODS
+    from .phase4_methods import LSS_METHODS, REDESIGN_BLUR_METHODS, SLOT_METHODS
     from .training_models import after_treatment_update, backward_treatment
 
     groups = [p for name, p in model.named_parameters() if p.requires_grad and (
@@ -200,6 +201,8 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
               if mechanism in {"ptv3_b33_absolute", "ptv3_b33_relative"} else None)
     if mechanism in LSS_METHODS:
         detail = model.lab_phase4["local_structure"].net[-1].weight
+    if mechanism in SLOT_METHODS:
+        detail = model.lab_phase4["semantic_slots"].classify[-1].weight
     if mechanism in REDESIGN_BLUR_METHODS:
         detail = model.lab_token_residual.project[-1].weight
     predictor = model.lab_pmm[-1].weight if mechanism in AUTONOMOUS_PMM else None

@@ -12,6 +12,7 @@ from pointcloud_lab.het_coverage import PropagationEvaluation
 from pointcloud_lab.neighbors import neighbor_backend, pointops_neighbors, research_neighbors
 from pointcloud_lab.point_branch import exact_neighbors
 from pointcloud_lab.phase4_hooks import record_recovery
+from pointcloud_lab.phase4_methods import SLOT_METHODS
 from pointcloud_lab.unified_runner import FRESH_SMOKE_METHODS, read_smoke_protocol, smoke_resources, verify_update
 from test_r02_points import batch, model
 from test_r02_pmm import build_method, hide_second, multimodal
@@ -94,7 +95,12 @@ class ResearchAcceptanceTests(unittest.TestCase):
             with self.subTest(method=method):
                 network, _ = model(method)
                 optimizer = torch.optim.AdamW(network.parameters(), lr=.01, weight_decay=0.)
-                result = verify_update(network, batch(), optimizer, require_point_update=True, mechanism=method)
+                inputs = batch()
+                if method in SLOT_METHODS:
+                    # The first frame occupies one ancestor window; the
+                    # second has too few points for grouped semantic slots.
+                    inputs["grid_coord"] = inputs["grid_coord"] // 8
+                result = verify_update(network, inputs, optimizer, require_point_update=True, mechanism=method)
                 self.assertTrue(result["point_head_updated"])
                 self.assertTrue(result["point_backbone_parameter_updated"])
                 if method.startswith("ptv3_b33"):
@@ -105,6 +111,8 @@ class ResearchAcceptanceTests(unittest.TestCase):
                     self.assertEqual(result["mechanism"]["boundary_points"], 3.)
                     with patch("pointcloud_lab.unimodal.research_neighbors", side_effect=AssertionError("inference search")):
                         self.assertNotIn("lab_boundary_loss", network.eval()(batch()))
+                elif method in SLOT_METHODS:
+                    self.assertTrue(result["mechanism"]["mechanism_head_updated"])
                 else:
                     self.assertTrue(result["mechanism"]["mechanism_head_updated"])
                     self.assertFalse(network.lab_phase4["local_structure"].net[0].weight.grad.any())
