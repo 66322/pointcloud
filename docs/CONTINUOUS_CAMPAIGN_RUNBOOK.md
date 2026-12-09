@@ -251,6 +251,101 @@ done
   --paths "$paths" --out "$region_out" --group CORE-REGION-FUSION "${probe[@]}"
 ```
 
+## 12 月重设计与已有候选的连续队列
+
+`december` 合并 25 组经登记实验，静态展开为 70 训、148 评、3 同权重诊断。六个重设计组占 12 训、33 评、3 诊，其中三个 M1 平移评测按成对结果接续。其余沿用 AB、区域融合、r02–r04 和 Phase 5 的现有实现。11 个已有训练父臂优先只复用；其余 59 个训练节点的授权可包含原地首步。以下命令在已有合法自然停点上接续。本机预览计数不代表资源齐全或实际开始。 [科学对照及后续条件](research/redesign_202612/IMPLEMENTATION.md)
+
+### 独立检出、资源核验和白名单
+
+~~~bash
+set -euo pipefail
+base=/home/jovyan/zzx/pointcloud
+frozen="$base/runs/phase4_full_20261130_r01"
+seq="$base/runs/continuous_r01"
+plans="$base/workspace/resources/research-plans"
+stamp="$(date -u +%Y%m%d_%H%M%S)"
+lab="$base/workspace/worktrees/redesign_202612_$stamp"
+mkdir -p -- "$(dirname "$lab")" "$plans" "$base/workspace/tmp"
+git clone --single-branch --branch codex/redesign-202612-implementation \
+  https://github.com/66322/pointcloud.git "$lab"
+sha="$(git -C "$lab" rev-parse HEAD)"
+git -C "$lab" switch --detach "$sha"
+cd "$lab"
+test -z "$(git status --porcelain)"
+conda activate pointcept-torch2.5.0-cu12.4
+py="$(command -v python)"
+"$py" -B -m pointcloud_lab.continuous_campaign --frozen "$frozen" --out "$seq" --status
+
+name="redesign_december_$stamp"
+out="$base/runs/$name"
+plan="$plans/$name.json"
+selection="$plans/$name.selection.json"
+paths="$plans/$name.paths.json"
+grant="$plans/$name.grant.json"
+launch="$base/workspace/tmp/$name.launch"
+mkdir -- "$launch"
+cp --no-clobber -- "$frozen/paths.json" "$paths"
+
+# 审核真实跟踪源码、配置、权重文件与 HF cache。此命令无需 CUDA。
+"$py" -B - "$paths" <<'PY'
+import json, sys
+from pointcloud_lab.common import read_json
+from pointcloud_lab.diagnostic_upstream import audit_upstream
+receipt, _ = audit_upstream(read_json(sys.argv[1]))
+print(json.dumps(receipt, ensure_ascii=False, indent=2))
+PY
+
+"$py" -B -m pointcloud_lab.core_pool december --paths "$paths" --plan "$plan" --selection "$selection"
+probes=()
+mapfile -t probe_ids < <("$py" -B -c \
+  'import json,sys; print("\n".join(json.load(open(sys.argv[1],encoding="utf-8"))["first_update_train_job_ids"]))' \
+  "$selection")
+for id in "${probe_ids[@]}"; do probes+=(--qualify "$id=0"); done
+"$py" -B -m pointcloud_lab.review_handoff prepare --grant "$grant" --plan "$plan" \
+  --paths "$paths" --out "$out" --selection "$selection" "${probes[@]}"
+~~~
+
+如果严格源码审计遇到原目录的 HF 缓存路径冲突，在**准备 grant 前**将这个新注册表的 `ditr_root` 指向已经备好的 `/home/jovyan/zzx/DITR_diagnostics_f66d1da`，保留其他资源路径，重新执行同一个 `audit_upstream`。如果改动注册表后历史 checkout 身份不同，按复用回执核对，待核项不在后台默认重训。首步默认第 0 帧，遇到前视、深度或区域支持不足的候选，审阅白名单时可给对应节点另选一帧。注册表、计划、grant、任务 ID 和首步范围在授权后冻结。
+
+### 一次启动与故障接续
+
+~~~bash
+# 依次使用刚审核的 launch、grant 和实际授权摘要。
+approved='<已批准的 grant SHA-256>'
+CUDA_DEVICE_ORDER=PCI_BUS_ID PYTHONDONTWRITEBYTECODE=1 \
+  nohup "$py" -B -u -m pointcloud_lab.review_handoff watch --auto-release \
+    --grant "$grant" --authorize "$approved" </dev/null >"$launch/console.log" 2>&1 &
+printf '%s\n' "$!" >"$launch/watcher.pid"
+
+"$py" -B -m pointcloud_lab.review_handoff status --grant "$grant"
+tail -n 60 "$launch/console.log"
+~~~
+
+已就绪的新研究与旧候选共享两卡，每卡一项。已选真实首步在对应任务分到的卡上执行，另一卡继续领取独立任务。首次和恢复更新均需通过，然后该任务进入自己的正式训练并保留断点。缺资源或普通失败会隔离关联节点。公共故障不发释放回执。相同协议下已有权重优先补评；已查到历史同预算而源码有差异的臂保留待核状态。队列耗尽时 `--auto-release` 留交还回执；本授权包括此白名单，既有冻结队列仍使用它的独立恢复入口。
+
+若实际初始化已完成、控制器退出且队列仍需继续，在同一检出、相同 grant 和摘要下，以单独日志运行同命令，将 `watch` 改为 `resume`。资格回执在 `qualification/<id>/`，任务日志在 `logs/`，自动同场景对照在 `scene_comparisons.json`。正常阶段切换期间无需重启控制器。服务器审查发现无法使用的路径或公共错误时先保留运行目录和回执。
+
+### 轻量回执上传
+
+~~~bash
+publish="$base/workspace/sync/redesign_results_$stamp"
+mkdir -p -- "$(dirname "$publish")"
+git clone --branch main https://github.com/66322/pointcloud.git "$publish"
+cd "$lab"
+receipt="$("$py" -B -c '
+from pathlib import Path
+import sys
+from scripts.collect_server_receipts import collect
+print(collect(Path(sys.argv[1]), Path(sys.argv[2]) / "records/server_uploads", gpu=True))
+' "$out" "$publish")"
+relative="${receipt#"$publish"/}"
+git -C "$publish" status --short -- "$relative"
+git -C "$publish" add -- "$relative"
+git -C "$publish" diff --cached --check
+git -C "$publish" commit -m "Record December research execution receipts"
+git -C "$publish" push origin HEAD:"refs/heads/codex/server-receipts-$name"
+~~~
+
 ## PR #3 既有维护窗口接续（备选）
 
 
