@@ -27,6 +27,18 @@ WEIGHTS = {
         "https://dl.fbaipublicfiles.com/dinov2/dinov2_vitg14/dinov2_vitg14_reg4_pretrain.pth",
         4546140349, "746ecb8c6301c645c5c855be91687d274587d6e48fdaec4a729753160b34a283"),
     "dinov3_vitl16_weight": ("pretrained/dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth", None, None, None),
+    "sonata_small_weight": (
+        "pointcept/pretrained/sonata_small.pth", None, 154699705,
+        "ee5dae277dde1d164499579a6b17d0bd38df4e4286b0f1ba21a82f8cc14270d1"),
+    "concerto_origin_weight": (
+        "pointcept/pretrained/concerto_base_origin.pth", None, 433990557,
+        "734ec9cfa7924e9d268c4af697e39dcd22469aa64205b448a9d79634e78c2a89"),
+    "utonia_tiny_weight": (
+        "pointcept/pretrained/utonia_tiny.pth", None, 37390848,
+        "e49a1944403d4ec3df459537fb7d5b132326736d0ebdb7c5a74868f3fa50d137"),
+    "litept_author_weight": (
+        "litept/reference/nuscenes_litept_s_best.pth", None, 152723619,
+        "95f151f6edcfbf315cd06df6afd261f2a2fde300d3c693dd26b1305d642ecc30"),
 }
 
 

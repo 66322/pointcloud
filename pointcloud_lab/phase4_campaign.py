@@ -616,21 +616,27 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
 
     old = campaign.optional_json(prior / "queue.json")
     old_paths = campaign.optional_json(prior / "paths.json")
-    provenance_fields = {"ditr_root", "data_root", "info", "config", "weight", "expected_upstream_commit"}
-    if not old or not old_paths or any(old_paths.get(key) != paths.get(key) for key in provenance_fields):
+    provenance_fields = {"data_root", "info", "config", "weight"}
+    if (not old or not old_paths or old_paths.get("expected_upstream_commit") != paths.get("expected_upstream_commit")
+            or any(not old_paths.get(key) or not paths.get(key)
+                   or Path(old_paths[key]).resolve() != Path(paths[key]).resolve() for key in provenance_fields)):
         return []
+    upstream_relocated = old_paths.get("ditr_root") != paths.get("ditr_root")
     same_tokens = campaign.optional_json(prior / "tokens.json") == tokens
     snapshots = [campaign.optional_json(p / "code/snapshot.json") or {} for p in (output, prior)]
     new, previous = [snapshot.get("source_git", {}) for snapshot in snapshots]
     same_commit = new.get("sha") and new == previous and not new.get("dirty")
     same_runtime = same_commit or same_runtime_snapshot(output, prior)
-    hold_prior_revision = (campaign.optional_json(output / "plan.json") or {}).get("hold_prior_revision", False)
+    plan = campaign.optional_json(output / "plan.json") or {}
+    hold_prior_revision = plan.get("hold_prior_revision", False)
+    deliberate_reruns = set(plan.get("recovery_rerun_job_ids", ()))
+    verified_history = plan.get("recovery_verified_history", {})
     external_tokens = campaign.optional_json(output / "stf_tokens.json")
     legacy = {"control", "mean", "bilinear", "camera_dropout", "whole_camera_dropout", "gate", "center_select",
               "local_attention", "camera_dropout_half", "uniform_camera_dropout"}
     prior_jobs = [job for job in old["jobs"] if job["status"] in campaign.DONE]
     prior_removed = cleanup_receipts(prior)
-    reused = reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens) if same_tokens else []
+    reused = reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens) if same_tokens and not upstream_relocated else []
     for train in jobs:
         if (train["kind"] != "train" or train["status"] != "pending"
                 or train.get("resume_checkpoint") or train.get("started_at")):
@@ -667,10 +673,33 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             relative = source.relative_to(prior) / "model/model_last.pth" if source.is_relative_to(prior) else None
             cleaned = (not weight and ("model/model_last.pth" in cleanup_receipts(source) or
                        (relative and relative.as_posix() in prior_removed)))
-            if not compatible:
+            proof = verified_history.get(train["id"])
+            reviewed = False
+            if not compatible and proof and Path(proof["run"]).resolve() == prior.resolve() and proof["train_id"] == candidate["id"]:
+                from .common import sha256
+
+                provenance_path = source / "provenance.json"
+                reviewed = (not new.get("dirty") and not previous.get("dirty")
+                            and proof["historical_source"] == previous.get("sha")
+                            and proof["target_source"] == new.get("sha")
+                            and provenance_path.is_file() and sha256(provenance_path) == proof["provenance_sha256"]
+                            and (weight and sha256(source / "model/model_last.pth") == proof["weight_sha256"]
+                                 or cleaned and proof["weight_sha256"] is None))
+            if not compatible and not reviewed:
                 if cleaned or hold_prior_revision:
                     different_revision = source
                 continue
+            if upstream_relocated:
+                provenance = campaign.optional_json(source / "provenance.json") or {}
+                upstream = provenance.get("upstream_git", {})
+                source_audit = provenance.get("diagnostic_upstream", {})
+                if (upstream.get("sha") != paths["expected_upstream_commit"]
+                        or upstream.get("dirty") != "" and not (
+                            source_audit.get("sha") == paths["expected_upstream_commit"]
+                            and source_audit.get("tracked_clean") is True)):
+                    if hold_prior_revision:
+                        different_revision = source
+                    continue
             comparable = {}
             for eval_job in desired:
                 for old_eval in prior_jobs:
@@ -723,6 +752,8 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                     cleaned_candidate = (source, receipt, comparable)
                 continue
             train.update(status="reused", output=str(source), summary=receipt, weights_available=weight)
+            if reviewed:
+                train["historical_compatibility"] = proof
             reused.append(train["id"])
             for eval_job in desired:
                 if eval_job["id"] in comparable:
@@ -733,7 +764,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                         source / "model" / f"model_epoch_{epoch:03d}.pth").is_file():
                     eval_job.update(status="blocked", error="Historical adaptation snapshot missing for this epoch")
             break
-        if train["status"] == "pending" and cleaned_candidate and allow_cleaned_missing:
+        if train["status"] == "pending" and cleaned_candidate and allow_cleaned_missing and train["id"] not in deliberate_reruns:
             source, receipt, comparable = cleaned_candidate
             train.update(status="reused", output=str(source), summary=receipt, weights_available=False)
             reused.append(train["id"])
@@ -744,7 +775,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                     reused.append(eval_job["id"])
                 else:
                     eval_job.update(status="blocked", error="Completed training weights were cleaned; new inference needs a retained compatible checkpoint")
-        elif train["status"] == "pending" and different_revision and allow_cleaned_missing:
+        elif train["status"] == "pending" and different_revision and allow_cleaned_missing and train["id"] not in deliberate_reruns:
             train.update(status="blocked", historical_receipt=str(different_revision),
                          error="Matching historical protocol completed on another source revision; verify compatibility before a deliberate rerun.")
     return reused
@@ -828,6 +859,44 @@ def missing_required_reuse(suite, jobs):
     return sorted(job["id"] for job in jobs if job["kind"] == "train"
                   and (job["method"] in required or job["id"] in suite.get("require_reused_job_ids", ()))
                   and job["status"] not in campaign.DONE)
+
+
+def retain_released_dependencies(suite, jobs, output, tokens, reused):
+    """Recover evidence from the sealed origin without executing completed nodes."""
+    if not (origin := suite.get("recovery_origin")):
+        return
+    from .review_chain import released
+    from .review_handoff import PROJECT, fixed_location, payload, report_rows
+
+    prior = fixed_location(origin["run"], PROJECT / "runs")
+    if prior == output or not released(prior, origin["grant_sha256"]):
+        raise ValueError("Recovery requires a separate run and its original verified release")
+    queue, digest = payload(prior / "queue.json")
+    if digest != origin["queue_sha256"]:
+        raise ValueError("The recovery origin changed after plan generation")
+    old = {job["id"]: job for job in queue["jobs"]}
+    current = {job["id"]: job for job in jobs}
+    same_tokens = campaign.optional_json(prior / "tokens.json") == tokens
+    for key in suite.get("recovery_completed_job_ids", ()):
+        job = current[key]
+        previous = old[key]
+        if previous["status"] not in campaign.DONE:
+            raise ValueError(f"Recovery dependency was never completed: {key}")
+        if job["status"] == "reused":
+            continue
+        old_scope, new_scope = (report_rows([row])[key] for row in (previous, job))
+        for scope in (old_scope, new_scope):
+            scope.pop("dependencies")
+        parent = job.get("train_job")
+        same_parent = not parent or (current[parent]["status"] == "reused"
+                                     and current[parent]["output"] == old[parent]["output"])
+        if (same_tokens and same_parent and job["kind"] != "train" and old_scope == new_scope
+                and previous.get("summary") and Path(previous["output"]).is_dir()):
+            job.update(status="reused", output=previous["output"], summary=previous["summary"])
+            reused["jobs"].append(key)
+            reused["sources"][key] = str(prior)
+        else:
+            job.update(status="blocked", error="Completed December dependency requires matching reusable evidence")
 
 def select_diagnostic_jobs(jobs, groups, identifiers):
     from .research_window import NUMERIC_DIAGNOSTIC_GROUPS
@@ -1177,6 +1246,7 @@ def run(args, suite):
                                                  paths, tokens, SERVER_RUNS,
                                                  stopped_queue_sha256=receipt["proof"]["frozen_queue_sha256"]
                                                  if grant else None)
+                        retain_released_dependencies(suite, jobs, output, tokens, reused)
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                         campaign.atomic_json(output / "reuse.json", reused)
                     if unresolved := missing_required_reuse(suite, jobs):

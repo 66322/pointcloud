@@ -173,6 +173,49 @@ def followup_selection(plan, selection, available, previous):
     selection.pop("nominal_gpu_hours", None)
 
 
+def recovery_selection(plan, selection, available, previous, jobs, deliberate_reruns):
+    """Recover failed/blocked tasks from a released queue and close dependencies."""
+    from .campaign import DONE, TERMINAL
+
+    prior = {job["id"]: job for job in jobs}
+    if len(prior) != len(jobs) or not prior or set(prior) - previous["whitelist"].keys():
+        raise ValueError("Terminal queue differs from the earlier grant")
+    if any(job["status"] not in TERMINAL for job in jobs):
+        raise ValueError("Cannot recover from a nonterminal queue")
+    index = {job["id"]: job for job in available}
+    recoverable = {key for key, job in prior.items() if job["status"] in {"failed", "blocked"}}
+    wanted = recoverable & index.keys()
+    if not wanted:
+        raise ValueError("No failed or blocked tasks remain eligible with the new resources")
+    todo = list(wanted)
+    while todo:
+        key = todo.pop()
+        deps = set(index[key]["dependencies"]) | set(plan.get("review_controls", {}).get(key, ()))
+        if unavailable := deps - index.keys():
+            raise ValueError(f"Unavailable recovery dependencies for {key}: {sorted(unavailable)}")
+        todo.extend(deps - wanted)
+        wanted.update(deps)
+    selected = [job for job in available if job["id"] in wanted]
+    done = {key for key in wanted & prior.keys() if prior[key]["status"] in DONE}
+    historical = set(plan["require_reused_job_ids"]) | {key for key in done if index[key]["kind"] == "train"}
+    reruns = set(deliberate_reruns)
+    if reruns - {key for key in wanted & recoverable if index[key]["kind"] == "train"}:
+        raise ValueError("Deliberate reruns must be selected failed or blocked training jobs")
+    historical -= reruns
+    plan["require_reused_job_ids"] = sorted(historical)
+    plan["recovery_rerun_job_ids"] = sorted(reruns)
+    plan["recovery_completed_job_ids"] = sorted(done)
+    selection.update(job_ids=[job["id"] for job in selected], counts=dict(Counter(job["kind"] for job in selected)),
+                     historical_required=sorted(wanted & historical),
+                     first_update_train_job_ids=[job["id"] for job in selected if job["kind"] == "train"
+                                                 and job["id"] not in historical],
+                     direct_controls={k: v for k, v in plan.get("review_controls", {}).items() if k in wanted},
+                     previously_failed_or_blocked=len(recoverable),
+                     unresolved_resource_ids=sorted(recoverable - index.keys()),
+                     completed_dependencies_reuse_only=sorted(done), deliberate_reruns=sorted(reruns))
+    selection.pop("nominal_gpu_hours", None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wave", choices=("a", "b", "c", "ab", "december", "adaptation"))
@@ -180,11 +223,21 @@ def main():
     parser.add_argument("--selection", type=Path)
     parser.add_argument("--paths", type=Path, help="Read-only check of the available local resource registration")
     parser.add_argument("--followup-of", type=Path, help="Prior December grant. Select new tasks and their dependency closure")
+    parser.add_argument("--recover-from", type=Path, help="Prior December grant with a verified terminal release")
+    parser.add_argument("--recover-authorize", help="SHA-256 of the prior December grant")
+    parser.add_argument("--rerun-historical", action="append", default=[], metavar="TRAIN_ID",
+                        help="After reviewing the receipts, permit this failed/blocked training ID to be retrained")
+    parser.add_argument("--reuse-evidence", type=Path, help="Per-method cross-revision reuse decisions for recovery")
     args = parser.parse_args()
     if bool(args.plan) != bool(args.selection):
         parser.error("Pass both explicit outputs, or neither for read-only preview")
-    if args.followup_of and (args.wave != "december" or not args.paths):
+    if args.followup_of and args.recover_from:
+        parser.error("Choose either --followup-of or --recover-from")
+    if (args.followup_of or args.recover_from) and (args.wave != "december" or not args.paths):
         parser.error("A December successor requires its current resource registry")
+    if bool(args.recover_from) != bool(args.recover_authorize) or (
+            (args.rerun_historical or args.reuse_evidence) and not args.recover_from):
+        parser.error("Recovery requires both the released grant and its SHA-256")
     if args.plan and (args.plan.exists() or args.selection.exists() or args.plan.resolve() == args.selection.resolve()):
         parser.error("Pool outputs must be distinct and new")
     output = ROOT / "runs/static-preview"
@@ -213,6 +266,41 @@ def main():
             if previous.get("schema") != SCHEMA or set(previous["groups"]) != set(selection["groups"]):
                 parser.error("Expected a prior grant for the same December group scope")
             followup_selection(plan, selection, usable, previous)
+        if args.recover_from:
+            from .review_chain import released
+            from .review_handoff import PROJECT, SCHEMA, fixed_location, payload
+
+            previous, digest = payload(args.recover_from)
+            if (digest != args.recover_authorize or previous.get("schema") != SCHEMA
+                    or set(previous["groups"]) != set(selection["groups"])):
+                parser.error("Expected the approved prior grant for the same December group scope")
+            prior = fixed_location(previous["out"], PROJECT / "runs")
+            if not released(prior, digest):
+                parser.error("Wait for the actual December terminal release before building recovery")
+            queue, queue_digest = payload(prior / "queue.json")
+            if read_json(prior / "review_release.json")["increment_queue_sha256"] != queue_digest:
+                parser.error("Released December queue changed during recovery planning")
+            recovery_selection(plan, selection, usable, previous, queue["jobs"], args.rerun_historical)
+            plan["recovery_origin"] = {"run": str(prior), "grant_sha256": digest, "queue_sha256": queue_digest}
+            if args.reuse_evidence:
+                import re
+
+                decisions = read_json(args.reuse_evidence)
+                trains = {job["id"] for job in usable if job["kind"] == "train"} & set(selection["job_ids"])
+                if not isinstance(decisions, dict) or decisions.keys() - trains:
+                    parser.error("Reuse evidence must map selected training IDs to their verified historical evidence")
+                fields = {"run", "train_id", "historical_source", "target_source", "provenance_sha256",
+                          "weight_sha256", "review"}
+                for key, decision in decisions.items():
+                    if (not isinstance(decision, dict) or set(decision) != fields or not decision["review"].strip()
+                            or not Path(decision["run"]).resolve().is_relative_to((PROJECT / "runs").resolve())
+                            or any(not re.fullmatch("[0-9a-f]{40}", decision[name])
+                                   for name in ("historical_source", "target_source"))
+                            or not re.fullmatch("[0-9a-f]{64}", decision["provenance_sha256"])
+                            or decision["weight_sha256"] is not None
+                            and not re.fullmatch("[0-9a-f]{64}", decision["weight_sha256"])):
+                        parser.error(f"Incomplete reviewed historical reuse evidence for {key}")
+                plan["recovery_verified_history"] = decisions
     if args.plan:
         with args.plan.open("x", encoding="utf-8") as stream:
             json.dump(plan, stream, ensure_ascii=False, indent=2)
