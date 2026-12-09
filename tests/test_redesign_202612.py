@@ -179,6 +179,12 @@ class RedesignMechanisms(unittest.TestCase):
 
 
 class DecemberQueueTests(unittest.TestCase):
+    def test_optional_candidate_dependency_failure_leaves_other_jobs_eligible(self):
+        self.assertTrue(campaign.shared_runtime_failure("ModuleNotFoundError: No module named 'spconv'"))
+        self.assertTrue(campaign.shared_runtime_failure("CUDA error: uncorrectable ECC error encountered"))
+        self.assertFalse(campaign.shared_runtime_failure("ModuleNotFoundError: No module named 'natten'"))
+        self.assertFalse(campaign.shared_runtime_failure("CUDA out of memory while querying a candidate"))
+
     def test_actual_configs_bind_controls_probes_and_placebo_commands(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory).resolve()

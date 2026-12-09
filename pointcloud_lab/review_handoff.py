@@ -300,13 +300,12 @@ def run_probe(out, job, frame, grant, lock_fds):
                                       env=env, pass_fds=lock_fds)
         with log.open(encoding="utf-8", errors="replace") as stream:
             tail = "".join(deque(stream, maxlen=25)).lower()
-        shared = any(text in tail for text in ("no space left on device", "found no nvidia driver",
-                                               "cuda driver version is insufficient", "cuda driver initialization failed"))
+        shared = campaign.shared_runtime_failure(tail)
         passed = finished.returncode == 0 and (target / "summary.json").is_file()
         campaign.atomic_json(status, {"status": "completed" if passed else "failed", "shared_error": shared,
                                       "exit_code": finished.returncode, "ended_at": timestamp()})
         if shared:
-            raise RuntimeError(f"Shared CUDA or disk failure in {job['id']} qualification; inspect {log}")
+            raise RuntimeError(f"Shared runtime failure in {job['id']} qualification; inspect {log}")
     prior = campaign.optional_json(target / "status.json") or {}
     if prior.get("shared_error"):
         raise RuntimeError(f"Shared qualification failure was recorded for {job['id']}; stop dispatch")

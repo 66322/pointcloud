@@ -427,6 +427,15 @@ def queue_summary(job, result):
     return result
 
 
+def shared_runtime_failure(message):
+    message = message.lower()
+    return any(detail in message for detail in (
+        "no space left on device", "found no nvidia driver", "cuda driver version is insufficient",
+        "cuda driver initialization failed", "uncorrectable ecc error", "gpu has fallen off the bus",
+        "no module named 'torch'", "no module named 'pointcept'", "no module named 'spconv'",
+    ))
+
+
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
                   managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None, lock_fds=(),
                   pause_shared_errors=False, priority=None, selected_ids=None, gpus=("0", "1"), scene_gate=None):
@@ -527,15 +536,12 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                         with log.open(encoding="utf-8", errors="replace") as stream:
                             tail = "".join(deque(stream, maxlen=25)).rstrip()
                     job.update(status="failed", error=f"exit={code}; {tail}")
-                    if pause_shared_errors and (
-                        (status or {}).get("shared_error")
-                        or any(message in tail.lower() for message in
-                               ("no space left on device", "found no nvidia driver",
-                                "cuda driver version is insufficient"))
-                    ):
+                    if pause_shared_errors and ((status or {}).get("shared_error") or shared_runtime_failure(tail)):
                         paused = True
                         job["shared_error"] = True
-                    print(f"FAILED {job['id']}: independent tasks will continue; {log}", flush=True)
+                    action = ("shared runtime failure, draining active tasks" if job.get("shared_error")
+                              else "independent tasks will continue")
+                    print(f"FAILED {job['id']}: {action}; {log}", flush=True)
                 if draining and isinstance(process, AdoptedProcess):
                     job.update(ended_at=status.get("ended_at") or timestamp(), exit_code=None,
                                exit_code_source="terminal_task_receipt")

@@ -2,7 +2,7 @@
 
 ## 12 月重设计首批实现
 
-`REDESIGN-M0-PLACEBO` 为同权重诊断。F0 对照全行与仅有效行的归一化；M1 对照清洁、曝光及退化一致性；D1 对照点计票与唯一相机 patch；P1 对照原点 PTv3、等容量逐点残差与局部结构；F2 对照联合与隔离的视觉梯度。初始预算依次为 F0/M1 六轮，D1/P1/F2 十轮。以上 CPU 机制和真实配置完成回归，CUDA 及成绩状态待服务器回执。 [配置](../configs/training/research_redesign_202612.json) · [一体化白名单](CONTINUOUS_CAMPAIGN_RUNBOOK.md#12-月重设计与已有候选的连续队列)
+`REDESIGN-M0-PLACEBO` 为同权重诊断。F0 对照全行与仅有效行的归一化。M1 对照清洁、曝光及退化一致性。D1 对照点计票与唯一相机 patch。P1 对照原点 PTv3、等容量逐点残差与局部结构。F2 对照联合与隔离的视觉梯度。初始预算依次为 F0/M1 六轮，D1/P1/F2 十轮。以上 CPU 机制和真实配置完成回归，CUDA 及成绩状态待服务器回执。 [配置](../configs/training/research_redesign_202612.json) · [一体化白名单](CONTINUOUS_CAMPAIGN_RUNBOOK.md#12-月重设计与已有候选的连续队列)
 
 ## 区域对应与项目 VINO 微调
 
