@@ -9,7 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .fusion_correspondence import MSCRSynergyLoss, PathConsistencyLoss
-from .phase4_methods import LIDAR_DISTILL_METHODS, PAST_IMAGE_METHODS, PURE_DETAIL_METHODS
+from .phase4_methods import LIDAR_DISTILL_METHODS, LSS_METHODS, PAST_IMAGE_METHODS, PURE_DETAIL_METHODS
 from .proposal_model import point_only_unpool
 from .quality_missing import (
     DynamicEvidentialFusion, SimMLMMoFeLoss, TrueBidirectionalInteraction, UnsharedMissingDecoder, UPFuseDriftHead,
@@ -220,6 +220,10 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
             from .unimodal import ContinuousDetail
 
             modules["point_detail"] = ContinuousDetail(pt_c, relative=method == "ptv3_b33_relative")
+        if method in LSS_METHODS:
+            from .redesign import LocalStructureResidual
+
+            modules["local_structure"] = LocalStructureResidual(pt_c, centered=method == "ptv3_redesign_lss")
         if method in LIDAR_DISTILL_METHODS and teacher_training:
             teacher_encoder = backbone.img_enc
             if method == "het_lidar_distill":
@@ -240,6 +244,9 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
             offsets = data.get("unmix3d_offset", data["offset"])
             if "point_detail" in modules:
                 detail = modules["point_detail"](data["coord"], data["feat"], offsets)
+                point_features = point_features + detail.to(point_features.dtype)
+            if "local_structure" in modules:
+                detail = modules["local_structure"](point_features, data["coord"], offsets)
                 point_features = point_features + detail.to(point_features.dtype)
             logits = self.seg_head(point_features)
             if method == "ptv3_b34_boundary" and self.training and "segment" in data:

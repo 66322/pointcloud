@@ -25,6 +25,7 @@ def build_nuscenes_validation_dataset(build_dataset, config, tokens, *, point_on
 
 
 def main():
+    from .eval_conditions import REDESIGN_BLUR, VISUAL_PLACEBOS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paths", required=True)
     parser.add_argument("--experiment", required=True)
@@ -59,9 +60,11 @@ def main():
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
     parser.add_argument("--scene-confusions", action="store_true",
                         help="Stream matched nuScenes proposal metrics and export scene evidence")
+    parser.add_argument("--visual-placebo", choices=VISUAL_PLACEBOS, help="Change token content at fixed native projection")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
     parser.add_argument("--het-condition", choices=(*HET_CONDITIONS, *HET_EXTRA_CONDITIONS,
-                                                     *UNIMODAL_DARK_CONDITIONS, *COMPETITIVE_SHIFT_X, COMPETITIVE_DARK, "point_only"))
+                                                     *UNIMODAL_DARK_CONDITIONS, *COMPETITIVE_SHIFT_X, COMPETITIVE_DARK,
+                                                     REDESIGN_BLUR, "point_only"))
     parser.add_argument("--visual-pool-intervention",
                         choices=("control", "valid_pool", "valid_mask", "valid_both", *VISUAL_POOL_METHODS))
     parser.add_argument("--sparse-unpooling", choices=("original", "synchronized"),
@@ -180,6 +183,10 @@ def main():
         raise ValueError("Autonomous timing uses trained weights, identity augmentation and no image cache")
     if args.visual_pool_intervention and (trained or args.het_condition != "only_front" or not args.metrics_only):
         raise ValueError("Same-weight pooling uses the untouched official checkpoint and fixed-front protocol")
+    if args.visual_placebo and (trained or args.het_condition != "clean" or not args.metrics_only
+                                or args.visual_pool_intervention or args.sparse_unpooling
+                                or args.injection_stages != "all"):
+        raise ValueError("Visual placebos require the official DITR checkpoint and native clean-camera evaluation")
     if args.het_condition in UNIMODAL_DARK_CONDITIONS:
         method = (trained or {}).get("method")
         if method not in RESTORATION_METHODS or (
@@ -201,10 +208,10 @@ def main():
     point_range = bool(trained and trained["method"] in RANGE_CONTEXT_METHODS)
     condition = args.proposal_condition or "clean"
     external = condition == "stf_val"
-    if args.scene_confusions and (not proposal or external or camera_calibration or not args.metrics_only
-                                  or args.het_condition or deploy or args.injection_stages != "all"
+    if args.scene_confusions and (not (proposal or args.het_condition) or external or camera_calibration
+                                  or not args.metrics_only or deploy or args.injection_stages != "all"
                                   or args.counterfactual or args.feature_audit or args.ordered_memory_config):
-        raise ValueError("Scene evidence requires streamed, nonintervened nuScenes proposal evaluation")
+        raise ValueError("Scene evidence requires a registered streamed nuScenes evaluation")
     if args.metrics_only and proposal and not (external or camera_calibration or args.scene_confusions):
         raise ValueError("nuScenes proposal metrics require its registered routing strata")
     if camera_calibration and external:
@@ -356,6 +363,15 @@ def main():
                 with checkpoint_only_dino_init(timm):
                     if trained is None:
                         model = super().build_model()
+                        if args.visual_placebo:
+                            from .redesign import visual_placebo
+                            from .training_models import install_treatment
+
+                            base = model.module if hasattr(model, "module") else model
+                            install_treatment(base, original, "control", {"seed": 20261101, "camera_dropout": .2},
+                                              extract=visual_placebo(evaluated_extract or extract,
+                                                                     args.visual_placebo, 20261101),
+                                              reloading=True)
                         if args.sparse_unpooling == "synchronized":
                             from .autonomous import install_sparse_unpool_sync
 
@@ -436,7 +452,17 @@ def main():
                     from .inference_profile import deploy_path
 
                     deploy_path(model.module if hasattr(model, "module") else model, original, deploy)
-                if args.het_condition in COMPETITIVE_SHIFT_X:
+                if args.het_condition == REDESIGN_BLUR:
+                    from .redesign import center_blur
+
+                    base = model.module if hasattr(model, "module") else model
+                    forward = base.forward
+
+                    def blurred(self, data):
+                        return forward(dict(data, image=center_blur(data["image"])))
+
+                    base.forward = MethodType(blurred, base)
+                elif args.het_condition in COMPETITIVE_SHIFT_X:
                     base = model.module if hasattr(model, "module") else model
                     forward = base.forward
                     shift = COMPETITIVE_SHIFT_X[args.het_condition]
@@ -561,6 +587,7 @@ def main():
                 args.local_occlusion, args.local_occlusion_fraction)
         write_json(output / "provenance.json", {
             "created_at": timestamp(), "experiment": experiment, "paths": paths,
+            **({"visual_placebo": args.visual_placebo} if args.visual_placebo else {}),
             "lab_git": git_state(Path(__file__).resolve().parents[1]), "upstream_git": upstream,
             "source_snapshot": (
                 read_json(Path(__file__).resolve().parents[1] / "snapshot.json")
@@ -662,13 +689,25 @@ def main():
                     prediction_dir.mkdir()
                 pre_propagation = bool(args.propagation_strata and trained and (
                     trained["method"] in AUTONOMOUS_PROPAGATION or trained["method"].startswith(("b31_", "b37_"))))
+                scene_protocol = ({"condition": evidence_condition, "upstream_sha": upstream["sha"],
+                                   "evaluation": "native_original_point_tta_argmax_v1",
+                                   "augmentation": list(cfg.data.test.test_cfg.aug_transform)}
+                                  if args.scene_confusions else None)
                 result = stream_nuscenes(tester, paths, tokens, args.het_condition,
                                          propagation_strata=args.propagation_strata, prediction_dir=prediction_dir,
                                          instance_strata=args.instance_strata,
                                          point_reference=bool(autonomous and hasattr(base, "lab_visual_audit")
                                                               and not pre_propagation),
                                          pre_propagation=pre_propagation,
-                                         visual_propagation=visual_propagation and pre_propagation)
+                                         visual_propagation=visual_propagation and pre_propagation,
+                                         scene_protocol=scene_protocol)
+                if args.scene_confusions:
+                    from .campaign import atomic_json
+                    from .scene_metrics import SCENE_CONFUSIONS
+
+                    scenes = result.pop("scene_evidence_payload")
+                    atomic_json(output / SCENE_CONFUSIONS, scenes)
+                    result.update(scene_evidence=SCENE_CONFUSIONS, scene_evidence_scope=scenes["scope"])
                 base = tester.model.module if hasattr(tester.model, "module") else tester.model
                 stats = getattr(getattr(base, "lab_phase4", None), "statistics", None)
                 if stats is not None:

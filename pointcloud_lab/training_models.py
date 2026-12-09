@@ -8,7 +8,7 @@ from .interventions import assign_variant
 from .phase4_methods import LIDAR_DISTILL_METHODS, AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, BACKBONE_METHODS, BLOCKED_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS
 from .sampling import LocalTokenAttention, assign_sampled, local_average, point_validity
 from .training_protocol import METHODS, PROPOSAL_METHODS
-from .validity import POOL_INTERVENTIONS, VISUAL_MEAN_METHODS, install_visual_pool
+from .validity import POOL_INTERVENTIONS, VISUAL_MEAN_METHODS, assign_patch_votes, install_visual_pool
 
 
 class FusionGate(nn.Module):
@@ -56,7 +56,12 @@ class AssignmentPolicy:
 
     def __call__(self, data, features, patch, missing=None):
         if self.method.startswith("valid_") or self.method in VISUAL_MEAN_METHODS:
-            data["lab_image_valid"] = point_validity(data, features, patch).any(-1)
+            valid = point_validity(data, features, patch)
+            data["lab_image_valid"] = valid.any(-1)
+            if self.method == "redesign_patch_votes":
+                return assign_patch_votes(data, features, patch, valid)
+            if self.method in {"valid_isolated", "redesign_point_votes"}:
+                return self.original(dict(data, image_mask=valid), features, patch, None)
         if self.method in {"center_select", "center_weighted", "bilinear", "local_attention"}:
             return assign_sampled(data, features, patch, missing, mode=self.method,
                                   local=getattr(self.backbone, "lab_local", None))

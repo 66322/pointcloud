@@ -100,11 +100,14 @@ class ResearchAcceptanceTests(unittest.TestCase):
                 if method.startswith("ptv3_b33"):
                     self.assertTrue(result["mechanism"]["mechanism_head_updated"])
                     self.assertFalse(network.lab_phase4["point_detail"].mlp[0].weight.grad.any())
-                else:
+                elif method == "ptv3_b34_boundary":
                     self.assertGreater(result["mechanism"]["boundary_feature_gradient_delta_l2"], 0.)
                     self.assertEqual(result["mechanism"]["boundary_points"], 3.)
                     with patch("pointcloud_lab.unimodal.research_neighbors", side_effect=AssertionError("inference search")):
                         self.assertNotIn("lab_boundary_loss", network.eval()(batch()))
+                else:
+                    self.assertTrue(result["mechanism"]["mechanism_head_updated"])
+                    self.assertFalse(network.lab_phase4["local_structure"].net[0].weight.grad.any())
 
     def test_pmm_probes_report_real_targets_and_no_update_in_zero_control(self):
         for method in ("autonomy_c_pmm", "autonomy_c_pmm_zero"):

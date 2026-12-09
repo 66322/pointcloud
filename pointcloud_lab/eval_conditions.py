@@ -25,6 +25,8 @@ HET_EXTRA_CONDITIONS = ("front_center_50", "front_three")
 UNIMODAL_DARK_CONDITIONS = ("uni_dark", "uni_dark_skip")
 COMPETITIVE_SHIFT_X = {"clean_shift_m4": -4., "clean_shift_p4": 4.}
 COMPETITIVE_DARK = "clean_dark"
+REDESIGN_BLUR = "redesign_blur"
+VISUAL_PLACEBOS = ("real", "within_camera", "camera_mean")
 
 
 def proposal_condition_description(condition):

@@ -148,6 +148,8 @@ def main():
         for split in ("train", "val", "test"):
             cfg.data[split].data_root = paths["data_root"]
         named = protocol.get("het_training")
+        if args.method in {"redesign_point_votes", "redesign_patch_votes"}:
+            cfg.mix_prob = 0.
         distilling = args.method in LIDAR_DISTILL_METHODS
         configure_phase4_data(cfg.data.train, {args.method}, named_views=bool(named),
                               teacher_training=distilling)

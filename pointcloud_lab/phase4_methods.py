@@ -91,6 +91,8 @@ PROPAGATION_METHODS = (
 REGION_BACKBONES = ("b27_cross_ptv3_dinov2", "b27_cross_litept_dinov2")
 DIVEUP_METHODS = ("b1_diveup_s14_official", "b1_diveup_l14_official")
 VISUAL_POOL_METHODS = ("b33_mean", "b33_masked_mean", "b33_support_mean", "b33_geometry_mean", "b33_learned_geometry_mean")
+REDESIGN_POOL_METHODS = ("valid_isolated", "redesign_point_votes", "redesign_patch_votes")
+REDESIGN_BLUR_METHODS = ("redesign_blur_clean", "redesign_blur_exposed", "redesign_blur_consistency")
 UNIMODAL_METHODS = (
     "b32_visual_mid", "b32_visual_equal", "b32_scale_layer", "b32_static_mix", "b32_cond_layer",
     "b32_fdr", "b32_deep_ce", "b32_self_kd", "b32_selective_kd",
@@ -110,9 +112,11 @@ AUTONOMOUS_B = (*AUTONOMOUS_SHARED, "autonomy_b_oneway", "autonomy_b_bidirection
                 "autonomy_b_detach", "autonomy_b_aux")
 AUTONOMOUS_PMM = ("autonomy_c_pmm_zero", "autonomy_c_pmm")
 AUTONOMOUS_PROPAGATION = ("autonomy_c_prop_off", "autonomy_c_prop_fixed", "autonomy_c_prop_reliable")
+REDESIGN_FUSION_METHODS = ("autonomy_redesign_residual_joint", "autonomy_redesign_residual_isolated")
 AUTONOMOUS_C = ("autonomy_c", "autonomy_c_aux", "autonomy_c_protected", "autonomy_c_fast",
                 "autonomy_c_transfer", "autonomy_c_frozen", "autonomy_c_missing",
-                "autonomy_c_missing_aux", "autonomy_c_missing_balanced", *AUTONOMOUS_PMM, *AUTONOMOUS_PROPAGATION)
+                "autonomy_c_missing_aux", "autonomy_c_missing_balanced", *AUTONOMOUS_PMM, *AUTONOMOUS_PROPAGATION,
+                *REDESIGN_FUSION_METHODS)
 AUTONOMOUS_POINT = ("autonomy_lite_only", "autonomy_lite_xyz", "autonomy_lite_ring_id")
 AUTONOMOUS_LITE = ("autonomy_late_lite", "autonomy_c_fast", *AUTONOMOUS_POINT)
 AUTONOMOUS_REGION = ("autonomy_region_semantic", "autonomy_region_point", "autonomy_region_mean",
@@ -122,12 +126,13 @@ AUTONOMOUS_METHODS = (*AUTONOMOUS_FUSED, *AUTONOMOUS_POINT, "autonomy_a_sync")
 CAMERA_LAYOUT_METHODS = frozenset(AUTONOMOUS_FUSED) - {"autonomy_a_fresh"}
 LIDAR_DISTILL_METHODS = frozenset({"het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp"})
 COMPETITIVE_CORRESPONDENCE = ("b13_adaptive_depth", "b23_consensus", "b23_incidence", "b23_center_weighted")
-PURE_DETAIL_METHODS = frozenset({"ptv3_b34_boundary", "ptv3_b33_absolute", "ptv3_b33_relative"})
+LSS_METHODS = ("ptv3_redesign_pointwise", "ptv3_redesign_lss")
+PURE_DETAIL_METHODS = frozenset({"ptv3_b34_boundary", "ptv3_b33_absolute", "ptv3_b33_relative", *LSS_METHODS})
 PHASE5_METHODS = (*COMPETITIVE_CORRESPONDENCE, "het_b19_shared_decoder", "het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp", *PROPAGATION_METHODS,
                   *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS, *AUTONOMOUS_METHODS,
                   *sorted(PURE_DETAIL_METHODS), "b1_anchorup_l14_official", "b3_freqfusion_projection_guard")
 R04_NATIVE_METHODS = ("b25_route_dense", "b25_route_fixed", "b25_route_support")
-NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS + R04_NATIVE_METHODS
+NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS + R04_NATIVE_METHODS + REDESIGN_POOL_METHODS + REDESIGN_BLUR_METHODS
 
 # These historical IDs remain discoverable while the required inputs are developed.
 BLOCKED_METHODS = {
@@ -195,6 +200,12 @@ DIRECT_CONTROLS = {
     "autonomy_region_affinity": "autonomy_region_mean",
     "autonomy_region_affinity_aux": "autonomy_region_affinity",
     **dict.fromkeys(PURE_DETAIL_METHODS, "b9_fresh_lidar"),
+    "ptv3_redesign_lss": "ptv3_redesign_pointwise",
+    "redesign_blur_exposed": "redesign_blur_clean",
+    "redesign_blur_consistency": "redesign_blur_exposed",
+    "redesign_patch_votes": "redesign_point_votes",
+    "valid_isolated": "valid_both",
+    "autonomy_redesign_residual_isolated": "autonomy_redesign_residual_joint",
     "b27_cross_ptv3_dinov2": "b8_cross_ptv3_dinov2",
     "b27_cross_litept_dinov2": "b8_cross_litept_dinov2",
     "p_offset": "p_center",

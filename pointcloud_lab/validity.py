@@ -4,14 +4,18 @@ from torch import nn
 from torch.nn import functional as F
 from types import MethodType
 
+from .phase4_methods import REDESIGN_POOL_METHODS
+
 VISUAL_MEAN_METHODS = {
     "b33_mean": "mean",
     "b33_masked_mean": "masked_mean",
     "b33_support_mean": "support_mean",
     "b33_geometry_mean": "geometry_mean",
     "b33_learned_geometry_mean": "geometry_mean",
+    "redesign_point_votes": "support_mean",
+    "redesign_patch_votes": "unique_camera_patch",
 }
-POOL_INTERVENTIONS = ("valid_pool", "valid_mask", "valid_both", *VISUAL_MEAN_METHODS)
+POOL_INTERVENTIONS = ("valid_pool", "valid_mask", "valid_both", *REDESIGN_POOL_METHODS, *VISUAL_MEAN_METHODS)
 VISUAL_ROUTE_METHODS = ("b25_route_dense", "b25_route_fixed", "b25_route_support")
 ROUTE_MASS = "lab_route_mass"
 ROUTE_USED = "lab_visual_injected"
@@ -56,6 +60,40 @@ def masked_visual_max(features, inverse, valid, observed):
     return pooled.masked_fill(~observed[:, None], 0)
 
 
+def assign_patch_votes(data, maps, patch, valid):
+    from .redesign import frame_index
+
+    if "unmix3d_offset" in data:
+        raise ValueError("Camera-patch pooling requires frame-isolated serialization without Mix3D")
+    frames, views, channels, height, width = maps.shape
+    offsets = data["offset"].long()
+    if len(offsets) != frames:
+        raise ValueError("Camera-patch votes require one camera set per serialized frame")
+    frame = frame_index(offsets, len(valid))
+    camera_ids = torch.arange(views, device=valid.device)
+    last = torch.where(valid, camera_ids, -1).amax(dim=1)
+    selected = (last >= 0).nonzero(as_tuple=True)[0]
+    camera = last[selected]
+    x, y = (data["image_coord"][selected, camera] / patch).long().unbind(-1)
+    key = ((frame[selected] * views + camera) * height + y) * width + x
+    bank = maps.movedim(2, -1).reshape(-1, channels)
+    data["lab_patch_lineage"] = (selected, key, bank)
+    result = maps.new_zeros(len(valid), channels)
+    result[selected] = bank[key]
+    return result
+
+
+def unique_patch_mean(lineage, inverse, clusters):
+    rows, key, bank = lineage
+    incoming = inverse[rows]
+    pairs = torch.unique(torch.stack((incoming, key), dim=1), dim=0)
+    rows, key = pairs.unbind(-1)
+    votes = bank[key].float()
+    totals = votes.new_zeros(clusters, bank.shape[1]).index_add_(0, rows, votes)
+    count = rows.new_zeros(clusters).index_add_(0, rows, torch.ones_like(rows))
+    return (totals / count.clamp_min(1)[:, None]).to(bank), count, (rows, key, bank)
+
+
 def validity_pool_forward(self, point):
     if "image_feat" not in point:
         return self.lab_original_forward(point)
@@ -75,7 +113,10 @@ def validity_pool_forward(self, point):
         # The traceable skip parent references this same object.
         point.image_feat = saved
     inverse = result["pooling_inverse"].long()
-    if visual_reduce is not None:
+    if visual_reduce == "unique_camera_patch":
+        result.image_feat, observed, result["lab_patch_lineage"] = unique_patch_mean(
+            point["lab_patch_lineage"], inverse, len(result.feat))
+    elif visual_reduce is not None:
         support = point.get("lab_image_support", valid.long())
         observed = support.new_zeros(len(result.feat)).index_add_(0, inverse, support)
         result["lab_image_support"] = observed
@@ -111,14 +152,16 @@ def install_visual_pool(model, api, method):
     for layer in model.backbone.modules():
         if isinstance(layer, api.SerializedPooling or ()):
             layer.lab_original_forward = layer.forward
-            layer.lab_mask_pool = method in {"valid_pool", "valid_both"}
+            layer.lab_mask_pool = method in {"valid_pool", "valid_both", "valid_isolated"}
             layer.lab_visual_reduce = VISUAL_MEAN_METHODS.get(method)
             if method == "b33_learned_geometry_mean":
                 layer.register_parameter("lab_geometry_gain", nn.Parameter(next(layer.parameters()).new_zeros(())))
             layer.forward = MethodType(validity_pool_forward, layer)
             pools += 1
         elif isinstance(layer, api.SerializedUnpooling):
-            if method in {"valid_mask", "valid_both"}:
+            if method in REDESIGN_POOL_METHODS:
+                layer.forward = MethodType(isolated_unpool_forward, layer)
+            elif method in {"valid_mask", "valid_both"}:
                 layer.forward = MethodType(validity_unpool_forward, layer)
             unpools += 1
     if (pools, unpools) != (4, 4):

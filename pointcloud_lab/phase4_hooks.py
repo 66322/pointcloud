@@ -22,7 +22,8 @@ from .validity import VISUAL_ROUTE_METHODS, install_isolated_injection
 from .image_branch import install_backbone_image_treatment
 
 from .phase4_methods import (AUTONOMOUS_METHODS, BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, POINT_PROBE_METHODS, PTV3_CONFIG_METHODS,
-                             SMALL_UPSAMPLING_METHODS, PROPAGATION_METHODS, UNIMODAL_METHODS, VISUAL_POOL_METHODS)
+                             REDESIGN_BLUR_METHODS, REDESIGN_POOL_METHODS, SMALL_UPSAMPLING_METHODS,
+                             PROPAGATION_METHODS, UNIMODAL_METHODS, VISUAL_POOL_METHODS)
 
 
 def record_recovery(encoder, maps, transform):
@@ -84,7 +85,12 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         install_autonomous(model, image_module, method, resources or {}, reloading=reloading,
                            generator=policy.generator)
         return policy
-    if method in VISUAL_POOL_METHODS:
+    if method in REDESIGN_BLUR_METHODS:
+        from .redesign import install_blur_consistency
+
+        install_blur_consistency(model, image_module, method, policy.generator)
+        return policy
+    if method in (*VISUAL_POOL_METHODS, *REDESIGN_POOL_METHODS):
         return policy  # installed by the shared B25 validity adapter
     if method in UNIMODAL_METHODS:
         from .unimodal import install_unimodal

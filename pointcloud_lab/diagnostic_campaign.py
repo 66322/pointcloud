@@ -64,6 +64,14 @@ def diagnostic_jobs(stage, config, output, prerequisites=(), *, method=None, aud
                     single_augmentation=True)
                 jobs[-1]["method"] = treatment
         return jobs
+    if stage == "REDESIGN-M0-PLACEBO":
+        from .eval_conditions import VISUAL_PLACEBOS
+
+        for treatment in VISUAL_PLACEBOS:
+            if method in {None, treatment}:
+                add(treatment, "het_eval", "diag_eval", het_condition="clean", visual_placebo=treatment,
+                    scene_confusions=True, propagation_strata=True, single_augmentation=True)
+        return jobs
     if stage == "STAGE1-DIAG-05":
         treatments = ("control", "valid_pool", "valid_both")
         if method not in (None, *treatments):
@@ -173,6 +181,8 @@ def command(job, output, by_id):
             cmd += ["--visual-pool-intervention", job["pool_intervention"], "--propagation-strata"]
         if "sparse_unpooling" in job:
             cmd += ["--sparse-unpooling", job["sparse_unpooling"], "--propagation-strata"]
+        if "visual_placebo" in job:
+            cmd += ["--visual-placebo", job["visual_placebo"], "--scene-confusions", "--propagation-strata"]
         if job.get("single_augmentation"):
             cmd.append("--single-augmentation")
         return cmd

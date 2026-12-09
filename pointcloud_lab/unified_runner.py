@@ -33,6 +33,8 @@ VIEW_SMOKE_TARGETS = {
     "p_state_uniform": ".lab_state_token.", "p_state_reason": ".lab_state_token.",
     "p_state_pool": ".lab_state_token.", "b25_route_dense": ".proj_image_feat.",
     "b25_route_fixed": ".proj_image_feat.", "b25_route_support": ".proj_image_feat.",
+    "autonomy_redesign_residual_joint": "lab_phase4.2.",
+    "autonomy_redesign_residual_isolated": "lab_phase4.2.",
     **dict.fromkeys(AUTONOMOUS_REGION, "lab_phase4.detail"),
     "autonomy_region_semantic": "lab_phase4.semantic",
 }
@@ -183,6 +185,7 @@ def read_protocol(path):
 def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", amp=False, steps=1,
                   require_point_update=False, mechanism=None, parameter_target=None):
     import torch
+    from .phase4_methods import LSS_METHODS, REDESIGN_BLUR_METHODS
     from .training_models import after_treatment_update, backward_treatment
 
     groups = [p for name, p in model.named_parameters() if p.requires_grad and (
@@ -193,6 +196,10 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
         groups.append(head)
     detail = (model.lab_phase4["point_detail"].mlp[-1].weight
               if mechanism in {"ptv3_b33_absolute", "ptv3_b33_relative"} else None)
+    if mechanism in LSS_METHODS:
+        detail = model.lab_phase4["local_structure"].net[-1].weight
+    if mechanism in REDESIGN_BLUR_METHODS:
+        detail = model.lab_token_residual.project[-1].weight
     predictor = model.lab_pmm[-1].weight if mechanism in AUTONOMOUS_PMM else None
     tracked = detail if detail is not None else predictor
     tracked_before = tracked.detach().clone() if tracked is not None else None
@@ -213,7 +220,8 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
     if mechanism:
         train_input = dict(train_input, lab_mechanism_stats=True,
                            lab_boundary_gradient_probe=mechanism == "ptv3_b34_boundary",
-                           lab_pmm_gradient_probe=mechanism == "autonomy_c_pmm")
+                           lab_pmm_gradient_probe=mechanism == "autonomy_c_pmm",
+                           lab_validate_appearance=mechanism in REDESIGN_BLUR_METHODS)
     for _ in range(steps):
         optimizer.zero_grad(set_to_none=True)
         with torch.autocast(device, enabled=amp):
@@ -239,6 +247,13 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
                 if not 0 < norm < float("inf"):
                     raise RuntimeError("PMM loss did not send a finite nonzero gradient to point features")
                 mechanism_evidence["pmm_point_feature_gradient_l2"] = norm
+        if mechanism == "redesign_blur_consistency":
+            auxiliary, maps = result["lab_appearance_graph"]
+            gradient, = torch.autograd.grad(auxiliary, maps, retain_graph=True)
+            norm = gradient.float().norm().item()
+            if not 0 < norm < float("inf"):
+                raise RuntimeError("Appearance smoke needs nonidentical supported clean/blurred tokens")
+            mechanism_evidence["appearance_token_gradient_l2"] = norm
         if "lab_mechanism_stats" in result:
             mechanism_evidence.update({k: float(v) for k, v in result["lab_mechanism_stats"].items()})
         backward_treatment(model, result, scaler)
@@ -605,7 +620,9 @@ def check_paired_view_predictions(model, cases, *, amp, proposal):
 
 
 def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=None, *, frame_index=0,
-                        neighbor_steps=0, work_dir=None):
+                        neighbor_steps=0, work_dir=None, verify_resume=False):
+    from .phase4_methods import REDESIGN_BLUR_METHODS, REDESIGN_POOL_METHODS
+
     if gpu not in {"0", "1"}:
         raise ValueError("Only physical GPU 0 or 1 is permitted")
     protocol = read_smoke_protocol(protocol_file, method, named_condition)
@@ -743,8 +760,12 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         if view_matrix and not amp:
             raise RuntimeError("View qualification requires AMP enabled in the DITR config")
         scaler = torch.amp.GradScaler("cuda") if amp else None
-        mechanism = method if method in (*PURE_DETAIL_METHODS, *AUTONOMOUS_PMM, *AUTONOMOUS_REGION) else None
-        resumable = view_matrix or fresh_point or read_json(protocol_file).get("schema") == "phase4_suite_v1"
+        mechanism = method if method in (*PURE_DETAIL_METHODS, *AUTONOMOUS_PMM, *AUTONOMOUS_REGION,
+                                         *REDESIGN_BLUR_METHODS) else None
+        resumable = (verify_resume or view_matrix or fresh_point
+                     or method in (*REDESIGN_BLUR_METHODS, *REDESIGN_POOL_METHODS)
+                     or read_json(protocol_file).get("schema") == "phase4_suite_v1")
+        update_point = resumable and model.seg_head.weight.requires_grad
         if resumable:
             # Two verified optimizer steps in a small schedule with space to resume.
             cfg.scheduler.total_steps = 8
@@ -754,7 +775,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
                 raise RuntimeError("Fresh point smoke retained image encoder parameters")
         result = verify_update(model, batch, optimizer, scaler=scaler, device="cuda", amp=amp,
                                steps=3 if method in PAST_IMAGE_METHODS else 1,
-                               require_point_update=resumable, mechanism=mechanism,
+                               require_point_update=update_point, mechanism=mechanism,
                                parameter_target=VIEW_SMOKE_TARGETS.get(method))
         if method in AUTONOMOUS_REGION[2:]:
             measured = result.get("mechanism", {})
@@ -817,7 +838,8 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         if resumable:
             reloaded.train()
             verify_update(reloaded, batch, optimizer, scaler=scaler, device="cuda", amp=amp,
-                          require_point_update=True, mechanism=mechanism if method in PURE_DETAIL_METHODS else None)
+                          require_point_update=update_point,
+                          mechanism=mechanism if method in (*PURE_DETAIL_METHODS, *REDESIGN_BLUR_METHODS) else None)
             scheduler.step()
             result.update(resume_cursor=list(cursor), resumed_optimizer_update=True)
         if fresh_point:
@@ -849,7 +871,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
                 result["pmm_inference"] = {"withheld_rgb_invariant": True, "teacher_calls": 0}
         return dict(result, status="real_ditr_smoke_ok", method=method, upstream=upstream,
                     points=len(labels), labeled_points=int(valid.sum()), labeled_point_accuracy=correct,
-                    amp=amp, strict_reload=True, physical_gpu=gpu,
+                    amp=amp, strict_reload=True, physical_gpu=gpu, cuda_device=torch.cuda.get_device_name(0),
                     peak_allocated_bytes=torch.cuda.max_memory_allocated(),
                     peak_reserved_bytes=torch.cuda.max_memory_reserved())
 

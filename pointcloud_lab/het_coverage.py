@@ -10,7 +10,8 @@ from PIL import Image
 
 from . import semanticstf
 from .common import fresh_dir, git_state, load_infos, read_json, resolve_raw, select_infos, timestamp, write_json
-from .eval_conditions import COMPETITIVE_DARK, COMPETITIVE_SHIFT_X, HET_CONDITIONS as CONDITIONS, HET_EXTRA_CONDITIONS, MISSING, RING, UNIMODAL_DARK_CONDITIONS
+from .eval_conditions import (COMPETITIVE_DARK, COMPETITIVE_SHIFT_X, HET_CONDITIONS as CONDITIONS,
+                              HET_EXTRA_CONDITIONS, MISSING, REDESIGN_BLUR, RING, UNIMODAL_DARK_CONDITIONS)
 from .geometry import group_masks, project
 from .metrics import CLASS_NAMES, LEARNING_MAP, LABEL_MAPPING_VERSION, confusion, scores
 from .sensor_profile import NUSCENES, SEMANTICSTF
@@ -21,7 +22,7 @@ STF_CLASSES = semanticstf.NATIVE_CLASSES
 
 
 def selected_views(names, condition, token, epoch=None):
-    if condition in {"clean", COMPETITIVE_DARK, *COMPETITIVE_SHIFT_X}:
+    if condition in {"clean", COMPETITIVE_DARK, REDESIGN_BLUR, *COMPETITIVE_SHIFT_X}:
         return tuple(names)
     if condition == "random_one":
         return (random.Random(f"{SEED}:{epoch}:{token}").choice(sorted(names)),) if names else ()
@@ -263,7 +264,8 @@ class PropagationEvaluation:
 
 
 def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=False, prediction_dir=None,
-                   pre_propagation=False, instance_strata=False, point_reference=False, visual_propagation=False):
+                   pre_propagation=False, instance_strata=False, point_reference=False, visual_propagation=False,
+                   scene_protocol=None):
     from .calibration import original_point_scores
 
     conditions = (*CONDITIONS, *HET_EXTRA_CONDITIONS) if condition == "point_only" else (condition,)
@@ -272,6 +274,13 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
     transitions = defaultdict(lambda: np.zeros((8, len(CLASS_NAMES))))
     visual_audit = PropagationEvaluation(CLASS_NAMES) if visual_propagation else None
     rows = select_infos(load_infos(paths["info"]), tokens=tokens)
+    scenes = None
+    if scene_protocol is not None:
+        from .metrics import confusion
+        from .scene_metrics import SceneConfusions
+
+        scenes = SceneConfusions(paths, {str(row["lidar_token"]): row for row in rows},
+                                 len(rows) == 6019, scene_protocol)
     boxes, missing_instances = None, False
     if instance_strata:
         from .instance_audit import assign_boxes, instance_annotations, lidar_world_coordinates
@@ -293,6 +302,8 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
         if not np.array_equal(labels, target):
             raise ValueError(f"{token}: TTA labels differ from the original label order or mapping")
         pred = probabilities.argmax(-1).cpu().numpy()
+        if scenes is not None:
+            scenes.add(token, xyz, labels, slice(None), target, confusion(pred, target))
         if prediction_dir is not None:
             np.save(prediction_dir / f"{token}_pred.npy", pred.astype(np.uint8), allow_pickle=False)
         references = (propagation_masks(xyz, cameras, names, visible, target, extra[0])
@@ -352,6 +363,8 @@ def stream_nuscenes(tester, paths, tokens, condition, *, propagation_strata=Fals
                            cr_rec_pct=100 * sum(row["recovered"]) / count if count else None)
         result["point_head_comparison" if point_reference else "pre_post_propagation"] = {
             "classes": list(CLASS_NAMES), "reference": reference, "groups": groups}
+    if scenes is not None:
+        result["scene_evidence_payload"] = scenes.result()
     return result
 
 
@@ -364,6 +377,8 @@ def condition_description(condition):
         result["post_transform_pixel_shift_x"] = COMPETITIVE_SHIFT_X[condition]
     if condition == COMPETITIVE_DARK:
         result["rgb_degradation"] = "center darkening in every camera"
+    if condition == REDESIGN_BLUR:
+        result["rgb_degradation"] = "model-space central Gaussian, 31 pixels, sigma 8"
     if condition == "point_only":
         result["reference_conditions"] = [*CONDITIONS, *HET_EXTRA_CONDITIONS]
     return result

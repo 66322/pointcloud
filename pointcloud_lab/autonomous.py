@@ -11,7 +11,8 @@ from torch.nn import functional as F
 from .camera_layout import projected_batch, projected_feature_maps, require_finite_visual
 from .common import git_state
 from .phase4_methods import (AUTONOMOUS_B, AUTONOMOUS_LITE, AUTONOMOUS_PMM, AUTONOMOUS_POINT,
-                             AUTONOMOUS_PROPAGATION, AUTONOMOUS_QUERY, AUTONOMOUS_REGION, AUTONOMOUS_SHARED)
+                             AUTONOMOUS_PROPAGATION, AUTONOMOUS_QUERY, AUTONOMOUS_REGION, AUTONOMOUS_SHARED,
+                             REDESIGN_FUSION_METHODS)
 from .phase4_multimodal import masked_ce, model_result, partial_camera_data, validate_fusion_layers
 from .point_lineage import C0_METHODS
 from .proposal_model import point_only_unpool
@@ -431,6 +432,16 @@ def install_autonomous(model, api, method, resources, *, reloading, generator):
                 propagation_counts(direct.sum(), (support & ~direct).sum())
             visible = support
         targets = data.get("segment") if self.training else None
+        if method in REDESIGN_FUSION_METHODS:
+            from .redesign import residual_logits
+
+            logits = residual_logits(self.lab_phase4, point.feat, visual, base, visible,
+                                     isolated=method == REDESIGN_FUSION_METHODS[1])
+            if targets is not None:
+                result = model_result(self, base, data, .5 * masked_ce(logits, targets.reshape(-1), visible))
+                result["seg_logits"] = logits
+                return attach_evidence(result)
+            return attach_evidence(model_result(self, logits, data))
         if method in AUTONOMOUS_REGION:
             mode = method.removeprefix("autonomy_region_").removesuffix("_aux")
             delta, visual_logits = self.lab_phase4(point.feat, visual, detail, data["coord"],
