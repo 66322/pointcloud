@@ -1,0 +1,66 @@
+{
+  "schema": "phase4_suite_v1",
+  "id": "redesign_202612",
+  "seed": 20261101,
+  "gpus": [0, 1],
+  "max_jobs_per_gpu": 1,
+  "shared_cpu_budget": true,
+  "requires_review_grant": true,
+  "validation_frames": 6019,
+  "qualify_at_dispatch": true,
+  "stages": [
+    {
+      "id": "REDESIGN-M0-PLACEBO",
+      "task": "diagnostics", "tier": "diagnostics", "deps": [], "requires": []
+    },
+    {
+      "id": "REDESIGN-F0-ISOLATED",
+      "task": "het_training", "matrix": "mechanisms", "tier": "train_2ep",
+      "config": "configs/training/phase5_view_training.json", "deps": [],
+      "epochs": 6, "protocol_id": "redesign_ditr_6ep", "training_condition": "random_one",
+      "single_augmentation": true, "scene_confusions": true, "propagation_strata": true,
+      "tests": ["clean", "only_front", "none"],
+      "pairs": {"valid_isolated": "valid_both"}
+    },
+    {
+      "id": "REDESIGN-M1-APPEARANCE",
+      "task": "het_training", "matrix": "mechanisms", "tier": "train_2ep",
+      "config": "configs/training/phase5_view_training.json", "deps": [],
+      "epochs": 6, "protocol_id": "redesign_ditr_6ep", "training_condition": null,
+      "single_augmentation": true, "scene_confusions": true, "propagation_strata": true,
+      "tests": ["clean", "redesign_blur", "only_front", "clean_shift_p4"],
+      "scene_followup": {
+        "condition": "clean_shift_p4",
+        "candidate": "redesign_blur_consistency", "control": "redesign_blur_exposed",
+        "minimum_delta_pp": {"clean": -0.5, "redesign_blur": 0.3}
+      },
+      "pairs": {"redesign_blur_exposed": "redesign_blur_clean", "redesign_blur_consistency": "redesign_blur_exposed"}
+    },
+    {
+      "id": "REDESIGN-D1-VOTES",
+      "task": "het_training", "matrix": "mechanisms", "tier": "train_2ep",
+      "config": "configs/training/phase5_view_training.json", "deps": [],
+      "epochs": 10, "protocol_id": "redesign_ditr_10ep", "training_condition": null,
+      "single_augmentation": true, "scene_confusions": true, "propagation_strata": true,
+      "tests": ["clean", "only_front", "none"],
+      "pairs": {"redesign_patch_votes": "redesign_point_votes"}
+    },
+    {
+      "id": "REDESIGN-P1-LOCAL-STRUCTURE",
+      "task": "het_training", "matrix": "mechanisms", "tier": "train_2ep",
+      "config": "configs/training/phase5_autonomous_training.json", "deps": [],
+      "epochs": 10, "protocol_id": "redesign_point_10ep", "training_condition": null,
+      "single_augmentation": true, "scene_confusions": true, "propagation_strata": true, "instance_strata": true,
+      "pairs": {"ptv3_redesign_pointwise": "b9_fresh_lidar", "ptv3_redesign_lss": "ptv3_redesign_pointwise"}
+    },
+    {
+      "id": "REDESIGN-F2-RESIDUAL",
+      "task": "het_training", "matrix": "mechanisms", "tier": "train_2ep",
+      "config": "configs/training/phase5_autonomous_training.json", "deps": [],
+      "epochs": 10, "protocol_id": "redesign_autonomy_10ep", "training_condition": "random_one",
+      "single_augmentation": true, "scene_confusions": true, "propagation_strata": true, "autonomous_profile": true,
+      "tests": ["clean", "only_front", "none"],
+      "pairs": {"autonomy_redesign_residual_isolated": "autonomy_redesign_residual_joint"}
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 """Admit one explicitly approved incremental suite after the registered Phase 4 review."""
 import argparse
-from collections import deque
+from collections import Counter, deque
 from contextlib import ExitStack, contextmanager
 import hashlib
 import json
@@ -64,7 +64,9 @@ def report_rows(jobs):
     fixed = ("kind", "method", "phase", "condition", "het_condition", "het_training", "het_model",
              "camera_count", "shift_x", "single_augmentation", "proposal", "train_job",
              "autonomous_profile", "propagation_strata", "instance_strata", "seed", "diagnostic")
-    return {j["id"]: dict({key: j.get(key) for key in fixed}, dependencies=sorted(j["dependencies"]))
+    return {j["id"]: dict({key: j.get(key) for key in fixed},
+                          **{key: j[key] for key in ("scene_confusions", "visual_placebo", "scene_gate") if key in j},
+                          dependencies=sorted(j["dependencies"]))
             for j in jobs}
 
 
@@ -189,6 +191,44 @@ def attach_controls(suite, jobs):
                 changed = True
 
 
+def bind_scene_followups(stage, jobs):
+    rule = stage["scene_followup"]
+    evaluations = [job for job in jobs if job["kind"] == "eval"]
+    cells = {(job["het_condition"], job["method"]): job for job in evaluations}
+    for job in evaluations:
+        if job["condition"] != rule["condition"]:
+            continue
+        comparisons = []
+        for condition, threshold in rule["minimum_delta_pp"].items():
+            paired = [cells[condition, method] for method in (rule["control"], rule["candidate"])]
+            if (condition == rule["condition"] or not math.isfinite(threshold)
+                    or not all(row.get("scene_confusions") for row in paired)):
+                raise ValueError("A scene follow-up requires distinct registered scene evidence")
+            reference, candidate = (row["id"] for row in paired)
+            comparisons.append({"reference": reference, "candidate": candidate, "minimum_delta_pp": threshold})
+            job["dependencies"] = list(dict.fromkeys((*job["dependencies"], reference, candidate)))
+        if not comparisons:
+            raise ValueError("The follow-up requires a paired metric threshold")
+        job["scene_gate"] = comparisons
+
+
+def check_scene_gate(job, by_id):
+    from .scene_metrics import SCENE_CONFUSIONS, paired_scene_summary
+
+    evidence = []
+    for rule in job.get("scene_gate", ()):
+        try:
+            paths = [Path(by_id[rule[key]]["output"]) / SCENE_CONFUSIONS for key in ("reference", "candidate")]
+            paired = paired_scene_summary(*(read_json(p) for p in paths))
+            if paired["scope"] != "full_registered_val":
+                raise ValueError("Full registered validation required")
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            return evidence, f"Conditional follow-up has no valid paired evidence: {error}"
+        evidence.append({**rule, "delta_miou_pp": paired["delta_miou_pp"], "ci95_pp": paired["ci95_pp"]})
+    passed = all(row["delta_miou_pp"] >= row["minimum_delta_pp"] for row in evidence)
+    return evidence, None if passed else "Conditional follow-up deferred by registered paired thresholds"
+
+
 def qualified(manifest, method, grant, protocol_sha=None):
     record = (manifest or {}).get(method, {})
     if (record.get("paths_sha256") != grant["paths_sha256"] or not record.get("summary")
@@ -278,24 +318,38 @@ def run_probe(out, job, frame, grant, lock_fds):
     return False
 
 
-def hold_unqualified(jobs, manifest, grant, out=None, lock_fds=()):
-    from .phase4_methods import EXTERNAL_METHODS
+def hold_unqualified(jobs, manifest, grant, out=None, lock_fds=(), *, qualify_at_dispatch=False):
+    from .phase4_methods import (EXTERNAL_METHODS, LSS_METHODS, REDESIGN_BLUR_METHODS, REDESIGN_FUSION_METHODS,
+                                 REDESIGN_POOL_METHODS)
 
+    staged = {}
     for job in jobs:
         method = job["method"]
         if job["kind"] != "train" or job["status"] != "pending":
             continue
         probes = grant.get("first_updates", {})
         required = (job["id"] in probes or method in EXTERNAL_METHODS
+                    or method in (*LSS_METHODS, *REDESIGN_BLUR_METHODS, *REDESIGN_FUSION_METHODS, *REDESIGN_POOL_METHODS)
                     or method.startswith(("p_", "b12_", "b13_", "b14_", "b23_", "b25_route_", "autonomy_region_")))
         if not required:
             continue
         protocol_sha = sha256(out / (job["phase"] + "_protocol.json")) if out and job.get("phase") else None
         if qualified(manifest, method, grant, protocol_sha):
             continue
+        if qualify_at_dispatch and job["id"] in probes:
+            staged[job["id"]] = probes[job["id"]]
+            continue
         if out is not None and job["id"] in probes and run_probe(out, job, probes[job["id"]], grant, lock_fds):
             continue
         job.update(status="blocked", error="Missing approved real GPU first-update evidence")
+    return staged
+
+
+def qualification_command(command, run, job, frame, grant):
+    if job["kind"] != "train" or frame != grant["first_updates"].get(job["id"]):
+        raise ValueError("Inline GPU qualification requires an approved training node and frame")
+    return [sys.executable, "-B", "-u", "-m", "pointcloud_lab.review_first_update",
+            str(run), job["id"], str(frame), grant["source"], grant["paths_sha256"], *command]
 
 
 def verify_stop(grant):
@@ -416,6 +470,18 @@ def release(grant, digest, out):
         return read_json(path)
 
 
+def queue_progress(out):
+    queue = campaign.optional_json(out / "queue.json")
+    if not queue:
+        return None
+    jobs = {job["id"]: job for job in queue["jobs"]}
+    return {"counts": dict(Counter(job["status"] for job in jobs.values())),
+            "ready": sum(job["status"] == "pending" and campaign.dependency_state(job, jobs) == "ready"
+                         for job in jobs.values()),
+            "running": {str(job.get("gpu")): job["id"] for job in jobs.values() if job["status"] == "running"},
+            "selection": campaign.optional_json(out / "selection.json")}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("prepare", "status", "watch", "resume", "release"))
@@ -430,7 +496,10 @@ def main():
     parser.add_argument("--qualify", action="append", default=[], metavar="TRAIN_JOB=FRAME",
                         help="Approve one DITR H800 first update for the exact training job")
     parser.add_argument("--poll-seconds", type=int, default=30)
+    parser.add_argument("--auto-release", action="store_true", help="Seal an exhausted increment and hand back locks")
     args = parser.parse_args()
+    if args.auto_release and args.action not in {"watch", "resume"}:
+        parser.error("Automatic release requires an executing watcher")
     grant_path = fixed_location(args.grant, PROJECT / "workspace/resources/research-plans")
     if args.action == "prepare":
         if args.selection:
@@ -464,6 +533,7 @@ def main():
         _, seq = locations()
         print(json.dumps({"sequence": read_json(seq / "sequence.json"),
                           "watcher": campaign.optional_json(wait_home / f"{out.name}.json"),
+                          "queue": queue_progress(out),
                           **{key: campaign.optional_json(out / f"{key}.json")
                              for key in ("status", "review_execution", "review_release")}}, indent=2))
         return
@@ -482,6 +552,8 @@ def main():
         campaign.atomic_json(watcher, dict(state, status="waiting"))
         try:
             watch(args, grant, out, grant_path, watcher, state)
+            if args.auto_release:
+                print(json.dumps(release(grant, args.authorize, out), indent=2), flush=True)
         except BaseException as error:
             campaign.atomic_json(watcher, dict(state, status="stopped", error=str(error), ended_at=timestamp()))
             raise

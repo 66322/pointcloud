@@ -231,6 +231,18 @@ def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20)
             item["failure_category"] = failure_reason(job.get("error"))
         if windows:
             item["training_tail_windows"] = windows
+        if "scene_gate_evidence" in job:
+            item["scene_gate_evidence"] = job["scene_gate_evidence"]
+        if job["kind"] == "train":
+            for name in ("status.json", "summary.json"):
+                path = run / "qualification" / key / name
+                if path.is_file():
+                    value, error = read_artifact(path, run)
+                    field = "qualification/" + name
+                    if error:
+                        item["omitted"][field] = error
+                    else:
+                        item["artifacts"][field] = value
         if not local:
             item["omitted"]["output"] = "nonlocal or reused output; review via formal export"
         else:
@@ -307,6 +319,10 @@ def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20)
         "note": "Lightweight server observation, not a formal full-run export. Review before publishing.",
     }
     (dest / "progress.json").write_text(encode(progress), encoding="utf-8")
+    if unchanged and (run / "scene_comparisons.json").is_file():
+        comparisons, error = read_artifact(run / "scene_comparisons.json", run)
+        if not error:
+            (dest / "scene_comparisons.json").write_text(encode(comparisons), encoding="utf-8")
     dest.rename(final)
     return final
 

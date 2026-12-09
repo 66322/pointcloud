@@ -429,7 +429,7 @@ def queue_summary(job, result):
 
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
                   managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None, lock_fds=(),
-                  pause_shared_errors=False, priority=None, selected_ids=None, gpus=("0", "1")):
+                  pause_shared_errors=False, priority=None, selected_ids=None, gpus=("0", "1"), scene_gate=None):
     command_builder = command_builder or job_command
     reporter = reporter or write_reports
     draining = drain_evals is not None
@@ -437,8 +437,11 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
         raise ValueError("Dispatch must select physical GPU 0 and/or 1")
     if draining and selected_ids is not None:
         raise ValueError("Review scope and maintenance draining are separate operations")
+    if scene_gate is None and any(job.get("scene_gate") for job in jobs):
+        raise ValueError("Conditional nodes require the admitted scene-evidence evaluator")
     paused = False
     by_id, active = {job["id"]: job for job in jobs}, {}
+    reviewed_scene = set()
     if any(job["status"] == "pending" and job.get("gpu_affinity") not in {*gpus, None}
            and (selected_ids is None or job["id"] in selected_ids) for job in jobs):
         raise ValueError("A selected pending task requires another physical GPU")
@@ -541,10 +544,20 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 del active[gpu]
                 save()
             for job in jobs:
-                if ((not draining or job["id"] in drain_evals)
-                        and (selected_ids is None or job["id"] in selected_ids) and job["status"] == "pending"
-                        and dependency_state(job, by_id) == "blocked"):
+                if (job["status"] != "pending" or draining and job["id"] not in drain_evals
+                        or selected_ids is not None and job["id"] not in selected_ids):
+                    continue
+                depend = dependency_state(job, by_id)
+                if depend == "blocked":
                     job.update(status="blocked", error="A required training/validation job failed")
+                    save()
+                elif (depend == "ready" and not paused and job.get("scene_gate")
+                      and job["id"] not in reviewed_scene):
+                    evidence, error = scene_gate(job, by_id)
+                    reviewed_scene.add(job["id"])
+                    job["scene_gate_evidence"] = evidence
+                    if error:
+                        job.update(status="blocked", error=error)
                     save()
             if draining and not active and all(by_id[key]["status"] in TERMINAL for key in drain_evals):
                 return "maintenance_paused"

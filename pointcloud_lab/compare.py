@@ -6,6 +6,31 @@ from .common import fresh_dir, read_json, timestamp, write_json
 from .scene_metrics import SCENE_CONFUSIONS, paired_scene_summary
 
 
+def suite_scene_comparisons(jobs):
+    """Read admitted direct controls from the queue and compare only matching scene evidence."""
+    cells = {(group, job["condition"], comparison["method"]): job
+             for job in jobs if job.get("scene_confusions")
+             for group, comparison in job.get("het_comparisons", {}).items()}
+    placebo = {job["visual_placebo"]: job for job in jobs if job.get("visual_placebo")}
+    requests = [(candidate, cells.get((group, condition, control)))
+                for (group, condition, method), candidate in cells.items()
+                if (control := candidate["het_comparisons"][group]["control"]) != method]
+    requests.extend((job, placebo.get("real")) for name, job in placebo.items() if name != "real")
+    reports = []
+    for candidate, reference in requests:
+        row = {"candidate": candidate["id"], "reference": reference["id"] if reference else None}
+        if not reference or any(job["status"] not in {"completed", "reused"} for job in (reference, candidate)):
+            reports.append(dict(row, status="unavailable"))
+            continue
+        try:
+            payloads = [read_json(Path(job["output"]) / SCENE_CONFUSIONS) for job in (reference, candidate)]
+            metrics = paired_scene_summary(*payloads)
+            reports.append(dict(row, status="paired", **metrics))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            reports.append(dict(row, status="invalid_evidence", error=str(error)))
+    return reports
+
+
 def compare(reference, candidate, out, *, scenes=False, permutations=0):
     reference, candidate = Path(reference), Path(candidate)
     for folder in (reference, candidate):

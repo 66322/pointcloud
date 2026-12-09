@@ -15,7 +15,7 @@ class ReviewHandoffTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        project = Path(tmp.name)
+        project = Path(tmp.name).resolve()
         picker = patch.object(handoff, "PROJECT", project)
         picker.start()
         self.addCleanup(picker.stop)

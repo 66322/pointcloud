@@ -14,6 +14,8 @@ R02 = ROOT / "configs/training/research_model_r02.json"
 R03 = ROOT / "configs/training/research_continuation_r03.json"
 R04 = ROOT / "configs/training/research_methods_r04.json"
 FOUNDATION = ROOT / "configs/training/phase4_b1_b25_suite.json"
+REDESIGN = ROOT / "configs/training/research_redesign_202612.json"
+REGION = ROOT / "configs/training/research_region_fusion.json"
 
 # Each entry retains its registered train parent and a small set of meaningful evaluations.
 A = {
@@ -38,6 +40,19 @@ C = {
     "EXP-R04-PIXEL-DETAIL": ((), ("clean", "only_front")),
     "EXP-R04-DECODER-ROUTE": ((), ("clean", "only_front")),
     "STAGE4-ARCH-CORE": ((), ("clean", "only_front")),
+}
+DECEMBER = {
+    "REDESIGN-M0-PLACEBO": ((), ("clean",)),
+    "REDESIGN-F0-ISOLATED": ((), ("clean", "only_front", "none")),
+    "REDESIGN-M1-APPEARANCE": ((), ("clean", "redesign_blur", "only_front", "clean_shift_p4")),
+    "REDESIGN-D1-VOTES": ((), ("clean", "only_front", "none")),
+    "REDESIGN-P1-LOCAL-STRUCTURE": ((), ("point_only",)),
+    "REDESIGN-F2-RESIDUAL": ((), ("clean", "only_front", "none")),
+    **A, **B, **C,
+    "EXP-R02-B34-PTV3": ((), ("point_only",)),
+    "EXP-R02-C36-PMM": ((), ("clean", "only_front", "none")),
+    "EXP-R02-HET-VISPROP": ((), ("only_front", "none")),
+    "CORE-REGION-FUSION": ((), ("clean", "only_front", "none")),
 }
 REUSE_REQUIRED = ("b9_fresh_lidar", "ptv3_b33_absolute", "ptv3_b33_relative", "p_asym", "p_center",
                   "p_offset", "autonomy_a_fresh", "autonomy_b_shared", "b1_grid_2x_linear",
@@ -69,19 +84,23 @@ def direct_control_dependencies(rows):
 
 
 def build(wave, output):
-    requested = {"a": A, "b": B, "c": C, "ab": {**A, **B}}[wave]
-    sources = (PHASE5, R02, FOUNDATION, R03, R04)
+    requested = {"a": A, "b": B, "c": C, "ab": {**A, **B}, "december": DECEMBER}[wave]
+    sources = (REDESIGN, PHASE5, R02, FOUNDATION, R03, R04, REGION)
     stages = [stage for file in sources for stage in read_json(file)["stages"]
               if stage["id"] in requested]
     if len(stages) != len(requested):
         raise ValueError("Registered core pool groups changed")
-    plan = dict(read_json(PHASE5), stages=stages, id=f"core_research_{wave}",
-                require_reused_training=REUSE_REQUIRED)
+    plan = dict(read_json(PHASE5), stages=stages, id=f"core_research_{wave}")
+    if wave == "december":
+        plan.update(requires_review_grant=True, qualify_at_dispatch=True, validation_frames=6019,
+                    hold_prior_revision=True)
+    else:
+        plan["require_reused_training"] = REUSE_REQUIRED
     groups = [stage["id"] for stage in stages]
     protocols, jobs, pending = expand(plan, ROOT, output, groups, allow_blocked=True)
     kept = set()
     for job in jobs:
-        if job["kind"] != "eval":
+        if job["kind"] != "eval" and not job.get("visual_placebo"):
             continue
         memberships = {group.split("/")[0] for group in job["groups"]}
         for group in memberships & requested.keys():
@@ -110,23 +129,27 @@ def build(wave, output):
         else:
             hours["low"] += .85
             hours["high"] += 1.2
-    if wave in {"a", "b", "ab"}:
+    if wave in {"a", "b", "ab", "december"}:
         plan["review_controls"] = direct_control_dependencies(rows)
-    plan["require_reused_job_ids"] = [j["id"] for j in rows
-                                     if j["kind"] == "train" and j["method"] == "control"
-                                     and "EXP-R02-C33-ANCHORUP" in j["groups"]]
+    plan["require_reused_job_ids"] = [j["id"] for j in rows if j["kind"] == "train" and (
+        (j["method"] == "control" and "EXP-R02-C33-ANCHORUP" in j["groups"])
+        or (wave == "december" and j["method"] in REUSE_REQUIRED
+            and not any(g.startswith("REDESIGN-") for g in j["groups"])))]
     selection = {"groups": groups, "job_ids": [j["id"] for j in rows], "counts": dict(Counter(j["kind"] for j in rows)),
                  "historical_required": [j["id"] for j in rows if j["kind"] == "train"
-                                         and (j["method"] in REUSE_REQUIRED
+                                         and (j["method"] in plan.get("require_reused_training", ())
                                               or j["id"] in plan["require_reused_job_ids"])],
                  "nominal_gpu_hours": {k: round(v, 1) for k, v in hours.items()}, "unexpanded": pending,
                  "direct_controls": plan.get("review_controls", {})}
+    if wave == "december":
+        selection["first_update_train_job_ids"] = [j["id"] for j in rows if j["kind"] == "train"
+                                                   and j["id"] not in selection["historical_required"]]
     return plan, selection, rows
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("wave", choices=("a", "b", "c", "ab"))
+    parser.add_argument("wave", choices=("a", "b", "c", "ab", "december"))
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--selection", type=Path)
     parser.add_argument("--paths", type=Path, help="Read-only check of the available local resource registration")

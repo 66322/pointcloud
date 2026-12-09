@@ -67,6 +67,13 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
             progressed = True
             if suite.get("shared_cpu_budget") and resources is not None:
                 missing = missing_het_inputs(stage_id, resources)
+                if not missing and stage.get("scene_confusions", stage_id == "REDESIGN-M0-PLACEBO"):
+                    from .common import resolve_raw
+
+                    samples = resources.get("nuscenes_samples") or resolve_raw(
+                        resources["data_root"], "v1.0-trainval/sample.json")
+                    if not Path(samples).is_file():
+                        missing.append("nuscenes_samples")
                 if missing:
                     pending[stage_id] = {"missing_inputs": missing}
                     continue
@@ -91,14 +98,20 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                     instance_strata=stage_id == "EXP-UNI-3" or stage.get("instance_strata", False),
                     single_augmentation=stage.get("single_augmentation", False),
                     autonomous_profile=stage.get("autonomous_profile", False),
+                    scene_confusions=stage.get("scene_confusions", False),
                 )
+                if stage.get("scene_followup"):
+                    from .review_handoff import bind_scene_followups
+
+                    bind_scene_followups(stage, batch)
                 jobs.extend(batch)
                 protocols.update(cohort)
                 terminal[stage_id] = ids
                 continue
             if stage.get("task") in {"diagnostics", "view_coverage"}:
                 selectable = stage_id in {"EXP-HET-D2", "EXP-HET-D2-CLEAN", "EXP-UNI-2-WEIGHTS",
-                                          "STAGE1-DIAG-04", "STAGE1-DIAG-05", diagnostic_campaign.VISUAL_STAGE}
+                                          "STAGE1-DIAG-04", "STAGE1-DIAG-05", diagnostic_campaign.VISUAL_STAGE,
+                                          "REDESIGN-M0-PLACEBO"}
                 if (method and not selectable) or any(dep in pending for dep in deps):
                     pending[stage_id] = "独立诊断或前置依赖不可用"
                     continue
@@ -311,6 +324,10 @@ def het_variants(stage, method, paths, *, spec=None):
             if not source.is_file():
                 missing.update({name: "需要真实 nuScenes sample.json" for name in chosen if name in TEMPORAL_METHODS})
         tests = tuple(stage.get("tests", HET_CONDITIONS))
+        if (followup := stage.get("scene_followup")) and not {
+            followup["candidate"], followup["control"]
+        } <= set(chosen) - missing.keys():
+            tests = tuple(condition for condition in tests if condition != followup["condition"])
         if "stf_val" in tests and paths is not None:
             stf_root = paths.get("semanticstf_root")
             if stf_root:
@@ -353,7 +370,7 @@ def het_variants(stage, method, paths, *, spec=None):
 
 
 def het_training_jobs(stage, spec, output, variants, index, *, propagation_strata=False, instance_strata=False,
-                      single_augmentation=False, autonomous_profile=False):
+                      single_augmentation=False, autonomous_profile=False, scene_confusions=False):
     from .training_protocol import validate_protocol
 
     if spec["seed"] != 20261101 or spec["methods"] != ["control", "b9_lidar_only"]:
@@ -405,6 +422,8 @@ def het_training_jobs(stage, spec, output, variants, index, *, propagation_strat
                 registered["propagation_strata"] = True
             if instance_strata and name != "stf_val":
                 registered["instance_strata"] = True
+            if scene_confusions and name != "stf_val":
+                registered["scene_confusions"] = True
             registered["het_comparisons"][stage] = {"method": arm, "control": control, "training_condition": condition}
             ids.append(registered["id"])
     return jobs, protocols, ids
@@ -430,6 +449,8 @@ def command(job, output, by_id, frames):
             args.append("--propagation-strata")
         if job.get("instance_strata"):
             args.append("--instance-strata")
+        if job.get("scene_confusions"):
+            args.append("--scene-confusions")
         if job.get("archive_paired_predictions"):
             args.append("--archive-paired-predictions")
         if job.get("single_augmentation"):
@@ -596,6 +617,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
     new, previous = [snapshot.get("source_git", {}) for snapshot in snapshots]
     same_commit = new.get("sha") and new == previous and not new.get("dirty")
     same_runtime = same_commit or same_runtime_snapshot(output, prior)
+    hold_prior_revision = (campaign.optional_json(output / "plan.json") or {}).get("hold_prior_revision", False)
     external_tokens = campaign.optional_json(output / "stf_tokens.json")
     legacy = {"control", "mean", "bilinear", "camera_dropout", "whole_camera_dropout", "gate", "center_select",
               "local_attention", "camera_dropout_half", "uniform_camera_dropout"}
@@ -622,7 +644,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
         protocol = read_json(output / (train["phase"] + "_protocol.json"))
         desired = [job for job in jobs if job.get("train_job") == train["id"]]
         cleaned_candidate = None
-        cleaned_different_revision = None
+        different_revision = None
         for candidate in prior_jobs:
             if (candidate["kind"], candidate["method"]) != ("train", method):
                 continue
@@ -639,8 +661,8 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             cleaned = (not weight and ("model/model_last.pth" in cleanup_receipts(source) or
                        (relative and relative.as_posix() in prior_removed)))
             if not compatible:
-                if cleaned:
-                    cleaned_different_revision = source
+                if cleaned or hold_prior_revision:
+                    different_revision = source
                 continue
             comparable = {}
             for eval_job in desired:
@@ -711,9 +733,9 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                     reused.append(eval_job["id"])
                 else:
                     eval_job.update(status="blocked", error="Completed training weights were cleaned; new inference needs a retained compatible checkpoint")
-        elif train["status"] == "pending" and cleaned_different_revision and allow_cleaned_missing:
-            train.update(status="blocked", historical_receipt=str(cleaned_different_revision),
-                         error="Matching historical protocol completed and weights were cleaned. Source revision differs; check before a deliberate rerun.")
+        elif train["status"] == "pending" and different_revision and allow_cleaned_missing:
+            train.update(status="blocked", historical_receipt=str(different_revision),
+                         error="Matching historical protocol completed on another source revision; verify compatibility before a deliberate rerun.")
     return reused
 
 
@@ -721,7 +743,7 @@ def reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens):
     from .het_coverage import condition_description as het_description
 
     reused = []
-    fields = ("het_condition", "pool_intervention", "sparse_unpooling", "single_augmentation")
+    fields = ("het_condition", "pool_intervention", "sparse_unpooling", "single_augmentation", "visual_placebo")
     candidates = {tuple(job.get(field) for field in fields): job for job in prior_jobs
                   if job.get("diagnostic") == "het_eval"}
     for job in jobs:
@@ -743,6 +765,8 @@ def reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens):
                 or prov.get("single_augmentation") is not bool(job.get("single_augmentation"))
                 or prov.get("visual_pool_intervention") != job.get("pool_intervention")
                 or prov.get("sparse_unpooling") != job.get("sparse_unpooling")
+                or prov.get("visual_placebo") != job.get("visual_placebo")
+                or (job.get("scene_confusions") and not (source / "scene_confusions.json").is_file())
                 or prov.get("training_experiment") is not None
                 or prov.get("injection_stages") != "all"
                 or metrics.get("frames") != len(tokens)
@@ -838,6 +862,8 @@ def continuation_priority(job):
         return 0
     if job.get("diagnostic") == "first_update":
         return 1
+    if job["id"].startswith("REDESIGN-"):
+        return 2
     if job["id"].startswith("EXP-L2__") and job["method"] in {"control", "p_reject", "p_prior", "p_imgdepth"}:
         return 2
     return 3
@@ -1151,7 +1177,15 @@ def run(args, suite):
                         review_handoff.attach_controls(suite, jobs)
                         qualification_file = paths.get("review_gpu_qualifications")
                         qualification = campaign.optional_json(Path(qualification_file)) if qualification_file else {}
-                        review_handoff.hold_unqualified(jobs, qualification, grant, output, lock_fds)
+                        staged = review_handoff.hold_unqualified(
+                            jobs, qualification, grant, output, lock_fds,
+                            qualify_at_dispatch=suite.get("qualify_at_dispatch", False))
+                        if staged:
+                            def builder(job, run, by_id, frames):
+                                args = command(job, run, by_id, frames)
+                                if job["id"] in staged:
+                                    return review_handoff.qualification_command(args, run, job, staged[job["id"]], grant)
+                                return args
                         review_handoff.attach_controls(suite, jobs)
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                     campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
@@ -1167,6 +1201,8 @@ def run(args, suite):
                     state = campaign.execute_queue(output, jobs, len(tokens), command_builder=builder, reporter=report,
                                                    managed_resources=True, shared_cpu=shared_cpu, gpus=gpus,
                                                    selected_ids=selected_ids,
+                                                   **({"scene_gate": review_handoff.check_scene_gate} if grant and
+                                                       any(job.get("scene_gate") for job in jobs) else {}),
                                                    **({"pause_shared_errors": True, "priority": (
                                                        (lambda job: ranks.get(job["id"], len(ranks)))
                                                        if ranks is not None else continuation_priority)}
@@ -1177,6 +1213,11 @@ def run(args, suite):
                         receipt.update(status=state, job_status_counts=dict(Counter(job["status"] for job in jobs)))
                 active_attempt = False
                 if state in {"completed", "completed_with_failures"}:
+                    if any(job.get("scene_confusions") and job["id"].startswith("REDESIGN-") for job in jobs):
+                        from .compare import suite_scene_comparisons
+
+                        campaign.atomic_json(output / "scene_comparisons.json",
+                                             {"comparisons": suite_scene_comparisons(jobs)})
                     try:
                         result = finalize_queue(output, jobs, SERVER_RUNS,
                                                 **({"evidence_only": True} if continuous else {}))

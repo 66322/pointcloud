@@ -107,8 +107,9 @@ assert sum(j.get("error", "").startswith("Unqualified frozen visual path") for j
 
     def test_released_terminal_window_is_never_replayed(self):
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "continuous_r01"
-            frozen = Path(tmp) / dispatch_priority.RUN_ID
+            project = Path(tmp).resolve()
+            out = project / "continuous_r01"
+            frozen = project / dispatch_priority.RUN_ID
             out.mkdir()
             frozen.mkdir()
             window, _ = continuous_campaign.stage_runs(out)
