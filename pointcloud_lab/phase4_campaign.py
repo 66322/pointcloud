@@ -617,11 +617,15 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
     old = campaign.optional_json(prior / "queue.json")
     old_paths = campaign.optional_json(prior / "paths.json")
     provenance_fields = {"data_root", "info", "config", "weight"}
-    if (not old or not old_paths or old_paths.get("expected_upstream_commit") != paths.get("expected_upstream_commit")
-            or any(not old_paths.get(key) or not paths.get(key)
-                   or Path(old_paths[key]).resolve() != Path(paths[key]).resolve() for key in provenance_fields)):
+    if not old or not old_paths or old_paths.get("expected_upstream_commit") != paths.get("expected_upstream_commit"):
         return []
     upstream_relocated = old_paths.get("ditr_root") != paths.get("ditr_root")
+    if upstream_relocated:
+        if any(not old_paths.get(key) or not paths.get(key)
+               or Path(old_paths[key]).resolve() != Path(paths[key]).resolve() for key in provenance_fields):
+            return []
+    elif any(old_paths.get(key) != paths.get(key) for key in provenance_fields):
+        return []
     same_tokens = campaign.optional_json(prior / "tokens.json") == tokens
     snapshots = [campaign.optional_json(p / "code/snapshot.json") or {} for p in (output, prior)]
     new, previous = [snapshot.get("source_git", {}) for snapshot in snapshots]

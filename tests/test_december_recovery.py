@@ -1,10 +1,42 @@
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from pointcloud_lab import core_pool, phase4_campaign, review_handoff
+from pointcloud_lab.common import write_json
 
 
 class DecemberRecoveryTests(unittest.TestCase):
+    def test_relocated_upstream_requires_recorded_cleanliness_at_the_same_pin(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            old, new = root / "old", root / "new"
+            for run in (old, new):
+                (run / "code").mkdir(parents=True)
+                write_json(run / "code/snapshot.json", {"source_git": {"sha": "same-runtime", "dirty": ""}})
+            source = old / "trained"
+            (source / "model").mkdir(parents=True)
+            (source / "model/model_last.pth").touch()
+            pin = "f" * 40
+            paths = {key: str(root / key) for key in ("info", "data_root", "config", "weight")}
+            paths.update(expected_upstream_commit=pin, ditr_root=str(root / "new-ditr"))
+            write_json(old / "paths.json", dict(paths, ditr_root=str(root / "old-ditr")))
+            write_json(old / "tokens.json", ["val"])
+            write_json(old / "queue.json", {"jobs": [{"id": "past", "kind": "train", "method": "control",
+                                                       "status": "completed", "output": str(source)}]})
+            protocol = {"id": "screen", "epochs": 2, "batch_size": 6, "seed": 20261101, "methods": ["control"]}
+            write_json(new / "screen_protocol.json", protocol)
+            write_json(source / "experiment.json", {"method": "control", "protocol": protocol})
+            write_json(source / "summary.json", {"optimizer_updates": 4})
+            write_json(source / "status.json", {"status": "completed"})
+            train = {"id": "next", "kind": "train", "method": "control", "status": "pending",
+                     "phase": "screen", "proposal": False}
+            write_json(source / "provenance.json", {"upstream_git": {"sha": pin, "dirty": True}})
+            self.assertEqual(phase4_campaign.reuse_prior(new, old, [train], paths, ["val"]), [])
+            write_json(source / "provenance.json", {"upstream_git": {"sha": pin, "dirty": ""}})
+            self.assertEqual(phase4_campaign.reuse_prior(new, old, [train], paths, ["val"]), ["next"])
+
     def test_selects_terminal_failures_and_controls_from_the_previous_whitelist(self):
         output = core_pool.ROOT / "runs/static-preview"
         plan, selection, rows = core_pool.build("december", output)
