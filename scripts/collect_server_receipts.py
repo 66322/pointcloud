@@ -16,7 +16,7 @@ TERMINAL = {"completed", "reused", "failed", "blocked"}
 ALLOWED = {
     "summary.json", "status.json", "runtime.json", "loader.json",
     "loader_resume.json", "point_source.json", "first_step.json", "first_step_trace.json", "first_update_audit.json", "coverage.json",
-    "confusions.json", "per_class.csv", "coverage_curve.csv",
+    "confusions.json", "scene_confusions.json", "per_class.csv", "coverage_curve.csv",
     "fit.json", "evaluation.json", "memory_protocol.json", "model_audit.json",
     "experiment.json", "protocol.json", "provenance.json",
 }
@@ -275,6 +275,13 @@ def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20)
                 storage["net_since_previous_valid"] = disk_delta(prior, storage)
                 break
     unchanged = qpath.read_bytes() == initial
+    marker = None
+    marker_file = run / "resources/maintenance.json"
+    if inside_regular(marker_file, run):
+        candidate, _ = read_artifact(marker_file, run)
+        if isinstance(candidate, dict):
+            marker = {key: candidate.get(key) for key in ("id", "status", "queue_sha256", "released_at")}
+            marker["queue_sha_matches"] = candidate.get("queue_sha256") == hashlib.sha256(initial).hexdigest()
     if storage is not None and not unchanged:
         storage.update(eligible_for_delta=False, net_since_previous_valid=None)
     progress = {
@@ -289,6 +296,7 @@ def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20)
         "terminal_evidence": evidence, "new_or_changed_terminal_receipts": new,
         "source_snapshot": snapshot, "source_snapshot_missing_reason": snapshot_error,
         "queue_unchanged_during_read": unchanged,
+        **({"maintenance": marker} if marker and unchanged else {}),
         "frozen_selection": {k: selection.get(k) for k in ("groups", "method", "pending")}
         if isinstance(selection, dict) else None,
         "recorded_reuse": reuse.get("jobs") if isinstance(reuse, dict) else None,

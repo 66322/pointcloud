@@ -5,6 +5,7 @@ so `train.py` and `evaluate.py` (`load_full_state(..., strict=True)`) save and r
 all trainable parameters identically.
 """
 from types import MethodType
+from time import perf_counter
 
 import torch
 from torch import nn
@@ -17,11 +18,27 @@ from .extensions_b23_b25 import LongTailSmallObjectLoss, semantic_boundary
 from .phase4_multimodal import METHODS as MULTIMODAL, install_multimodal, model_result
 from .phase4_sampling import OCCLUSION, REJECTION, SEARCH, VIEWS, CorrespondenceAssignment
 from .sampling import assign_sampled, point_validity
-from .validity import install_isolated_injection
+from .validity import VISUAL_ROUTE_METHODS, install_isolated_injection
 from .image_branch import install_backbone_image_treatment
 
 from .phase4_methods import (AUTONOMOUS_METHODS, BACKBONE_METHODS, BLOCKED_METHODS, HISTORY_METHODS, POINT_PROBE_METHODS, PTV3_CONFIG_METHODS,
                              SMALL_UPSAMPLING_METHODS, PROPAGATION_METHODS, UNIMODAL_METHODS, VISUAL_POOL_METHODS)
+
+
+def record_recovery(encoder, maps, transform):
+    audit = getattr(encoder, "lab_recovery_audit", None)
+    if audit is None or torch.is_grad_enabled() or len(audit) >= 5:
+        return transform()
+    if maps.is_cuda:
+        torch.cuda.synchronize(maps.device)
+    started = perf_counter()
+    output = transform()
+    if maps.is_cuda:
+        torch.cuda.synchronize(maps.device)
+    audit.append({"input_hw": list(maps.shape[-2:]), "output_hw": list(output.shape[-2:]),
+                  "recovery_ms": 1000 * (perf_counter() - started),
+                  "process_peak_allocated_bytes": torch.cuda.max_memory_allocated(maps.device) if maps.is_cuda else None})
+    return output
 
 
 def _wrap_get_image_feat(image_module, transform_fn, scale=1):
@@ -34,11 +51,28 @@ def _wrap_get_image_feat(image_module, transform_fn, scale=1):
         if patch % scale:
             raise ValueError(f'Patch size {patch} is not divisible by scale {scale}')
         rgb = data["image"].flatten(0, 1) if "image" in data else None
-        out = transform_fn(maps.flatten(0, 1), rgb).reshape(b, v, c, h * scale, w * scale)
+        out = record_recovery(encoder, maps, lambda: transform_fn(maps.flatten(0, 1), rgb))
+        out = out.reshape(b, v, c, h * scale, w * scale)
         new_patch = patch // scale
         return out, aux, new_patch
 
     image_module.get_image_feat = wrapped_get
+
+
+def audit_original_visual_grid(encoder, extract):
+    """Record the untreated grid using the same shape fields as the recovery arms."""
+    encoder.lab_recovery_audit = []
+
+    def original(encoder, data):
+        maps, auxiliary, patch = extract(encoder, data)
+        if not torch.is_grad_enabled() and len(encoder.lab_recovery_audit) < 5:
+            hw = list(maps.shape[-2:])
+            encoder.lab_recovery_audit.append({"input_hw": hw, "output_hw": hw, "recovery_ms": 0.,
+                                               "process_peak_allocated_bytes": torch.cuda.max_memory_allocated(maps.device)
+                                               if maps.is_cuda else None})
+        return maps, auxiliary, patch
+
+    return original
 
 
 def install_phase4_treatment(model, image_module, method, protocol, policy, resources=None, reloading=False,
@@ -97,8 +131,19 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
             data, maps, patch, missing, mode="bilinear")
         return policy
     if method == "b1_grid_2x_linear":
+        backbone.img_enc.lab_recovery_audit = []
         _wrap_get_image_feat(image_module, lambda m, _rgb: F.interpolate(
             m, scale_factor=2, mode="bilinear", align_corners=False), scale=2)
+        return policy
+    if method == "b1_anchorup_l14_official":
+        from .anchorup import anchorup_grid, load_anchorup
+        from .training_models import frozen_train
+
+        upsampler = load_anchorup(resources or {}, initialize=not reloading)
+        upsampler.train = MethodType(frozen_train, upsampler)
+        model.add_module("lab_phase4", upsampler)
+        backbone.img_enc.lab_recovery_audit = []
+        _wrap_get_image_feat(image_module, lambda maps, rgb: anchorup_grid(upsampler, maps, rgb), scale=2)
         return policy
     if method == "b1_diveup_l14_official":
         from .official_upsamplers import diveup_grid, load_diveup
@@ -186,13 +231,30 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
         return policy
 
     # --- B3: Frequency Enhancement ---
-    if method in {"b3_freqfusion_pair_control", "b3_official_freqfusion"}:
-        from .image_branch import PyramidalImageFusion, load_freqfusion
+    if method in {"b3_freqfusion_pair_control", "b3_official_freqfusion", "b3_freqfusion_projection_guard"}:
+        from .image_branch import PyramidalImageFusion, depth_boundary_gate, load_freqfusion
 
-        layers = load_freqfusion(resources or {}) if method == "b3_official_freqfusion" else (None, False)
+        layers = (None, False) if method == "b3_freqfusion_pair_control" else load_freqfusion(resources or {})
         mod = PyramidalImageFusion(img_c, *layers)
         model.add_module("lab_phase4", mod)
-        _wrap_get_image_feat(image_module, mod, scale=2)
+        backbone.img_enc.lab_recovery_audit = []
+        if method == "b3_freqfusion_projection_guard":
+            original = image_module.get_image_feat
+
+            def guarded_extract(encoder, data):
+                maps, aux, patch = original(encoder, data)
+                if patch % 2:
+                    raise ValueError("FreqFusion projection guard needs a divisible 2× patch grid")
+                def restore():
+                    gate = depth_boundary_gate(data, maps, patch, scale=2, suppress=True)
+                    return mod(maps.flatten(0, 1), data["image"].flatten(0, 1), gate)
+
+                restored = record_recovery(encoder, maps, restore)
+                return restored.reshape(*maps.shape[:3], *restored.shape[-2:]), aux, patch // 2
+
+            image_module.get_image_feat = guarded_extract
+        else:
+            _wrap_get_image_feat(image_module, mod, scale=2)
         return policy
     if method in {"b3_uniform_detail", "b3_geometry_depth_detail"}:
         from .image_branch import depth_boundary_gate
@@ -299,7 +361,7 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
             model.forward = MethodType(forward, model)
         return policy
 
-    if method in {"b25_missing_token", "b25_seq_ib"}:
+    if method in {"b25_missing_token", "b25_seq_ib", *VISUAL_ROUTE_METHODS}:
         original = image_module.assign_image_feat
 
         def assign(data, maps, patch, missing=None):
@@ -307,9 +369,8 @@ def install_phase4_treatment(model, image_module, method, protocol, policy, reso
             return original(data, maps, patch, missing)
 
         image_module.assign_image_feat = assign
-        install_isolated_injection(
-            model, image_module,
-            treatment="missing_token" if method == "b25_missing_token" else "point_gate")
+        treatment = {"b25_missing_token": "missing_token", "b25_seq_ib": "point_gate"}.get(method, method)
+        install_isolated_injection(model, image_module, treatment=treatment)
         return policy
 
     if method in {"b6_ssm_memoryless", "b6_ssm_morton", "b6_ssm_hilbert"}:

@@ -1,6 +1,52 @@
 # 实验规划与代码覆盖审计
 
+## r02 实施增量
+
+新增纯点 B34、B33 的绝对／相对两臂，接通作者 AnchorUp、作者 FreqFusion 的深度边界保护、等容量 C0-PMM 对照和等容量有限视野传播三臂。用现有训练、评测和严格 checkpoint 接口展开，入口和唯一变量见[r02 路线](CODE_IMPLEMENTATION_ROADMAP.md#r02-实际网络与执行入口)。现有 CSV 追加 r02 分组和展开节点，保持历史原件的 ID 与状态。r02 正式实测仍为空。
+
+B33/B34 保留独立纯点路径，历史 DITR 融合结果各归原方法。AnchorUp 与 FreqFusion 均记录作者实现和后端资格。PMM 两臂等待真实 C0，传播共同九类 STF 迁移与原生 KITTI 19 类原点协议分开登记。 [跨库和资源状态](CODE_IMPLEMENTATION_ROADMAP.md#实测代价及资源口径)
+
 审计日期为 2026-12-03（北京时间）。源码基点为 GitHub `main` 的 `efdfb9a02cf235bb1c503f6b43d8b9c81dbdd677`。正式队列源码为 `515432451d4eba5c5e5e1a7a4e6df55680294c42`，最新稳定快照为 2026-12-03 10:23:06。两棵源码树以及各自的任务图分开核对。 [逐 ID 明细](../records/analyses/experiment_code_coverage.csv) · [冻结快照](../records/server_uploads/phase4_full_20261130_r01/20261203_022306_437729_UTC/progress.json) · [实施路线图](CODE_IMPLEMENTATION_ROADMAP.md)
+
+## r01 代码与记录增量
+
+PR #1 复核补充：动态视角合同接在使用 `UnifiedSample` 的自主 B、C、C-Fast、查询与 Late-Lite 路径。原生 DITR Control、Plan A0/A1、B17 等旧融合入口沿用各自已注册的数据合同。受控 `none` 保留原生槽和失效标记。合法路径的文件缺失、解码或权限错误向上报出，越界路径在自主 nuScenes 和原生读帧处拒绝。相机尺寸在几何变换及 ToTensor 之后采集，随实际 Collect/Collate 进入模型。对活动相机的非有限 RGB 或 encoder／恢复特征，在赋值之前报错。此检查提供输入边界隔离，CUDA AMP 下网络内部反向仍待验证。重叠投影下末相机赋值按实际张量顺序，有效均值使用对齐后的同一组相机时与顺序无关。物理邻接仍取 RING，相机名称选择和原始相机顺序分别使用名称与数据索引。旧 r01 的无效槽测试与本次新增的活动槽失败测试分别解释。
+
+开发基点更新到 `3efd466a7484d3016c9fdb203aed752daebd48bb`。以现有 CSV 为逐项明细，对照最新配置、分支代码、规划编号和历史正式原件。重新离线展开两个 suite 的全部分组，Phase 4 为 33 组、858 个静态节点，Phase 5 为 54 组、1,383 个静态节点。两套 suite 的 2,241 个节点和 87 个分组均可按 ID 查到，冻结实际 695 个节点沿用原回执。旧 `implementation_status` 记录源码成熟度，以下 A–F 用于本轮综合验收。独立 PTv3 计划和相机实施项单列，沿用原静态清单。 [原始明细](../records/analyses/experiment_code_coverage.csv)
+
+| 审查范围 | 结论与入口 |
+|---|---|
+| 原生相机及自主模型 | E。`SensorProfile.camera_layout` 指定数据集、相机顺序、前视及标定来源。nuScenes 上游原生 tensor 顺序和物理环邻接各自定义，实际样本的相机顺序可由 info 验证。SemanticKITTI 为校正左彩色 `image_2`、逐序列 `calib.txt` 的 `P2/Tr`。SemanticSTF 为校正左相机 `CAM_FRONT`，使用左相机标定和车辆坐标变换树。 [布局](../pointcloud_lab/camera_layout.py) · [原生配置](../pointcloud_lab/sensor_profile.py) |
+| 相机与投影契约 | `UnifiedSample.projected_inputs` 沿用 `image[B,V,C,H,W]`、`image_coord[N,V,2]`、`image_mask[N,V]` 和 `unmix3d_offset/offset`。可选 `cam_valid_mask[B,V]` 与变换后未补齐的 `lab_image_sizes[B,V,2]`（H,W）。原生分辨率由数据读帧或标定提供，可异于网络尺寸。不同分辨率需先按共享张量画布整理，传入真实有效尺寸，或沿用 `proposal_data.prepare_frame(output_hw=...)` 同步缩放图像与投影。 |
+| 缺图、无效值与计算 | 按相机名选择，保持原生槽位。单相机 clean 与只前视可等价，六路只前视继续登记原生六路。全部失效和整个模态未提供在元数据中区分，两者在自主模型走同权重的纯点旁路。按帧和视角过滤越界及非有限坐标，只编码有支持的相机槽，恢复原顺序后延用原视角赋值优先级。无效槽不参与编码和反向。显式磁盘缺文件仍由各数据读取器或资产盘点报错。动态选视角及数值清理的真实 CUDA/显存成本待测。 |
+| 真实数据核对 | 本地从 SemanticSTF 原始压缩包用官方 val 名单读取雪天第一帧 `2018-02-04_11-20-41_00000`，单路 1024×1920，111,392 点，8,070 有效投影。与无图读取逐点核对坐标、标签及顺序一致。此证据覆盖读帧、原生标定、投影和张量合同。SemanticKITTI 本轮为码表、读帧入口和 CPU 夹具复核。两库 GPU 训练与评测仍待单独验收。 |
+| 纯 PTv3 与 LitePT-S | 纯 PTv3 为 E，2/50 轮单臂均离线展开一训一评。LitePT-S 为 D，源码接口、适配和 CPU 替身已验证，目标 CUDA ABI 是具体阻塞。 [纯点核查](PTV3_OFFICIAL_PARITY_AUDIT.md#r01-训练入口与依赖验收) |
+| Plan A/B/C/C-Fast | A1 稀疏同步、B 同容量交互、C 末端视觉残差均为 E，C-Fast 受 LitePT-S ABI 限制为 D。完整 A2–A5、B 的跨阶段组合与 C 的 PMM 转移均保留设计状态 C。C0 冻结／联合入口已接父训练审计，等待匹配且完整的父权重回执。 |
+| 跨库和独立分支 | `STAGE5-DS-SK` 有原生 19 类独立 CLI，`STAGE5-ARCH-STF` 有共同九类迁移入口。STF 原生 19 类训练、全跨库资格及共同训练按各自设计登记。独立 RGB 像素头有训练、评测、严格重载及 CPU 测试，缺原生标签及 S/14 资产，归 D。原 B28 真实骨干跳算归 B，固定权重原生语义头特征回放 `EXP-B28-FEATURE` 归 E。 |
+
+## 本轮状态口径
+
+| 状态 | 判定证据 |
+|---|---|
+| A | 模型／干预、数据和登记范围的训练、评测、配置均接通。CPU 专项或评测-only 的训练明确不适用。 |
+| B | 只有局部实现或当前机制的训练／评测链路缺一环。单独配置、类定义、代理原型归到实际完成的范围。 |
+| C | 只有设计或论文分析。引用成熟对照或作者公开成绩仍沿用候选的代码状态。 |
+| D | 明确受外部数据、源码、权重、父回执或 CUDA ABI 限制，待就绪后复核实际代码完整性。 |
+| E | 有对应代码和本地测试，新增运行路径尚无真实 GPU 验证。 |
+| F | 严格对应 ID、条件和执行版本的正式项目训练或评测回执。家族、方法、阶段行仅链接其子项证据。 |
+
+逐项查 `research_question`、`hypothesis_evidence`、`baseline`、`competing_methods`、模型文件与函数、训练／评测入口、配置、`test_file`、`resource_dependency`、`checkpoint`、`comparison_scope`、`runtime_status` 和 `evidence_file`。`registered_groups` 与 `parent_dependencies` 可回到配对和训练来源。唯一主变量以配置的配对和 `research_source` 对应协议为准，随对照一起变化的变量或未单列假设仍是待补字段。评测的历史输出或原件用 `evidence_file` 追溯；正式未派发项没有真实输出目录或 checkpoint，用[标准](EXPERIMENT_IMPLEMENTATION_STANDARD.md#4-回执与复盘)登记将来的运行目录。B1–B37、C01–C42、P201–P248、STAGE1–STAGE7 均已按登记 ID 核对。B0 用现有 `BASE` 和冻结 `control` 子 ID 查历史基线，P01–P200 继续由两个文献索引管理。 [实验矩阵](EXPERIMENT_MATRIX.md#问题到运行与证据的索引) · [文献总索引](research/autonomous_baseline_202612/01_retrieval_progress_and_master_index.md) · [旧文献索引](research/literature_202611/README.md)
+
+下方表格保留旧审计列的原始用法。逐 ID 转读时，`implementation_status=A` 可形成 A，已有针对性的 CPU 测试且仍待 GPU 的可形成 E。旧 B 的外部依赖为 D，入口仍缺则为 B。旧 C 的局部代码为 B。旧 D 的候选设计为 C，明确外部前置项在各自子臂登记 D。仅 `evidence_grade=E` 且 `runtime_status=completed`、正式节点类型为 `train/eval`、原件确认一致的精确 ID 为 F。本快照有 71 个 F，26 个带证据标记的索引行仅指向受限的子项。待派发、失败、阻塞或 GPU 首步诊断仍按原件状态解释。
+
+### 候选层逐项转读
+
+- **B1–B37** 的已有核心沿用下方逐 B 行。B5 的外部骨干及 B22 的因果跟踪臂为 D，已有几何对照单列。B28 为 B，已接回放子臂为 E。以 `EXP-B-QUALITY`、`STAGE2-QUAL-01`、`STAGE2-FUS-01` 和 `STAGE2-VIEW-01` 分别查 B15/B17/B23 的等容量、质量、末端双专家和视角对照。B32 特征抽层有 E 类对照，原生独立 2D 是另一任务。
+- **C01–C42** 对应候选机制逐行保留。C11 的深度近邻规则在现有代码可执行。C01 的 DINOv3、C03 的 LitePT-S、C05 的 Utonia 冻结探针、C06 的 NAF 上采样按各子臂的实现与资源状态查证。C01 的 INSID3 和其余设计中的作者机制按 C 管理，已有 B 系列代理依各自子任务登记，D 用于明确的外部前置项。 [C 系列对照与风险](EXPERIMENT_MATRIX.md#c-系列逐项核查)
+- **P201–P248** 的 48 项按已登记的迁移方案均为 C。有关权重或作者资源缺口按逐卡与对应 C/B 子臂查证。AnchorUp、HilDA、FuseAdapt 或 LitePT 等上游证据只能用于对应机制的参照。 [48 篇原卡](research/autonomous_baseline_202612/01c_extended_cards_2025_2026_p201_plus.md) · [逐 P/C 复用关系](research/autonomous_baseline_202612/15_incremental_evidence_20261203.md)
+- **STAGE1–STAGE7** 的组级与任务级状态并存。STAGE1/2/4/5 已有下方所列组。STAGE3/6/7 的完整组合、真实腐败或多种子阶段尚为 C，已有控制和单机制仍使用项目实际 ID。KITTI CLI、STF 共同标签迁移、独立五十轮和 B28 采用独立入口。 [逐阶段入口](NEXT_PHASE_EXECUTION_PLAN.md) · [路线与候选](CODE_IMPLEMENTATION_ROADMAP.md)
+
+本轮专项与全量 CPU 验证见[交接](HANDOFF.md#2026-12-03-r01-相机适配与代码验收)。下文的测试计数用于对应历史源码快照。
 
 ## 2026-12-03 实施增量
 

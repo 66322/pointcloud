@@ -10,7 +10,7 @@ import time
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .phase4_methods import (INCIDENCE_METHODS, LIDAR_DISTILL_METHODS, AUTONOMOUS_EXTERNAL_VISION, AUTONOMOUS_FUSED, AUTONOMOUS_LITE, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NAMED_ROUTE_METHODS,
-                             RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
+                             CAMERA_LAYOUT_METHODS, PURE_DETAIL_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS)
 from .point_lineage import C0_METHODS, PARENT, completed_point_receipt, point_inputs, validate_c0
 from .training_protocol import METHODS, validate_protocol
 from .performance import PerformanceWindow, add_arguments, set_visible_gpu, validate_window
@@ -131,12 +131,12 @@ def main():
         from pointcept.utils.logger import get_root_logger
         from pointcept.models import build_model
         from pointcept.datasets import build_dataset, point_collate_fn
-        from pointcept.utils.optimizer import build_optimizer
         from .model_init import checkpoint_only_dino_init
         from .training_checkpoint import restore_training_checkpoint, save_training_checkpoint
         from .training_models import after_treatment_update, backward_treatment, install_treatment, load_full_state
         from .training_data import PairedDataset, EpochSampler, PairedCollator, initialize_worker
-        from .training_setup import ForwardPhaseProfile, build_training_scheduler, configure_optimizer
+        from .training_setup import (ForwardPhaseProfile, build_training_optimizer, build_training_scheduler,
+                                     configure_optimizer, write_training_provenance)
         from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data, configure_point_backbone
 
         cfg = default_config_parser(paths["config"], {
@@ -152,10 +152,15 @@ def main():
         configure_phase4_data(cfg.data.train, {args.method}, named_views=bool(named),
                               teacher_training=distilling)
         configure_point_backbone(cfg.model.backbone, args.method)
+        from .training_protocol import CALIBRATED_OFFSET_METHODS, RANGE_CONTEXT_METHODS
+
         camera_calibration = protocol.get("proposal_training") == "se3_calibration"
+        point_range = args.method in RANGE_CONTEXT_METHODS
+        metric_intrinsics = args.method in CALIBRATED_OFFSET_METHODS
         if protocol.get("proposal_inputs"):
             from .proposal_data import configure_fields
-            configure_fields(cfg.data.train, calibration=camera_calibration)
+            configure_fields(cfg.data.train, calibration=camera_calibration, intrinsics=metric_intrinsics,
+                             point_range=point_range)
         cfg.hooks = []  # This adapter owns checkpoints/progress; no extra per-epoch validation.
         configure_optimizer(cfg, protocol)
         cfg = default_setup(cfg)
@@ -193,7 +198,7 @@ def main():
             from .proposal_data import ProposalReader
             dataset.get_data = ProposalReader(dataset, "train", cached,
                                               protocol.get("proposal_training", "mixed"),
-                                              calibration=camera_calibration)
+                                              calibration=camera_calibration, intrinsics=metric_intrinsics, point_range=point_range)
         elif args.method in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, args.method, cached)
         logger.info("Dataset ready: frames=%d workers=%d prefetch=%d decoded_cache=%s",
@@ -203,11 +208,12 @@ def main():
             raise ValueError("Training split is empty")
         context = mp.get_context("spawn")
         epoch_value = context.Value("q", 0)
-        if named:
+        if named or args.method in CAMERA_LAYOUT_METHODS:
             from .het_coverage import NamedCameraReader
 
-            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, named, epoch_value,
-                                                 route_cameras=args.method in NAMED_ROUTE_METHODS)
+            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, named or "clean", epoch_value,
+                                                 route_cameras=args.method in NAMED_ROUTE_METHODS,
+                                                 camera_metadata=args.method in CAMERA_LAYOUT_METHODS)
         if args.method in TEMPORAL_METHODS:
             dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
                                                read_images=args.method in PAST_IMAGE_METHODS,
@@ -285,7 +291,7 @@ def main():
         weights_path = output / "model/model_last.pth"
         resume_path = output / "model/model_resume.pth" if args.split_checkpoint else weights_path
         model = model.cuda()
-        optimizer = build_optimizer(cfg.optimizer, model, cfg.param_dicts)
+        optimizer = build_training_optimizer(cfg, model)
         cfg.scheduler.total_steps = len(loader) * protocol["epochs"]
         scheduler = build_training_scheduler(cfg.scheduler, optimizer)
         scaler = torch.amp.GradScaler("cuda") if cfg.enable_amp else None
@@ -299,7 +305,7 @@ def main():
         if args.method in FRESH_POINT_METHODS:
             point_initialization = {"kind": "random", "seed": protocol["seed"],
                                     "family": "litept_s" if args.method in AUTONOMOUS_LITE or "_litept_" in args.method
-                                    else "ptv3" if args.method in AUTONOMOUS_FUSED or args.method == "b9_fresh_lidar"
+                                    else "ptv3" if args.method in (*AUTONOMOUS_FUSED, *PURE_DETAIL_METHODS, "b9_fresh_lidar")
                                     or "_ptv3_" in args.method else args.method}
         if parent_source is not None:
             point_initialization = {"kind": "independent_c0_checkpoint", "run": parent_source["run_id"],
@@ -312,7 +318,7 @@ def main():
                                      "basename": visual.name, "bytes": visual.stat().st_size}
             if args.method in AUTONOMOUS_EXTERNAL_VISION:
                 visual_initialization["source_commit"] = paths["dinov3_commit" if args.method.endswith("v3_l") else "dinov2_commit"]
-        write_json(output / "provenance.json", {
+        write_training_provenance(output / "provenance.json", {
             "method": args.method, "protocol": protocol, "created_at": timestamp(),
             "lab_git": git_state(Path(__file__).resolve().parents[1]),
             "source_snapshot": (
@@ -336,7 +342,6 @@ def main():
             "train_frames_per_epoch": len(dataset), "steps_per_epoch": len(loader),
             "samples_used_per_epoch": len(loader) * protocol["batch_size"],
             "total_attempted_steps": total_attempts, "amp": bool(cfg.enable_amp),
-            "scheduler": {**dict(cfg.scheduler), "step_on": "successful_optimizer_update"},
             "trainable_parameter_elements": sum(p.numel() for p in model.parameters() if p.requires_grad),
             "gate_parameter_elements": sum(p.numel() for name, p in model.named_parameters() if "lab_gate" in name),
             "local_parameter_elements": sum(p.numel() for name, p in model.named_parameters() if "lab_local" in name),
@@ -359,7 +364,7 @@ def main():
             "uniform_camera_keep_count": args.method == "uniform_camera_dropout",
             "augmentation_seed": "sample_seed(seed, epoch, row); model CPU/CUDA RNG isolated",
             "evaluation": "final checkpoint only, original full validation TTA, separate process",
-        })
+        }, cfg.scheduler)
 
         def save_checkpoint(epoch, batch):
             save_training_checkpoint(
@@ -442,6 +447,11 @@ def main():
                     trace = (trace_first_forward(model, image_module, batch, audit_output,
                                                  audit_assignment=args.visual_candidate_audit)
                              if args.audit_first_update else nullcontext())
+                    mechanism_logged = (args.method == "ptv3_b34_boundary" or args.method.startswith(
+                        ("autonomy_c_pmm", "autonomy_c_prop_"))) and (
+                            attempts == 0 or (attempts + 1) % 20 == 0 or attempts + 1 == total_attempts)
+                    if mechanism_logged:
+                        batch["lab_mechanism_stats"] = True
                     with perf.scope("forward", points=step_points), trace as first_forward, torch.autocast("cuda", enabled=cfg.enable_amp):
                         result = model(batch)
                         loss = result["loss"]
@@ -651,6 +661,20 @@ def main():
                             if "lab_distillation_loss" in result:
                                 row["distillation_loss"] = float(result["lab_distillation_loss"])
                                 row["distillation_points"] = int(result["lab_distillation_points"])
+                            if "lab_mechanism_stats" in result:
+                                stats = {key: float(value) for key, value in result["lab_mechanism_stats"].items()}
+                                for kind in ("same", "different"):
+                                    if stats.get(kind + "_pairs"):
+                                        stats[kind + "_cosine_mean"] = stats[kind + "_cosine_sum"] / stats[kind + "_pairs"]
+                                if "lab_pmm_loss" in result:
+                                    stats["pmm_loss_weighted"] = float(result["lab_pmm_loss"])
+                                    norms = [p.grad.detach().float().norm() for name, p in model.backbone.named_parameters()
+                                             if p.grad is not None and not name.startswith("img_enc.")]
+                                    stats["point_backbone_total_gradient_l2_after_clip"] = (
+                                        torch.stack(norms).norm().item() if norms else 0.)
+                                if "lab_boundary_loss" in result:
+                                    stats["boundary_loss_weighted"] = float(result["lab_boundary_loss"])
+                                row["mechanism"] = stats
                             if benchmark_stop is not None:
                                 row.update(at=timestamp(), sampled_cuda_sync_seconds=sync_seconds,
                                            peak_allocated_bytes=max(perf.peak_allocated, torch.cuda.max_memory_allocated()))

@@ -1,0 +1,91 @@
+"""Frozen Phase 4 visual-risk IDs used by both dispatch and receipt inspection.
+
+The rationale and original register live in records/analyses/phase4_invalid_visual_risk_20261203.md.
+The runtime needs this copy because execution snapshots contain the Python package only.
+"""
+
+RISK_TASKS = {
+    "EXP-B-POINT__projection_b12_anchors_horiz_shift": "eval",
+    "EXP-B-POINT__screen_b12_anchors_horiz_clean": "eval",
+    "EXP-B-POINT__screen_b12_anchors_horiz_train": "train",
+    "EXP-B-POINT__projection_b12_anchors_iso_shift": "eval",
+    "EXP-B-POINT__screen_b12_anchors_iso_clean": "eval",
+    "EXP-B-POINT__screen_b12_anchors_iso_train": "train",
+    "EXP-B-POINT__projection_b12_anchors_ring9_shift": "eval",
+    "EXP-B-POINT__screen_b12_anchors_ring9_clean": "eval",
+    "EXP-B-POINT__screen_b12_anchors_ring9_train": "train",
+    "EXP-B-POINT__projection_b12_anchors_vert_shift": "eval",
+    "EXP-B-POINT__screen_b12_anchors_vert_clean": "eval",
+    "EXP-B-POINT__screen_b12_anchors_vert_train": "train",
+    "EXP-B-POINT__medium_b12_center_clean": "eval",
+    "EXP-B-POINT__medium_b12_center_train": "train",
+    "EXP-B-POINT__projection_b12_center_shift": "eval",
+    "EXP-B-POINT__screen_b12_center_clean": "eval",
+    "EXP-B-POINT__screen_b12_center_train": "train",
+    "EXP-B-POINT__medium_b12_coarse_to_fine_clean": "eval",
+    "EXP-B-POINT__medium_b12_coarse_to_fine_train": "train",
+    "EXP-B-POINT__projection_b12_coarse_to_fine_shift": "eval",
+    "EXP-B-POINT__screen_b12_coarse_to_fine_clean": "eval",
+    "EXP-B-POINT__screen_b12_coarse_to_fine_train": "train",
+    "EXP-B-POINT__projection_b12_dynamic_shift": "eval",
+    "EXP-B-POINT__screen_b12_dynamic_clean": "eval",
+    "EXP-B-POINT__screen_b12_dynamic_train": "train",
+    "EXP-B-POINT__projection_b13_depth_splat_shift": "eval",
+    "EXP-B-POINT__screen_b13_depth_splat_clean": "eval",
+    "EXP-B-POINT__screen_b13_depth_splat_train": "train",
+    "EXP-B-POINT__projection_b13_min_pool_3x3_shift": "eval",
+    "EXP-B-POINT__screen_b13_min_pool_3x3_clean": "eval",
+    "EXP-B-POINT__screen_b13_min_pool_3x3_train": "train",
+    "EXP-B-POINT__projection_b13_raw_depth_3x3_shift": "eval",
+    "EXP-B-POINT__screen_b13_raw_depth_3x3_clean": "eval",
+    "EXP-B-POINT__screen_b13_raw_depth_3x3_train": "train",
+    "EXP-B-POINT__projection_b13_single_pixel_shift": "eval",
+    "EXP-B-POINT__screen_b13_single_pixel_clean": "eval",
+    "EXP-B-POINT__screen_b13_single_pixel_train": "train",
+    "EXP-B-POINT__projection_b13_unchecked_shift": "eval",
+    "EXP-B-POINT__screen_b13_unchecked_clean": "eval",
+    "EXP-B-POINT__screen_b13_unchecked_train": "train",
+    "EXP-B-POINT__medium_b14_geometry_only_clean": "eval",
+    "EXP-B-POINT__medium_b14_geometry_only_train": "train",
+    "EXP-B-POINT__projection_b14_geometry_only_shift": "eval",
+    "EXP-B-POINT__screen_b14_geometry_only_clean": "eval",
+    "EXP-B-POINT__screen_b14_geometry_only_train": "train",
+    "EXP-B-POINT__projection_b14_null_shift": "eval",
+    "EXP-B-POINT__screen_b14_null_clean": "eval",
+    "EXP-B-POINT__screen_b14_null_train": "train",
+    "EXP-B-POINT__projection_b14_searaft_reject_shift": "eval",
+    "EXP-B-POINT__screen_b14_searaft_reject_clean": "eval",
+    "EXP-B-POINT__screen_b14_searaft_reject_train": "train",
+    "EXP-B-POINT__medium_b14_semantic_only_clean": "eval",
+    "EXP-B-POINT__medium_b14_semantic_only_train": "train",
+    "EXP-B-POINT__projection_b14_semantic_only_shift": "eval",
+    "EXP-B-POINT__screen_b14_semantic_only_clean": "eval",
+    "EXP-B-POINT__screen_b14_semantic_only_train": "train",
+    "EXP-B-POINT__projection_b14_sigmoid_shift": "eval",
+    "EXP-B-POINT__screen_b14_sigmoid_clean": "eval",
+    "EXP-B-POINT__screen_b14_sigmoid_train": "train",
+    "EXP-B-POINT__medium_b14_softmax_clean": "eval",
+    "EXP-B-POINT__medium_b14_softmax_train": "train",
+    "EXP-B-POINT__projection_b14_softmax_shift": "eval",
+    "EXP-B-POINT__screen_b14_softmax_clean": "eval",
+    "EXP-B-POINT__screen_b14_softmax_train": "train",
+    "EXP-B-QUALITY__screen_b23_attn_clean": "eval",
+    "EXP-B-QUALITY__screen_b23_attn_train": "train",
+    "EXP-B-QUALITY__screen_b23_depth_weighted_clean": "eval",
+    "EXP-B-QUALITY__screen_b23_depth_weighted_train": "train",
+    "EXP-B-QUALITY__screen_b23_quality_weighted_clean": "eval",
+    "EXP-B-QUALITY__screen_b23_quality_weighted_train": "train",
+    "EXP-B-QUALITY__screen_b23_topk_attn_clean": "eval",
+    "EXP-B-QUALITY__screen_b23_topk_attn_train": "train",
+    "EXP-B-QUALITY__screen_b23_valid_mean_clean": "eval",
+    "EXP-B-QUALITY__screen_b23_valid_mean_train": "train",
+}
+
+
+def verify_risk_jobs(jobs):
+    by_id = {job["id"]: job for job in jobs}
+    if len(by_id) != len(jobs) or not RISK_TASKS.keys() <= by_id.keys():
+        raise ValueError("Frozen Phase 4 identifiers do not match the visual risk registry")
+    if any(by_id[key]["kind"] != kind for key, kind in RISK_TASKS.items()):
+        raise ValueError("Frozen Phase 4 task kinds do not match the visual risk registry")
+    return by_id

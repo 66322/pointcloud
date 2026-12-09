@@ -9,9 +9,10 @@ from tempfile import TemporaryDirectory
 
 from .common import read_json, write_json
 from .training_protocol import METHODS
+from .scene_metrics import SCENE_CONFUSIONS
 
 ALLOWED = (
-    "status.json", "preflight.json", "summary.json", "confusions.json", "per_class.csv", "stf_tokens.json",
+    "status.json", "preflight.json", "summary.json", "confusions.json", SCENE_CONFUSIONS, "per_class.csv", "stf_tokens.json",
     "report.md", "provenance.json", "model_audit.json", "runtime.json", "tokens.json",
     "comparison.csv", "coverage_curve.csv",
     "smoke_equivalence.json",
@@ -19,7 +20,7 @@ ALLOWED = (
     "config.py", "trajectory.jsonl",
     "loader.json", "loader_resume.json",
     "plan.json", "screen_protocol.json", "medium_protocol.json", "queue.json", "reuse.json",
-    "selection.json", "artifact_state.json", "retention_plan.json", "artifact_cleanup.jsonl",
+    "selection.json", "maintenance_execution.json", "artifact_state.json", "retention_plan.json", "artifact_cleanup.jsonl",
     "retention_review.json", "weight_retention.json", "artifact_finalize.json",
     "fit.json", "evaluation.json", "frame_scenes.json", "coverage.json", "ordered_tokens.json", "memory_protocol.json",
     "trial.json", "comparison_inputs.json",

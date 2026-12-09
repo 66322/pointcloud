@@ -470,13 +470,15 @@ def local_hires_tokens(encoder, original, data, refine):
     return maps.reshape(batch, views, maps.shape[1], h, w), cls, patch
 
 
-def depth_boundary_gate(data, maps, patch):
+def depth_boundary_gate(data, maps, patch, *, scale=1, suppress=False):
     from .sampling import point_validity
 
     batch, views, _, height, width = maps.shape
+    height, width = height * scale, width * scale
+    patch = patch / scale
     count = batch * views * height * width
     depths = data["lab_depth"].float()
-    valid = point_validity(data, maps, patch) & torch.isfinite(depths) & (depths > 0)
+    valid = point_validity(data, maps, patch * scale) & torch.isfinite(depths) & (depths > 0)
     offsets = data.get("unmix3d_offset", data["offset"]).long()
     lengths = offsets.diff(prepend=offsets.new_zeros(1))
     batch_index = torch.arange(batch, device=maps.device).repeat_interleave(lengths, output_size=len(depths))
@@ -489,7 +491,8 @@ def depth_boundary_gate(data, maps, patch):
     near = -F.max_pool2d(-near.reshape(batch * views, 1, height, width), 3, stride=1, padding=1)
     far = F.max_pool2d(far.reshape_as(near), 3, stride=1, padding=1)
     spread = torch.where(near.isfinite() & far.isfinite(), (far - near) / (.8 + .04 * near), 0)
-    return (1 + .5 * spread.clamp(0, 1)).to(maps.dtype)
+    spread = spread.clamp(0, 1)
+    return (1 - spread if suppress else 1 + .5 * spread).to(maps.dtype)
 
 
 class PyramidalImageFusion(nn.Module):
@@ -506,7 +509,7 @@ class PyramidalImageFusion(nn.Module):
         self.frequency = frequency
         self.cuda_carafe = cuda_carafe
 
-    def forward(self, features, rgb):
+    def forward(self, features, rgb, detail_gate=None):
         size = (features.shape[-2] * 2, features.shape[-1] * 2)
         low, high = self.low(features), self.high(F.adaptive_avg_pool2d(rgb, size))
         base = F.interpolate(features, size=size, mode="bilinear", align_corners=False)
@@ -524,7 +527,8 @@ class PyramidalImageFusion(nn.Module):
                     high_parts.append(refined)
                     low_parts.append(lifted)
             high, low = torch.cat(high_parts), torch.cat(low_parts)
-        return base + self.project(torch.cat((high, low), dim=1)).to(base.dtype)
+        detail = self.project(torch.cat((high, low), dim=1)).to(base.dtype)
+        return base + (detail if detail_gate is None else detail * detail_gate)
 
 
 def load_freqfusion(resources):

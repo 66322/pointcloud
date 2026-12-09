@@ -4,13 +4,38 @@ import importlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 
 from .common import fresh_dir, git_state, read_json, timestamp, write_json
 from .phase4_methods import INCIDENCE_METHODS, LIDAR_DISTILL_METHODS, AUTONOMOUS_C, BACKBONE_METHODS, BLOCKED_METHODS, EXTERNAL_METHODS, DEPTH_METHODS, DINO_TRAINABLE_METHODS, FRESH_POINT_METHODS, NATIVE_HOOK_METHODS, RAW_DEPTH_METHODS, RING_METHODS, TEMPORAL_METHODS, PAST_IMAGE_METHODS, POINT_ONLY_METHODS
 from .training_protocol import validate_protocol
+from .phase4_methods import AUTONOMOUS_PMM, AUTONOMOUS_PROPAGATION, AUTONOMOUS_REGION, PURE_DETAIL_METHODS
+from .point_lineage import C0_METHODS, validate_c0
+
+
+FRESH_SMOKE_METHODS = PURE_DETAIL_METHODS | {"b9_fresh_lidar", "autonomy_lite_only"}
+NEIGHBOR_SMOKE_METHODS = {"ptv3_b34_boundary", "autonomy_c_prop_fixed", "autonomy_c_prop_reliable"}
+VISUAL_RECOVERY_SMOKE_METHODS = {"b1_anchorup_l14_official", "b1_grid_2x_linear", "b3_official_freqfusion",
+                                 "b3_freqfusion_projection_guard", "b3_freqfusion_pair_control"}
+VIEW_SMOKE_TARGETS = {
+    "p_center": "lab_fusion.inject", "p_asym": "lab_fusion.to_image",
+    "p_asym_independent": "lab_fusion.to_image",
+    "p_offset": "lab_fusion.offset", "p_offset_metric": "lab_fusion.offset",
+    "p_offset_metric_local": "lab_fusion.offset", "p_offset_token_template": "lab_fusion.offset",
+    "p_offset_cov_constant": "lab_fusion.offset", "p_offset_cov_geometry": "lab_fusion.offset",
+    "p_detail_uniform": "lab_fusion.pixel_refine", "p_detail_geometry": "lab_fusion.pixel_refine",
+    "p_gate_appearance": "lab_fusion.appearance", "p_gate_factored": "lab_fusion.appearance",
+    "p_context_fixed": "lab_fusion.context", "p_context_adaptive": "lab_fusion.context",
+    "p_state_uniform": ".lab_state_token.", "p_state_reason": ".lab_state_token.",
+    "p_state_pool": ".lab_state_token.", "b25_route_dense": ".proj_image_feat.",
+    "b25_route_fixed": ".proj_image_feat.", "b25_route_support": ".proj_image_feat.",
+    **dict.fromkeys(AUTONOMOUS_REGION, "lab_phase4.detail"),
+    "autonomy_region_semantic": "lab_phase4.semantic",
+}
 
 
 def mock_ditr():
@@ -156,7 +181,7 @@ def read_protocol(path):
 
 
 def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", amp=False, steps=1,
-                  require_point_update=False):
+                  require_point_update=False, mechanism=None, parameter_target=None):
     import torch
     from .training_models import after_treatment_update, backward_treatment
 
@@ -166,11 +191,29 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
     head = model.seg_head.weight if require_point_update else None
     if head is not None:
         groups.append(head)
+    detail = (model.lab_phase4["point_detail"].mlp[-1].weight
+              if mechanism in {"ptv3_b33_absolute", "ptv3_b33_relative"} else None)
+    predictor = model.lab_pmm[-1].weight if mechanism in AUTONOMOUS_PMM else None
+    tracked = detail if detail is not None else predictor
+    tracked_before = tracked.detach().clone() if tracked is not None else None
+    if tracked is not None and id(tracked) not in {id(p) for p in groups}:
+        groups.append(tracked)
+    targets = {name: p for name, p in model.named_parameters()
+               if parameter_target and parameter_target in name and p.requires_grad}
+    if parameter_target and not targets:
+        raise RuntimeError(f"No trainable mechanism parameter matches {parameter_target}")
+    target_before = {name: p.detach().clone() for name, p in targets.items()}
+    target_grads = {}
     parameters = {id(p) for group in optimizer.param_groups for p in group["params"]}
-    if any(id(p) not in parameters for p in groups):
+    if any(id(p) not in parameters for p in [*groups, *targets.values()]):
         raise RuntimeError("New trainable parameters are missing from the optimizer")
     before = [p.detach().clone() for p in groups]
     connected = point_changed = False
+    mechanism_evidence = {}
+    if mechanism:
+        train_input = dict(train_input, lab_mechanism_stats=True,
+                           lab_boundary_gradient_probe=mechanism == "ptv3_b34_boundary",
+                           lab_pmm_gradient_probe=mechanism == "autonomy_c_pmm")
     for _ in range(steps):
         optimizer.zero_grad(set_to_none=True)
         with torch.autocast(device, enabled=amp):
@@ -178,6 +221,26 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
         loss = result["loss"]
         if not loss.isfinite():
             raise RuntimeError(f"Non-finite smoke loss: {loss.detach().item()}")
+        if mechanism == "ptv3_b34_boundary":
+            boundary, features = result["lab_boundary_graph"]
+            actual, = torch.autograd.grad(loss, features, retain_graph=True)
+            control, = torch.autograd.grad(loss - boundary, features, retain_graph=True)
+            delta = (actual.float() - control.float()).norm().item()
+            if not 0 < delta < float("inf"):
+                raise RuntimeError("B34 smoke frame did not exercise boundary gradients; select --frame-index")
+            mechanism_evidence["boundary_feature_gradient_delta_l2"] = delta
+        if mechanism in AUTONOMOUS_PMM:
+            if int(result.get("lab_pmm_points", 0)) == 0:
+                raise RuntimeError("PMM smoke frame has no legal withheld target; select --frame-index")
+            if mechanism == "autonomy_c_pmm":
+                auxiliary, features = result["lab_pmm_graph"]
+                gradient, = torch.autograd.grad(auxiliary, features, retain_graph=True)
+                norm = gradient.detach().float().norm().item()
+                if not 0 < norm < float("inf"):
+                    raise RuntimeError("PMM loss did not send a finite nonzero gradient to point features")
+                mechanism_evidence["pmm_point_feature_gradient_l2"] = norm
+        if "lab_mechanism_stats" in result:
+            mechanism_evidence.update({k: float(v) for k, v in result["lab_mechanism_stats"].items()})
         backward_treatment(model, result, scaler)
         if scaler:
             scaler.unscale_(optimizer)
@@ -188,12 +251,25 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
             raise RuntimeError("A frozen parameter received gradients")
         connected |= any(p.grad is not None and bool(p.grad.abs().amax() > 0) for p in groups)
         if head is not None:
-            point = next((p for p in model.backbone.parameters() if p.grad is not None and p.grad.any()), None)
+            point = next((p for name, p in model.backbone.named_parameters()
+                          if not name.startswith("img_enc.") and ".proj_image_feat." not in name
+                          and p.grad is not None and p.grad.any()), None)
             if point is None or head.grad is None or not head.grad.any():
-                raise RuntimeError("Point-only smoke did not produce nonzero backbone and head gradients")
+                raise RuntimeError("Smoke did not produce nonzero point-backbone and semantic-head gradients")
             if id(point) not in parameters:
                 raise RuntimeError("Point-only smoke backbone is missing from the optimizer")
             before_point = point.detach().clone()
+            mechanism_evidence["point_backbone_probe_gradient_l2"] = point.grad.detach().float().norm().item()
+        for name, p in targets.items():
+            if p.grad is not None:
+                norm = p.grad.detach().float().norm().item()
+                if 0 < norm < float("inf"):
+                    target_grads[name] = norm
+        if tracked is not None:
+            nonzero = tracked.grad is not None and bool(tracked.grad.any())
+            if nonzero == (mechanism == "autonomy_c_pmm_zero"):
+                raise RuntimeError("Unexpected B33 residual-head or PMM predictor gradient")
+            mechanism_evidence["mechanism_head_gradient_nonzero"] = nonzero
         if scaler:
             previous_scale = scaler.get_scale()
             scaler.step(optimizer)
@@ -209,8 +285,21 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
     if groups and not (connected and changed):
         raise RuntimeError("New trainable parameters did not receive nonzero gradients and update")
     evidence = {"loss": float(loss.detach()), "updated_tensors": changed, "new_trainable_tensors": len(groups)}
+    if parameter_target:
+        changed_targets = {name: norm for name, norm in target_grads.items()
+                           if not torch.equal(target_before[name], targets[name].detach())}
+        if not changed_targets:
+            raise RuntimeError(f"{parameter_target} had no nonzero gradient and parameter update; select --frame-index")
+        evidence["updated_mechanism_grad_l2"] = changed_targets
+    if tracked is not None:
+        updated = not torch.equal(tracked_before, tracked.detach())
+        if mechanism != "autonomy_c_pmm_zero" and not updated:
+            raise RuntimeError("Mechanism output weights did not update")
+        mechanism_evidence["mechanism_head_updated"] = updated
+    if mechanism_evidence:
+        evidence["mechanism"] = mechanism_evidence
     if head is not None:
-        if torch.equal(before[-1], head.detach()):
+        if torch.equal(before[next(i for i, p in enumerate(groups) if p is head)], head.detach()):
             raise RuntimeError("Point-only smoke did not update the semantic head")
         if not point_changed:
             raise RuntimeError("Point-only smoke did not update the point backbone")
@@ -218,16 +307,21 @@ def verify_update(model, train_input, optimizer, *, scaler=None, device="cpu", a
     return evidence
 
 
-def predictions(model, data, *, amp=False):
+def predictions(model, data, *, amp=False, with_loss=False):
     import torch
     model.eval()
     device = data["coord"].device
     devices = [device.index] if device.type == "cuda" else []
     with torch.inference_mode(), torch.random.fork_rng(devices=devices), torch.autocast(device.type, enabled=amp):
         torch.manual_seed(20261101)
-        logits = model(data)["seg_logits"]
+        result = model(data)
+        logits = result["seg_logits"]
     if logits.ndim != 2 or len(logits) != len(data["coord"]) or not torch.isfinite(logits).all():
         raise RuntimeError("Invalid real-point prediction tensor")
+    if with_loss:
+        if not result["loss"].isfinite():
+            raise RuntimeError("Nonfinite real-frame evaluation loss")
+        return logits, float(result["loss"])
     return logits
 
 
@@ -344,7 +438,19 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
 
 
 def read_smoke_protocol(protocol_file, method, named_condition=None):
-    protocol = read_protocol(protocol_file)
+    source = read_json(protocol_file)
+    if source.get("schema") == "phase4_suite_v1":
+        from . import campaign, phase4_campaign
+
+        protocols, jobs, _ = phase4_campaign.expand(source, campaign.ROOT, Path("smoke-preview"))
+        matches = [protocols[job["phase"]] for job in jobs if job["kind"] == "train" and job["method"] == method]
+        if not matches or len(matches) != 1:
+            raise ValueError("Smoke plan must resolve to exactly one registered training protocol for the method")
+        protocol = matches[0]
+    elif source.get("schema") == "proposal_v1":
+        protocol = validate_protocol(dict(source["protocol"], seed=source["seeds"][0]))
+    else:
+        protocol = read_protocol(protocol_file)
     if named_condition:
         protocol = validate_protocol(dict(protocol, het_training=named_condition,
                                           methods=["control"] if method == "control" else ["control", method]))
@@ -353,11 +459,162 @@ def read_smoke_protocol(protocol_file, method, named_condition=None):
     return protocol
 
 
-def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=None):
+def smoke_resources(method, neighbor_steps=0):
+    paths = ["config", "data_root", "ditr_root", "expected_upstream_commit", "hf_cache"]
+    if method not in FRESH_SMOKE_METHODS:
+        paths.append("weight")
+    runtime = ["pinned DITR / Pointcept, PyTorch CUDA and compiled spconv"]
+    if method == "b1_anchorup_l14_official":
+        runtime.append("NATTEN CUDA and official DINOv2-L/14 AnchorUp weight")
+    if method in {"b3_official_freqfusion", "b3_freqfusion_projection_guard"}:
+        runtime.append("pinned FreqFusion and working MMCV CUDA CARAFE")
+    if method in C0_METHODS:
+        paths.append("info")
+        runtime.append("completed C0 point receipt and verified checkpoint lineage")
+    if neighbor_steps:
+        runtime.append("pinned pointops.knn_query CUDA extension plus SciPy reference")
+    return {"paths_keys": paths + list(EXTERNAL_METHODS.get(method, ())), "runtime": runtime,
+            "initialization": "C0 point checkpoint + frozen DINOv2-L subtree" if method in C0_METHODS else
+            "random point model" if method in FRESH_SMOKE_METHODS else
+            "random point model + frozen DINOv2-L subtree" if method in AUTONOMOUS_PROPAGATION else
+            "full DITR checkpoint (plus declared author resources, if any)"}
+
+
+def missing_smoke_resources(paths, prerequisites):
+    missing = []
+    for key in prerequisites["paths_keys"]:
+        value = paths.get(key)
+        if not value:
+            missing.append(key)
+        elif key.endswith("commit"):
+            if len(value) != 40 or any(letter not in "0123456789abcdef" for letter in value.lower()):
+                missing.append(key)
+        elif not Path(value).is_absolute() or not Path(value).exists():
+            missing.append(key)
+    return missing
+
+
+def verify_neighbor_backends(model, batch, policy, steps, *, amp):
+    import torch
+    from .neighbors import neighbor_backend
+
+    model.train()
+    device = batch["coord"].device
+    buffers = [(value, value.detach().clone()) for value in model.buffers()]
+    policy_state = policy.generator.get_state()
+    propagation = getattr(model, "lab_visual_propagation", None)
+    parameters = [model.seg_head.weight, *(propagation.parameters() if propagation is not None else ())]
+    batch = dict(batch, lab_boundary_gradient_probe=propagation is None,
+                 lab_propagation_gradient_probe=propagation is not None)
+
+    def reset():
+        with torch.no_grad():
+            for value, initial in buffers:
+                value.copy_(initial)
+        policy.generator.set_state(policy_state)
+
+    def trial(backend, *, evidence=False):
+        reset()
+        with torch.random.fork_rng(devices=[device.index]), neighbor_backend(backend):
+            torch.manual_seed(20261101)
+            with torch.autocast("cuda", enabled=amp):
+                result = model(dict(batch, lab_mechanism_stats=evidence))
+            features = (result["lab_boundary_graph"][1] if propagation is None else result["lab_propagation_features"])
+            gradients = torch.autograd.grad(result["loss"], [*parameters, features], allow_unused=True)
+        if evidence:
+            return result["loss"].detach(), gradients, result.get("lab_mechanism_stats", {})
+
+    try:
+        cpu_loss, cpu_grad, stats = trial("scipy", evidence=True)
+        gpu_loss, gpu_grad, _ = trial("compare", evidence=True)
+        support = stats.get("boundary_points" if propagation is None else "propagated_points", 0)
+        if int(support) <= 0:
+            raise RuntimeError("Neighbor parity requires a frame with active boundary or propagation points")
+        torch.testing.assert_close(gpu_loss, cpu_loss, atol=1e-5, rtol=1e-4)
+        for candidate, reference in zip(gpu_grad, cpu_grad):
+            torch.testing.assert_close(candidate, reference, atol=1e-5, rtol=1e-4)
+        if not all(value is not None and bool(value.isfinite().all()) for value in gpu_grad):
+            raise RuntimeError("Neighbor diagnostic did not produce finite gradients for each comparison tensor")
+        timings = {}
+        for backend in ("scipy", "pointops"):
+            trial(backend)
+            torch.cuda.synchronize()
+            started = time.perf_counter()
+            for _ in range(steps):
+                trial(backend)
+            torch.cuda.synchronize()
+            timings[backend] = 1000 * (time.perf_counter() - started) / steps
+        return {"single_frame_index_distance_and_gradient_parity": True, "active_points": int(support),
+                "steps_per_backend": steps, "forward_backward_ms_per_step_same_frame": timings}
+    finally:
+        reset()
+
+
+def paired_view_batches(batch, camera_names, *, proposal):
+    """Keep point order and geometry fixed while changing current camera availability."""
+    from .eval_conditions import RING
+
+    optical = batch["image_mask"].bool()
+    if len(camera_names) != len(RING) or set(camera_names) != set(RING) or optical.shape[1] != len(RING):
+        raise ValueError("View smoke requires the six named nuScenes camera slots")
+    cases = {}
+    for name, cameras in (("clean", RING), ("only_front", ("CAM_FRONT",)), ("none", ())):
+        keep = optical.new_tensor([camera in cameras for camera in camera_names])
+        if proposal:
+            cases[name] = dict(batch, lab_keep=keep.expand_as(batch["lab_keep"]))
+        else:
+            cases[name] = dict(batch, image_mask=optical & keep, lab_camera_keep=keep.expand_as(optical))
+    if not optical[:, camera_names.index("CAM_FRONT")].any() or not optical[:, [
+            slot for slot, camera in enumerate(camera_names) if camera != "CAM_FRONT"]].any():
+        raise RuntimeError("Choose a real frame with projected points in both front and other cameras")
+    return cases
+
+
+def check_paired_view_predictions(model, cases, *, amp, proposal):
+    import torch
+
+    from .validity import VISUAL_ROUTE_METHODS
+
+    fusion = getattr(model, "lab_fusion", None)
+    routes = [layer for layer in model.modules() if getattr(layer, "lab_route_method", None) in VISUAL_ROUTE_METHODS]
+    cases_report = {}
+    outputs = {}
+    for condition, batch in cases.items():
+        if fusion is not None:
+            fusion.reset_diagnostics()
+        for layer in routes:
+            layer.lab_route_audit = (0, 0, 0)
+        outputs[condition], loss = predictions(model, batch, amp=amp, with_loss=True)
+        optical = batch["image_mask"].bool()
+        visible = optical & batch["lab_keep"] if proposal else optical
+        row = {"available_projected_points": int(visible.any(1).sum()),
+               "points": len(visible), "finite_logits": True, "loss": loss}
+        if proposal:
+            row.update(geometrically_unseen_points=int((~optical.any(1)).sum()),
+                       withheld_geometry_points=int((optical.any(1) & ~visible.any(1)).sum()))
+        if fusion is not None:
+            row.update(fusion.diagnostics())
+        if routes:
+            row["decoder_assigned_rows"] = [layer.lab_route_audit[1] for layer in routes]
+        cases_report[condition] = row
+    missing = cases["none"]
+    torch.testing.assert_close(predictions(model, dict(missing, image=-missing["image"]), amp=amp),
+                               outputs["none"], rtol=0, atol=0)
+    cases_report["none"]["withheld_rgb_invariant"] = True
+    return cases_report, outputs
+
+
+def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=None, *, frame_index=0,
+                        neighbor_steps=0, work_dir=None):
     if gpu not in {"0", "1"}:
         raise ValueError("Only physical GPU 0 or 1 is permitted")
     protocol = read_smoke_protocol(protocol_file, method, named_condition)
     paths = read_json(paths_file)
+    if missing := missing_smoke_resources(paths, smoke_resources(method, neighbor_steps)):
+        raise ValueError("Missing or invalid smoke resources: " + ", ".join(missing))
+    if method in C0_METHODS:
+        paths["c0_source"] = validate_c0(paths, protocol)
+    os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
     os.environ["CUDA_VISIBLE_DEVICES"] = gpu
     os.environ.setdefault("HF_HOME", paths["hf_cache"])
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -365,7 +622,11 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
     ditr = Path(paths["ditr_root"]).resolve()
     if not ditr.is_relative_to(root) or not root.is_dir():
         raise ValueError("Real DITR smoke requires the authorized Linux project tree")
-    upstream = git_state(ditr)["sha"]
+    provenance = git_state(ditr)
+    upstream = provenance["sha"]
+    view_matrix = method in VIEW_SMOKE_TARGETS
+    if view_matrix and provenance["dirty"]:
+        raise ValueError("View qualification requires a clean pinned DITR checkout")
     if upstream != paths["expected_upstream_commit"]:
         raise ValueError(f"Upstream DITR commit differs from the configured pin: {upstream}")
     sys.path.insert(0, str(ditr))
@@ -376,13 +637,12 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
     from pointcept.datasets import build_dataset, point_collate_fn
     from pointcept.models import build_model
     from pointcept.utils.env import set_seed
-    from pointcept.utils.optimizer import build_optimizer
     from .eval_conditions import EvaluationAssignment
     from .model_init import checkpoint_only_dino_init
     from .phase4_data import PastFrameReader, PointMetadataReader, configure_phase4_data, configure_point_backbone
     from .training_models import install_treatment, load_full_state
     from .training_checkpoint import restore_training_checkpoint, save_training_checkpoint
-    from .training_setup import build_training_scheduler, configure_optimizer
+    from .training_setup import build_training_optimizer, build_training_scheduler, configure_optimizer
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required for the real DITR smoke")
@@ -390,38 +650,45 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
     if visible != 1:
         raise RuntimeError(f"Expected one explicitly selected GPU, found {visible}")
     torch.cuda.reset_peak_memory_stats()
-    with tempfile.TemporaryDirectory(prefix="pointcloud_smoke_", dir=root) as tmp:
+    with tempfile.TemporaryDirectory(prefix="pointcloud_smoke_", dir=work_dir or root) as tmp:
         cfg = default_config_parser(paths["config"], {
-            "save_path": tmp, "weight": paths["weight"], "seed": protocol["seed"],
+            "save_path": tmp, "weight": None if method in FRESH_POINT_METHODS else paths["weight"],
+            "seed": protocol["seed"],
             "model.backbone.dinov2_frozen": False, "batch_size": 1, "num_worker": 1,
             "epoch": protocol["epochs"], "eval_epoch": protocol["epochs"], "resume": False,
         })
         cfg.data.train.data_root = paths["data_root"]
         named = protocol.get("het_training")
         distilling = method in LIDAR_DISTILL_METHODS
-        from .phase4_methods import NAMED_ROUTE_METHODS
+        from .phase4_methods import CAMERA_LAYOUT_METHODS, NAMED_ROUTE_METHODS
 
         configure_phase4_data(cfg.data.train, {method}, named_views=bool(named), teacher_training=distilling)
         configure_point_backbone(cfg.model.backbone, method)
         proposal = protocol.get("proposal_inputs")
+        from .training_protocol import CALIBRATED_OFFSET_METHODS, RANGE_CONTEXT_METHODS
+
         camera_calibration = protocol.get("proposal_training") == "se3_calibration"
+        point_range = method in RANGE_CONTEXT_METHODS
+        metric_intrinsics = method in CALIBRATED_OFFSET_METHODS
         if proposal:
             from .proposal_data import ProposalReader, configure_fields
-            configure_fields(cfg.data.train, calibration=camera_calibration)
+            configure_fields(cfg.data.train, calibration=camera_calibration, intrinsics=metric_intrinsics,
+                             point_range=point_range)
         configure_optimizer(cfg, protocol)
         cfg = default_setup(cfg)
         set_seed(protocol["seed"])
         dataset = build_dataset(cfg.data.train)
         if proposal:
             dataset.get_data = ProposalReader(dataset, "se3_joint" if camera_calibration else "clean",
-                                              calibration=camera_calibration)
+                                              calibration=camera_calibration, intrinsics=metric_intrinsics, point_range=point_range)
         elif method in DEPTH_METHODS | INCIDENCE_METHODS | RING_METHODS:
             dataset.get_data = PointMetadataReader(dataset, method)
-        if named:
+        if named or method in CAMERA_LAYOUT_METHODS:
             from .het_coverage import NamedCameraReader
 
-            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, named,
-                                                 route_cameras=method in NAMED_ROUTE_METHODS)
+            dataset.get_data = NamedCameraReader(dataset, dataset.get_data, "clean" if view_matrix else named or "clean",
+                                                 route_cameras=method in NAMED_ROUTE_METHODS,
+                                                 camera_metadata=method in CAMERA_LAYOUT_METHODS)
         if method in TEMPORAL_METHODS:
             dataset.get_data = PastFrameReader(dataset, paths.get("nuscenes_samples"), dataset.get_data,
                                                read_images=method in PAST_IMAGE_METHODS)
@@ -431,14 +698,16 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
             if row is None:
                 raise ValueError("No causal adjacent keyframes in the smoke split")
         else:
-            row = 0
+            row = frame_index
+        if not 0 <= row < len(dataset):
+            raise ValueError("Frame index outside the training split")
         batch = point_collate_fn([dataset[row]])
         batch = {k: v.cuda() if isinstance(v, torch.Tensor) else v for k, v in batch.items()}
         if batch["segment"].shape != batch["coord"].shape[:1] or not (batch["segment"] >= 0).any():
             raise ValueError("Expected aligned real nuScenes-lidarseg labels")
         api = importlib.import_module("pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
 
-        fresh_point = method in {"b9_fresh_lidar", "autonomy_lite_only"}
+        fresh_point = method in FRESH_SMOKE_METHODS
         observed_rgb = any("image" in key for key in batch)
         if fresh_point and (dataset.with_images or observed_rgb or distilling):
             raise RuntimeError("Fresh point smoke received a visual training input")
@@ -450,28 +719,55 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
                 model = torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)
             if initial and method not in FRESH_POINT_METHODS:
                 load_full_state(model, paths["weight"])
-            policy = install_treatment(model, api, method, protocol, resources=paths, reloading=not initial,
+            extract = None
+            if method == "control" and read_json(protocol_file).get("schema") == "phase4_suite_v1":
+                from .phase4_hooks import audit_original_visual_grid
+
+                extract = audit_original_visual_grid(model.backbone.img_enc, api.get_image_feat)
+            policy = install_treatment(model, api, method, protocol, resources=paths, extract=extract, reloading=not initial,
                                        teacher_training=distilling and initial)
             return model.cuda(), policy
+
+        cases = None
+        if view_matrix:
+            names = tuple(dataset.data_list[row % len(dataset.data_list)]["cams"])
+            cases = paired_view_batches(batch, names, proposal=proposal)
+            batch = cases["only_front" if method.startswith("p_state_") else "clean"]
 
         model, policy = build(True)
         model.train()
         if method not in DINO_TRAINABLE_METHODS and model.backbone.img_enc.training:
             raise RuntimeError("Frozen visual backbone is in training mode")
-        optimizer = build_optimizer(cfg.optimizer, model, cfg.param_dicts)
+        optimizer = build_training_optimizer(cfg, model)
         amp = bool(cfg.enable_amp)
+        if view_matrix and not amp:
+            raise RuntimeError("View qualification requires AMP enabled in the DITR config")
         scaler = torch.amp.GradScaler("cuda") if amp else None
-        if fresh_point:
+        mechanism = method if method in (*PURE_DETAIL_METHODS, *AUTONOMOUS_PMM, *AUTONOMOUS_REGION) else None
+        resumable = view_matrix or fresh_point or read_json(protocol_file).get("schema") == "phase4_suite_v1"
+        if resumable:
             # Two verified optimizer steps in a small schedule with space to resume.
             cfg.scheduler.total_steps = 8
             scheduler = build_training_scheduler(cfg.scheduler, optimizer)
+        if fresh_point:
             if next(model.backbone.img_enc.parameters(), None) is not None:
                 raise RuntimeError("Fresh point smoke retained image encoder parameters")
         result = verify_update(model, batch, optimizer, scaler=scaler, device="cuda", amp=amp,
                                steps=3 if method in PAST_IMAGE_METHODS else 1,
-                               require_point_update=fresh_point)
+                               require_point_update=resumable, mechanism=mechanism,
+                               parameter_target=VIEW_SMOKE_TARGETS.get(method))
+        if method in AUTONOMOUS_REGION[2:]:
+            measured = result.get("mechanism", {})
+            required = ("region_fine_points", "region_coarse_points")
+            if method == "autonomy_region_affinity_aux":
+                required += ("region_supervised_points",)
+            if not all(measured.get(key, 0) > 0 for key in required):
+                raise RuntimeError("Region smoke needs observations at both scales and auxiliary labels when enabled; "
+                                   "select --frame-index")
+        if neighbor_steps:
+            result["neighbor_parity"] = verify_neighbor_backends(model, batch, policy, neighbor_steps, amp=amp)
         state = Path(tmp) / "real.pth"
-        if fresh_point:
+        if resumable:
             scheduler.step()
             save_training_checkpoint(state, model, optimizer, scheduler, scaler, policy,
                                      method=method, protocol=protocol, epoch=0, next_batch=1, attempts=1, updates=1)
@@ -483,33 +779,52 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
             evidence = batch
         else:
             evidence = EvaluationAssignment(None).prepare(batch)
-        expected = predictions(model, evidence, amp=amp)
+        if cases:
+            view_report, view_logits = check_paired_view_predictions(model, cases, amp=amp, proposal=proposal)
+            result.update(views=view_report, update_condition="only_front" if method.startswith("p_state_") else "clean",
+                          train_frame_index=row, train_frames=1, torch_version=str(torch.__version__),
+                          torch_cuda=torch.version.cuda, cuda_device=torch.cuda.get_device_name(0),
+                          parent_input=str(paths["weight"]), registered_training_protocol=protocol)
+            expected = view_logits["only_front" if method.startswith("p_state_") else "clean"]
+        else:
+            expected = predictions(model, evidence, amp=amp)
+        if recovery := getattr(model.backbone.img_enc, "lab_recovery_audit", None):
+            result["visual_feature_recovery"] = recovery
         labels = batch["segment"]
         valid = labels >= 0
         correct = (expected.argmax(-1)[valid] == labels[valid]).float().mean().item()
-        if fresh_point:
+        if resumable:
             del scheduler
         del model, optimizer
         reloaded, policy = build(False)
-        if fresh_point:
-            optimizer = build_optimizer(cfg.optimizer, reloaded, cfg.param_dicts)
+        if resumable:
+            scaler = torch.amp.GradScaler("cuda") if amp else None
+            optimizer = build_training_optimizer(cfg, reloaded)
             scheduler = build_training_scheduler(cfg.scheduler, optimizer)
             cursor = restore_training_checkpoint(state, reloaded, optimizer, scheduler, scaler, policy,
                                                  method=method, protocol=protocol)
             if (cursor != (0, 1, 1, 1) or scheduler.get_last_lr() != saved_lr
                     or (scaler and scaler.state_dict() != saved_scaler) or not optimizer.state):
-                raise RuntimeError("Fresh point resume did not restore the training state")
+                raise RuntimeError("Smoke resume did not restore the training state")
         else:
             load_full_state(reloaded, state)
         torch.testing.assert_close(predictions(reloaded, evidence, amp=amp), expected, rtol=1e-4, atol=1e-4)
-        if fresh_point:
+        if cases:
+            for condition, case in cases.items():
+                torch.testing.assert_close(predictions(reloaded, case, amp=amp), view_logits[condition],
+                                           rtol=1e-4, atol=1e-4)
+            result["strict_reload_all_views"] = True
+        if resumable:
             reloaded.train()
             verify_update(reloaded, batch, optimizer, scaler=scaler, device="cuda", amp=amp,
-                          require_point_update=True)
+                          require_point_update=True, mechanism=mechanism if method in PURE_DETAIL_METHODS else None)
             scheduler.step()
-            result.update(initial_checkpoint=None, rgb_input=False, resume_cursor=list(cursor),
-                          resumed_optimizer_update=True)
+            result.update(resume_cursor=list(cursor), resumed_optimizer_update=True)
+        if fresh_point:
+            result.update(initial_checkpoint=None, rgb_input=False, visual_encoder_parameters=0)
+        reloaded.eval()
         if method in AUTONOMOUS_C:
+            teacher_before = getattr(reloaded, "lab_pmm_teacher_calls", None)
             calls = []
             encoder = reloaded.backbone.img_enc.register_forward_pre_hook(lambda *_: calls.append(1))
             missing = dict(evidence, image_mask=torch.zeros_like(evidence["image_mask"]),
@@ -520,10 +835,23 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
             if calls or not torch.equal(fallback["seg_logits"], fallback["point_reference_logits"]):
                 raise RuntimeError("C zero-image route must return the exact point head without encoding")
             result["missing_image_route"] = {"encoder_calls": len(calls), "exact_point_logits": True}
+            if teacher_before is not None:
+                # The same keep mask makes changes to withheld camera pixels irrelevant at inference.
+                retained = evidence["image_mask"].clone()
+                retained[:, -1] = False
+                withheld = dict(evidence, image_mask=retained)
+                perturbed = evidence["image"].clone()
+                perturbed[:, -1] = torch.nan
+                torch.testing.assert_close(predictions(reloaded, withheld, amp=amp),
+                                           predictions(reloaded, dict(withheld, image=perturbed), amp=amp), rtol=0, atol=0)
+                if teacher_before != reloaded.lab_pmm_teacher_calls:
+                    raise RuntimeError("PMM teacher ran during inference")
+                result["pmm_inference"] = {"withheld_rgb_invariant": True, "teacher_calls": 0}
         return dict(result, status="real_ditr_smoke_ok", method=method, upstream=upstream,
                     points=len(labels), labeled_points=int(valid.sum()), labeled_point_accuracy=correct,
                     amp=amp, strict_reload=True, physical_gpu=gpu,
-                    peak_allocated_bytes=torch.cuda.max_memory_allocated())
+                    peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+                    peak_reserved_bytes=torch.cuda.max_memory_reserved())
 
 
 def verify_dinov3_backbone(paths, gpu):
@@ -602,6 +930,8 @@ def verify_litept_backbone(paths, gpu):
 
 
 def main():
+    from . import research_window
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("mock_ditr_e2e", "real_ditr_smoke", "real_dinov3_backbone",
                                            "real_litept_backbone"),
@@ -609,14 +939,30 @@ def main():
     parser.add_argument("--method", default="all")
     parser.add_argument("--paths")
     parser.add_argument("--protocol")
-    parser.add_argument("--preview", action="store_true", help="Validate the real DITR smoke arguments and protocol without GPU or paths")
+    parser.add_argument("--preview", action="store_true", help="Show protocol/resources without GPU; optionally inspect --paths")
     from .eval_conditions import HET_COVERAGE_LEVELS
 
     parser.add_argument("--named-condition", choices=(*HET_COVERAGE_LEVELS, "random_one"))
     parser.add_argument("--gpu", choices=("0", "1"), default="0")
+    parser.add_argument("--frame-index", type=int, default=0)
+    parser.add_argument("--neighbor-steps", type=int, default=0,
+                        help="Run real frame PointOps parity and repeated throughput diagnostics")
     parser.add_argument("--after", type=Path, help="Wait for an existing project GPU batch to finish")
+    research_window.add_arguments(parser)
     parser.add_argument("--out", type=Path, help="Fresh receipt directory for a real smoke run")
     args = parser.parse_args()
+    try:
+        window = research_window.request(args)
+    except ValueError as error:
+        parser.error(str(error))
+    if window and (args.mode != "real_ditr_smoke" or not args.out or args.method not in FRESH_SMOKE_METHODS
+                   and args.method not in NEIGHBOR_SMOKE_METHODS
+                   and args.method not in AUTONOMOUS_PMM and args.method not in VIEW_SMOKE_TARGETS
+                   and args.method not in VISUAL_RECOVERY_SMOKE_METHODS):
+        parser.error("Maintenance smoke supports registered pure-point, PMM, propagation and visual diagnostics with --out")
+    if args.frame_index < 0 or not 0 <= args.neighbor_steps <= 200 or (
+            args.neighbor_steps and (args.mode != "real_ditr_smoke" or args.method not in NEIGHBOR_SMOKE_METHODS)):
+        parser.error("Invalid frame index or neighbor diagnostic (B34/propagation, 1–200 steps)")
     if args.mode == "real_ditr_smoke" and args.protocol and args.method != "all":
         try:
             protocol = read_smoke_protocol(args.protocol, args.method, args.named_condition)
@@ -625,7 +971,17 @@ def main():
     elif args.preview:
         parser.error("--preview requires a real_ditr_smoke protocol and one method")
     if args.preview:
-        print(json.dumps({"mode": args.mode, "method": args.method, "protocol": protocol}))
+        prerequisites = smoke_resources(args.method, args.neighbor_steps)
+        resource_check = {}
+        if args.paths:
+            try:
+                resource_check["missing_or_invalid_path_keys"] = missing_smoke_resources(read_json(args.paths), prerequisites)
+            except FileNotFoundError:
+                resource_check["paths_file_missing"] = args.paths
+        print(json.dumps({"mode": args.mode, "method": args.method, "protocol": protocol,
+                          "smoke_batch_size": 1, "frame_index": args.frame_index,
+                          "view_matrix": ["clean", "only_front", "none"] if args.method in VIEW_SMOKE_TARGETS else None,
+                          "expected_gradient": VIEW_SMOKE_TARGETS.get(args.method), **prerequisites, **resource_check}))
         return
     if args.mode == "mock_ditr_e2e":
         import torch
@@ -639,11 +995,48 @@ def main():
             parser.error("Real smoke requires --paths. Real DITR also requires --protocol and one --method.")
         from .campaign import gpu_idle, project_gpu_lock, validate_server_output, wait_for_prior
 
-        named = args.named_condition is not None or args.method in LIDAR_DISTILL_METHODS
-        if (named or args.after or args.out) and not (args.after and args.out):
+        named = (args.named_condition is not None or args.method in LIDAR_DISTILL_METHODS or args.neighbor_steps or args.method in VIEW_SMOKE_TARGETS
+                 or args.protocol and read_json(args.protocol).get("schema") == "phase4_suite_v1")
+        if not window and (named or args.after or args.out) and not (args.after and args.out):
             parser.error("Phase 5 named CUDA checks require --after and a new --out receipt")
         project = Path("/home/jovyan/zzx/pointcloud")
         output = None
+        if window:
+            from .campaign import controller_lock
+
+            output = args.out.resolve()
+            with research_window.admit(window, output, gpu=args.gpu) as (proof, fds):
+                fresh_dir(output)
+                with controller_lock(output), research_window.record_execution(output, proof) as receipt:
+                    write_json(output / "status.json", {"status": "running", "started_at": timestamp()})
+                    # Fixed worker entry point. The supervisor retains the old-project and device locks
+                    # through both controller failure and worker-created descendants.
+                    worker = ("import sys\n"
+                              "from pathlib import Path\n"
+                              "from pointcloud_lab.unified_runner import run_real_ditr_smoke\n"
+                              "from pointcloud_lab.common import git_state, write_json\n"
+                              "paths, protocol, method, gpu, condition, frame, steps, out = sys.argv[1:]\n"
+                              "result = run_real_ditr_smoke(paths, protocol, method, gpu, condition or None, "
+                              "frame_index=int(frame), neighbor_steps=int(steps), work_dir=out)\n"
+                              "from pointcloud_lab import campaign\n"
+                              "result['lab_git'] = git_state(campaign.ROOT)\n"
+                              "write_json(Path(out) / 'summary.json', result)\n")
+                    command, env = research_window.supervised_command([
+                        sys.executable, "-c", worker, str(Path(args.paths).resolve()), str(Path(args.protocol).resolve()),
+                        args.method, args.gpu, args.named_condition or "", str(args.frame_index),
+                        str(args.neighbor_steps), str(output)
+                    ], fds, os.environ)
+                    try:
+                        with (output / "smoke.log").open("wb") as log:
+                            subprocess.run(command, env=env, pass_fds=fds, stdin=subprocess.DEVNULL,
+                                           stdout=log, stderr=subprocess.STDOUT, check=True)
+                        print(json.dumps(read_json(output / "summary.json"), indent=2))
+                        receipt["status"] = "completed"
+                    except BaseException:
+                        write_json(output / "status.json", {"status": "failed", "ended_at": timestamp()})
+                        raise
+                    write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
+            return
         if args.after:
             prior = args.after.resolve(strict=True)
             validate_server_output(prior)
@@ -664,7 +1057,9 @@ def main():
                 elif args.mode == "real_litept_backbone":
                     result = verify_litept_backbone(args.paths, args.gpu)
                 else:
-                    result = run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu, args.named_condition)
+                    result = run_real_ditr_smoke(args.paths, args.protocol, args.method, args.gpu, args.named_condition,
+                                                 frame_index=args.frame_index, neighbor_steps=args.neighbor_steps,
+                                                 work_dir=output)
             if output:
                 result["lab_git"] = git_state(Path(__file__).resolve().parents[1])
                 write_json(output / "summary.json", result)

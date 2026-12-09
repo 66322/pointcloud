@@ -11,12 +11,14 @@ import re
 from .campaign import same_budget
 from .common import read_json
 from .experiment_registry import B_RESEARCH, UNIMODAL_REUSE
-from .phase4_campaign import expand
+from .phase4_campaign import evaluation_contrast, expand
 from .phase4_methods import DIRECT_CONTROLS
 from .throughput import measured_window
+from .scene_metrics import SCENE_CONFUSIONS, paired_scene_summary
 
 ROOT = Path(__file__).resolve().parents[1]
-PLANS = ("phase4_b1_b25_suite", "phase5_heterogeneous_suite")
+PLANS = {4: "phase4_b1_b25_suite", 5: "phase5_heterogeneous_suite", "r03": "research_continuation_r03",
+         "r04": "research_methods_r04"}
 TERMINAL = {"completed", "reused", "failed", "blocked"}
 DIAGNOSTICS = {"cpu_diag", "diag_eval", "gpu_diag"}
 RECEIPT_SCHEMAS = {"server_receipt_v1", "server_receipt_v2"}
@@ -27,6 +29,8 @@ RESEARCH = {**B_RESEARCH, 26: ("F1/EFF", None), 27: ("F2/M/EFF", None),
             31: ("F2/M/HET", None), 32: ("F1/F3", None), 33: ("F2/F3/M", None),
             34: ("F2/A", None), 35: ("F1/Q/EFF", None), 36: ("T/M", None), 37: ("F1/F2/M", None)}
 ADDITIONAL = {
+    "EXP-R03-INDEPENDENT-GATE": "F3/Q/M", "EXP-R03-METRIC-OFFSET": "F3/A",
+    "EXP-R03-METRIC-LOCAL": "F2/F3/A",
     "EXP-D0": "M/HET", "EXP-D2": "A/Q/M", "EXP-D3": "Q/M", "EXP-D4": "M/T/HET",
     "EXP-L1": "HET", "EXP-B-WEATHER": "HET", "EXP-B-OVERLAP": "HET",
     "EXP-HET-P1-B": "F1/F2/F3/A/M/T", "EXP-HET-P1-C": "F2/F3/M",
@@ -111,7 +115,7 @@ def directions(candidate_ids, stages):
 
 def plan_index(root):
     stages, jobs, pending = {}, {}, {}
-    for phase, name in enumerate(PLANS, 4):
+    for phase, name in PLANS.items():
         spec = read_json(root / "configs/training" / (name + ".json"))
         for stage in spec["stages"]:
             key = stage["id"]
@@ -400,10 +404,10 @@ def comparison_pairs(jobs, plan, contexts):
             continue
         proposed = plan.get(key, job)
         for group in contexts[key]["groups"]:
-            contrast = proposed.get("het_comparisons", {}).get(group, {})
+            contrast = evaluation_contrast(proposed, group)
             method = contrast.get("method", job["method"])
             default = proposed.get("control_method")
-            control = contrast.get("control", DIRECT_CONTROLS.get(method, default))
+            control = contrast.get("control", method if method == default else DIRECT_CONTROLS.get(method, default))
             rows[group, job["condition"], method].add(key)
             if control and control != method and not (method == "point_only" and group.startswith("EXP-HET-P1-A")):
                 requests.append((key, group, control))
@@ -463,6 +467,19 @@ def compare(jobs, plan, contexts, records, run_id):
                                          "miou_pp": round(score(records[key]) - score(records[control]), 4),
                                          "class_iou_pp": classes,
                                          "paired_stratum_miou_pp": paired_strata(left_summary, right_summary)})
+                if not pair["groups"]:
+                    reference_scene = artifact(records[control], SCENE_CONFUSIONS)
+                    candidate_scene = artifact(records[key], SCENE_CONFUSIONS)
+                    if reference_scene or candidate_scene:
+                        try:
+                            paired = paired_scene_summary(reference_scene, candidate_scene)
+                            if (frame_digest(artifact(records[key], "provenance.json")) != (
+                                    candidate_scene["frames"], candidate_scene["ordered_frame_sha256"])
+                                    or abs(paired["delta_miou_pp"] - pair["miou_pp"]) > .00011):
+                                raise ValueError("Scene evidence differs from the evaluation receipt")
+                            pair["scene_uncertainty"] = paired
+                        except (KeyError, TypeError, ValueError) as error:
+                            pair["scene_uncertainty_gap"] = str(error)
                 pair["groups"].append(group)
         if reason:
             gaps.append({"job": key, "group": group, "control_method": method, "control": control, "reason": reason})
@@ -608,12 +625,14 @@ def write_result_table(index, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--phase", choices=(4, 5), type=int, default=4)
+    plans = parser.add_mutually_exclusive_group()
+    plans.add_argument("--phase", choices=(4, 5), type=int, default=4)
+    plans.add_argument("--suite", choices=("r03", "r04"), help="Index an independent incremental suite")
     parser.add_argument("--snapshot", help="Select a stable snapshot directory by name (default: latest)")
     parser.add_argument("--inbox", type=Path, default=ROOT / "records/server_uploads")
     parser.add_argument("--csv", type=Path, help="Write the evidenced terminal rows to a fresh UTF-8 CSV")
     args = parser.parse_args()
-    result = build_index(ROOT, args.inbox.resolve(strict=True), args.run_id, args.phase, args.snapshot)
+    result = build_index(ROOT, args.inbox.resolve(strict=True), args.run_id, args.suite or args.phase, args.snapshot)
     if args.csv:
         write_result_table(result, args.csv)
     else:

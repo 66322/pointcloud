@@ -8,6 +8,7 @@ from torch.nn import functional as F
 from .image_branch import frozen_layer_maps
 from .phase4_multimodal import model_result
 from .point_branch import exact_neighbors
+from .neighbors import research_neighbors
 
 
 LAYER_MODES = {"b32_visual_mid", "b32_visual_equal", "b32_scale_layer", "b32_static_mix", "b32_cond_layer"}
@@ -193,16 +194,23 @@ class ContinuousDetail(nn.Module):
         return self.mlp(torch.cat((coord, raw_features[:, 3:].float()), 1))
 
 
-def boundary_contrast(feat, coord, target, offsets):
+def boundary_contrast(feat, coord, target, offsets, *, research=False, statistics=None):
     """Training-only CBL-inspired same/different class neighborhood contrast."""
-    total, count = feat.sum() * 0, feat.new_zeros(())
+    ends = offsets.tolist()
+    if (coord.shape != (len(feat), 3) or target.shape != (len(feat),) or offsets.ndim != 1
+            or (ends[-1] if ends else 0) != len(feat) or ends != sorted(ends) or (ends and ends[0] < 0)):
+        raise ValueError("Boundary labels and frame offsets must match decoded points")
+    total, count = feat.float().sum() * 0, feat.new_zeros((), dtype=torch.int64)
+    search = research_neighbors if research else exact_neighbors
+    if statistics is not None:
+        totals = feat.new_zeros(5, dtype=torch.float32)
     start = 0
     for end in offsets.tolist():
         if end <= start:
             continue
         labels = target[start:end]
         xyz = coord[start:end]
-        _, index = exact_neighbors(xyz, xyz, 5)
+        _, index = search(xyz, xyz, 5)
         valid = (index != torch.arange(len(xyz), device=xyz.device)[:, None])
         valid &= (labels[:, None] >= 0) & (labels[index] >= 0)
         same = labels[:, None] == labels[index]
@@ -213,7 +221,16 @@ def boundary_contrast(feat, coord, target, offsets):
         selected = valid & boundary
         total = total + (pair_loss * selected).sum()
         count = count + selected.sum()
+        if statistics is not None:
+            equal, unequal = selected & same, selected & ~same
+            totals += torch.stack((selected.any(1).sum(), equal.sum(), unequal.sum(),
+                                   similar.detach().masked_fill(~equal, 0).sum(),
+                                   similar.detach().masked_fill(~unequal, 0).sum()))
         start = end
+    if statistics is not None:
+        points, same, different, same_sum, different_sum = totals.unbind()
+        statistics.update(boundary_points=points, same_pairs=same, different_pairs=different,
+                          same_cosine_sum=same_sum, different_cosine_sum=different_sum)
     return total / count.clamp_min(1)
 
 

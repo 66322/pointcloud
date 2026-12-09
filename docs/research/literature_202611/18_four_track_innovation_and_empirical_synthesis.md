@@ -140,7 +140,7 @@
 | `EXP-D0` 干预设置（对应上游 `point_transformer_v3m1_image.py` `self.dec` 次序） | 整体 `mIoU` | `Δoverall` | `Δvisible` (`440k`) | `Δinvisible` (`132k`) | `Δboundary` | `Δdist_0_15` | `Δdist_35+` |
 |---|---|---|---|---|---|---|---|
 | `no_vision`（4 级全关） | `31.89` | `-48.82` | `-49.54` | **`-27.23`** | `-38.07` | `-49.59` | `-24.45` |
-| `injection_0`（仅留 `stage 0 = dec3`, 最粗 `0.8m`） | **`74.07`** | `-6.64` | `-6.71` | **`-0.48`** | `-0.22` | `-0.95` | **`-11.72`** |
+| `injection_0`（仅留 `stage 0 = dec3`, 最粗解码级） | **`74.07`** | `-6.64` | `-6.71` | **`-0.48`** | `-0.22` | `-0.95` | **`-11.72`** |
 | `injection_1`（仅留 `stage 1 = dec2`） | `54.27` | `-26.44` | `-26.32` | **`-27.26`** | `-22.19` | `-25.67` | `-18.03` |
 | `injection_2`（仅留 `stage 2 = dec1`） | `35.85` | `-44.86` | `-45.47` | **`-26.56`** | `-36.59` | `-46.75` | `-22.02` |
 | `injection_3`（仅留 `stage 3 = dec0`, 最细 `0.05m`） | `36.29` | `-44.42` | `-44.71` | **`-25.28`** | `-33.93` | `-45.70` | `-18.90` |
@@ -151,9 +151,9 @@
 
 - **核心物理与代码层解释（严分已知机制 vs 待验证假设）**：
   1. **为什么 `stage 0 (dec3)` 呈悬崖级主宰，而仅保留 `dec3` 几乎完整保住 `invisible (-0.48 pp)`、单独移除 `drop0` 即令 `invisible` 崩跌 `-26.29 pp`？**
-     - 对照源码 `point_transformer_v3m1_image.py`（L354–397）与 [diagnostics_suite.py](../../../pointcloud_lab/diagnostics_suite.py)（L172–195）：`self.dec` 反向建立 4 个 `SerializedUnpooling`，即 `unpools[0] = dec3`（最粗 `0.8m` 层，`512->256`）处于全部解码器块的最前端；编码器全 4 级用 `SerializedPooling(reduce="max")` 将 `image_feat` 聚入粗网格，随后经 `dec3.proj_image_feat (Linear -> BN1d -> GELU)` 添加给**全部粗体素（含同时包含盲区与可见子点的粗体素以及纯粹盲区点自带的 `BN->GELU` 非零偏移量）**，再逐层贯穿 `dec3 -> dec2 -> dec1 -> dec0` 所有解码 Transformer 块。`install_stagewise_injection` 关掉 `stage 0` 时直接跨过整段 `proj_image_feat`，既切断最顶层全局视野上下文扩散起点，又抽掉了下游全部三层期望的基线分布偏置，导致盲区与可见区全盘坍缩；而保留 `stage 0` 时，即使可见点失去细层高分特征（致整体 `-6.64`、特别是 `35m+` 远距大跌 **`-11.72 pp`** 与 `bicycle` 仅 `16.67`），盲区依靠 `dec3` 粗上下文与后续纯 3D 块解码仍停在 `-0.48 pp` 高位。
+     - 对照源码 `point_transformer_v3m1_image.py`（L354–397）与 [diagnostics_suite.py](../../../pointcloud_lab/diagnostics_suite.py)（L172–195）：`self.dec` 反向建立 4 个 `SerializedUnpooling`，即 `unpools[0] = dec3`（最粗解码级，点特征由 0.8 m 编码尺度回传至名义 0.4 m 的父层，`512->256`）处于全部解码器块的最前端；编码器全 4 级用 `SerializedPooling(reduce="max")` 将 `image_feat` 聚入粗网格，随后经 `dec3.proj_image_feat (Linear -> BN1d -> GELU)` 添加给**全部粗体素（含同时包含盲区与可见子点的粗体素以及纯粹盲区点自带的 `BN->GELU` 非零偏移量）**，再逐层贯穿 `dec3 -> dec2 -> dec1 -> dec0` 所有解码 Transformer 块。`install_stagewise_injection` 关掉 `stage 0` 时直接跨过整段 `proj_image_feat`，既切断最顶层全局视野上下文扩散起点，又抽掉了下游全部三层期望的基线分布偏置，导致盲区与可见区全盘坍缩；而保留 `stage 0` 时，即使可见点失去细层高分特征（致整体 `-6.64`、特别是 `35m+` 远距大跌 **`-11.72 pp`** 与 `bicycle` 仅 `16.67`），盲区依靠 `dec3` 粗上下文与后续纯 3D 块解码仍停在 `-0.48 pp` 高位。
   2. **为什么删去最细两层 `drop2/drop3`（`dec1/dec0`）整体仅失 `-0.32/-0.29 pp` 且 `boundary` 反呈 `+0.22/+0.21 pp`，但 `35m+` 却明显掉点（`-2.90/-5.26 pp`）？**
-     - 在近中距边界处，粗糙 `1/14` ViT 特征投回 `5cm` 细体素存在 `Patch Semantic Aliasing` 混叠，移除细层加权反而轻微缓解了近距边缘拖尾（注：同子集 `identity_aug` 改变 TTA 亦有 `bnd +0.29 pp` 需谨慎控制混杂）；但在 `35m+` 仅存数个稀疏点的远方目标上，若无 `dec1/dec0` 细尺度逐点高维语义注入（或如 `injection_0` 全靠 `0.8m` 粗网格池化平均），远方小物体特征即被相邻路面彻底淹没。
+     - 同权重测得边界和远距有不同响应；可能原因包括 ViT patch 分辨率、层级空间支持、max 所选特征或下游共适应。DITR 视觉支路用 `segment_csr` 的 max 归约，N 点的近距密度不能当作视觉特征的平均稀释。对 `35m+` 远距的机制需要配对重训及逐点支持证据。
 - **待验证假设**：上述仅属于**冻结单权重的干预敏感性响应**；必须通过同容量重训（`EXP-B-FUSION-POS`：`仅 dec3` vs `中粗 GAA` vs `四级` vs `末端 p_center`）及独立 `PTv3`（`P1-A3-Standalone`）对照，方能确定“在无共适应偏置锁死前提下，独立纯 3D 在同一 `132,084` 不可见点是否本就接近 `85.48%`，抑或 `dec3` 全局传播确实贡献了实质盲区收益”。
 
 ### 3.3 `EXP-D2` 四类反事实干预与 `patch_and_quality` 混叠统计

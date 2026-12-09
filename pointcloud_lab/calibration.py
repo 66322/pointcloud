@@ -11,12 +11,15 @@ from .metrics import confusion, scores
 from .performance import OFF, point_count
 
 
-def original_point_scores(tester, start=0, *, pre_propagation=False, point_reference=False, performance=None):
+def original_point_scores(tester, start=0, *, pre_propagation=False, point_reference=False, performance=None,
+                          propagation_support=False):
     import torch
     from pointcept.datasets.utils import collate_fn
 
     if pre_propagation and point_reference:
         raise ValueError("Select one aligned point-logit reference")
+    if propagation_support and not pre_propagation:
+        raise ValueError("Propagation support requires the aligned same-weight reference")
     reference_key = ("pre_propagation_logits" if pre_propagation else
                      "point_reference_logits" if point_reference else None)
     classes = tester.cfg.data.num_classes
@@ -34,6 +37,8 @@ def original_point_scores(tester, start=0, *, pre_propagation=False, point_refer
 
     with torch.inference_mode():
         for ordinal, pack in enumerate(tester.test_loader if performance is None else frames(), start):
+            if len(pack) != 1:
+                raise ValueError("Original-point TTA requires exactly one source frame per loader batch")
             frame = pack[0]
             name, labels = frame["name"], frame["segment"]
             if performance is not None:
@@ -42,6 +47,7 @@ def original_point_scores(tester, start=0, *, pre_propagation=False, point_refer
                 performance.eval_fragments = len(frame["fragment_list"])
             probabilities = torch.zeros((len(labels), classes), device="cuda")
             prior = torch.zeros_like(probabilities) if reference_key else None
+            support = torch.zeros((len(labels), 2), device="cuda", dtype=torch.int32) if propagation_support else None
             for fragment in frame["fragment_list"]:
                 with scope("fragment_collate", cuda=False):
                     collated = collate_fn([fragment])
@@ -54,6 +60,8 @@ def original_point_scores(tester, start=0, *, pre_propagation=False, point_refer
                 del collated
                 if pre_propagation:
                     data["lab_capture_pre_propagation"] = True
+                if propagation_support:
+                    data["lab_capture_propagation_support"] = True
                 if point_reference:
                     data["lab_capture_point_reference"] = True
                 with scope("forward", points=points):
@@ -63,6 +71,9 @@ def original_point_scores(tester, start=0, *, pre_propagation=False, point_refer
                     probabilities.index_add_(0, data["index"].long(), logits.softmax(-1))
                     if prior is not None:
                         prior.index_add_(0, data["index"].long(), result[reference_key].float().softmax(-1))
+                    if support is not None:
+                        flags = torch.stack((result["lab_direct_support"], result["lab_propagated_support"]), dim=1)
+                        support.index_add_(0, data["index"].long(), flags.int())
             with scope("tta_finalize", points=len(labels)):
                 masses = probabilities.sum(-1, keepdim=True)
                 if not masses.gt(0).all():
@@ -71,12 +82,21 @@ def original_point_scores(tester, start=0, *, pre_propagation=False, point_refer
                 if prior is not None:
                     prior = prior / prior.sum(-1, keepdim=True)
                 if "origin_segment" in frame:
-                    probabilities = probabilities[frame["inverse"]]
                     labels = frame["origin_segment"]
+                    inverse = np.asarray(frame["inverse"])
+                    if (inverse.shape != (len(labels),) or not np.issubdtype(inverse.dtype, np.integer)
+                            or (inverse < 0).any() or (inverse >= len(probabilities)).any()):
+                        raise ValueError(f"Invalid original-point inverse map in {name}")
+                    probabilities = probabilities[inverse]
                     if prior is not None:
-                        prior = prior[frame["inverse"]]
+                        prior = prior[inverse]
+                    if support is not None:
+                        support = support[inverse]
             row = (ordinal, str(name), probabilities, np.asarray(labels, dtype=np.int64).reshape(-1))
-            yield (*row, prior) if reference_key else row
+            if support is not None:
+                yield (*row, prior, support.gt(0).cpu().numpy())
+            else:
+                yield (*row, prior) if reference_key else row
 
 
 def measure_tta(tester, tokens, performance, image_cache):

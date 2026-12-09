@@ -12,6 +12,8 @@ from torch import nn
 from pointcloud_lab.autonomous import DualExpert, UnifiedSample, install_sparse_unpool_sync, query_tokens
 from pointcloud_lab.common import read_json
 from pointcloud_lab.phase4_campaign import command, expand, het_variants
+from pointcloud_lab.core_pool import direct_control_dependencies
+from pointcloud_lab.region_correspondence import RegionalVisualFusion, local_visual_detail, sibling_mean
 from pointcloud_lab.training_models import install_treatment
 from pointcloud_lab.unified_runner import mock_ditr, verify_update
 from test_validity import SOURCE, upstream_classes
@@ -72,6 +74,68 @@ class AutonomousTest(unittest.TestCase):
         install_treatment(restored, api, "autonomy_c", PROTOCOL, reloading=True)
         restored.load_state_dict(with_image.state_dict(), strict=True)
         torch.testing.assert_close(restored.eval()(inputs)["seg_logits"], full)
+
+    def test_regional_mean_excludes_self_blind_points_and_other_frames(self):
+        features = torch.tensor([[1.], [3.], [50.], [100.]])
+        xyz = torch.zeros(4, 3)
+        frames = torch.tensor([0, 0, 0, 1])
+        visible = torch.tensor([True, True, False, True])
+        mean, valid = sibling_mean(features, xyz, frames, visible, .4)
+        torch.testing.assert_close(mean[:, 0], torch.tensor([3., 1., 0., 0.]))
+        self.assertEqual(valid.tolist(), [True, True, False, False])
+
+        maps = torch.tensor([[[[[1., 3., 500.]]]]])
+        detail = local_visual_detail(maps, 1, torch.tensor([[[1, 2]]]))
+        torch.testing.assert_close(detail[..., :2].flatten(), torch.tensor([-1., 1.]))
+
+    def test_regional_model_updates_and_reloads_with_exact_blind_fallback(self):
+        torch.manual_seed(23)
+        build, api = mock_ditr()
+        method = "autonomy_region_affinity_aux"
+        model, restored = build(), build()
+        for network in (model, restored):
+            install_treatment(network, api, method, PROTOCOL, reloading=True)
+        inputs = data(2)
+        inputs["coord"].fill_(.1)
+        inputs["image_coord"][:, :, 0] = 18.
+        optimizer = torch.optim.SGD((p for p in model.parameters() if p.requires_grad), lr=.05)
+        evidence = verify_update(model.train(), inputs, optimizer, mechanism=method,
+                                 parameter_target="lab_phase4.detail")
+        self.assertEqual(evidence["mechanism"]["region_fine_points"], 8)
+        self.assertEqual(evidence["mechanism"]["region_coarse_points"], 8)
+        self.assertEqual(evidence["mechanism"]["region_supervised_points"], 8)
+        restored.load_state_dict(model.state_dict(), strict=True)
+        model.eval()
+        restored.eval()
+        with torch.no_grad():
+            for views in ([True, True], [True, False], [False, False]):
+                mask = torch.tensor(views).expand(8, 2).clone()
+                mask[-1] = False
+                case = dict(inputs, image_mask=mask, lab_capture_point_reference=True)
+                prediction = model(case)
+                torch.testing.assert_close(restored(case)["seg_logits"], prediction["seg_logits"], rtol=0, atol=0)
+                missing = ~mask.any(1)
+                torch.testing.assert_close(prediction["seg_logits"][missing],
+                                           prediction["point_reference_logits"][missing], rtol=0, atol=0)
+
+    def test_regional_auxiliary_head_uses_visual_inputs_and_suite_closes_controls(self):
+        torch.manual_seed(104)
+        head = RegionalVisualFusion(3, 4, 2)
+        point = torch.randn(4, 3, requires_grad=True)
+        semantic = torch.randn(4, 4, requires_grad=True)
+        detail = torch.randn(4, 4)
+        inputs = (semantic, detail, torch.zeros(4, 3), torch.tensor([4]), torch.ones(4, dtype=torch.bool))
+        equal, _ = head(point, *inputs, "mean")
+        affinity, visual = head(point, *inputs, "affinity")
+        self.assertFalse(torch.equal(equal, affinity))
+        point_grad, image_grad = torch.autograd.grad(visual.square().sum(), (point, semantic), allow_unused=True)
+        self.assertIsNone(point_grad)
+        self.assertGreater(image_grad.norm().item(), 0)
+        plan = read_json(ROOT / "configs/training/research_region_fusion.json")
+        _, jobs, missing = expand(plan, ROOT, ROOT / "unused")
+        self.assertFalse(missing)
+        self.assertEqual(Counter(j["kind"] for j in jobs), {"train": 5, "eval": 15})
+        self.assertEqual(direct_control_dependencies(jobs), plan["review_controls"])
 
     def test_expert_gradients_isolate_cross_interaction_without_changing_values(self):
         head = DualExpert(5, 7, 4)
