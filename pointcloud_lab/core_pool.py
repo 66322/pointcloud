@@ -56,6 +56,8 @@ DECEMBER = {
     "CORE-REGION-FUSION": ((), ("clean", "only_front", "none")),
 }
 T1 = {"REDESIGN-T1-ADAPTATION": ((), ("clean", "yaw_p3", "blur"))}
+P1_SLOTS = {"REDESIGN-P1-SEMANTIC-SLOTS": ((), ("point_only",))}
+I1_SUBPATCH = {"REDESIGN-I1-SUBPATCH": ((), ("clean", "only_front"))}
 REUSE_REQUIRED = ("b9_fresh_lidar", "ptv3_b33_absolute", "ptv3_b33_relative", "p_asym", "p_center",
                   "p_offset", "autonomy_a_fresh", "autonomy_b_shared", "b1_grid_2x_linear",
                   "b3_freqfusion_pair_control")
@@ -86,14 +88,15 @@ def direct_control_dependencies(rows):
 
 
 def build(wave, output):
-    requested = {"a": A, "b": B, "c": C, "ab": {**A, **B}, "december": DECEMBER, "adaptation": T1}[wave]
+    requested = {"a": A, "b": B, "c": C, "ab": {**A, **B}, "december": DECEMBER,
+                 "adaptation": T1, "p1-slots": P1_SLOTS, "i1-subpatch": I1_SUBPATCH}[wave]
     sources = (REDESIGN, PHASE5, R02, FOUNDATION, R03, R04, REGION, ADAPTATION)
     stages = [stage for file in sources for stage in read_json(file)["stages"]
               if stage["id"] in requested]
     if len(stages) != len(requested):
         raise ValueError("Registered core pool groups changed")
     plan = dict(read_json(PHASE5), stages=stages, id=f"core_research_{wave}")
-    if wave in {"december", "adaptation"}:
+    if wave in {"december", "adaptation", "p1-slots", "i1-subpatch"}:
         plan.update(requires_review_grant=True, qualify_at_dispatch=True, validation_frames=6019,
                     hold_prior_revision=True, admit_available_only=True)
     else:
@@ -131,7 +134,7 @@ def build(wave, output):
         else:
             hours["low"] += .85
             hours["high"] += 1.2
-    if wave in {"a", "b", "ab", "december"}:
+    if wave in {"a", "b", "ab", "december", "p1-slots", "i1-subpatch"}:
         plan["review_controls"] = direct_control_dependencies(rows)
     plan["require_reused_job_ids"] = [j["id"] for j in rows if j["kind"] == "train" and (
         (j["method"] == "control" and "EXP-R02-C33-ANCHORUP" in j["groups"])
@@ -143,7 +146,7 @@ def build(wave, output):
                                               or j["id"] in plan["require_reused_job_ids"])],
                  "nominal_gpu_hours": {k: round(v, 1) for k, v in hours.items()}, "unexpanded": pending,
                  "direct_controls": plan.get("review_controls", {})}
-    if wave in {"december", "adaptation"}:
+    if wave in {"december", "adaptation", "p1-slots", "i1-subpatch"}:
         selection["first_update_train_job_ids"] = [j["id"] for j in rows if j["kind"] == "train"
                                                    and j["id"] not in selection["historical_required"]]
     return plan, selection, rows
@@ -218,7 +221,7 @@ def recovery_selection(plan, selection, available, previous, jobs, deliberate_re
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("wave", choices=("a", "b", "c", "ab", "december", "adaptation"))
+    parser.add_argument("wave", choices=("a", "b", "c", "ab", "december", "adaptation", "p1-slots", "i1-subpatch"))
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--selection", type=Path)
     parser.add_argument("--paths", type=Path, help="Read-only check of the available local resource registration")

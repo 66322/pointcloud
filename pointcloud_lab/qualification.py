@@ -5,7 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 import torch
 
 from .campaign import atomic_json
-from .phase4_methods import POINT_ONLY_METHODS
+from .phase4_methods import POINT_ONLY_METHODS, SLOT_METHODS, SPCD_METHODS
 
 
 def value_range(value):
@@ -32,6 +32,10 @@ class TrainingQualification:
         self.output = output
         self.method = method
         self.mechanism_target = VIEW_SMOKE_TARGETS.get(method)
+        if method in SLOT_METHODS:
+            self.mechanism_target = "lab_phase4.semantic_slots."
+        if method in SPCD_METHODS:
+            self.mechanism_target = "lab_phase4.coefficients."
         self.cursor = cursor
         self.sparse = {}
         self.handles = [layer.register_forward_pre_hook(self.sparse_hook(name))

@@ -398,7 +398,7 @@ def run_probe(out, job, frame, grant, lock_fds):
 
 def hold_unqualified(jobs, manifest, grant, out=None, lock_fds=(), *, qualify_at_dispatch=False):
     from .phase4_methods import (EXTERNAL_METHODS, LSS_METHODS, REDESIGN_BLUR_METHODS, REDESIGN_FUSION_METHODS,
-                                 REDESIGN_POOL_METHODS)
+                                 REDESIGN_POOL_METHODS, SLOT_METHODS, SPCD_METHODS)
 
     staged = {}
     for job in jobs:
@@ -407,7 +407,8 @@ def hold_unqualified(jobs, manifest, grant, out=None, lock_fds=(), *, qualify_at
             continue
         probes = grant.get("first_updates", {})
         required = (job["id"] in probes or method in EXTERNAL_METHODS
-                    or method in (*LSS_METHODS, *REDESIGN_BLUR_METHODS, *REDESIGN_FUSION_METHODS, *REDESIGN_POOL_METHODS)
+                    or method in (*LSS_METHODS, *SLOT_METHODS, *SPCD_METHODS, *REDESIGN_BLUR_METHODS,
+                                  *REDESIGN_FUSION_METHODS, *REDESIGN_POOL_METHODS)
                     or method.startswith(("p_", "b12_", "b13_", "b14_", "b23_", "b25_route_", "autonomy_region_")))
         if not required:
             continue

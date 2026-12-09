@@ -243,5 +243,55 @@ class DecemberQueueTests(unittest.TestCase):
                 review_handoff.qualification_command(train_cmd, output, train, 1, grant)
 
 
+class NewBranchMechanismTests(unittest.TestCase):
+    def test_slot_windows_never_mix_physical_frames_and_skip_undersupported_windows(self):
+        import torch
+        from types import SimpleNamespace
+        from pointcloud_lab.local_slots import LocalSlotHead
+
+        torch.manual_seed(11)
+        head = LocalSlotHead(8, 3, "ancestor", width=8)
+        features = torch.rand(9, 8, requires_grad=True)
+        point = SimpleNamespace(feat=features, serialized_depth=2,
+                                serialized_code=torch.tensor([[0] * 8 + [64]]))
+        offsets = torch.tensor([4, 9])
+        logits, penalty = head(point, offsets)
+        perturbed = SimpleNamespace(**vars(point))
+        perturbed.feat = torch.cat((features[:4], features[4:] + 8))
+        new_logits, _ = head(perturbed, offsets)
+        torch.testing.assert_close(logits[:4], new_logits[:4])
+        torch.testing.assert_close(logits[-1], torch.zeros(3))
+        before = head.queries.detach().clone()
+        optimizer = torch.optim.AdamW(head.parameters(), lr=1e-3)
+        (logits.square().mean() + penalty).backward()
+        self.assertTrue(all(torch.isfinite(parameter.grad).all() for parameter in head.parameters()))
+        optimizer.step()
+        self.assertFalse(torch.equal(before, head.queries))
+
+    def test_spcd_initializes_to_zero_and_learns_only_on_valid_projections(self):
+        import torch
+        from pointcloud_lab.subpatch import SubpatchResidual, patch_geometry
+
+        torch.manual_seed(12)
+        geometry = patch_geometry(torch.tensor([[-.25, -.25], [.25, -.25], [0., 0.]]),
+                                  torch.tensor([5., 20., 8.]), torch.tensor([1, 1, 2]), 14)
+        self.assertGreater(geometry[0, 4].item(), 0)
+        torch.testing.assert_close(geometry[0], geometry[1])
+        torch.testing.assert_close(geometry[2, 4:], torch.zeros(2))
+        adapter = SubpatchResidual(4, 6, subpatch=True, use_geometry=True, rank=8)
+        maps = torch.randn(1, 1, 4, 2, 2)
+        sample = {"offset": torch.tensor([3]), "lab_depth": torch.tensor([[5.], [20.], [8.]]),
+                  "image_coord": torch.tensor([[[2., 2.]], [[11., 2.]], [[100., 100.]]]),
+                  "image_mask": torch.ones(3, 1, dtype=torch.bool)}
+        rows, coeff = adapter.encode(sample, maps, 14)
+        self.assertEqual(rows.tolist(), [0, 1])
+        residual = adapter.basis(coeff)
+        torch.testing.assert_close(residual, torch.zeros_like(residual))
+        residual.sum().backward()
+        self.assertGreater(adapter.coefficients[-1].weight.grad.abs().sum().item(), 0)
+        rows, coeff = adapter.encode(dict(sample, image_mask=sample["image_mask"] & False), maps, 14)
+        self.assertEqual((len(rows), len(coeff)), (0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

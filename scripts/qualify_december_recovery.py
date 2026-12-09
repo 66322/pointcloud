@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--gpu", choices=("0", "1"), required=True)
     parser.add_argument("--id", action="append", required=True)
+    parser.add_argument("--wave", choices=("december", "p1-slots", "i1-subpatch"), default="december")
     parser.add_argument("--frame", type=int, default=0)
     args = parser.parse_args()
     output = args.out.resolve()
@@ -27,11 +28,11 @@ def main():
             or not campaign.ROOT.resolve().is_relative_to(PROJECT.parent) or args.frame < 0):
         parser.error("Use a clean fixed Linux checkout under /home/jovyan/zzx and a nonnegative frame")
     campaign.validate_server_output(output)
-    plan, selection, selected = build("december", output)
+    plan, selection, selected = build(args.wave, output)
     protocols, _, _ = expand(plan, campaign.ROOT, output, selection["groups"], allow_blocked=True)
     jobs = {job["id"]: job for job in selected if job["kind"] == "train"}
     if set(args.id) - jobs.keys() or len(set(args.id)) != len(args.id):
-        parser.error("Select distinct registered December training IDs")
+        parser.error("Select distinct registered training IDs from the chosen wave")
     registry = args.paths.resolve(strict=True)
     paths = read_json(registry)
     with ExitStack() as stack:

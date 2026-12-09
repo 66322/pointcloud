@@ -54,6 +54,25 @@
       "pairs": {"ptv3_redesign_pointwise": "b9_fresh_lidar", "ptv3_redesign_lss": "ptv3_redesign_pointwise"}
     },
     {
+      "id": "REDESIGN-I1-SUBPATCH",
+      "task": "het_training", "matrix": "mechanisms", "tier": "train_2ep",
+      "config": "configs/training/phase5_view_training.json", "deps": [],
+      "epochs": 6, "protocol_id": "redesign_ditr_6ep", "training_condition": null,
+      "single_augmentation": true, "scene_confusions": true, "propagation_strata": true,
+      "tests": ["clean", "only_front"],
+      "pairs": {"bilinear": "control", "i1_spcd_patch": "control", "i1_spcd_geometry": "i1_spcd_patch",
+                "i1_spcd_subpatch": "i1_spcd_geometry"}
+    },
+    {
+      "id": "REDESIGN-P1-SEMANTIC-SLOTS",
+      "task": "het_training", "matrix": "mechanisms", "tier": "train_2ep",
+      "config": "configs/training/phase5_autonomous_training.json", "deps": [],
+      "epochs": 10, "protocol_id": "redesign_point_10ep", "training_condition": null,
+      "single_augmentation": true, "scene_confusions": true, "propagation_strata": true, "instance_strata": true,
+      "pairs": {"ptv3_slots_pointwise": "b9_fresh_lidar", "ptv3_slots_grid": "ptv3_slots_pointwise",
+                "ptv3_slots_ancestor": "ptv3_slots_grid"}
+    },
+    {
       "id": "REDESIGN-F2-RESIDUAL",
       "task": "het_training", "matrix": "mechanisms", "tier": "train_2ep",
       "config": "configs/training/phase5_autonomous_training.json", "deps": [],

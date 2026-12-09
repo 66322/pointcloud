@@ -127,10 +127,13 @@ CAMERA_LAYOUT_METHODS = frozenset(AUTONOMOUS_FUSED) - {"autonomy_a_fresh"}
 LIDAR_DISTILL_METHODS = frozenset({"het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp"})
 COMPETITIVE_CORRESPONDENCE = ("b13_adaptive_depth", "b23_consensus", "b23_incidence", "b23_center_weighted")
 LSS_METHODS = ("ptv3_redesign_pointwise", "ptv3_redesign_lss")
-PURE_DETAIL_METHODS = frozenset({"ptv3_b34_boundary", "ptv3_b33_absolute", "ptv3_b33_relative", *LSS_METHODS})
+SLOT_METHODS = ("ptv3_slots_pointwise", "ptv3_slots_grid", "ptv3_slots_ancestor")
+SPCD_METHODS = ("i1_spcd_patch", "i1_spcd_geometry", "i1_spcd_subpatch")
+PURE_DETAIL_METHODS = frozenset({"ptv3_b34_boundary", "ptv3_b33_absolute", "ptv3_b33_relative",
+                                *LSS_METHODS, *SLOT_METHODS})
 PHASE5_METHODS = (*COMPETITIVE_CORRESPONDENCE, "het_b19_shared_decoder", "het_lidar_distill", "b19_lidar_linear", "b19_lidar_mlp", *PROPAGATION_METHODS,
                   *REGION_BACKBONES, *DIVEUP_METHODS, *VISUAL_POOL_METHODS, *UNIMODAL_METHODS, *AUTONOMOUS_METHODS,
-                  *sorted(PURE_DETAIL_METHODS), "b1_anchorup_l14_official", "b3_freqfusion_projection_guard")
+                  *sorted(PURE_DETAIL_METHODS), *SPCD_METHODS, "b1_anchorup_l14_official", "b3_freqfusion_projection_guard")
 R04_NATIVE_METHODS = ("b25_route_dense", "b25_route_fixed", "b25_route_support")
 NATIVE_HOOK_METHODS = PHASE4_METHODS + PHASE5_METHODS + R04_NATIVE_METHODS + REDESIGN_POOL_METHODS + REDESIGN_BLUR_METHODS
 
@@ -142,7 +145,8 @@ BLOCKED_METHODS = {
 
 DEPTH_METHODS = frozenset(m for m in (*PHASE4_METHODS, *COMPETITIVE_CORRESPONDENCE)
                           if ((m.startswith(("b13_", "b14_")) and m not in {"b13_unchecked", "b14_semantic_only"})
-                              or m in {"b23_depth_weighted", "b3_geometry_depth_detail"})) | {"b3_freqfusion_projection_guard"}
+                              or m in {"b23_depth_weighted", "b3_geometry_depth_detail"})) | {
+                                  "b3_freqfusion_projection_guard", *SPCD_METHODS}
 INCIDENCE_METHODS = frozenset({"b23_incidence"})
 RING_METHODS = frozenset({"b7_frnet_1x3_ring", "b7_point_voxel_range", "autonomy_lite_ring_id"})
 RAW_DEPTH_METHODS = frozenset({"b13_raw_depth_3x3"})

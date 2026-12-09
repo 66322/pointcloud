@@ -9,7 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .fusion_correspondence import MSCRSynergyLoss, PathConsistencyLoss
-from .phase4_methods import LIDAR_DISTILL_METHODS, LSS_METHODS, PAST_IMAGE_METHODS, PURE_DETAIL_METHODS
+from .phase4_methods import LIDAR_DISTILL_METHODS, LSS_METHODS, PAST_IMAGE_METHODS, PURE_DETAIL_METHODS, SLOT_METHODS
 from .proposal_model import point_only_unpool
 from .quality_missing import (
     DynamicEvidentialFusion, SimMLMMoFeLoss, TrueBidirectionalInteraction, UnsharedMissingDecoder, UPFuseDriftHead,
@@ -224,6 +224,12 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
             from .redesign import LocalStructureResidual
 
             modules["local_structure"] = LocalStructureResidual(pt_c, centered=method == "ptv3_redesign_lss")
+        if method in SLOT_METHODS:
+            from .local_slots import LocalSlotHead
+
+            modules["semantic_slots"] = LocalSlotHead(pt_c, classes, method.removeprefix("ptv3_slots_"))
+            nn.init.zeros_(model.seg_head.weight)
+            nn.init.zeros_(model.seg_head.bias)
         if method in LIDAR_DISTILL_METHODS and teacher_training:
             teacher_encoder = backbone.img_enc
             if method == "het_lidar_distill":
@@ -240,7 +246,8 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
             layer.forward = MethodType(point_only_unpool, layer)
         def lidar_only(self, data):
             payload = {key: data[key] for key in ("coord", "grid_coord", "feat", "offset")}
-            point_features = run_point_backbone(backbone, api.Point, payload).feat
+            point = run_point_backbone(backbone, api.Point, payload)
+            point_features = point.feat
             offsets = data.get("unmix3d_offset", data["offset"])
             if "point_detail" in modules:
                 detail = modules["point_detail"](data["coord"], data["feat"], offsets)
@@ -249,6 +256,9 @@ def install_multimodal(model, api, method, policy, *, teacher_training=False):
                 detail = modules["local_structure"](point_features, data["coord"], offsets)
                 point_features = point_features + detail.to(point_features.dtype)
             logits = self.seg_head(point_features)
+            if "semantic_slots" in modules:
+                slot_logits, penalty = modules["semantic_slots"](point, offsets)
+                return model_result(self, logits.float() + slot_logits, data, penalty if self.training else None)
             if method == "ptv3_b34_boundary" and self.training and "segment" in data:
                 from time import perf_counter
                 from .unimodal import boundary_contrast

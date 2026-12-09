@@ -57,6 +57,8 @@ def mock_ditr():
             indices = torch.cat(chunks)
             self.serialized_order = indices[None]
             self.serialized_inverse = indices.argsort()[None]
+            self.serialized_depth = 3
+            self.serialized_code = self.grid_coord[:, :1].T.long() << 3
 
         def sparsify(self):
             pass
@@ -342,7 +344,7 @@ def predictions(model, data, *, amp=False, with_loss=False):
 
 def verify_mock_ditr_method(method, device="cpu", resources=None):
     import torch
-    from .phase4_methods import SMALL_UPSAMPLING_METHODS
+    from .phase4_methods import SLOT_METHODS, SMALL_UPSAMPLING_METHODS
     from .training_models import install_treatment, load_full_state
 
     dev = torch.device(device)
@@ -385,6 +387,10 @@ def verify_mock_ditr_method(method, device="cpu", resources=None):
                     lab_past_coord=data["image_coord"].clone(),
                     lab_past_age=torch.full(data["image"].shape[:2], .5, device=dev))
     data["image_mask"][::3] = False
+    if method in SLOT_METHODS:
+        # Exercise occupied windows in both physical frames, with distinct
+        # rows inside the same Cartesian cell for the matched grid control.
+        data["coord"] = .2 + .6 * data["coord"].sigmoid()
     distillation_points, student_before = None, None
     if named:
         data["image_mask"][:, 1:] = False
