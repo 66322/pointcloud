@@ -1,0 +1,1148 @@
+{
+  "artifacts": {
+    "model_audit.json": {
+      "cuda_visible_devices": "0",
+      "dino_initialization": "architecture_only_then_full_strict_checkpoint",
+      "dino_parameter_elements": 304370688,
+      "dino_trainable_elements": 0,
+      "dino_training_flag": false,
+      "load_state_dict_strict": true,
+      "model_state_dict_entries": 887,
+      "test_aug_count": 1
+    },
+    "provenance.json": {
+      "counterfactual": null,
+      "counterfactual_train_ids": null,
+      "created_at": "2026-12-08T20:43:37.601961+00:00",
+      "dense_prediction_cache": true,
+      "evaluation_condition": {
+        "external": false,
+        "proposal_condition": "only_back_right"
+      },
+      "execution": {
+        "cache_match": "exact torch.equal; no hashes",
+        "cpu_thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "dataloader_processes": 0,
+        "frame_image_cache": true,
+        "prefetch_frames": 1,
+        "raw_io_threads": 2,
+        "transform_order_and_rng": "original sequential"
+      },
+      "experiment": {
+        "assignment": "official",
+        "description": "Unmodified upstream assignment, fresh cache, saved author TTA.",
+        "id": "default_assignment",
+        "seed": 20261101
+      },
+      "feature_audit_no_vision": null,
+      "gpu_model": "NVIDIA H800",
+      "injection_stages": "all",
+      "kind": "trained_checkpoint_full_validation",
+      "lab_git": {
+        "dirty": true,
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "ordered_frame_count": 6019,
+      "ordered_frame_sha256": "3a644c180dd403118e5a9dd2f354da6a074bf0e9ad609b26a71232db01f7d161",
+      "ordered_memory": null,
+      "paths": {
+        "baseline_log": "<project_root>/pointcloud_repro/DITR/_logs/eval_val_full.log",
+        "baseline_predictions": "<project_root>/pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+        "config": "<project_root>/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+        "data_root": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+        "ditr_root": "<project_root>/pointcloud_repro/DITR",
+        "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "hf_cache": "<project_root>/pointcloud_repro/DITR/_weights/hf_cache",
+        "info": "<project_root>/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+        "weight": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/jobs/EXP-L2__seed_20261101_p_prior_train/model/model_last.pth"
+      },
+      "physical_gpu_requested": "0",
+      "single_augmentation": false,
+      "source_snapshot": {
+        "created_at": "2026-11-30T09:54:06.099180+00:00",
+        "source_git": {
+          "dirty": false,
+          "sha": "515432451d4eba5c5e5e1a7a4e6df55680294c42"
+        }
+      },
+      "torch": "2.5.1+cu124",
+      "training_experiment": {
+        "method": "p_prior",
+        "protocol": {
+          "batch_size": 6,
+          "block_lr_ratio": 0.1,
+          "camera_dropout": 0.2,
+          "epochs": 2,
+          "gate_hidden": 32,
+          "id": "paired_mixed_14_2ep",
+          "max_lr": 0.0002,
+          "methods": [
+            "control",
+            "p_lidar",
+            "p_center",
+            "p_offset",
+            "p_geom",
+            "p_imgdepth",
+            "p_reject",
+            "p_oneway",
+            "p_shared",
+            "p_blind",
+            "p_asym",
+            "p_neighbor",
+            "p_prior",
+            "p_distill"
+          ],
+          "prefetch_factor": 2,
+          "profile_steps": 20,
+          "proposal_inputs": true,
+          "proposal_training": "mixed",
+          "seed": 20261101,
+          "workers": 16
+        }
+      },
+      "upstream_git": {
+        "dirty": true,
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      },
+      "weight_bytes": 1405013793
+    },
+    "runtime.json": {
+      "frames": 6019,
+      "image_cache": {
+        "calls": 45012,
+        "computations": 6019,
+        "hits": 38993
+      },
+      "peak_allocated_bytes": 1786532352,
+      "pipeline": {
+        "blocking_data_wait_seconds": 1.1176504343748093,
+        "completed_frames": 6019,
+        "wall_seconds": 3177.4965841025114,
+        "wall_seconds_per_frame": 0.5279110457056839
+      },
+      "timing_note": "End-to-end tester wall time, not isolated model latency",
+      "wall_seconds_with_io_tta_logging": 3177.525556176901
+    },
+    "status.json": {
+      "ended_at": "2026-12-08T21:39:25.163546+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "classes_with_union": 16,
+      "frames": 6019,
+      "fusion_diagnostics": {
+        "direct_visits": 136289114,
+        "fallback_visits": 831958735,
+        "mean_image_to_point": 0.7829441067391386,
+        "mean_point_to_image": 0.5339040077631491,
+        "mean_visual_mass": 0.9351565482652939,
+        "neighbor_visits": 13530279,
+        "unit": "point visits across TTA fragments"
+      },
+      "groups": {
+        "fallback": {
+          "classes_with_union": 16,
+          "frames": 6019,
+          "labelled_points": 128316928,
+          "macc_pct": 75.02053159848805,
+          "miou_pct": 66.47540688571345,
+          "miou_present_pct": 66.47540688571345,
+          "oa_pct": 93.23718067814092,
+          "per_class": {
+            "barrier": {
+              "accuracy_pct": 81.60365746995971,
+              "iou_pct": 72.2899760826107,
+              "support": 1263387,
+              "union": 1426159
+            },
+            "bicycle": {
+              "accuracy_pct": 29.34092545323647,
+              "iou_pct": 23.69826082359782,
+              "support": 15279,
+              "union": 18917
+            },
+            "bus": {
+              "accuracy_pct": 75.80601197625192,
+              "iou_pct": 73.66638477042932,
+              "support": 704394,
+              "union": 724853
+            },
+            "car": {
+              "accuracy_pct": 91.79875497834753,
+              "iou_pct": 85.7884403137648,
+              "support": 5117662,
+              "union": 5476204
+            },
+            "construction_vehicle": {
+              "accuracy_pct": 18.78884117073875,
+              "iou_pct": 16.020161364769308,
+              "support": 138545,
+              "union": 162489
+            },
+            "driveable_surface": {
+              "accuracy_pct": 98.56294463421327,
+              "iou_pct": 96.61270954870795,
+              "support": 52249831,
+              "union": 53304552
+            },
+            "manmade": {
+              "accuracy_pct": 94.31917638250832,
+              "iou_pct": 87.85827265976216,
+              "support": 24182585,
+              "union": 25960919
+            },
+            "motorcycle": {
+              "accuracy_pct": 78.88778910094659,
+              "iou_pct": 62.4291167449968,
+              "support": 71731,
+              "union": 90642
+            },
+            "other_flat": {
+              "accuracy_pct": 79.49345892091623,
+              "iou_pct": 70.61690860087947,
+              "support": 1878742,
+              "union": 2114900
+            },
+            "pedestrian": {
+              "accuracy_pct": 79.88119791169082,
+              "iou_pct": 73.07146602510718,
+              "support": 355886,
+              "union": 389052
+            },
+            "sidewalk": {
+              "accuracy_pct": 82.4506886641446,
+              "iou_pct": 72.38001687891597,
+              "support": 10566181,
+              "union": 12036318
+            },
+            "terrain": {
+              "accuracy_pct": 86.1876592697222,
+              "iou_pct": 74.8075567712993,
+              "support": 11309039,
+              "union": 13029427
+            },
+            "traffic_cone": {
+              "accuracy_pct": 64.30914804710433,
+              "iou_pct": 54.57529429004054,
+              "support": 86871,
+              "union": 102365
+            },
+            "trailer": {
+              "accuracy_pct": 67.0800899233816,
+              "iou_pct": 48.55098611753715,
+              "support": 326945,
+              "union": 451721
+            },
+            "truck": {
+              "accuracy_pct": 78.15127771547321,
+              "iou_pct": 63.36462187443676,
+              "support": 2001815,
+              "union": 2468955
+            },
+            "vegetation": {
+              "accuracy_pct": 93.66688395717318,
+              "iou_pct": 87.87633730456,
+              "support": 18048035,
+              "union": 19237297
+            }
+          }
+        },
+        "neighbor_only": {
+          "classes_with_union": 16,
+          "frames": 6019,
+          "labelled_points": 1855602,
+          "macc_pct": 80.73390965098696,
+          "miou_pct": 74.3692424876154,
+          "miou_present_pct": 74.3692424876154,
+          "oa_pct": 93.16485970590676,
+          "per_class": {
+            "barrier": {
+              "accuracy_pct": 82.50712774763174,
+              "iou_pct": 75.36438862519427,
+              "support": 21746,
+              "union": 23807
+            },
+            "bicycle": {
+              "accuracy_pct": 77.96610169491525,
+              "iou_pct": 72.25130890052355,
+              "support": 531,
+              "union": 573
+            },
+            "bus": {
+              "accuracy_pct": 84.68677494199535,
+              "iou_pct": 83.11984059208653,
+              "support": 3448,
+              "union": 3513
+            },
+            "car": {
+              "accuracy_pct": 93.66893360443105,
+              "iou_pct": 89.60429242119383,
+              "support": 42789,
+              "union": 44730
+            },
+            "construction_vehicle": {
+              "accuracy_pct": 68.92969764422185,
+              "iou_pct": 64.5587213342599,
+              "support": 5391,
+              "union": 5756
+            },
+            "driveable_surface": {
+              "accuracy_pct": 95.07214768966126,
+              "iou_pct": 90.13975805365341,
+              "support": 260438,
+              "union": 274689
+            },
+            "manmade": {
+              "accuracy_pct": 96.37031667519473,
+              "iou_pct": 91.93881259220689,
+              "support": 703560,
+              "union": 737472
+            },
+            "motorcycle": {
+              "accuracy_pct": 80.70175438596492,
+              "iou_pct": 75.40983606557377,
+              "support": 285,
+              "union": 305
+            },
+            "other_flat": {
+              "accuracy_pct": 48.728179551122196,
+              "iou_pct": 42.66375545851528,
+              "support": 6015,
+              "union": 6870
+            },
+            "pedestrian": {
+              "accuracy_pct": 81.0149615851193,
+              "iou_pct": 76.32380952380953,
+              "support": 4946,
+              "union": 5250
+            },
+            "sidewalk": {
+              "accuracy_pct": 84.54499543071522,
+              "iou_pct": 75.33590485374478,
+              "support": 166328,
+              "union": 186660
+            },
+            "terrain": {
+              "accuracy_pct": 88.56278078926832,
+              "iou_pct": 77.41313987038966,
+              "support": 189644,
+              "union": 216958
+            },
+            "traffic_cone": {
+              "accuracy_pct": 82.58903335217637,
+              "iou_pct": 73.49094567404427,
+              "support": 1769,
+              "union": 1988
+            },
+            "trailer": {
+              "accuracy_pct": 53.51978691019787,
+              "iou_pct": 42.861496266951086,
+              "support": 5256,
+              "union": 6563
+            },
+            "truck": {
+              "accuracy_pct": 77.87091366303437,
+              "iou_pct": 68.98087989604603,
+              "support": 19088,
+              "union": 21548
+            },
+            "vegetation": {
+              "accuracy_pct": 95.00904875014139,
+              "iou_pct": 90.45098967365334,
+              "support": 424368,
+              "union": 445753
+            }
+          }
+        },
+        "no_current_view": {
+          "classes_with_union": 16,
+          "frames": 6019,
+          "labelled_points": 128316928,
+          "macc_pct": 75.02053159848805,
+          "miou_pct": 66.47540688571345,
+          "miou_present_pct": 66.47540688571345,
+          "oa_pct": 93.23718067814092,
+          "per_class": {
+            "barrier": {
+              "accuracy_pct": 81.60365746995971,
+              "iou_pct": 72.2899760826107,
+              "support": 1263387,
+              "union": 1426159
+            },
+            "bicycle": {
+              "accuracy_pct": 29.34092545323647,
+              "iou_pct": 23.69826082359782,
+              "support": 15279,
+              "union": 18917
+            },
+            "bus": {
+              "accuracy_pct": 75.80601197625192,
+              "iou_pct": 73.66638477042932,
+              "support": 704394,
+              "union": 724853
+            },
+            "car": {
+              "accuracy_pct": 91.79875497834753,
+              "iou_pct": 85.7884403137648,
+              "support": 5117662,
+              "union": 5476204
+            },
+            "construction_vehicle": {
+              "accuracy_pct": 18.78884117073875,
+              "iou_pct": 16.020161364769308,
+              "support": 138545,
+              "union": 162489
+            },
+            "driveable_surface": {
+              "accuracy_pct": 98.56294463421327,
+              "iou_pct": 96.61270954870795,
+              "support": 52249831,
+              "union": 53304552
+            },
+            "manmade": {
+              "accuracy_pct": 94.31917638250832,
+              "iou_pct": 87.85827265976216,
+              "support": 24182585,
+              "union": 25960919
+            },
+            "motorcycle": {
+              "accuracy_pct": 78.88778910094659,
+              "iou_pct": 62.4291167449968,
+              "support": 71731,
+              "union": 90642
+            },
+            "other_flat": {
+              "accuracy_pct": 79.49345892091623,
+              "iou_pct": 70.61690860087947,
+              "support": 1878742,
+              "union": 2114900
+            },
+            "pedestrian": {
+              "accuracy_pct": 79.88119791169082,
+              "iou_pct": 73.07146602510718,
+              "support": 355886,
+              "union": 389052
+            },
+            "sidewalk": {
+              "accuracy_pct": 82.4506886641446,
+              "iou_pct": 72.38001687891597,
+              "support": 10566181,
+              "union": 12036318
+            },
+            "terrain": {
+              "accuracy_pct": 86.1876592697222,
+              "iou_pct": 74.8075567712993,
+              "support": 11309039,
+              "union": 13029427
+            },
+            "traffic_cone": {
+              "accuracy_pct": 64.30914804710433,
+              "iou_pct": 54.57529429004054,
+              "support": 86871,
+              "union": 102365
+            },
+            "trailer": {
+              "accuracy_pct": 67.0800899233816,
+              "iou_pct": 48.55098611753715,
+              "support": 326945,
+              "union": 451721
+            },
+            "truck": {
+              "accuracy_pct": 78.15127771547321,
+              "iou_pct": 63.36462187443676,
+              "support": 2001815,
+              "union": 2468955
+            },
+            "vegetation": {
+              "accuracy_pct": 93.66688395717318,
+              "iou_pct": 87.87633730456,
+              "support": 18048035,
+              "union": 19237297
+            }
+          }
+        },
+        "other_current_only": {
+          "classes_with_union": 0,
+          "frames": 6019,
+          "labelled_points": 0,
+          "macc_pct": null,
+          "miou_pct": null,
+          "miou_present_pct": null,
+          "oa_pct": null,
+          "per_class": {
+            "barrier": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "bicycle": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "bus": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "car": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "construction_vehicle": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "driveable_surface": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "manmade": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "motorcycle": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "other_flat": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "pedestrian": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "sidewalk": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "terrain": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "traffic_cone": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "trailer": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "truck": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            },
+            "vegetation": {
+              "accuracy_pct": null,
+              "iou_pct": null,
+              "support": 0,
+              "union": 0
+            }
+          }
+        },
+        "primary": {
+          "classes_with_union": 16,
+          "frames": 6019,
+          "labelled_points": 20076020,
+          "macc_pct": 89.65758135492811,
+          "miou_pct": 80.35549261135463,
+          "miou_present_pct": 80.35549261135463,
+          "oa_pct": 93.75267109715969,
+          "per_class": {
+            "barrier": {
+              "accuracy_pct": 83.6854821379827,
+              "iou_pct": 73.14387094154196,
+              "support": 344362,
+              "union": 393992
+            },
+            "bicycle": {
+              "accuracy_pct": 87.01495362483438,
+              "iou_pct": 69.82077764277035,
+              "support": 5283,
+              "union": 6584
+            },
+            "bus": {
+              "accuracy_pct": 93.98115487507596,
+              "iou_pct": 92.03838866125358,
+              "support": 143167,
+              "union": 146189
+            },
+            "car": {
+              "accuracy_pct": 97.4448481247434,
+              "iou_pct": 96.39883543058556,
+              "support": 969414,
+              "union": 979933
+            },
+            "construction_vehicle": {
+              "accuracy_pct": 88.21478944186984,
+              "iou_pct": 75.59396367152428,
+              "support": 49630,
+              "union": 57916
+            },
+            "driveable_surface": {
+              "accuracy_pct": 96.27765481878477,
+              "iou_pct": 92.82245634691884,
+              "support": 3537313,
+              "union": 3668985
+            },
+            "manmade": {
+              "accuracy_pct": 95.6925420970927,
+              "iou_pct": 91.96366505308082,
+              "support": 6781169,
+              "union": 7056127
+            },
+            "motorcycle": {
+              "accuracy_pct": 96.68563776364245,
+              "iou_pct": 92.98132646490663,
+              "support": 8961,
+              "union": 9318
+            },
+            "other_flat": {
+              "accuracy_pct": 66.07518900818172,
+              "iou_pct": 51.21389964144919,
+              "support": 86901,
+              "union": 112118
+            },
+            "pedestrian": {
+              "accuracy_pct": 91.16104465280023,
+              "iou_pct": 86.0672556767115,
+              "support": 55674,
+              "union": 58969
+            },
+            "sidewalk": {
+              "accuracy_pct": 86.26261657722625,
+              "iou_pct": 77.8006542034759,
+              "support": 1898098,
+              "union": 2104544
+            },
+            "terrain": {
+              "accuracy_pct": 89.3228115700422,
+              "iou_pct": 79.08782800826697,
+              "support": 2121064,
+              "union": 2395557
+            },
+            "traffic_cone": {
+              "accuracy_pct": 87.95392257622474,
+              "iou_pct": 72.82816821502021,
+              "support": 23352,
+              "union": 28202
+            },
+            "trailer": {
+              "accuracy_pct": 84.95112285336856,
+              "iou_pct": 53.845767395126856,
+              "support": 37850,
+              "union": 59715
+            },
+            "truck": {
+              "accuracy_pct": 94.87036059675752,
+              "iou_pct": 90.63994190578154,
+              "support": 538108,
+              "union": 563223
+            },
+            "vegetation": {
+              "accuracy_pct": 94.9271709602224,
+              "iou_pct": 89.44108252325988,
+              "support": 3475674,
+              "union": 3688863
+            }
+          }
+        },
+        "range_20_40": {
+          "classes_with_union": 16,
+          "frames": 6019,
+          "labelled_points": 19877900,
+          "macc_pct": 54.38219459294175,
+          "miou_pct": 46.593694337321594,
+          "miou_present_pct": 46.593694337321594,
+          "oa_pct": 91.80452663510734,
+          "per_class": {
+            "barrier": {
+              "accuracy_pct": 45.83320662145587,
+              "iou_pct": 36.95826317252203,
+              "support": 98649,
+              "union": 122338
+            },
+            "bicycle": {
+              "accuracy_pct": 11.867469879518072,
+              "iou_pct": 10.24707412223667,
+              "support": 3320,
+              "union": 3845
+            },
+            "bus": {
+              "accuracy_pct": 32.24689690112302,
+              "iou_pct": 30.233938962118515,
+              "support": 71058,
+              "union": 75789
+            },
+            "car": {
+              "accuracy_pct": 73.10409767283954,
+              "iou_pct": 59.61273270512526,
+              "support": 312226,
+              "union": 382888
+            },
+            "construction_vehicle": {
+              "accuracy_pct": 22.13816384351076,
+              "iou_pct": 17.936507936507937,
+              "support": 33178,
+              "union": 40950
+            },
+            "driveable_surface": {
+              "accuracy_pct": 93.49024244588556,
+              "iou_pct": 85.68886302174674,
+              "support": 1666145,
+              "union": 1817836
+            },
+            "manmade": {
+              "accuracy_pct": 95.85103173097605,
+              "iou_pct": 90.71254585886454,
+              "support": 9140658,
+              "union": 9658438
+            },
+            "motorcycle": {
+              "accuracy_pct": 18.57117469344233,
+              "iou_pct": 15.509053131493024,
+              "support": 5627,
+              "union": 6738
+            },
+            "other_flat": {
+              "accuracy_pct": 37.09042560193779,
+              "iou_pct": 34.39247088694124,
+              "support": 75963,
+              "union": 81922
+            },
+            "pedestrian": {
+              "accuracy_pct": 62.610462552954935,
+              "iou_pct": 50.61208045371432,
+              "support": 52167,
+              "union": 64534
+            },
+            "sidewalk": {
+              "accuracy_pct": 69.89964025148774,
+              "iou_pct": 56.96830337060692,
+              "support": 713832,
+              "union": 875866
+            },
+            "terrain": {
+              "accuracy_pct": 83.05683872605735,
+              "iou_pct": 68.7967261194862,
+              "support": 1173742,
+              "union": 1417034
+            },
+            "traffic_cone": {
+              "accuracy_pct": 16.33673682017087,
+              "iou_pct": 14.64325737766156,
+              "support": 9598,
+              "union": 10708
+            },
+            "trailer": {
+              "accuracy_pct": 63.28076330371488,
+              "iou_pct": 45.94007557499479,
+              "support": 121996,
+              "union": 168045
+            },
+            "truck": {
+              "accuracy_pct": 49.43590599128313,
+              "iou_pct": 36.511493589003116,
+              "support": 191812,
+              "union": 259710
+            },
+            "vegetation": {
+              "accuracy_pct": 95.30205645071005,
+              "iou_pct": 90.7357231141226,
+              "support": 6207929,
+              "union": 6520347
+            }
+          }
+        },
+        "range_ge40": {
+          "classes_with_union": 16,
+          "frames": 6019,
+          "labelled_points": 8380876,
+          "macc_pct": 28.19481400581963,
+          "miou_pct": 23.929096676422812,
+          "miou_present_pct": 23.929096676422812,
+          "oa_pct": 90.23418315698741,
+          "per_class": {
+            "barrier": {
+              "accuracy_pct": 10.655653071760455,
+              "iou_pct": 8.782604995532106,
+              "support": 19370,
+              "union": 23501
+            },
+            "bicycle": {
+              "accuracy_pct": 0.0,
+              "iou_pct": 0.0,
+              "support": 521,
+              "union": 528
+            },
+            "bus": {
+              "accuracy_pct": 9.16988416988417,
+              "iou_pct": 8.761816924141112,
+              "support": 16576,
+              "union": 17348
+            },
+            "car": {
+              "accuracy_pct": 27.49119148630186,
+              "iou_pct": 22.512188802788703,
+              "support": 69535,
+              "union": 84914
+            },
+            "construction_vehicle": {
+              "accuracy_pct": 25.86248785228377,
+              "iou_pct": 22.07704671540416,
+              "support": 16464,
+              "union": 19287
+            },
+            "driveable_surface": {
+              "accuracy_pct": 38.71148852551056,
+              "iou_pct": 29.71876010200783,
+              "support": 42747,
+              "union": 55682
+            },
+            "manmade": {
+              "accuracy_pct": 93.78547795353596,
+              "iou_pct": 86.03618981851606,
+              "support": 4253698,
+              "union": 4636829
+            },
+            "motorcycle": {
+              "accuracy_pct": 0.0,
+              "iou_pct": 0.0,
+              "support": 802,
+              "union": 823
+            },
+            "other_flat": {
+              "accuracy_pct": 0.45606850335070737,
+              "iou_pct": 0.450078074768072,
+              "support": 10744,
+              "union": 10887
+            },
+            "pedestrian": {
+              "accuracy_pct": 11.681748736631802,
+              "iou_pct": 10.714093236324441,
+              "support": 17018,
+              "union": 18555
+            },
+            "sidewalk": {
+              "accuracy_pct": 24.808200494416504,
+              "iou_pct": 19.862476112476113,
+              "support": 46924,
+              "union": 58608
+            },
+            "terrain": {
+              "accuracy_pct": 70.53009944480063,
+              "iou_pct": 54.67697033948716,
+              "support": 293228,
+              "union": 378247
+            },
+            "traffic_cone": {
+              "accuracy_pct": 1.6223231667748215,
+              "iou_pct": 1.594387755102041,
+              "support": 1541,
+              "union": 1568
+            },
+            "trailer": {
+              "accuracy_pct": 23.984013015951614,
+              "iou_pct": 15.126706522709021,
+              "support": 28273,
+              "union": 44828
+            },
+            "truck": {
+              "accuracy_pct": 18.439632055938358,
+              "iou_pct": 15.414845922478861,
+              "support": 58922,
+              "union": 70484
+            },
+            "vegetation": {
+              "accuracy_pct": 93.91875561597288,
+              "iou_pct": 87.13738150102932,
+              "support": 3504513,
+              "union": 3777248
+            }
+          }
+        },
+        "range_lt20": {
+          "classes_with_union": 16,
+          "frames": 6019,
+          "labelled_points": 121989774,
+          "macc_pct": 82.0041784516407,
+          "miou_pct": 72.93135233246322,
+          "miou_present_pct": 72.93135233246322,
+          "oa_pct": 93.76067292328946,
+          "per_class": {
+            "barrier": {
+              "accuracy_pct": 85.33479856775762,
+              "iou_pct": 75.95551312952743,
+              "support": 1511476,
+              "union": 1698119
+            },
+            "bicycle": {
+              "accuracy_pct": 52.74750753535822,
+              "iou_pct": 41.93355144924197,
+              "support": 17252,
+              "union": 21701
+            },
+            "bus": {
+              "accuracy_pct": 84.75637792696905,
+              "iou_pct": 82.79934682845801,
+              "support": 763375,
+              "union": 781418
+            },
+            "car": {
+              "accuracy_pct": 94.55827521561892,
+              "iou_pct": 90.09198475401807,
+              "support": 5748104,
+              "union": 6033065
+            },
+            "construction_vehicle": {
+              "accuracy_pct": 43.02618048414441,
+              "iou_pct": 37.32130372941829,
+              "support": 143924,
+              "union": 165924
+            },
+            "driveable_surface": {
+              "accuracy_pct": 98.60007114636,
+              "iou_pct": 96.75534000107052,
+              "support": 54338690,
+              "union": 55374708
+            },
+            "manmade": {
+              "accuracy_pct": 94.26577240532157,
+              "iou_pct": 88.51905451037145,
+              "support": 18272958,
+              "union": 19459251
+            },
+            "motorcycle": {
+              "accuracy_pct": 86.43558512636154,
+              "iou_pct": 69.50724887814981,
+              "support": 74548,
+              "union": 92704
+            },
+            "other_flat": {
+              "accuracy_pct": 80.9360031109562,
+              "iou_pct": 71.25397988584261,
+              "support": 1884951,
+              "union": 2141079
+            },
+            "pedestrian": {
+              "accuracy_pct": 87.64111585536146,
+              "iou_pct": 82.2287415379462,
+              "support": 347321,
+              "union": 370182
+            },
+            "sidewalk": {
+              "accuracy_pct": 84.07226847245175,
+              "iou_pct": 74.51069390627137,
+              "support": 11869851,
+              "union": 13393048
+            },
+            "terrain": {
+              "accuracy_pct": 87.45208605407636,
+              "iou_pct": 76.75393367397382,
+              "support": 12152777,
+              "union": 13846661
+            },
+            "traffic_cone": {
+              "accuracy_pct": 75.62789406363717,
+              "iou_pct": 63.41339718487849,
+              "support": 100853,
+              "union": 120279
+            },
+            "trailer": {
+              "accuracy_pct": 77.48632736074838,
+              "iou_pct": 55.8133361299922,
+              "support": 219782,
+              "union": 305126
+            },
+            "truck": {
+              "accuracy_pct": 85.95692804633066,
+              "iou_pct": 72.85113595140427,
+              "support": 2308277,
+              "union": 2723532
+            },
+            "vegetation": {
+              "accuracy_pct": 93.16966385479789,
+              "iou_pct": 87.19307576884698,
+              "support": 12235635,
+              "union": 13074318
+            }
+          }
+        }
+      },
+      "labelled_points": 150248550,
+      "macc_pct": 78.39705175883844,
+      "miou_pct": 69.59918065091732,
+      "miou_present_pct": 69.59918065091732,
+      "oa_pct": 93.30516667215757,
+      "per_class": {
+        "barrier": {
+          "accuracy_pct": 82.05566755344447,
+          "iou_pct": 72.51211795496427,
+          "support": 1629495,
+          "union": 1843958
+        },
+        "bicycle": {
+          "accuracy_pct": 45.01019295500877,
+          "iou_pct": 36.41175116974764,
+          "support": 21093,
+          "union": 26074
+        },
+        "bus": {
+          "accuracy_pct": 78.89963560902412,
+          "iou_pct": 76.77538862621562,
+          "support": 851009,
+          "union": 874555
+        },
+        "car": {
+          "accuracy_pct": 92.70471698805765,
+          "iou_pct": 87.41409415082634,
+          "support": 6129865,
+          "union": 6500867
+        },
+        "construction_vehicle": {
+          "accuracy_pct": 37.98600993976215,
+          "iou_pct": 32.511352532045755,
+          "support": 193566,
+          "union": 226161
+        },
+        "driveable_surface": {
+          "accuracy_pct": 98.40249308168192,
+          "iou_pct": 96.3387372038393,
+          "support": 56047582,
+          "union": 57248226
+        },
+        "manmade": {
+          "accuracy_pct": 94.65883655304647,
+          "iou_pct": 88.80562596094543,
+          "support": 31667314,
+          "union": 33754518
+        },
+        "motorcycle": {
+          "accuracy_pct": 80.86370203885053,
+          "iou_pct": 65.30793397496635,
+          "support": 80977,
+          "union": 100265
+        },
+        "other_flat": {
+          "accuracy_pct": 78.80819087285929,
+          "iou_pct": 69.55711297970176,
+          "support": 1971658,
+          "union": 2233888
+        },
+        "pedestrian": {
+          "accuracy_pct": 81.40242877653623,
+          "iou_pct": 74.7998438020522,
+          "support": 416506,
+          "union": 453271
+        },
+        "sidewalk": {
+          "accuracy_pct": 83.05111543728658,
+          "iou_pct": 73.21475409355504,
+          "support": 12630607,
+          "union": 14327522
+        },
+        "terrain": {
+          "accuracy_pct": 86.70898218593928,
+          "iou_pct": 75.4992187031508,
+          "support": 13619747,
+          "union": 15641942
+        },
+        "traffic_cone": {
+          "accuracy_pct": 69.52818058432746,
+          "iou_pct": 58.74240881143676,
+          "support": 111992,
+          "union": 132555
+        },
+        "trailer": {
+          "accuracy_pct": 68.71539328362847,
+          "iou_pct": 49.08928395614663,
+          "support": 370051,
+          "union": 517999
+        },
+        "truck": {
+          "accuracy_pct": 81.66486974850831,
+          "iou_pct": 68.43485630341425,
+          "support": 2559011,
+          "union": 3053726
+        },
+        "vegetation": {
+          "accuracy_pct": 93.89241253345338,
+          "iou_pct": 88.17241019166894,
+          "support": 21948077,
+          "union": 23371913
+        }
+      },
+      "scope": "nuScenes lidarseg16 val",
+      "source": "original-point confusion counts; absent union contributes zero to fixed-class mIoU",
+      "upstream_log_miou_pct": 69.6
+    }
+  },
+  "camera_count": null,
+  "condition": "only_back_right",
+  "dependencies": [
+    "EXP-L2__seed_20261101_p_prior_train"
+  ],
+  "ended_at": "2026-12-08T21:39:29.586202+00:00",
+  "exit_code": 0,
+  "groups": [
+    "EXP-L2/seed_20261101"
+  ],
+  "het_model": null,
+  "id": "EXP-L2__seed_20261101_p_prior_only_back_right",
+  "kind": "eval",
+  "method": "p_prior",
+  "omitted": {},
+  "phase": "EXP-L2_seed_20261101",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-08T20:43:25.878648+00:00",
+        "gpu": "0",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "paths_file": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/paths.json",
+    "protocol_file": null,
+    "recorded_at": "2026-12-08T20:43:25.878593+00:00",
+    "revision": null,
+    "settings": {
+      "decoded_val_cache": null
+    }
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-12-08T20:43:25.881047+00:00",
+  "status": "completed"
+}

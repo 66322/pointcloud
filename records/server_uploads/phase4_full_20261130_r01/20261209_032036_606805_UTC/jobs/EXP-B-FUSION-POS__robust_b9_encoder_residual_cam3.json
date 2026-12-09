@@ -1,0 +1,589 @@
+{
+  "artifacts": {
+    "model_audit.json": {
+      "cuda_visible_devices": "0",
+      "dino_initialization": "architecture_only_then_full_strict_checkpoint",
+      "dino_parameter_elements": 304370688,
+      "dino_trainable_elements": 0,
+      "dino_training_flag": false,
+      "load_state_dict_strict": true,
+      "model_state_dict_entries": 862,
+      "test_aug_count": 1
+    },
+    "provenance.json": {
+      "counterfactual": null,
+      "counterfactual_train_ids": null,
+      "created_at": "2026-12-08T05:00:12.634450+00:00",
+      "dense_prediction_cache": false,
+      "evaluation_condition": {
+        "camera_count": 3,
+        "camera_indices": [
+          0,
+          2,
+          4
+        ],
+        "interpretation": "fixed camera-index subset; image-coordinate shift, not physical SE(3)",
+        "pixel_shift_x": 0.0
+      },
+      "execution": {
+        "cache_match": "exact torch.equal; no hashes",
+        "cpu_thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "dataloader_processes": 0,
+        "frame_image_cache": true,
+        "prefetch_frames": 1,
+        "raw_io_threads": 2,
+        "transform_order_and_rng": "original sequential"
+      },
+      "experiment": {
+        "assignment": "official",
+        "description": "Unmodified upstream assignment, fresh cache, saved author TTA.",
+        "id": "default_assignment",
+        "seed": 20261101
+      },
+      "feature_audit_no_vision": null,
+      "gpu_model": "NVIDIA H800",
+      "injection_stages": "all",
+      "kind": "trained_checkpoint_full_validation",
+      "lab_git": {
+        "dirty": true,
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "ordered_frame_count": 6019,
+      "ordered_frame_sha256": "3a644c180dd403118e5a9dd2f354da6a074bf0e9ad609b26a71232db01f7d161",
+      "ordered_memory": null,
+      "paths": {
+        "baseline_log": "<project_root>/pointcloud_repro/DITR/_logs/eval_val_full.log",
+        "baseline_predictions": "<project_root>/pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+        "config": "<project_root>/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+        "data_root": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+        "ditr_root": "<project_root>/pointcloud_repro/DITR",
+        "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "hf_cache": "<project_root>/pointcloud_repro/DITR/_weights/hf_cache",
+        "info": "<project_root>/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+        "weight": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/jobs/EXP-B-FUSION-POS__screen_b9_encoder_residual_train/model/model_last.pth"
+      },
+      "physical_gpu_requested": "0",
+      "single_augmentation": false,
+      "source_snapshot": {
+        "created_at": "2026-11-30T09:54:06.099180+00:00",
+        "source_git": {
+          "dirty": false,
+          "sha": "515432451d4eba5c5e5e1a7a4e6df55680294c42"
+        }
+      },
+      "torch": "2.5.1+cu124",
+      "training_experiment": {
+        "method": "b9_encoder_residual",
+        "protocol": {
+          "batch_size": 6,
+          "block_lr_ratio": 0.1,
+          "camera_dropout": 0.2,
+          "epochs": 2,
+          "gate_hidden": 32,
+          "id": "b9_fusion_position_2ep",
+          "max_lr": 0.0002,
+          "methods": [
+            "control",
+            "b9_decoder_residual_matched",
+            "b9_encoder_residual"
+          ],
+          "prefetch_factor": 2,
+          "profile_steps": 20,
+          "seed": 20261101,
+          "workers": 16
+        }
+      },
+      "upstream_git": {
+        "dirty": true,
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      },
+      "weight_bytes": 1404677156
+    },
+    "runtime.json": {
+      "peak_allocated_bytes": 2054500352,
+      "wall_seconds": 2933.891531974077
+    },
+    "status.json": {
+      "ended_at": "2026-12-08T05:49:17.342366+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "confusion": [
+        [
+          842252,
+          26,
+          197,
+          2628,
+          154,
+          5,
+          260,
+          923,
+          13,
+          7672,
+          9548,
+          1272,
+          2363,
+          11574,
+          746192,
+          4416
+        ],
+        [
+          18,
+          8632,
+          0,
+          58,
+          4,
+          40,
+          1054,
+          98,
+          0,
+          2,
+          159,
+          6,
+          559,
+          993,
+          5506,
+          3964
+        ],
+        [
+          4,
+          0,
+          436553,
+          126075,
+          70,
+          0,
+          17,
+          25,
+          174,
+          148446,
+          2462,
+          476,
+          41,
+          435,
+          133243,
+          2988
+        ],
+        [
+          374,
+          10,
+          1319,
+          5703366,
+          166,
+          85,
+          645,
+          64,
+          129,
+          80941,
+          54234,
+          7101,
+          1142,
+          12922,
+          237842,
+          29525
+        ],
+        [
+          1399,
+          0,
+          62,
+          40455,
+          52538,
+          0,
+          62,
+          31,
+          216,
+          18124,
+          1122,
+          106,
+          47,
+          1459,
+          58704,
+          19241
+        ],
+        [
+          7,
+          913,
+          0,
+          8630,
+          6,
+          38237,
+          2852,
+          2,
+          6,
+          69,
+          1755,
+          0,
+          117,
+          144,
+          16009,
+          12230
+        ],
+        [
+          245,
+          106,
+          18,
+          2727,
+          87,
+          431,
+          343647,
+          744,
+          4,
+          1587,
+          2093,
+          239,
+          4347,
+          1575,
+          38557,
+          20099
+        ],
+        [
+          1560,
+          5,
+          0,
+          107,
+          258,
+          1,
+          923,
+          76887,
+          90,
+          18,
+          4163,
+          916,
+          651,
+          1768,
+          23182,
+          1463
+        ],
+        [
+          0,
+          0,
+          49,
+          760,
+          537,
+          68,
+          4,
+          102,
+          192615,
+          11859,
+          1073,
+          54,
+          27,
+          581,
+          159420,
+          2902
+        ],
+        [
+          109,
+          10,
+          689,
+          825176,
+          40322,
+          25,
+          646,
+          343,
+          18737,
+          1305446,
+          8795,
+          121,
+          224,
+          807,
+          339508,
+          18053
+        ],
+        [
+          7823,
+          29,
+          606,
+          30505,
+          602,
+          340,
+          1193,
+          3140,
+          229,
+          2203,
+          55254534,
+          130745,
+          272583,
+          244247,
+          91429,
+          7374
+        ],
+        [
+          592,
+          0,
+          2,
+          378,
+          52,
+          0,
+          132,
+          730,
+          119,
+          87,
+          90351,
+          1666978,
+          31047,
+          111127,
+          65011,
+          5052
+        ],
+        [
+          2311,
+          372,
+          31,
+          723,
+          6,
+          56,
+          3400,
+          699,
+          9,
+          97,
+          1386042,
+          695284,
+          8394661,
+          1671703,
+          420024,
+          55189
+        ],
+        [
+          10194,
+          187,
+          23,
+          902,
+          82,
+          45,
+          422,
+          482,
+          30,
+          293,
+          233513,
+          62484,
+          730360,
+          11949560,
+          296036,
+          335134
+        ],
+        [
+          139808,
+          750,
+          27024,
+          22307,
+          2486,
+          168,
+          11386,
+          5722,
+          9434,
+          55407,
+          60862,
+          25596,
+          100633,
+          325555,
+          29935525,
+          944651
+        ],
+        [
+          7324,
+          244,
+          88,
+          11732,
+          263,
+          77,
+          1764,
+          340,
+          172,
+          467,
+          12854,
+          2111,
+          42256,
+          617775,
+          915374,
+          20335236
+        ]
+      ],
+      "frames": 6019,
+      "iou_pct": [
+        46.758968568165784,
+        36.35291640345336,
+        49.54540656916164,
+        79.18011702856077,
+        22.013651162108598,
+        46.45035107752861,
+        77.87751605607502,
+        61.29531159067899,
+        48.224519482340334,
+        45.229313965401175,
+        95.40360858149704,
+        57.51831587460911,
+        60.75601483505396,
+        71.88824341497492,
+        85.01186098420455,
+        86.86426751782267
+      ],
+      "labelled_points": 150248550,
+      "macc_fixed16_pct": 68.12839205321754,
+      "macc_pct": 68.12839205321754,
+      "miou_fixed16_pct": 60.64814894447728,
+      "miou_pct": 60.64814894447728,
+      "miou_present_pct": 60.64814894447728,
+      "oa_pct": 90.87386666959515,
+      "per_class": {
+        "barrier": {
+          "accuracy_pct": 51.687915581207676,
+          "id": 0,
+          "iou_pct": 46.758968568165784
+        },
+        "bicycle": {
+          "accuracy_pct": 40.92352913288769,
+          "id": 1,
+          "iou_pct": 36.35291640345336
+        },
+        "bus": {
+          "accuracy_pct": 51.298282391843095,
+          "id": 2,
+          "iou_pct": 49.54540656916164
+        },
+        "car": {
+          "accuracy_pct": 93.0422774400415,
+          "id": 3,
+          "iou_pct": 79.18011702856077
+        },
+        "construction_vehicle": {
+          "accuracy_pct": 27.142163396464255,
+          "id": 4,
+          "iou_pct": 22.013651162108598
+        },
+        "driveable_surface": {
+          "accuracy_pct": 98.58504511398904,
+          "id": 10,
+          "iou_pct": 95.40360858149704
+        },
+        "manmade": {
+          "accuracy_pct": 94.53130442322959,
+          "id": 14,
+          "iou_pct": 85.01186098420455
+        },
+        "motorcycle": {
+          "accuracy_pct": 47.219580868641714,
+          "id": 5,
+          "iou_pct": 46.45035107752861
+        },
+        "other_flat": {
+          "accuracy_pct": 84.54701576033978,
+          "id": 11,
+          "iou_pct": 57.51831587460911
+        },
+        "pedestrian": {
+          "accuracy_pct": 82.50709473573009,
+          "id": 6,
+          "iou_pct": 77.87751605607502
+        },
+        "sidewalk": {
+          "accuracy_pct": 66.46284695581139,
+          "id": 12,
+          "iou_pct": 60.75601483505396
+        },
+        "terrain": {
+          "accuracy_pct": 87.73701890350827,
+          "id": 13,
+          "iou_pct": 71.88824341497492
+        },
+        "traffic_cone": {
+          "accuracy_pct": 68.65401100078577,
+          "id": 7,
+          "iou_pct": 61.29531159067899
+        },
+        "trailer": {
+          "accuracy_pct": 52.05093351997427,
+          "id": 8,
+          "iou_pct": 48.224519482340334
+        },
+        "truck": {
+          "accuracy_pct": 51.01369239913389,
+          "id": 9,
+          "iou_pct": 45.229313965401175
+        },
+        "vegetation": {
+          "accuracy_pct": 92.65156122789254,
+          "id": 15,
+          "iou_pct": 86.86426751782267
+        }
+      },
+      "present_union_classes": 16,
+      "source": "streamed original-point TTA metrics",
+      "target_support": [
+        1629495,
+        21093,
+        851009,
+        6129865,
+        193566,
+        80977,
+        416506,
+        111992,
+        370051,
+        2559011,
+        56047582,
+        1971658,
+        12630607,
+        13619747,
+        31667314,
+        21948077
+      ],
+      "union": [
+        1801263,
+        23745,
+        881117,
+        7203028,
+        238661,
+        82318,
+        441266,
+        125437,
+        399413,
+        2886283,
+        57916608,
+        2898169,
+        13817004,
+        16622412,
+        35213351,
+        23410358
+      ]
+    }
+  },
+  "camera_count": 3,
+  "condition": "camera_3",
+  "dependencies": [
+    "EXP-B-FUSION-POS__screen_b9_encoder_residual_train"
+  ],
+  "ended_at": "2026-12-08T05:49:19.297479+00:00",
+  "exit_code": 0,
+  "groups": [
+    "EXP-B-FUSION-POS/robust"
+  ],
+  "het_model": null,
+  "id": "EXP-B-FUSION-POS__robust_b9_encoder_residual_cam3",
+  "kind": "eval",
+  "method": "b9_encoder_residual",
+  "omitted": {},
+  "phase": "EXP-B-FUSION-POS_screen",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-08T05:00:00.967062+00:00",
+        "gpu": "0",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "paths_file": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/paths.json",
+    "protocol_file": null,
+    "recorded_at": "2026-12-08T05:00:00.967002+00:00",
+    "revision": null,
+    "settings": {
+      "decoded_val_cache": null
+    }
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-12-08T05:00:00.995356+00:00",
+  "status": "completed"
+}

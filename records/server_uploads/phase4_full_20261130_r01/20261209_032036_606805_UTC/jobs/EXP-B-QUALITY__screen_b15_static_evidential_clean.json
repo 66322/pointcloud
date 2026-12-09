@@ -1,0 +1,311 @@
+{
+  "artifacts": {
+    "model_audit.json": {
+      "cuda_visible_devices": "1",
+      "dino_initialization": "architecture_only_then_full_strict_checkpoint",
+      "dino_parameter_elements": 304370688,
+      "dino_trainable_elements": 0,
+      "dino_training_flag": false,
+      "load_state_dict_strict": true,
+      "model_state_dict_entries": 864,
+      "test_aug_count": 1
+    },
+    "provenance.json": {
+      "counterfactual": null,
+      "counterfactual_train_ids": null,
+      "created_at": "2026-12-07T10:01:04.782112+00:00",
+      "dense_prediction_cache": true,
+      "evaluation_condition": {
+        "camera_count": 6,
+        "camera_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "interpretation": "fixed camera-index subset; image-coordinate shift, not physical SE(3)",
+        "pixel_shift_x": 0.0
+      },
+      "execution": {
+        "cache_match": "exact torch.equal; no hashes",
+        "cpu_thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "dataloader_processes": 0,
+        "frame_image_cache": true,
+        "prefetch_frames": 1,
+        "raw_io_threads": 2,
+        "transform_order_and_rng": "original sequential"
+      },
+      "experiment": {
+        "assignment": "official",
+        "description": "Unmodified upstream assignment, fresh cache, saved author TTA.",
+        "id": "default_assignment",
+        "seed": 20261101
+      },
+      "feature_audit_no_vision": null,
+      "gpu_model": "NVIDIA H800",
+      "injection_stages": "all",
+      "kind": "trained_checkpoint_full_validation",
+      "lab_git": {
+        "dirty": true,
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "ordered_frame_count": 6019,
+      "ordered_frame_sha256": "3a644c180dd403118e5a9dd2f354da6a074bf0e9ad609b26a71232db01f7d161",
+      "ordered_memory": null,
+      "paths": {
+        "baseline_log": "<project_root>/pointcloud_repro/DITR/_logs/eval_val_full.log",
+        "baseline_predictions": "<project_root>/pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+        "config": "<project_root>/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+        "data_root": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+        "ditr_root": "<project_root>/pointcloud_repro/DITR",
+        "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "hf_cache": "<project_root>/pointcloud_repro/DITR/_weights/hf_cache",
+        "info": "<project_root>/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+        "weight": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/jobs/EXP-B-QUALITY__screen_b15_static_evidential_train/model/model_last.pth"
+      },
+      "physical_gpu_requested": "1",
+      "single_augmentation": false,
+      "source_snapshot": {
+        "created_at": "2026-11-30T09:54:06.099180+00:00",
+        "source_git": {
+          "dirty": false,
+          "sha": "515432451d4eba5c5e5e1a7a4e6df55680294c42"
+        }
+      },
+      "torch": "2.5.1+cu124",
+      "training_experiment": {
+        "method": "b15_static_evidential",
+        "protocol": {
+          "batch_size": 6,
+          "block_lr_ratio": 0.1,
+          "camera_dropout": 0.2,
+          "epochs": 2,
+          "gate_hidden": 32,
+          "id": "b_suite_quality_missing_temporal_2ep",
+          "max_lr": 0.0002,
+          "methods": [
+            "control",
+            "b15_upfuse_drift",
+            "b15_static_evidential",
+            "b15_dynamic_evidential",
+            "b18_metabev_mofe",
+            "b19_unshared_slkd",
+            "b23_topk_attn",
+            "b24_focal",
+            "b24_small_boost",
+            "b25_missing_token",
+            "b25_seq_ib",
+            "b15_complement",
+            "b16_projected_grad",
+            "b16_mm_joint",
+            "b16_mmpareto",
+            "b17_bidirectional",
+            "b17_oneway_matched",
+            "b17_conflict_suppress",
+            "b17_conflict_reject",
+            "b17_conflict_reconstruct",
+            "b18_isolated_control",
+            "b18_switch_dropout",
+            "b18_mofe",
+            "b19_unshared",
+            "b19_shared_head_slkd",
+            "b23_attn",
+            "b21_pair_lidar",
+            "b21_pair_lidar_decay",
+            "b22_pair_static_gate",
+            "b18_paired_ce",
+            "b18_switch_paired_ce",
+            "b18_local_projected_mask",
+            "b18_local_rgb_occlusion",
+            "b18_local_rgb_stripes",
+            "b10_mscr_synergy",
+            "b21_previous_image_persistent",
+            "b21_previous_image_transient",
+            "b22_previous_image_static_gate",
+            "b23_quality_weighted",
+            "b23_depth_weighted",
+            "b23_valid_mean",
+            "b24_ce_only",
+            "b24_class_reweighted",
+            "b24_boundary_ce",
+            "b24_hard_ce",
+            "b24_within_class_uniform",
+            "b24_within_class_hard",
+            "b19_fixed_slkd",
+            "b19_ema_slkd",
+            "b19_selective_ema_slkd",
+            "b19_feature_kd",
+            "b15_static_evidential_dark",
+            "b15_aleatoric_discount",
+            "b15_epistemic_discount",
+            "b15_intensity_control",
+            "b15_point_quality",
+            "b19_progressive_independent",
+            "b19_gap_align",
+            "b15_corrupt_control"
+          ],
+          "prefetch_factor": 2,
+          "profile_steps": 20,
+          "seed": 20261101,
+          "workers": 16
+        }
+      },
+      "upstream_git": {
+        "dirty": true,
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      },
+      "weight_bytes": 1404679598
+    },
+    "runtime.json": {
+      "frames": 6019,
+      "image_cache": {
+        "calls": 45012,
+        "computations": 6019,
+        "hits": 38993
+      },
+      "peak_allocated_bytes": 1819957760,
+      "pipeline": {
+        "blocking_data_wait_seconds": 1.04059799015522,
+        "completed_frames": 6019,
+        "wall_seconds": 3053.603352561593,
+        "wall_seconds_per_frame": 0.5073273554679504
+      },
+      "timing_note": "End-to-end tester wall time, not isolated model latency",
+      "wall_seconds_with_io_tta_logging": 3053.632279366255
+    },
+    "status.json": {
+      "ended_at": "2026-12-07T10:52:04.882539+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "macc_pct": 85.37,
+      "miou_pct": 69.59,
+      "oa_pct": 93.58,
+      "per_class": {
+        "barrier": {
+          "accuracy_pct": 85.92999999999999,
+          "id": 0,
+          "iou_pct": 73.95
+        },
+        "bicycle": {
+          "accuracy_pct": 73.88,
+          "id": 1,
+          "iou_pct": 25.540000000000003
+        },
+        "bus": {
+          "accuracy_pct": 88.2,
+          "id": 2,
+          "iou_pct": 82.67
+        },
+        "car": {
+          "accuracy_pct": 92.51,
+          "id": 3,
+          "iou_pct": 88.52
+        },
+        "construction_vehicle": {
+          "accuracy_pct": 65.64,
+          "id": 4,
+          "iou_pct": 42.99
+        },
+        "driveable_surface": {
+          "accuracy_pct": 98.3,
+          "id": 10,
+          "iou_pct": 96.53
+        },
+        "manmade": {
+          "accuracy_pct": 94.3,
+          "id": 14,
+          "iou_pct": 89.48
+        },
+        "motorcycle": {
+          "accuracy_pct": 91.24,
+          "id": 5,
+          "iou_pct": 60.51
+        },
+        "other_flat": {
+          "accuracy_pct": 82.83,
+          "id": 11,
+          "iou_pct": 71.63000000000001
+        },
+        "pedestrian": {
+          "accuracy_pct": 82.59,
+          "id": 6,
+          "iou_pct": 73.53
+        },
+        "sidewalk": {
+          "accuracy_pct": 83.73,
+          "id": 12,
+          "iou_pct": 73.76
+        },
+        "terrain": {
+          "accuracy_pct": 87.13,
+          "id": 13,
+          "iou_pct": 76.11
+        },
+        "traffic_cone": {
+          "accuracy_pct": 83.26,
+          "id": 7,
+          "iou_pct": 48.209999999999994
+        },
+        "trailer": {
+          "accuracy_pct": 79.0,
+          "id": 8,
+          "iou_pct": 50.33
+        },
+        "truck": {
+          "accuracy_pct": 83.2,
+          "id": 9,
+          "iou_pct": 70.99
+        },
+        "vegetation": {
+          "accuracy_pct": 94.16,
+          "id": 15,
+          "iou_pct": 88.63
+        }
+      },
+      "source": "upstream SemSegTester final test.log metrics"
+    }
+  },
+  "camera_count": 6,
+  "condition": "clean",
+  "dependencies": [
+    "EXP-B-QUALITY__screen_b15_static_evidential_train"
+  ],
+  "ended_at": "2026-12-07T10:52:11.885070+00:00",
+  "exit_code": 0,
+  "groups": [
+    "EXP-B-QUALITY/screen"
+  ],
+  "het_model": null,
+  "id": "EXP-B-QUALITY__screen_b15_static_evidential_clean",
+  "kind": "eval",
+  "method": "b15_static_evidential",
+  "omitted": {},
+  "phase": "EXP-B-QUALITY_screen",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-07T10:00:53.503768+00:00",
+        "gpu": "1",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "paths_file": "<project_root>/pointcloud/runs/phase4_full_20261130_r01/paths.json",
+    "protocol_file": null,
+    "recorded_at": "2026-12-07T10:00:53.503706+00:00",
+    "revision": null,
+    "settings": {
+      "decoded_val_cache": null
+    }
+  },
+  "run_id": "phase4_full_20261130_r01",
+  "started_at": "2026-12-07T10:00:53.506312+00:00",
+  "status": "completed"
+}
