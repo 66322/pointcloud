@@ -354,7 +354,7 @@ paths="$plans/december_recovery_$stamp.paths.json"
 
 spconv 仍失败时读取失败回执的 `last_spconv_input`、索引和输入的范围、dtype、空间形状、卷积选项与环境字段。相同环境下的对照优先看是否仅单帧旧入口失败，以及历史 Batch 6 与本次 Batch 6 的实际数据形状及生效配置。保持现有 Torch/spconv 版本与正式 AMP，等真实运行证据决定后续修复。
 
-已上传的 `continuous_r01_window` 回执确认 B33 两臂、B34、Plan A/B、AnchorUp 的双线性对照、FreqFusion 配对对照和 Plan C 传播三臂完成了 Batch 6 两轮训练。每个已核实训练有 9,376 次尝试与 5–7 次 AMP 跳步。档案证明训练完成，当前权重保留和兼容性须用服务器取证核验。补查独立 B9 及 R03/R04 三个 proposal 父节点时以任务自身的训练回执为准。
+已上传的 `continuous_r01_window` 回执确认 B33 两臂、B34、Plan A/B、AnchorUp 的双线性对照、FreqFusion 配对对照和 Plan C 传播三臂完成了 Batch 6 两轮训练。每项有 9,376 次尝试与 5–7 次 AMP 跳步。十项使用 H800、Torch 2.5.1+cu124、工程提交 `a08b953cd283a02583550ba5bb57b5c316db39ad`，首步记录来自正式训练。另有四份同方法而任务 ID 不同的两轮完训记录。独立 B9 在 `EXP-R02-B33-PTV3`，`p_asym`、`p_offset`、`p_center` 在 `EXP-L2`。B9 的 10 轮 P1 基线不与两轮历史臂合并；proposal 的混合训练策略、损失和部署路径需逐方法比对。旧回执的 DITR pin 与当前相同，`dirty` 仅存布尔值。取证记录同时保留原训练的实际 provenance 和旧源码树在采集时的跟踪差异，两者的时间含义需要分别核对。
 
 收到原队列释放和 H800 结果后，用新的 `name`、`out`、`plan`、`selection` 和 `grant` 生成恢复计划。`previous_grant` 指向原 December grant 文件。以下命令只生成草案；继续使用本节前面的 `prepare` 命令封存新授权。
 

@@ -10,6 +10,7 @@ import subprocess
 from pointcloud_lab import campaign
 from pointcloud_lab.artifact_cleanup import cleanup_receipts
 from pointcloud_lab.common import read_json, sha256, timestamp
+from pointcloud_lab.diagnostic_upstream import _git
 from pointcloud_lab.review_chain import released
 from pointcloud_lab.review_handoff import PROJECT, fixed_location, payload
 
@@ -43,7 +44,26 @@ def task_receipts(job):
     if not output.is_relative_to((PROJECT / "runs").resolve()):
         raise ValueError(f"Historical task output is outside the registered runs: {job['id']}")
     return output, {key: campaign.optional_json(output / f"{key}.json")
-                    for key in ("status", "summary", "experiment", "provenance", "point_source")}
+                    for key in ("status", "summary", "experiment", "provenance", "point_source", "first_step", "loader")}
+
+
+def upstream_checkout_evidence(paths):
+    recorded = paths.get("ditr_root")
+    if not recorded:
+        return None
+    root = Path(recorded).resolve()
+    if not root.is_dir() or not root.is_relative_to(PROJECT.parent.resolve()):
+        return {"root": str(root), "inspected": False}
+    try:
+        top = Path(_git(root, "rev-parse", "--show-toplevel").strip()).resolve()
+        if top != root:
+            return {"root": str(root), "inspected": False}
+        status = _git(root, "status", "--porcelain=v1", "--untracked-files=normal").splitlines()
+        diff = _git(root, "diff", "--no-ext-diff", "--no-textconv", "--stat", "HEAD", "--")
+        return {"root": str(root), "head_at_collection": _git(root, "rev-parse", "HEAD").strip(),
+                "status_at_collection": status[:80], "status_entries": len(status), "tracked_diff_stat": diff.splitlines()}
+    except (OSError, subprocess.SubprocessError) as error:
+        return {"root": str(root), "inspected": False, "error_type": type(error).__name__}
 
 
 def collect(run, history, hash_weights):
@@ -62,11 +82,14 @@ def collect(run, history, hash_weights):
             "counts": dict(Counter(job["status"] for job in jobs)),
             "source": snapshot, "source_changes_against_checkout": source_changes,
             "source_paths": {key: paths.get(key) for key in ("ditr_root", "data_root", "expected_upstream_commit")},
+            "upstream_at_collection": upstream_checkout_evidence(paths),
             "config": file_identity(paths.get("config"), hash_content=True),
             "base_weight": file_identity(paths.get("weight")), "info": file_identity(paths.get("info")),
             "tokens_sha256": file_identity(run / "tokens.json", hash_content=True), "historical": {}}
+    methods = {key.split("__", 1)[1].removesuffix("_train").removeprefix("seed_20261101_") for key in history}
     for job in jobs:
-        if job["id"] not in history:
+        same_method = job["kind"] == "train" and job["status"] in campaign.DONE and job["method"] in methods
+        if job["id"] not in history and not same_method:
             continue
         output, receipts = task_receipts(job)
         evaluation = {}
@@ -76,6 +99,7 @@ def collect(run, history, hash_weights):
                 evaluation[dependent["id"]] = {"status": measured["status"], "summary": measured["summary"],
                                                 "provenance": measured["provenance"]}
         rows["historical"][job["id"]] = {
+            "match": "exact_id" if job["id"] in history else "completed_same_method",
             "queue_status": job["status"], "queue_error": job.get("error"), "output": str(output),
             "protocol": campaign.optional_json(run / f"{job['phase']}_protocol.json"),
             "provenance_file": file_identity(output / "provenance.json", hash_content=True),
@@ -127,8 +151,12 @@ def main():
     if any(not run.is_relative_to(runs.resolve()) or run == runs for run in prior):
         parser.error("History must be explicitly named run directories in the project")
     old_state = collect(old, (), False)
-    old_state.update(released=released(old, args.december_authorize),
-                     release=campaign.optional_json(old / "review_release.json"),
+    try:
+        valid_release = released(old, args.december_authorize)
+    except (ValueError, OSError) as error:
+        valid_release = False
+        old_state["release_verification_error"] = str(error)
+    old_state.update(released=valid_release, release=campaign.optional_json(old / "review_release.json"),
                      execution=campaign.optional_json(old / "review_execution.json"))
     old_state["m0"] = {job["id"]: {"queue_status": job["status"], **task_receipts(job)[1]}
                        for job in read_json(old / "queue.json")["jobs"] if job["id"].startswith("REDESIGN-M0-PLACEBO__")}
@@ -150,6 +178,9 @@ def main():
                                   "status": campaign.optional_json(t1 / "status.json")},
                    "chain": {"recorded_state": campaign.optional_json(chain_state), "original_pid_matches": chain_active},
                    "gpu_0_1": gpu.stdout.splitlines(), "history": history, "hf_marker": hf_marker_evidence(),
+                   "spconv_environment": {key: os.environ.get(key) for key in (
+                       "SPCONV_ALGO", "SPCONV_DISABLE_JIT", "SPCONV_ALLOW_TF32", "CUMM_DISABLE_JIT",
+                       "CUMM_CUDA_ARCH_LIST", "CUDA_MODULE_LOADING")},
                    "historical_ids_absent_from_specified_runs": sorted(set(HISTORICAL) - present)},
                   stream, indent=2, ensure_ascii=False)
     print(output)
