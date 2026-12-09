@@ -433,7 +433,14 @@ def shared_runtime_failure(message):
         "no space left on device", "found no nvidia driver", "cuda driver version is insufficient",
         "cuda driver initialization failed", "uncorrectable ecc error", "gpu has fallen off the bus",
         "no module named 'torch'", "no module named 'pointcept'", "no module named 'spconv'",
+        "ditr upstream head does not match", "ditr has tracked changes against its registered checkout",
+        "ditr has unreviewed untracked or ignored paths", "ditr index hides tracked paths",
+        "frozen config, checkpoint or cache path changed since launch",
     ))
+
+
+def sparse_tuner_failure(message):
+    return "all_profile_res.empty()" in message and "can't find suitable algorithm" in message
 
 
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
@@ -536,7 +543,14 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                         with log.open(encoding="utf-8", errors="replace") as stream:
                             tail = "".join(deque(stream, maxlen=25)).rstrip()
                     job.update(status="failed", error=f"exit={code}; {tail}")
-                    if pause_shared_errors and ((status or {}).get("shared_error") or shared_runtime_failure(tail)):
+                    repeated_sparse_error = False
+                    if pause_shared_errors and job["kind"] == "train" and sparse_tuner_failure(tail):
+                        job["startup_failure"] = "spconv_algorithm_selection"
+                        repeated_sparse_error = any(
+                            previous.get("startup_failure") == job["startup_failure"]
+                            and previous["method"] != job["method"] for previous in jobs)
+                    if pause_shared_errors and ((status or {}).get("shared_error") or shared_runtime_failure(tail)
+                                                or repeated_sparse_error):
                         paused = True
                         job["shared_error"] = True
                     action = ("shared runtime failure, draining active tasks" if job.get("shared_error")

@@ -27,7 +27,7 @@ class UpstreamAuditTests(unittest.TestCase):
         self.git("add", ".")
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "pin")
         self.commit = self.git("rev-parse", "HEAD")
-        for name in ("_weights", "_logs", "_eval", "hub"):
+        for name in ("_weights", "_logs", "_eval"):
             directory = self.root / name
             directory.mkdir()
             (directory / "record.bin").write_bytes(b"retain")
@@ -36,6 +36,8 @@ class UpstreamAuditTests(unittest.TestCase):
         self.config = self.root / "_weights" / "config.py"
         self.config.write_text("model = {}\n", encoding="utf-8")
         self.cache = self.root / "hub"
+        self.cache.mkdir()
+        (self.cache / "version.txt").write_text("1\n", encoding="utf-8")
         (self.root / "core").write_bytes(b"retain")
         pycache = self.package / "__pycache__"
         pycache.mkdir()
@@ -56,6 +58,7 @@ class UpstreamAuditTests(unittest.TestCase):
         self.assertTrue(receipt["tracked_clean"])
         self.assertIn("_weights/", receipt["known_artifact_paths"])
         self.assertIn("core", receipt["known_artifact_paths"])
+        self.assertIn("hub/version.txt", receipt["known_artifact_paths"])
         self.assertIn("pointcept/__pycache__/", receipt["known_artifact_paths"])
         self.assertEqual(receipt["inputs"]["weight"]["path"], str(self.weight))
         self.assertEqual(len(receipt["weight_sha256"]), 64)
@@ -84,6 +87,15 @@ class UpstreamAuditTests(unittest.TestCase):
         shadow.unlink()
         (self.root / "ignored_shadow.py").touch()
         with self.assertRaisesRegex(ValueError, "ignored_shadow.py"):
+            audit_upstream(self.paths)
+
+    def test_cache_marker_does_not_authorize_other_cache_directory_files(self):
+        (self.cache / "other.py").touch()
+        with self.assertRaisesRegex(ValueError, "hub/other.py"):
+            audit_upstream(self.paths)
+        (self.cache / "other.py").unlink()
+        (self.cache / "version.txt").write_text("import something\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "hub/version.txt"):
             audit_upstream(self.paths)
 
     def test_runtime_refuses_imports_from_other_checkouts_or_artifacts(self):

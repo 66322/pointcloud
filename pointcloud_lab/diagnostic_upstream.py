@@ -9,7 +9,7 @@ import sys
 from .common import sha256
 
 
-KNOWN_OUTPUTS = {"_eval", "_logs", "_weights", "hub"}
+KNOWN_OUTPUTS = {"_eval", "_logs", "_weights"}
 IGNORED_OUTPUTS = {"data", "image", "exp", "weights", "log", "outputs", "wandb", ".idea", ".vscode"}
 ENTRY_MODULE = "pointcept/__init__.py"
 
@@ -22,11 +22,15 @@ def _git(root, *args):
 
 
 def _entries(root, *args):
-    return _git(root, *args, "-z").split("\0")[:-1]
+    return _git(root, args[0], "-z", *args[1:]).split("\0")[:-1]
 
 
-def _artifact(entry, ignored):
+def _artifact(root, entry, ignored):
     path = PurePosixPath(entry)
+    if entry == "hub/version.txt":
+        marker = root / entry
+        return (not marker.is_symlink() and marker.resolve() == marker and marker.is_file()
+                and marker.stat().st_size <= 16 and re.fullmatch(rb"[0-9]+\s*", marker.read_bytes()) is not None)
     if path.parts[0] in KNOWN_OUTPUTS and entry.endswith("/"):
         return True
     if entry == "core":
@@ -64,8 +68,12 @@ def audit_upstream(paths, *, root_override=None, hash_weight=False):
     for ignored in (False, True):
         mode = ("--ignored",) if ignored else ()
         entries = _entries(root, "ls-files", "--others", "--exclude-standard", "--directory", *mode)
+        if "hub/" in entries:
+            entries.remove("hub/")
+            entries.extend(entry for entry in _entries(root, "ls-files", "--others", "--exclude-standard", *mode,
+                                                       "--", "hub/") if entry.startswith("hub/"))
         for entry in entries:
-            (known if _artifact(entry, ignored) else unexpected).append(entry)
+            (known if _artifact(root, entry, ignored) else unexpected).append(entry)
     if unexpected:
         raise ValueError(f"DITR has unreviewed untracked or ignored paths: {sorted(unexpected)[:8]}")
     tracked_paths = {entry[2:] for entry in tracked}
@@ -85,6 +93,18 @@ def audit_upstream(paths, *, root_override=None, hash_weight=False):
         if _input(paths["weight"]) != inputs["weight"]:
             raise ValueError("Frozen weight changed while computing its SHA-256")
     return receipt, tracked_paths
+
+
+def configure_hf_cache(paths):
+    # Resolve the registered cache before changing into the source directory.
+    cache = str(Path(paths["hf_cache"]).resolve(strict=True))
+    os.environ["HF_HOME"] = cache
+    for name in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "TRANSFORMERS_CACHE", "PYTORCH_TRANSFORMERS_CACHE",
+                 "PYTORCH_PRETRAINED_BERT_CACHE"):
+        if location := os.environ.get(name):
+            location = Path(location).expanduser()
+            os.environ[name] = str(location.resolve() if location.is_absolute() else Path(cache) / "hub")
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
 
 def runtime_audit(paths, output):

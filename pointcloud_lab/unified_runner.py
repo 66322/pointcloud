@@ -621,6 +621,7 @@ def check_paired_view_predictions(model, cases, *, amp, proposal):
 
 def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=None, *, frame_index=0,
                         neighbor_steps=0, work_dir=None, verify_resume=False):
+    from .diagnostic_upstream import audit_upstream, configure_hf_cache, verify_imports
     from .phase4_methods import REDESIGN_BLUR_METHODS, REDESIGN_POOL_METHODS
 
     if gpu not in {"0", "1"}:
@@ -633,19 +634,14 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         paths["c0_source"] = validate_c0(paths, protocol)
     os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
     os.environ["CUDA_VISIBLE_DEVICES"] = gpu
-    os.environ.setdefault("HF_HOME", paths["hf_cache"])
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    configure_hf_cache(paths)
     root = Path("/home/jovyan/zzx").resolve()
     ditr = Path(paths["ditr_root"]).resolve()
     if not ditr.is_relative_to(root) or not root.is_dir():
         raise ValueError("Real DITR smoke requires the authorized Linux project tree")
-    provenance = git_state(ditr)
-    upstream = provenance["sha"]
+    source = audit_upstream(paths)
+    upstream = source[0]["sha"]
     view_matrix = method in VIEW_SMOKE_TARGETS
-    if view_matrix and provenance["dirty"]:
-        raise ValueError("View qualification requires a clean pinned DITR checkout")
-    if upstream != paths["expected_upstream_commit"]:
-        raise ValueError(f"Upstream DITR commit differs from the configured pin: {upstream}")
     sys.path.insert(0, str(ditr))
     os.chdir(ditr)
     import torch
@@ -723,6 +719,7 @@ def run_real_ditr_smoke(paths_file, protocol_file, method, gpu, named_condition=
         if batch["segment"].shape != batch["coord"].shape[:1] or not (batch["segment"] >= 0).any():
             raise ValueError("Expected aligned real nuScenes-lidarseg labels")
         api = importlib.import_module("pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
+        verify_imports(source)
 
         fresh_point = method in FRESH_SMOKE_METHODS
         observed_rgb = any("image" in key for key in batch)

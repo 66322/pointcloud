@@ -6,12 +6,17 @@ are checked against the real source rather than a second adapter implementation.
 """
 import ast
 import importlib.util
+import os
+from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "external/ditr_image_contract/point_transformer_v3m1_image.py"
+DITR_ROOT = os.environ.get("DITR_TEST_ROOT")
+if DITR_ROOT:
+    SOURCE = Path(DITR_ROOT) / "pointcept/models/point_transformer_v3/point_transformer_v3m1_image.py"
 HAS_TORCH = importlib.util.find_spec("torch") is not None
 
 
@@ -39,8 +44,13 @@ def upstream_classes():
     import torch
     from torch import nn
     class Point(dict):
+        def __init__(self, source=(), **fields):
+            # Match Addict's mapping constructor: nested mappings become
+            # new Points, while direct assignments retain the object.
+            super().__init__((k, type(self)(v) if isinstance(v, dict) else v)
+                             for k, v in dict(source, **fields).items())
         def __getattr__(self, key):
-            return self[key]
+            return self.get(key, type(self)())
         def __setattr__(self, key, value):
             self[key] = value
         def sparsify(self):
@@ -69,6 +79,22 @@ def upstream_classes():
                and node.name in {"SerializedPooling", "SerializedUnpooling"}]
     namespace = dict(torch=torch, nn=nn, torch_scatter=SimpleNamespace(segment_csr=csr),
                      Point=Point, Dict=Point, PointModule=nn.Module, PointSequential=Sequential)
+    if DITR_ROOT:
+        from addict import Dict
+
+        def load_classes(relative_path, *names):
+            path = Path(DITR_ROOT) / relative_path
+            source = ast.parse(path.read_text(encoding="utf-8"))
+            selected = [node for node in source.body if isinstance(node, ast.ClassDef) and node.name in names]
+            exec(compile(ast.Module(body=selected, type_ignores=[]), str(path), "exec"), namespace)
+
+        namespace.update(Dict=Dict, OrderedDict=OrderedDict,
+                         batch2offset=lambda batch: batch.bincount().cumsum(0),
+                         spconv=SimpleNamespace(modules=SimpleNamespace(is_spconv_module=lambda _: False),
+                                                SparseConvTensor=type("UnusedSparseConvTensor", (), {})))
+        load_classes("pointcept/models/utils/structure.py", "Point")
+        namespace["Point"].sparsify = lambda point: point
+        load_classes("pointcept/models/modules.py", "PointModule", "PointSequential")
     import math
     namespace["math"] = math
     exec(compile(ast.Module(body=classes, type_ignores=[]), str(SOURCE), "exec"), namespace)
@@ -142,6 +168,21 @@ class ValidityTests(unittest.TestCase):
         self.assertTrue(torch.equal(result["lab_image_valid"], torch.tensor([True, False, True])))
         torch.testing.assert_close(result.pooling_parent.image_feat, original_image, rtol=0, atol=0)
         self.assertTrue(torch.isfinite(result.image_feat).all())
+
+    def test_f0_projects_tensor_from_the_copied_skip_parent_in_training(self):
+        import torch
+
+        self.install("valid_both")
+        self.model.train()
+        point = self.inputs()
+        point.image_feat.requires_grad_()
+        result = self.model.backbone.pools[0](point)
+        self.assertIsNot(result.pooling_parent, point)
+        self.assertIs(result.pooling_parent.image_feat, point.image_feat)
+        decoded = self.model.backbone.ups[0](result)
+        decoded.feat.square().mean().backward()
+        self.assertTrue(torch.isfinite(point.image_feat.grad).all())
+        self.assertGreater(point.image_feat.grad.abs().sum().item(), 0)
 
     def test_all_valid_is_exactly_original_and_pooling_rng_unchanged(self):
         import torch

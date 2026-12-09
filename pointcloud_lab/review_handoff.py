@@ -298,6 +298,26 @@ def qualified(manifest, method, grant, protocol_sha=None):
         if not summary.is_relative_to((PROJECT / "runs").resolve()):
             return False
         row, digest = payload(summary)
+        if grant.get("qualification") == "production_v1":
+            if (digest != record.get("summary_sha256") or row["status"] != "production_qualification_ok"
+                    or read_json(summary.parent / "status.json")["status"] != "completed"
+                    or row["method"] != method or row["lab_git"] != {"sha": grant["source"], "dirty": ""}
+                    or row["strict_reload"] is not True):
+                return False
+            for name, updates in (("initial", 1), ("resumed", 2)):
+                run = row[name]
+                step = run["attempts"][-1]
+                if (run["status"] != "passed" or run["method"] != method or "H800" not in run["cuda_device"]
+                        or run["physical_gpu"] not in {"0", "1"} or run["batch_size"] != 6 or run["amp"] is not True
+                        or run["peak_allocated_bytes"] <= 0 or step["batch_frames"] != 6
+                        or not math.isfinite(step["loss"]) or not step["finite_gradients"]
+                        or not math.isfinite(step["gradient_norm"]) or step["gradient_norm"] <= 0
+                        or step["amp_skipped"] is not False or step["optimizer_updates"] != updates
+                        or not step["parameter_updates"]):
+                    return False
+            return (row["resumed"]["resume_cursor"] == row["initial"]["checkpoint_cursor"]
+                    and bool(row["resumed"]["views"])
+                    and all(view["finite_logits"] for view in row["resumed"]["views"].values()))
         from .phase4_methods import AUTONOMOUS_REGION
         from .unified_runner import VIEW_SMOKE_TARGETS
 
@@ -326,7 +346,7 @@ def qualified(manifest, method, grant, protocol_sha=None):
                 and row["physical_gpu"] in {"0", "1", 0, 1}
                 and row["peak_allocated_bytes"] > 0 and math.isfinite(row["loss"])
                 and row["updated_tensors"] > 0)
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
         return False
 
 

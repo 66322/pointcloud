@@ -110,8 +110,11 @@ def validity_pool_forward(self, point):
     try:
         result = self.lab_original_forward(point)
     finally:
-        # The traceable skip parent references this same object.
         point.image_feat = saved
+    # Addict recursively copies mappings in upstream Point(Dict(...)).
+    # Restore the projection tensor on the copy retained by the decoder too.
+    if "pooling_parent" in result:
+        result["pooling_parent"]["image_feat"] = saved
     inverse = result["pooling_inverse"].long()
     if visual_reduce == "unique_camera_patch":
         result.image_feat, observed, result["lab_patch_lineage"] = unique_patch_mean(
@@ -172,7 +175,7 @@ def validity_unpool_forward(self, point):
     parent = point.pop("pooling_parent")
     inverse = point.pop("pooling_inverse")
     point, parent = self.proj(point), self.proj_skip(parent)
-    image = self.proj_image_feat(parent.image_feat)
+    image = self.proj_image_feat(parent["image_feat"])
     image = image.masked_fill(~parent["lab_image_valid"][:, None], 0)
     if audit := getattr(self, "_lab_trace_visual", None):
         audit("post_projection_mask", image, parent["lab_image_valid"])

@@ -12,6 +12,29 @@ from pointcloud_lab.dispatch_priority import catalog_digest
 
 
 class ReviewHandoffTest(unittest.TestCase):
+    def test_production_receipt_requires_two_real_updates(self):
+        root = self.output / "qualification"
+        key = {"paths_sha256": "paths", "source": "revision", "qualification": "production_v1"}
+        row = {"status": "production_qualification_ok", "lab_git": {"sha": "revision", "dirty": ""},
+               "strict_reload": True, "method": "control"}
+        common = {"status": "passed", "method": "control", "cuda_device": "NVIDIA H800", "physical_gpu": "1",
+                  "batch_size": 6, "amp": True, "peak_allocated_bytes": 100}
+        step = {"batch_frames": 6, "finite_gradients": True, "gradient_norm": 0.5, "loss": 1.0,
+                "amp_skipped": False, "parameter_updates": ["seg_head.weight"]}
+        row["initial"] = dict(common, attempts=[dict(step, optimizer_updates=1)], checkpoint_cursor=[0, 2, 2, 1])
+        row["resumed"] = dict(common, attempts=[dict(step, optimizer_updates=2)], resume_cursor=[0, 2, 2, 1],
+                              views={"none": {"finite_logits": True}})
+        self.save(root / "status.json", {"status": "completed"})
+
+        def accepted():
+            self.save(root / "summary.json", row)
+            record = dict(key, summary=str(root / "summary.json"), summary_sha256=sha256(root / "summary.json"))
+            return handoff.qualified({"control": record}, "control", key)
+
+        self.assertTrue(accepted())
+        row["resumed"]["attempts"][-1]["amp_skipped"] = True
+        self.assertFalse(accepted())
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
