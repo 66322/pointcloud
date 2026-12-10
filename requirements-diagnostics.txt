@@ -1,5 +1,7 @@
 # Use the existing server environment; do not reinstall it wholesale.
 numpy>=1.23
 Pillow>=9
+# 数据管道实际会惰性 import（原先未声明）：phase4_data / proposal_data / raw_cache / training_data
+opencv-python-headless>=4.5
 # scripts/check_manifest.py 读取 EXPERIMENTS.yaml（实验清单）需要
 PyYAML>=6
