@@ -1,0 +1,29 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "semantic_slots_2ep",
+  "question": "把局部点组压成语义槽再回填，是否优于逐点独立分类（等参数容量对照）？",
+  "arm": "grid",
+  "control": "pointwise",
+  "arms": [
+    "pointwise",
+    "grid",
+    "ancestor"
+  ],
+  "slots": 4,
+  "width": 32,
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_points": 96,
+  "mock_coord_scale": 2.0,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "12 月 mechanisms 分支语义槽（提交 269f855 的 local_slots.py）；内部协议 2 轮初筛、单种子 20261101；pointwise 与 grid 参数量完全相同，唯一变量是分组方式；ancestor 需要 PTv3 序列化码，mock 会直接报错"
+}
