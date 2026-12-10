@@ -12,8 +12,8 @@
 | 四 科研实验独立化 | ✅ 13 个实验目录 | 全部有实现的 B 组都已落到 `experiments/<area>/<experiment>/`：instance_size / visual_pooling / correspondence_and_occlusion / geometry_and_propagation / upsampling_and_visual_quality / structure_and_interaction / quality_conflict_and_missing（含 isolated_injection）/ temporal_memory / visible_to_blind / visual_restoration / unimodal_transfer_and_deployment / aggregation_and_objectives / backbone_comparison。每个目录 = README（为什么/问题/对照/实现/代码分工/运行/结果/限制）+ 代码 + 迁移守卫。**B11/B26/B29 无实现；B36 组合行；B28 仅配置** |
 | 五 执行层简化 | ✅ | 取证 + 决策 + 验收判据完成，见 [`docs/EXECUTION_LAYER.md`](EXECUTION_LAYER.md)。**用户已定**：编排走 **B**（保留锁/复用/续跑/收养，只去 deps 语义）、运维 CLI 全保留。实测 B 的架构本就存在（`phase4_campaign.py:857` 已调用 `campaign.execute_queue`；phase5 套件展开 7 个任务全零依赖）。新增 `tests/test_plan_expansion_ids.py`（10 项，锁 7 个计划 / 1080 个任务 ID 集合与依赖边）。已删：`select_tokens.py`(24 行零引用) + 7 个无人消费的旧快照(277KB) |
 | 六 历史资产与文档整理 | ✅ | **`docs/RESEARCH_PLAN.md` 新建**（主线、9 条研究线现状、已确认 vs 未验证、下一步 5 项）。`docs/EXPERIMENTS.md` 新增**第六节：22 个回执 ID → 研究线 → 实验目录映射**（完成 328 / 阻塞 78 / 失败 6 个 job），补上"两套 ID 宇宙"的桥（债 D4 部分解除）。归档 7 个被取代文档到 `docs/archive/`（EXPERIMENT_MASTER / EXPERIMENT_MATRIX / NEXT_PHASE_EXECUTION_PLAN / CODE_COVERAGE_AUDIT / CODE_IMPLEMENTATION_ROADMAP / RECORD_TEMPLATE / GITHUB_SYNC），docs 根 21→14 个 md，全部链接复查 `broken_links: 0` |
-| 七 清理与端到端验证 | ⬜ | 按实际调用关系删无用代码；代表性数值验证 |
-| 八 本地验收与部署准备 | ⬜ | 交用户审核后再决定上传 |
+| 七 清理与端到端验证 | ✅ | 见 [`docs/ACCEPTANCE.md`](ACCEPTANCE.md)。**等价性总账**：18 个迁移守卫 / 72 项断言（1 项弱：B8 仅签名级）。**端到端**：`unified_runner --mode mock_ditr_e2e` 逐方法实跑，11/12 通过（`b21_ema_memory` 为协议显式阻断，非回归）。**死代码收网**：91 个模块全库扫描，彻底孤立 0 个、仅实验引用 0 个。**不做删除式清理**，只固化证据 |
+| 八 本地验收 | 🔄 待用户审核 | [`docs/ACCEPTANCE.md`](ACCEPTANCE.md) 已给出：等价性账本、端到端证据、未验证清单、**生产切换建议（建议不切换）**。等用户审核后决定是否上传/切服务器 |
 
 ## 现在能跑（均为本机实测）
 
