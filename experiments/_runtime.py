@@ -167,6 +167,10 @@ def run_point_backbone(backbone, point_class, data):
     point = point_class(coord=data["coord"], feat=data["feat"])
     point["image_feat"] = data["image_feat"]
     point["lab_image_valid"] = _point_validity(data, data["image_pixels"], data.get("patch", 1)).any(-1)
+    # 实验自带的辅助张量（投票谱系、支撑度、质量等）原样带入
+    for key, value in data.items():
+        if key.startswith("lab_") and key not in {"lab_image_valid", "lab_image_feat"}:
+            point[key] = value
     for pool in backbone.enc:
         point = pool(point)
     for unpool in backbone.dec:
