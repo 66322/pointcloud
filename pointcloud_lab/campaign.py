@@ -19,6 +19,8 @@ import time
 from .common import fresh_dir, git_state, load_infos, read_json, replace_record, timestamp, write_json
 from .eval_conditions import condition_description
 from .run_training import training_command, validation_command
+from .method_facts import REUSABLE_METHODS  # noqa: F401  (兼容旧调用)
+from . import method_facts
 from .training_protocol import validate_protocol
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -135,8 +137,7 @@ def reuse_campaign_results(jobs, prior, protocol, paths, tokens):
         return []
     if optional_json(prior / "tokens.json") != tokens:
         return []
-    allowed = {"control", "mean", "bilinear", "camera_dropout", "whole_camera_dropout",
-               "camera_dropout_half", "uniform_camera_dropout"}
+    allowed = method_facts.REUSABLE_METHODS
     by_id = {job["id"]: job for job in jobs}
     old_by_id = {job["id"]: job for job in previous["jobs"]}
     reused = []

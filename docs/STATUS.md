@@ -48,3 +48,10 @@
 - 只在本克隆写；codex / Claude 工作区只读。
 - 本地分阶段 commit，**不 push、不合 main、不动服务器活动队列与权重**。
 - 历史 `run_id`、回执、权重路径、冻结代码不改；已确认协议不静默变更。
+
+- **执行层不再解析方法内部结构（第二轮，2026-12-10）**：`campaign.py` / `phase4_campaign.py` 原先有
+  4 处按方法名前缀写的分支（`b8_cross_` 别名、`b18_/b19_` 追加对照、`b1_diveup_` 需 NATTEN、
+  `b21_/b22_` 需样本路径）与 2 张方法白名单（可复用 / 历史兼容），现已全部迁入数据表
+  `pointcloud_lab/method_facts.py`；执行代码只查表，不再含方法名分支。
+  验证：`--preview` 对 4 个计划（含 1080 任务的 phase4_b1_b25_suite）与改动前**逐字一致**（仅 traceback 行号变化）；
+  `pytest tests/test_execution_layer_method_facts.py` 3 项通过。
