@@ -49,6 +49,7 @@ experiments/<area>/<experiment>/
 | `propagation/visible_to_blind/` | B27/B30/B31/B37 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（三臂 4 步后分化） |
 | `robustness/visual_restoration/` | B35 | **独立实验**（第二轮升级） | config + install + train/evaluate；入口验收 3 项（四臂 loss 互不相同，修复正则只在修复臂生效） |
 | `training/lidar_only_deployment/` | B9/B32/B33 | **部分独立**（第二轮：B9 纯点部署已独立） | config + install + 原语副本 + train/evaluate；入口验收 3 项（四臂 loss 互不相同、两臂旁路等参数量） |
+| `decoder/subpatch_decoding/` | 12 月 `REDESIGN-SPCD`（mechanisms 分支迁移） | **独立实验** | config + train/evaluate；入口验收 4 项（等参数量、三臂 6 步后分化、hook 验证喂入信息不同） |
 | `decoder/semantic_slots/` | 12 月 `REDESIGN-SLOTS`（mechanisms 分支迁移） | **独立实验** | config + train/evaluate；入口验收 4 项（等参数量、分组改变计算、ancestor 必须报错） |
 | `decoder/loss_objectives/` | B23–B25 | **独立实验**（第二轮升级） | config + install + train/evaluate；入口验收 4 项（八臂 loss 互不相同、边界点存在） |
 | `architecture/backbone_comparison/` | B8 | 钩子（需真实骨干） | 守卫 2（签名一致/失败类型一致）；真实前向须服务器验证 |
