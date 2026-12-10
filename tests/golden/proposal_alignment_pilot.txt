@@ -1,0 +1,2 @@
+Seeds [20261101]; GPU 0/1; {'train': 3, 'eval': 9}
+alignment yaw_m3, yaw_p3

@@ -1,0 +1,4 @@
+Seeds [20261101]; GPU 0/1; {'train': 14, 'eval': 113}
+alignment yaw_m1, yaw_p1, yaw_m3, yaw_p3, tx_020
+quality dark, blur, sparse, dark_sparse
+missing triple_a, triple_b, only_front, only_front_right, only_back_right, only_back, only_back_left, only_front_left, none

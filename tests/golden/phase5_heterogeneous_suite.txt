@@ -1,0 +1,96 @@
+{
+  "jobs": {
+    "cpu_diag": 1,
+    "diag_eval": 6
+  },
+  "pending": {},
+  "predeclared_evidence_only_training": [],
+  "resource_config_checked": false,
+  "archive_paired_predictions": false,
+  "configured_groups": [
+    "EXP-HET-D0",
+    "EXP-HET-D2"
+  ],
+  "loader_overrides": {},
+  "shared_nodes": {},
+  "merged_memberships": {},
+  "nodes": [
+    {
+      "id": "EXP-HET-D0__coverage",
+      "kind": "cpu_diag",
+      "method": "het_coverage",
+      "groups": [
+        "EXP-HET-D0/cpu_diag"
+      ],
+      "dependencies": [],
+      "het_comparisons": null,
+      "propagation_strata": null
+    },
+    {
+      "id": "EXP-HET-D2__only_front",
+      "kind": "diag_eval",
+      "method": "only_front",
+      "groups": [
+        "EXP-HET-D2/diag_eval"
+      ],
+      "dependencies": [],
+      "het_comparisons": null,
+      "propagation_strata": null
+    },
+    {
+      "id": "EXP-HET-D2__only_back",
+      "kind": "diag_eval",
+      "method": "only_back",
+      "groups": [
+        "EXP-HET-D2/diag_eval"
+      ],
+      "dependencies": [],
+      "het_comparisons": null,
+      "propagation_strata": null
+    },
+    {
+      "id": "EXP-HET-D2__random_one",
+      "kind": "diag_eval",
+      "method": "random_one",
+      "groups": [
+        "EXP-HET-D2/diag_eval"
+      ],
+      "dependencies": [],
+      "het_comparisons": null,
+      "propagation_strata": null
+    },
+    {
+      "id": "EXP-HET-D2__triple_a",
+      "kind": "diag_eval",
+      "method": "triple_a",
+      "groups": [
+        "EXP-HET-D2/diag_eval"
+      ],
+      "dependencies": [],
+      "het_comparisons": null,
+      "propagation_strata": null
+    },
+    {
+      "id": "EXP-HET-D2__triple_b",
+      "kind": "diag_eval",
+      "method": "triple_b",
+      "groups": [
+        "EXP-HET-D2/diag_eval"
+      ],
+      "dependencies": [],
+      "het_comparisons": null,
+      "propagation_strata": null
+    },
+    {
+      "id": "EXP-HET-D2__none",
+      "kind": "diag_eval",
+      "method": "none",
+      "groups": [
+        "EXP-HET-D2/diag_eval"
+      ],
+      "dependencies": [],
+      "het_comparisons": null,
+      "propagation_strata": null
+    }
+  ]
+}

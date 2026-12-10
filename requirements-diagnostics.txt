@@ -1,3 +1,5 @@
 # Use the existing server environment; do not reinstall it wholesale.
 numpy>=1.23
 Pillow>=9
+# scripts/check_manifest.py 读取 EXPERIMENTS.yaml（实验清单）需要
+PyYAML>=6

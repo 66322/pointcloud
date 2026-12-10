@@ -1,0 +1,2 @@
+Seeds [20261101]; GPU 0/1; {'train': 6, 'eval': 54}
+extrinsic se3_yaw_m05, se3_yaw_p05, se3_yaw_m3, se3_yaw_p3, se3_pitch_p2, se3_roll_m2, se3_tx_p020, se3_joint

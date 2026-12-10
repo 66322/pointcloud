@@ -1,0 +1,2 @@
+Seed 20261101; GPU 0/1; 6 train, 21 eval
+Methods: control, mean, camera_dropout, whole_camera_dropout, camera_dropout_half, uniform_camera_dropout
