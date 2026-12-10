@@ -296,3 +296,37 @@
 | `records/experiments/coverage_overlap_range_pilot100_20261101/summary.json` | 1 |
 | `records/experiments/view_assignment_fullval_20261101_r02/README.md` | 3 |
 
+## 五、回执侧实际执行（与 registry 的差异）
+
+> 2026-12-10 扫描 `records/server_uploads/**/jobs/*.json`（412 个 job，22 个实验）得到。
+> **registry 是设计/配置登记表，不是结果登记表**：249 项中只有 4 项带 `record` 字段，3 项标「训练与评测完成」。
+> 实际执行证据在服务器回执里，且其 ID 与 registry 部分不对应 —— 迁移命名时必须同时映射两套 ID。
+
+| 实验（回执 ID） | 完成 | 阻塞 | 失败 | 在 registry |
+|---|---:|---:|---:|:--:|
+| `EXP-L2` | 102 | 0 | 0 | 是 |
+| `EXP-L-RECOVERY` | 32 | 4 | 4 | **否** |
+| `EXP-L1` | 31 | 0 | 0 | 是 |
+| `EXP-B-POINT` | 26 | 64 | 0 | **否** |
+| `EXP-D0` | 22 | 0 | 0 | 是 |
+| `EXP-B-IMG` | 18 | 0 | 0 | **否** |
+| `STAGE2-PT-01` | 12 | 0 | 0 | **否** |
+| `EXP-R02-HET-VISPROP` | 12 | 0 | 0 | **否** |
+| `STAGE1-DIAG-05-VISUAL` | 10 | 0 | 0 | **否** |
+| `EXP-D3` | 10 | 0 | 0 | 是 |
+| `EXP-B-FUSION-POS` | 10 | 0 | 0 | **否** |
+| `EXP-D2` | 9 | 0 | 0 | 是 |
+| `EXP-R02-B33-PTV3` | 6 | 0 | 0 | **否** |
+| `EXP-R02-C33-ANCHORUP` | 6 | 0 | 0 | **否** |
+| `EXP-B-TIME-ONLINE` | 5 | 0 | 0 | 是 |
+| `PTV3-OFFICIAL-NUSCENES` | 4 | 0 | 0 | **否** |
+| `EXP-B-QUALITY` | 4 | 10 | 0 | **否** |
+| `EXP-R02-B3-PROJECTION` | 3 | 0 | 0 | **否** |
+| `EXP-R02-B34-PTV3` | 2 | 0 | 0 | **否** |
+| `EXP-D4` | 2 | 0 | 0 | 是 |
+| `STAGE1-DIAG-05` | 1 | 0 | 2 | **否** |
+| `EXP-B-INSTANCE-SIZE` | 1 | 0 | 0 | 是 |
+
+合计：回执侧 **22 个实验**，其中 **14 个不在 registry**（`EXP-B-FUSION-POS`、`EXP-B-IMG`、`EXP-B-POINT`、`EXP-B-QUALITY`、`EXP-L-RECOVERY`、`EXP-R02-B3-PROJECTION`、`EXP-R02-B33-PTV3`、`EXP-R02-B34-PTV3`、`EXP-R02-C33-ANCHORUP`、`EXP-R02-HET-VISPROP`、`PTV3-OFFICIAL-NUSCENES`、`STAGE1-DIAG-05`、`STAGE1-DIAG-05-VISUAL`、`STAGE2-PT-01`）。
+
+**待办（阶段六）**：为上述 14 个回执 ID 建立到科研语义名的映射，并把结果回填到本索引第二节。

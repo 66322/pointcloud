@@ -28,7 +28,8 @@
 
 ## 什么坏了 / 待处理
 
-1. `EXPERIMENTS.yaml` 两条 `cmd` 仍是 TODO —— 只能由用户填"本地跑通过一次"的命令。
+1. **两套 ID 宇宙（本轮对账结论）**：`experiment_registry` 是**设计/配置登记表**（249 项，仅 4 项带 `record` 链接，3 项标「训练与评测完成」）；服务器回执记录的是**另一套实验 ID**（22 个实验 / 412 个 job），其中 **14 个不在 registry**。详见 [`docs/EXPERIMENTS.md`](EXPERIMENTS.md) 第五节。迁移命名必须同时映射两套 ID。
+2. `EXPERIMENTS.yaml` 两条 `cmd` 仍是 TODO —— 只能由用户填"本地跑通过一次"的命令。
 2. 本机 PowerShell 被策略拦截（rc=126），已改走 Git Bash（profile 层面），不影响项目代码。
 3. `opencv` 原未在任何 requirements 声明（4 处数据管道惰性调用），已补声明；**服务器是否有 cv2 未核实**。
 4. `events` 中 5 处旧链接仍指向已归档手册（位于历史日志），按"历史不改写"保留。
