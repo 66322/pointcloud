@@ -30,7 +30,14 @@ from torch.nn import functional as F
 
 from experiments.point.geometry_and_propagation.branch import (BlindZonePropagator,
                                                                chunked_nearest_neighbor, exact_neighbors)
-from pointcloud_lab.primitives import model_result, point_validity
+try:  # 实验自带的原语副本
+    from .primitives import model_result
+except ImportError:  # 脚本方式运行
+    from primitives import model_result
+try:  # 有效性掩码：与训练入口共用同一实现
+    from _runtime import point_validity
+except ImportError:
+    from experiments._runtime import point_validity
 
 BOUNDARY_MODES = {
     "b30_geo_soft": "geo_soft", "b30_geo_hard": "geo_hard",

@@ -27,17 +27,29 @@ nuScenes 是连续扫描序列，但单帧模型每帧都从头算。人类看�
 
 ## 如何运行
 
+**本目录是独立实验**：机制在 `memory.py`，接线在 `install.py`，原语副本在 `primitives.py`，
+配置在 `configs/`，入口是本目录的 `train.py` / `evaluate.py`。
+
 ```bash
-# 该机制只由 Phase 4/5 套件展开，没有独立训练协议文件。
-# 不要用 train --protocol 传套件或计划文件（协议必须含 methods/epochs/batch_size/seed/max_lr）。
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group <stage> --preview
+# 本机链路验证（CPU、无数据）：四个臂各 4 步
+for arm in single_frame ema_memory temporal_attn lact_4d_memory; do
+  python experiments/propagation/temporal_memory/train.py     --config experiments/propagation/temporal_memory/configs/b21_memory_2ep.json     --backend mock --steps 4 --arm $arm --out runs/_mem_$arm
+done
+
+# 服务器真实训练
+python experiments/propagation/temporal_memory/train.py   --config experiments/propagation/temporal_memory/configs/b21_memory_2ep.json   --paths configs/paths.local.json --backend upstream --arm ema_memory --out runs/mem_ema
 ```
 
-**未在本机验证**（无数据/GPU）。本地可验证：`pytest tests/test_temporal_memory_consistency.py`（6 项：
-SE(3) 变换、4 种模式参数结构、3 种模式两帧前向、空间缓存命中与取值、非递增时间戳报错）。
+本机实测（mock，4 步，记忆参数）：`single_frame` 2.818384（0）/ `ema_memory` 2.819387（0）/
+`temporal_attn` 2.816603（1552）/ `lact_4d_memory` 2.818379（1793）—— 记忆读取真的影响计算。
+
+**两个 mock 限制（README 已在上文说明）**：① mock 无真实帧间位姿，传入单位阵代表"两帧同坐标"，
+只为验证读取链路；② `lact_4d_memory` 的快速权重 `fast_w` 跨步保留计算图，训练第二步会报
+"backward through the graph a second time"，实验侧在每步结束后 `detach()` 兜底 —— **这是模块缺陷**，
+真实训练同样会遇到，应在上游修复而不是长期靠实验侧兜底。
 
 ## 已有结果
+
 
 - 回执侧：`EXP-B-TIME-ONLINE` 5 个完成；`EXP-R02-HET-VISPROP` 12 个完成（含视觉传播）。
 - **本目录尚未从回执中提取逐方法 mIoU 回填**，不给结论数字。

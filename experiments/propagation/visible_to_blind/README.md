@@ -36,20 +36,24 @@
 
 ## 如何运行
 
-```bash
-# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group STAGE2-PROP-01 --method b30_k8_sem_soft --preview
+**本目录是独立实验**：机制在 `propagation.py`，接线在 `install.py`，原语副本在 `primitives.py`，
+配置在 `configs/`，入口是本目录的 `train.py` / `evaluate.py`（经 `experiments/_runtime.py`，不 import `pointcloud_lab`）。
 
-# 2) 真实执行（服务器；去掉 --preview）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group STAGE2-PROP-01 --method b30_k8_sem_soft
+```bash
+# 本机链路验证（CPU、无数据）：三个臂各 4 步
+for arm in b27_grid_region b30_sem_soft b31_online; do
+  python experiments/propagation/visible_to_blind/train.py     --config experiments/propagation/visible_to_blind/configs/b27_propagation_2ep.json     --backend mock --steps 4 --arm $arm --out runs/_vtb_$arm
+done
+
+# 服务器真实训练
+python experiments/propagation/visible_to_blind/train.py   --config experiments/propagation/visible_to_blind/configs/b27_propagation_2ep.json   --paths configs/paths.local.json --backend upstream --arm b27_grid_region --out runs/vtb_region
 ```
 
-**未在本机验证**（无数据/GPU）。本地可验证：`pytest tests/test_propagation_consistency.py`（5 项：
-5 个模块参数结构、`RegionPropagation` 前向、`propagate_frames` 分帧与损失、offsets 不完整报错、常量表）。
+本机实测（mock，4 步，机制参数）：`b27_grid_region` 2.818384（256）/ `b30_sem_soft` 2.817762（2034）/
+`b31_online` 2.818508（256）—— 三种传播走不同计算路径。零初始化残差使**前两步三臂相同**，属设计。
 
 ## 已有结果
+
 
 - 回执侧：`EXP-R02-HET-VISPROP`（异构视觉传播）12 个完成；`EXP-D4`（CPU 历史视锥覆盖统计）2 个完成。
 - **本目录尚未从回执中提取逐方法 mIoU 回填**，不给结论数字。

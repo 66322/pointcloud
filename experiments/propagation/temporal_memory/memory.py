@@ -24,7 +24,10 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
-from pointcloud_lab.primitives import chunked_nearest_neighbor
+try:  # 实验自带的原语副本（ego_motion_align 定义在本文件内）
+    from .primitives import chunked_nearest_neighbor
+except ImportError:  # 脚本方式运行
+    from primitives import chunked_nearest_neighbor
 
 def ego_motion_align(xyz_prev, T_prev_to_curr):
     """Rigid-body transform previous-frame 3D points (N, 3) into current frame using 4x4 SE(3) matrix."""

@@ -44,8 +44,8 @@ experiments/<area>/<experiment>/
 | `image/upsampling_and_visual_quality/` | B1–B5 | 自足 | 守卫 5（规格表/7 模块结构/谱权重与 4 模块前向/5 维位置场前向） |
 | `fusion/structure_and_interaction/` | B9–B10 | 钩子（部分） | 守卫 5（两损失数值/层校验/辅助函数/位置匹配融合安装）；其余见 `DISPATCHER_MAP.md` |
 | `robustness/quality_conflict_and_missing/` | B15–B20 | 自足 | 守卫 6（6 模块结构/静态证据/Dirichlet/漂移与 SLKD/缺失损失与缺失解码/动态证据与校准） |
-| `propagation/temporal_memory/` | B21–B22 | 自足 | 守卫 6（SE(3) 补偿/4 模式结构/3 模式两帧前向/空间缓存命中/时间戳校验） |
-| `propagation/visible_to_blind/` | B27/B30/B31/B37 | 钩子（依赖 B6 骨架） | 守卫 5（5 模块结构/区域传播前向/分帧与损失/offsets 校验/常量表） |
+| `propagation/temporal_memory/` | B21–B22 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（四臂 4 步后分化） |
+| `propagation/visible_to_blind/` | B27/B30/B31/B37 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（三臂 4 步后分化） |
 | `robustness/visual_restoration/` | B35 | 自足 | 守卫 4（退化模拟/RGB 差异/距离一致性掩码/空掩码输入） |
 | `training/unimodal_transfer_and_deployment/` | B32–B34、B36 | 钩子 | 守卫 5（3 常量表/4 分级头结构/连续细节前向/边界对比/解码层级校验） |
 | `decoder/aggregation_and_objectives/` | B23–B25 | 自足 | 守卫 3（语义边界数值/8 种损失结构与前向/3 种隔离模式） |
