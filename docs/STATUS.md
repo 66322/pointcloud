@@ -21,7 +21,12 @@
 - **测试基线（必须带线程上限，否则 spawn worker 会 OpenBLAS OOM 假失败）**：
   `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q`
   → **352 passed, 14 skipped, 0 failed, 226 subtests, 120.62s**（2026-12-10 18:35，含 82 项迁移契约守卫 + 计划展开锁定）
-- **golden 快照**：`tests/golden/*.txt` 7 个 plan（重构前后等价性基准）
+- **golden 快照**：`tests/golden/expansion_ids.json` 7 个计划 / 1080 个任务（编排等价性基准）
+- **第一个真正独立的实验（第二轮）**：`experiments/invalid_visual_feature_isolation/`（F0 无效视觉特征隔离）
+  - 自有 `model.py` / `control.py` / `backends.py` / `configs/f0_6ep.json` / `train.py` / `evaluate.py` / `run.sh`，**不经过 `pointcloud_lab` 注册表与套件**
+  - 实测：`train.py --backend mock --steps 2` → loss 2.991595 → 2.929698，34 参数更新，产出 `checkpoint.pth` + `receipt.json`；`evaluate.py` → 16 类 mIoU/mAcc/OA
+  - 机制影响实测：固定种子只换处理，`plain` 2.991595 ≠ `valid_isolated` 2.956359
+  - 验收：`pytest tests/test_f0_experiment_entry.py` → **4 passed**
 - **服务器**：未验证。唯一入口 `python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> --plan configs/training/<plan>.json`
 
 ## 什么坏了 / 待处理
