@@ -1,0 +1,26 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b9_lidar_only_deployment_2ep",
+  "question": "相机不可用的纯点部署下，什么都不补 vs 连续细节旁路 vs 子体素旁路，哪个更接近多模态上界？",
+  "arm": "lidar_only_subvoxel_bypass",
+  "control": "lidar_only",
+  "arms": [
+    "multimodal",
+    "lidar_only",
+    "lidar_only_point_bypass",
+    "lidar_only_subvoxel_bypass"
+  ],
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B9/B33 线；内部协议 2 轮初筛、单种子 20261101；multimodal 是上界参照、不是同条件对照，真正的对照是三个 lidar_only 臂"
+}

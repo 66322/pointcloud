@@ -25,8 +25,10 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from experiments.image.upsampling_and_visual_quality.image import frozen_layer_maps
-from pointcloud_lab.primitives import exact_neighbors, model_result
+try:  # 实验自带的原语副本
+    from .primitives import exact_neighbors, model_result
+except ImportError:  # 脚本方式运行
+    from primitives import exact_neighbors, model_result
 
 LAYER_MODES = {"b32_visual_mid", "b32_visual_equal", "b32_scale_layer", "b32_static_mix", "b32_cond_layer"}
 HEAD_MODES = {"b32_fdr", "b32_deep_ce", "b32_self_kd", "b32_selective_kd"}
@@ -46,6 +48,9 @@ def decoder_stages(backbone, api):
 
 
 def install_layers(model, api, method):
+    # 惰性导入：只有层路由需要图像编码器的分层特征，避免模块级跨实验耦合
+    from experiments.image.upsampling_and_visual_quality.image import frozen_layer_maps
+
     encoder = model.backbone.img_enc
     vit = getattr(encoder, "vit", None)
     if vit is None or not hasattr(vit, "forward_intermediates") or len(vit.blocks) < 2:

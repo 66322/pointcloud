@@ -46,20 +46,32 @@
 
 ## 如何运行
 
-```bash
-# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-1 --method b32_visual_mid --preview
+**本目录是独立实验**（当前独立化的是 B9 纯点部署路径这一问）：机制在 `unimodal.py`，
+接线在 `install.py`，原语副本在 `primitives.py`，配置在 `configs/`，入口是本目录的
+`train.py` / `evaluate.py`。
 
-# 2) 真实执行（服务器；去掉 --preview）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-1 --method b32_visual_mid
+```bash
+# 本机链路验证（CPU、无数据）：四臂各 3 步
+for arm in multimodal lidar_only lidar_only_point_bypass lidar_only_subvoxel_bypass; do
+  python experiments/training/unimodal_transfer_and_deployment/train.py     --config experiments/training/unimodal_transfer_and_deployment/configs/b9_lidar_only_2ep.json     --backend mock --steps 3 --arm $arm --out runs/_b9_$arm
+done
+
+# 服务器真实训练
+python experiments/training/unimodal_transfer_and_deployment/train.py   --config experiments/training/unimodal_transfer_and_deployment/configs/b9_lidar_only_2ep.json   --paths configs/paths.local.json --backend upstream --arm lidar_only_subvoxel_bypass --out runs/b9_sub
 ```
 
-**未在本机验证**（无数据/GPU）。本地可验证：`pytest tests/test_unimodal_consistency.py`（5 项：
-三个模式常量表、4 种分级头参数结构、连续细节前向（相对/绝对两种）、边界对比数值、解码层级校验）。
+本机实测（mock，3 步 `loss_last` / 旁路参数）：`multimodal` 2.919231（0）/ `lidar_only` 3.089523（0）/
+`lidar_only_point_bypass` 3.079227（688）/ `lidar_only_subvoxel_bypass` 3.079923（688）。
+
+**三点必须知道**：
+- `multimodal` 是**上界参照，不是同条件对照**；真正的对照是三个 `lidar_only` 臂（它们条件完全相同）。
+- 两条旁路的参数量刻意相同（688），只换几何口径（绝对坐标 vs 相对半米格心）。
+- mock 里 `data["feat"]` 是 16 维特征，而 `ContinuousDetail` 要求输入是真实 DITR 的
+  `(XYZ, 强度)` 四维；实验用坐标 + 常数强度重建该口径。真实训练用原始点特征，无需重建。
+- 本目录其它机制（B32 层路由/阶段分类头/自蒸馏、B34 边界对比）**尚未独立接线**，未在本实验运行。
 
 ## 已有结果
+
 
 - 回执侧：`EXP-R02-B33-PTV3` 6 个完成、`EXP-R02-C33-ANCHORUP` 6 个完成、`EXP-B-BACKBONE` 等。
 - **本目录尚未从回执中提取逐方法 mIoU 回填**，不给结论数字。

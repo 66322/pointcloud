@@ -47,7 +47,7 @@ experiments/<area>/<experiment>/
 | `propagation/temporal_memory/` | B21–B22 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（四臂 4 步后分化） |
 | `propagation/visible_to_blind/` | B27/B30/B31/B37 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（三臂 4 步后分化） |
 | `robustness/visual_restoration/` | B35 | **独立实验**（第二轮升级） | config + install + train/evaluate；入口验收 3 项（四臂 loss 互不相同，修复正则只在修复臂生效） |
-| `training/unimodal_transfer_and_deployment/` | B32–B34、B36 | 钩子 | 守卫 5（3 常量表/4 分级头结构/连续细节前向/边界对比/解码层级校验） |
+| `training/unimodal_transfer_and_deployment/` | B9/B32/B33 | **部分独立**（第二轮：B9 纯点部署已独立） | config + install + 原语副本 + train/evaluate；入口验收 3 项（四臂 loss 互不相同、两臂旁路等参数量） |
 | `decoder/aggregation_and_objectives/` | B23–B25 | **独立实验**（第二轮升级） | config + install + train/evaluate；入口验收 4 项（八臂 loss 互不相同、边界点存在） |
 | `architecture/backbone_comparison/` | B8 | 钩子（需真实骨干） | 守卫 2（签名一致/失败类型一致）；真实前向须服务器验证 |
 
