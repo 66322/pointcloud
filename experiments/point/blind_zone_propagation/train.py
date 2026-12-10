@@ -1,7 +1,7 @@
 """B6 盲区传播 训练入口（纯点骨干 + 传播）。
 
-    python experiments/point/geometry_and_propagation/train.py \
-        --config experiments/point/geometry_and_propagation/configs/b6_propagation_2ep.json \
+    python experiments/point/blind_zone_propagation/train.py \
+        --config experiments/point/blind_zone_propagation/configs/b6_propagation_2ep.json \
         --backend mock --steps 2 --out runs/_b6_smoke
 """
 import argparse

@@ -20,7 +20,7 @@
 `BoundaryPropagation` / `BoundaryKPropagation` 都是 **B6 `BlindZonePropagator` 的子类**，
 `PrototypeCandidatePropagation` 是 `PrototypePropagation` 的子类。
 即"边界传播"和"原型传播"都是在"盲区传播"骨架上加判据 —— 这个继承关系本身就是要研究的内容。
-本目录因此依赖已迁移的 B6 实验实现（`experiments/point/geometry_and_propagation/branch.py`）。
+本目录因此依赖已迁移的 B6 实验实现（`experiments/point/blind_zone_propagation/branch.py`）。
 
 ## 关键常量
 

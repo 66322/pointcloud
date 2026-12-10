@@ -28,8 +28,9 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from experiments.point.geometry_and_propagation.branch import (BlindZonePropagator,
-                                                               chunked_nearest_neighbor, exact_neighbors)
+# 复用 B6 的盲区传播基元（跨实验复用同一份实现，避免两份 kNN 行为不一致）
+from experiments.point.blind_zone_propagation.propagation import (BlindZonePropagator,
+                                                                  chunked_nearest_neighbor, exact_neighbors)
 try:  # 实验自带的原语副本
     from .primitives import model_result
 except ImportError:  # 脚本方式运行

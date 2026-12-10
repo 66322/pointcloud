@@ -14,7 +14,7 @@ CASES = {
         "arms": ("valid_both", "b33_masked_mean", "b33_support_mean"),
     },
     "b6_blind_zone_propagation": {
-        "dir": ROOT / "experiments/point/geometry_and_propagation",
+        "dir": ROOT / "experiments/point/blind_zone_propagation",
         "config": "configs/b6_propagation_2ep.json",
         "arms": ("none", "geom_consistent_prop"),
     },

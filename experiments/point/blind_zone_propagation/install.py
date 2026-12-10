@@ -15,7 +15,7 @@ from types import MethodType
 import torch
 from torch import nn
 
-from branch import BlindZonePropagator
+from propagation import BlindZonePropagator
 
 ARMS = ("none", "local_knn_prop", "geom_consistent_prop", "exact_knn_prop", "lact_fast_weight")
 

@@ -45,11 +45,11 @@
 ```bash
 # 本机链路验证（CPU、无数据、无图像特征）：三个臂各 3 步
 for arm in none local_knn_prop geom_consistent_prop; do
-  python experiments/point/geometry_and_propagation/train.py     --config experiments/point/geometry_and_propagation/configs/b6_propagation_2ep.json     --backend mock --steps 3 --arm $arm --out runs/_b6_$arm
+  python experiments/point/blind_zone_propagation/train.py     --config experiments/point/blind_zone_propagation/configs/b6_propagation_2ep.json     --backend mock --steps 3 --arm $arm --out runs/_b6_$arm
 done
 
 # 服务器真实训练
-python experiments/point/geometry_and_propagation/train.py   --config experiments/point/geometry_and_propagation/configs/b6_propagation_2ep.json   --paths configs/paths.local.json --backend upstream --arm geom_consistent_prop --out runs/b6_geom
+python experiments/point/blind_zone_propagation/train.py   --config experiments/point/blind_zone_propagation/configs/b6_propagation_2ep.json   --paths configs/paths.local.json --backend upstream --arm geom_consistent_prop --out runs/b6_geom
 ```
 
 本机实测（mock，3 步，传播模块 2513 参数、对照 0 参数）：

@@ -1,13 +1,20 @@
 """迁移期一致性守卫：B6–B7 点云分支复制品 vs 旧实现（迁移完成后本文件移除）。
 
-复制品在 `experiments/point/geometry_and_propagation/branch.py`，
-旧实现在 `pointcloud_lab/point_branch.py`。四层比对：规格表与配对判定、辅助函数数值、
+复制品在 `experiments/point/blind_zone_propagation/propagation.py`（B6 传播）与
+`experiments/point/local_geometry_encoding/geometry_encoding.py`（B7 几何编码），
+旧实现在 `pointcloud_lab/point_propagation.py`。四层比对：规格表与配对判定、辅助函数数值、
 全部模块参数结构、代表性前向输出。
 """
 import torch
 
-from experiments.point.geometry_and_propagation import branch as new
+from types import SimpleNamespace
+
+from experiments.point.blind_zone_propagation import propagation
+from experiments.point.local_geometry_encoding import geometry_encoding
 from pointcloud_lab import point_branch as live
+
+# 拆分后机制分居两个模块，这里统一成一个命名空间便于与旧实现逐项比对
+new = SimpleNamespace(**{**vars(propagation), **vars(geometry_encoding)})
 
 PAIR_CASES = [
     ("ptv3_m1_image", "dinov2_vitl14"),

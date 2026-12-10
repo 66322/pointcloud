@@ -8,7 +8,7 @@
 | B 组 | 研究问题码 | 实现模块 | 目标目录草案 |
 |---|---|---|---|
 | B1–B5 | F1 Q Q2 Q5 Q9 | image_branch | `experiments/image/upsampling_and_visual_quality` |
-| B6–B7 | F2 Q1 Q7 | point_branch | `experiments/point/geometry_and_propagation` |
+| B6–B7 | F2 Q1 Q7 | point_branch | `experiments/point/blind_zone_propagation` |
 | B8 | F1 F2 Q7 | phase4_multimodal | `experiments/architecture/backbone_and_foundation_models` |
 | B9–B11 | F3 Q Q5 Q6 Q9 | phase4_multimodal | `experiments/fusion/structure_and_interaction` |
 | B12–B14 | A Q4 | phase4_sampling | `experiments/alignment/correspondence_and_occlusion` |
@@ -344,7 +344,7 @@
 | `EXP-L2` | 102 | 0 | 0 | 多实验混合协议筛查（对齐/融合/传播） | `experiments/alignment/ + fusion/` |
 | `EXP-L-RECOVERY` | 32 | 4 | 4 | 续跑与恢复验证 | `experiments/执行层（campaign resume）` |
 | `EXP-L1` | 31 | 0 | 0 | 兼容十轮训练（B23.1 + B18.2） | `experiments/robustness/missing_modality_decoding` |
-| `EXP-B-POINT` | 26 | 64 | 0 | B6–B7 点云几何与传播 | `experiments/point/geometry_and_propagation` |
+| `EXP-B-POINT` | 26 | 64 | 0 | B6–B7 点云几何与传播 | `experiments/point/blind_zone_propagation` |
 | `EXP-D0` | 22 | 0 | 0 | 真实预测分层与正负融合诊断 | `experiments/analysis/instance_size` |
 | `EXP-B-IMG` | 18 | 0 | 0 | B1–B5 图像分支 | `experiments/image/upsampling_and_visual_quality` |
 | `STAGE2-PT-01` | 12 | 0 | 0 | 点云骨干对比 | `experiments/architecture/backbone_comparison` |
