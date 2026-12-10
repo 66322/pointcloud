@@ -1,0 +1,298 @@
+# EXPERIMENTS — 科研实验索引
+
+> 2026-12-10 由 `pointcloud_lab/experiment_registry.py` 的 `EXPERIMENT_REGISTRY` 直接导出，共 249 项。
+> 旧 ID 一律保留以追溯历史；语义化新名称按**研究线**逐组迁移（见第一节），单个方法最终名称以实际实现为准，不凭旧名猜测。
+
+## 一、研究线与目标目录（迁移草案）
+
+| B 组 | 研究问题码 | 实现模块 | 目标目录草案 |
+|---|---|---|---|
+| B1–B5 | F1 Q Q2 Q5 Q9 | image_branch | `experiments/image/upsampling_and_visual_quality` |
+| B6–B7 | F2 Q1 Q7 | point_branch | `experiments/point/geometry_and_propagation` |
+| B8 | F1 F2 Q7 | phase4_multimodal | `experiments/architecture/backbone_and_foundation_models` |
+| B9–B11 | F3 Q Q5 Q6 Q9 | phase4_multimodal | `experiments/fusion/structure_and_interaction` |
+| B12–B14 | A Q4 | phase4_sampling | `experiments/alignment/correspondence_and_occlusion` |
+| B15–B17 | Q Q10 Q5 | phase4_multimodal | `experiments/robustness/quality_and_conflict` |
+| B18–B20 | M Q3 | phase4_multimodal | `experiments/robustness/missing_modality` |
+| B21–B22 | Q8 T | phase4_data | `experiments/propagation/temporal_memory` |
+| B23–B25 | F3 M Q2 Q3 Q6 Q9 | extensions_b23_b25 phase4_sampling validity | `experiments/decoder/aggregation_and_objectives` |
+| B27 |  |  | `experiments/propagation/regional_propagation` |
+| B30–B31 |  |  | `experiments/propagation/reliability_and_rejection` |
+| B32–B36 |  |  | `experiments/training/unimodal_transfer_and_deployment` |
+| B37 |  |  | `experiments/propagation/cross_domain_transfer` |
+
+研究问题码：F1 图像 / F2 点云 / F3 融合 / A 跨模态对应 / Q 质量与互补（Q1–Q10）/ M 缺失 / T 时序。
+
+> 注：`B_RESEARCH` 与 `B_IMPLEMENTATION` 只登记到 B25，因此 B27/B30–B37 的"研究问题码/实现模块"两列为空，**迁移时必须按真实代码补**，不要按旧编号猜。已知落点：`propagation.py` 承载 b27/b30/b31/b37，`unimodal.py` 与 `validity.py` 承载 b32–b35，`training_models.py` 承载 b8 交叉骨干。
+
+## 二、实验总表（249 项）
+
+| 旧 ID | B 组 | 说明 | 状态 | 代码 | 配置 | 记录 |
+|---|---|---|---|---|---|---|
+| `autonomy_density_query` | B1 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/autonomous.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `autonomy_range_query` | B1 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/autonomous.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `autonomy_uniform_query` | B1 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/autonomous.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b1_anyup_linear` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_anyup_official` | B1 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_bilinear` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_dinov2s_grid_2x` | B1 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/official_upsamplers.py | configs/training/b_suite/b1_s14_upsamplers_2ep.json |  |
+| `b1_grid_2x_linear` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_hard_hires` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_input_518` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_jafar_rope` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_jafar_s14_official` | B1 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/official_upsamplers.py | configs/training/b_suite/b1_s14_upsamplers_2ep.json |  |
+| `b1_local_hires_control` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_local_hires_dino` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_loftup_s14_official` | B1 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/official_upsamplers.py | configs/training/b_suite/b1_s14_upsamplers_2ep.json |  |
+| `b1_rgb_refine` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_uplift_fast` | B1 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b1_uplift_s14_official` | B1 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/official_upsamplers.py | configs/training/b_suite/b1_s14_upsamplers_2ep.json |  |
+| `b1_diveup_l14_official` | B1.5 | 官方权重适配 | 独立训练配置已完成 | pointcloud_lab/official_upsamplers.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b1_diveup_s14_official` | B1.5 | 官方权重适配 | 独立训练配置已完成 | pointcloud_lab/official_upsamplers.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b2_dvt_pe_proxy` | B2 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b2_high_norm_suppress` | B2 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b2_multilayer` | B2 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b2_position_field` | B2 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b2_spatial_smooth_proxy` | B2 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b2_spectral_qkv` | B2 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b3_ahpf` | B3 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b3_alpf` | B3 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b3_freq_fusion` | B3 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b3_freqfusion_pair_control` | B3 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b3_geometry_depth_detail` | B3 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b3_haar_wavelet` | B3 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b3_official_freqfusion` | B3 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b3_quality_gated_ahpf` | B3 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b3_uniform_detail` | B3 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b4_adapter` | B4 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b4_backbone_adapter` | B4 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b4_backbone_lora` | B4 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b4_fit3d_concat` | B4 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b4_full_finetune` | B4 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b4_lora` | B4 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b4_official_rein` | B4 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b4_rein_token` | B4 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b1_b4_image_2ep.json |  |
+| `b5_dinov2_matched_size` | B5 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/image_branch.py | configs/training/b_suite/b5_visual_backbone_2ep.json |  |
+| `b5_dinov3_vitl16` | B5 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/image_branch.py | configs/training/b_suite/b5_visual_backbone_2ep.json |  |
+| `b6_exact_knn` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b6_geom_prop` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b6_hilbert_fixed` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b6_knn_prop` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b6_lact_fast_weight` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b6_morton_fixed` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b6_multiscale_knn` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b6_ssm_hilbert` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/serialized_ssm.py | configs/training/b_suite/b6_serialized_ssm_2ep.json |  |
+| `b6_ssm_memoryless` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/serialized_ssm.py | configs/training/b_suite/b6_serialized_ssm_2ep.json |  |
+| `b6_ssm_morton` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/serialized_ssm.py | configs/training/b_suite/b6_serialized_ssm_2ep.json |  |
+| `b6_window_256` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b6_window_512` | B6 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b7_fourier_xyz` | B7 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b7_frnet_1x3_ring` | B7 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b7_local_geom` | B7 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b7_normals_curvature` | B7 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b7_point_voxel_range` | B7 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/point_branch.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `autonomy_lite_ring_id` | B7,B8 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/autonomous.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `autonomy_lite_xyz` | B7,B8 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/autonomous.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b8_concerto_pretrained` | B8 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/point_foundation.py | configs/training/b_suite/b8_point_foundation_probe_10ep.json |  |
+| `b8_concerto_random` | B8 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/point_foundation.py | configs/training/b_suite/b8_point_foundation_probe_10ep.json |  |
+| `b8_cross_litept_dinov2` | B8 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b8_cross_backbones_50ep.json |  |
+| `b8_cross_litept_dinov3` | B8 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b8_cross_backbones_50ep.json |  |
+| `b8_cross_ptv3_dinov2` | B8 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b8_cross_backbones_50ep.json |  |
+| `b8_cross_ptv3_dinov3` | B8 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b8_cross_backbones_50ep.json |  |
+| `b8_sonata_small_pretrained` | B8 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/point_foundation.py | configs/training/b_suite/b8_point_foundation_probe_10ep.json |  |
+| `b8_sonata_small_random` | B8 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/point_foundation.py | configs/training/b_suite/b8_point_foundation_probe_10ep.json |  |
+| `b8_utonia_tiny_pretrained` | B8 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/point_foundation.py | configs/training/b_suite/b8_point_foundation_probe_10ep.json |  |
+| `b8_utonia_tiny_random` | B8 | 官方源码或权重适配 | 独立训练配置已完成 | pointcloud_lab/point_foundation.py | configs/training/b_suite/b8_point_foundation_probe_10ep.json |  |
+| `BASE` | B9 | 官方权重复现 | 训练与评测完成 | pointcloud_lab/run_views.py | configs/experiments/default_assignment.json | records/experiments/view_assignment_fullval_20261101_r02/README.md |
+| `b9_decoder_residual_matched` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b9_fusion_position_2ep.json |  |
+| `b9_drop_dec0` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_drop_dec1` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_drop_dec2` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_drop_dec3` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_encoder_residual` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b9_fusion_position_2ep.json |  |
+| `b9_fresh_lidar` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_lidar_only` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_only_dec0` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_only_dec1` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_only_dec2` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_only_dec3` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b9_path_consistency` | B9 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `EXP-D0` | B9,B6 | 真实预测分层与正负融合诊断CLI | 独立训练配置已完成 | pointcloud_lab/diagnostic_campaign.py | configs/training/phase4_diagnostics.json |  |
+| `b10_factorized_control` | B10 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b10_mscr_synergy` | B10 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b10_shared_private` | B10 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `EXP-D2` | B11 | 同权重 RGB 干预和原始点配对分层 | 独立训练配置已完成 | pointcloud_lab/diagnostic_campaign.py | configs/training/phase4_diagnostics.json |  |
+| `b12_anchors_horiz` | B12 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b12_anchors_iso` | B12 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b12_anchors_ring9` | B12 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b12_anchors_vert` | B12 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b12_center` | B12 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b12_coarse_to_fine` | B12 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b12_dynamic` | B12 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `p_calib_aux` | B12 | 等容量训练控制 | 本地模拟集成测试通过 | pointcloud_lab/extrinsic_calibration.py | configs/training/proposal_camera_calibration_2ep.json |  |
+| `p_calib_oracle` | B12 | 已知合成逆变换参考 | 独立模块单元测试通过 | pointcloud_lab/extrinsic_calibration.py | configs/training/proposal_camera_calibration_2ep.json |  |
+| `p_calib_se3` | B12 | 已知合成扰动监督的可学习物理外参补偿 | 本地模拟集成测试通过 | pointcloud_lab/extrinsic_calibration.py | configs/training/proposal_camera_calibration_2ep.json |  |
+| `EXP-L2` | B12-B14,B15.3,B18 | 14模型混合协议筛查 | 独立训练配置已完成 | pointcloud_lab/proposal_model.py | configs/training/proposal_mixed_14.json |  |
+| `b13_adaptive_depth` | B13 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/phase4_sampling.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b13_depth_splat` | B13 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b13_min_pool_3x3` | B13 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b13_raw_depth_3x3` | B13 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b13_single_pixel` | B13 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b13_unchecked` | B13 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b14_geometry_only` | B14 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b14_null` | B14 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b14_searaft_reject` | B14 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b14_semantic_only` | B14 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b14_sigmoid` | B14 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b14_softmax` | B14 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b6_b14_point_fusion_2ep.json |  |
+| `b15_aleatoric_discount` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b15_complement` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b15_corrupt_control` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b15_dynamic_evidential` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b15_epistemic_discount` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b15_intensity_control` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b15_point_quality` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b15_static_evidential` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b15_static_evidential_dark` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b15_upfuse_drift` | B15 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b16_mm_joint` | B16 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b16_mmpareto` | B16 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b16_msam` | B16 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/modality_sam.py | configs/training/b_suite/b16_modality_sam_2ep.json |  |
+| `b16_projected_grad` | B16 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b16_sam_joint` | B16 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/modality_sam.py | configs/training/b_suite/b16_modality_sam_2ep.json |  |
+| `b17_bidirectional` | B17 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b17_conflict_reconstruct` | B17 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b17_conflict_reject` | B17 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b17_conflict_suppress` | B17 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b17_oneway_matched` | B17 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b18_isolated_control` | B18 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b18_local_projected_mask` | B18 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b18_local_rgb_occlusion` | B18 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b18_local_rgb_stripes` | B18 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b18_metabev_mofe` | B18 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b18_mofe` | B18 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b18_paired_ce` | B18 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b18_switch_dropout` | B18 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b18_switch_paired_ce` | B18 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `EXP-D3` | B18,B20 | 场景独立的 TTA 温度校准 | 独立训练配置已完成 | pointcloud_lab/calibration.py | configs/training/phase4_diagnostics.json |  |
+| `autonomy_c_missing_aux` | B18,B24 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/autonomous.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `autonomy_c_missing_balanced` | B18,B24 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/autonomous.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b19_ema_slkd` | B19 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b19_feature_kd` | B19 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b19_fixed_slkd` | B19 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b19_gap_align` | B19 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b19_lidar_linear` | B19 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/phase4_multimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b19_lidar_mlp` | B19 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/phase4_multimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b19_progressive_independent` | B19 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b19_selective_ema_slkd` | B19 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b19_shared_head_slkd` | B19 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b19_unshared` | B19 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b19_unshared_slkd` | B19 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `het_b19_shared_decoder` | B19 | Phase 5 直接对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `het_lidar_distill` | B19 | Phase 5 直接对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_multimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `B20_mma_lts_calibration` | B20.1 | 熵难度代理的全局、局部和缺失感知温度缩放 | 独立模块单元测试通过 | pointcloud_lab/calibration.py |  |  |
+| `EXP-D4` | B21 | CPU历史视锥新增覆盖统计 | 独立模块单元测试通过 | pointcloud_lab/view_coverage.py |  | records/experiments/coverage_overlap_range_pilot100_20261101/summary.json |
+| `b21_ema_memory` | B21 | 项目适配或机制对照 | 存在明确阻塞条件 | pointcloud_lab/phase4_data.py |  |  |
+| `b21_lact_4d_memory` | B21 | 项目适配或机制对照 | 存在明确阻塞条件 | pointcloud_lab/phase4_data.py |  |  |
+| `b21_pair_lidar` | B21 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_data.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b21_pair_lidar_decay` | B21 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_data.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b21_previous_image_persistent` | B21 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_data.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b21_previous_image_transient` | B21 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_data.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `EXP-B-TIME-ONLINE` | B21,B22 | 完整 TTA 后的分数级时间记忆及无记忆对照 | 独立模块单元测试通过 | pointcloud_lab/ordered_memory.py | configs/training/phase4_ordered_memory.json |  |
+| `EXP-B-MOTION-EMA` | B22 | 预测三维轨迹刚体补偿与离开区域拖影诊断 | 独立模块单元测试通过 | pointcloud_lab/tracked_motion.py | configs/training/phase4_motion_memory.json |  |
+| `b22_pair_static_gate` | B22 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_data.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b22_previous_image_static_gate` | B22 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_data.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `EXP-B-OVERLAP` | B23 | 同原始点缓存的单视角和重叠视角增益 | 独立模块已实现 | pointcloud_lab/run_diagnostics.py | configs/training/phase4_b1_b25_suite.json |  |
+| `b23_attn` | B23 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b23_center_weighted` | B23 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/phase4_sampling.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b23_consensus` | B23 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/phase4_sampling.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b23_depth_weighted` | B23 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b23_incidence` | B23 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/phase4_sampling.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b23_quality_weighted` | B23 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b23_topk_attn` | B23 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b23_valid_mean` | B23 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/phase4_sampling.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `VIEW-FIRST` | B23.1 | 原权重干预对照 | 训练与评测完成 | pointcloud_lab/interventions.py | configs/experiments/first_visible_camera.json | records/experiments/view_assignment_fullval_20261101_r02/README.md |
+| `VIEW-MEAN` | B23.1 | 原权重干预对照 | 训练与评测完成 | pointcloud_lab/interventions.py | configs/experiments/mean_visible_cameras.json | records/experiments/view_assignment_fullval_20261101_r02/README.md |
+| `EXP-L1` | B23.1,B18.2 | 兼容十轮训练 | 可以正式训练 | pointcloud_lab/campaign.py | configs/training/fusion_with_legacy_10ep.json |  |
+| `EXP-B-INSTANCE-SIZE` | B24 | 真实三维标注尺寸、实例数和语义分层 | 独立模块单元测试通过 | pointcloud_lab/instance_audit.py | configs/training/phase4_b1_b25_suite.json |  |
+| `b24_boundary_ce` | B24 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/extensions_b23_b25.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b24_ce_only` | B24 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/extensions_b23_b25.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b24_class_reweighted` | B24 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/extensions_b23_b25.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b24_focal` | B24 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/extensions_b23_b25.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b24_hard_ce` | B24 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/extensions_b23_b25.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b24_small_boost` | B24 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/extensions_b23_b25.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b24_within_class_hard` | B24 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/extensions_b23_b25.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b24_within_class_uniform` | B24 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/extensions_b23_b25.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b25_missing_token` | B25 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/validity.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b25_seq_ib` | B25 | 项目适配或机制对照 | 本地模拟集成测试通过 | pointcloud_lab/validity.py | configs/training/b_suite/b15_b25_quality_missing_2ep.json |  |
+| `b27_cross_litept_dinov2` | B27 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/phase4_multimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b27_cross_ptv3_dinov2` | B27 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/phase4_multimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b27_grid_region` | B27 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_geo_hard` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_geo_soft` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_k8_geo_hard` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_k8_geo_soft` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_k8_radius` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_k8_sem_aux` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_k8_sem_hard_aux` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_k8_sem_soft` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_k8_sem_soft_aux` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_knn1` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_knn16` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_knn4` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_knn8` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_sem_aux_control` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_sem_hard` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_sem_soft` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b30_uncertainty` | B30 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b31_global` | B31 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b31_global_online` | B31 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b31_online` | B31 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b31_online_all` | B31 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b31_online_no_reject` | B31 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b31_online_super` | B31 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b31_online_support1` | B31 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b31_online_top3` | B31 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b32_cond_layer` | B32 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b32_deep_ce` | B32 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b32_fdr` | B32 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b32_scale_layer` | B32 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b32_selective_kd` | B32 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b32_self_kd` | B32 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b32_static_mix` | B32 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b32_visual_equal` | B32 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b32_visual_mid` | B32 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b33_geometry_mean` | B33 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/validity.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b33_learned_geometry_mean` | B33 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/validity.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b33_masked_mean` | B33 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/validity.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b33_mean` | B33 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/validity.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b33_point_bypass` | B33 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b33_subvoxel_bypass` | B33 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b33_support_mean` | B33 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/validity.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b34_boundary_contrast` | B34 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b34_decoder_noise` | B34 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/unimodal.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b35_depth_filter` | B35 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/visual_restoration.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b35_feature_restore` | B35 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/visual_restoration.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b35_rgb_restore` | B35 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/visual_restoration.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b37_distance` | B37 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b37_negative` | B37 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b37_region` | B37 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+| `b37_reliable_source` | B37 | 项目单机制 | 独立训练配置已完成 | pointcloud_lab/propagation.py | configs/training/phase5_heterogeneous_suite.json |  |
+
+## 三、状态分布
+| 状态 | 数量 |
+|---|---:|
+| 本地模拟集成测试通过 | 147 |
+| 独立训练配置已完成 | 89 |
+| 独立模块单元测试通过 | 6 |
+| 训练与评测完成 | 3 |
+| 存在明确阻塞条件 | 2 |
+| 可以正式训练 | 1 |
+| 独立模块已实现 | 1 |
+
+## 四、已归档结果目录
+| 记录目录 | 关联实验数 |
+|---|---:|
+| `records/experiments/coverage_overlap_range_pilot100_20261101/summary.json` | 1 |
+| `records/experiments/view_assignment_fullval_20261101_r02/README.md` | 3 |
+

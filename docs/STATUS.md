@@ -7,7 +7,7 @@
 | 阶段 | 状态 | 说明 |
 |---|---|---|
 | 一 现状冻结与盘点 | ✅ | 791 文件（排除缓存）；`pointcloud_lab` 91 模块 / 22,610 行；docs 89、configs 43、records 493、tests 51；无 CLAUDE.md/GEMINI.md/.cursorrules |
-| 二 规则、命名与目标结构 | 🔄 进行中 | AGENTS.md 已按计划 §13.3 重写；本文件建立；旧 `STATE.md` 停用 |
+| 二 规则、命名与目标结构 | ✅ 规则与入口 | AGENTS.md 按计划 §13.3 重写；入口收敛为 `docs/STATUS.md` + `docs/EXPERIMENTS.md`；`docs/EXPERIMENTS.md` 由 registry 权威导出 249 项实验（含研究线→目标目录迁移草案）。目录本身随迁移逐步建立，不预建空目录 |
 | 三 论文复现迁移 | ⬜ | 目标 `reproduction/{ditr,ptv3}/` |
 | 四 科研实验独立化 | ⬜ | 目标 `experiments/<area>/<experiment>/` |
 | 五 执行层简化 | ⬜ | 审查 `campaign/phase4_campaign/maintenance/receipt_index` 等；保留简单批量执行 |
