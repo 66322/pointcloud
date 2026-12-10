@@ -43,8 +43,10 @@
 安装由统一入口按 `--method` 调用，真实命令形如：
 
 ```bash
-python -m pointcloud_lab.train --paths configs/paths.local.json \
-  --protocol configs/training/phase4_b1_b25_suite.json --method b7_local_geom --gpu 0 --out runs/<run_id>/b7_local_geom
+# 该机制只由 Phase 4/5 套件展开，没有独立训练协议文件。
+# 不要用 train --protocol 传套件或计划文件（协议必须含 methods/epochs/batch_size/seed/max_lr）。
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
+  --plan configs/training/phase5_heterogeneous_suite.json --group <stage> --preview
 ```
 
 **未在本机验证**（无 nuScenes 数据与 GPU）。本地可验证：

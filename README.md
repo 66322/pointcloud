@@ -6,7 +6,7 @@
 |---|---|
 | AI / 开发者协作规范（接手前必读） | [AGENTS.md](AGENTS.md) · [历史记录模板（已归档）](docs/archive/RECORD_TEMPLATE.md) |
 | 查做过什么实验、结果、分析与下一步 | [科研实验索引（249 项 + 回执映射）](docs/EXPERIMENTS.md) · [批次报告目录](records/experiments/README.md) |
-| 接手项目，查最新状态 | [当前状态](docs/STATUS.md) · [研究规划](docs/RESEARCH_PLAN.md) · [实验清单](EXPERIMENTS.yaml) |
+| 接手项目，查最新状态 | [当前状态](docs/STATUS.md) · [研究规划](docs/RESEARCH_PLAN.md) |
 | 论文复现到什么程度 | [复现总表](docs/REPRODUCTION.md) · [DITR](reproduction/ditr/README.md) · [PTv3](reproduction/ptv3/README.md) |
 | 看本轮问题、对照和证据 | [基于 DITR 的实验计划](docs/research/20261126_proposal_experiments.md) · [论文与代码的数据流](docs/BASELINE_AND_DATAFLOW.md) · [异构传感器调研](docs/research/sensor_heterogeneity_202611/README.md) · [Phase 5 实验协议](docs/research/sensor_heterogeneity_202611/PHASE5.md) · [2025–2026 自主基线专项](docs/research/autonomous_baseline_202612/README.md) |
 | 运行或预览 | [双卡运行手册](docs/PROPOSAL_RUNBOOK.md) · [正常六路默认配置](configs/training/proposal_20261126.json) |

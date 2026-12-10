@@ -37,8 +37,13 @@ projected_range_keep(data, maps, patch, margin_m=1.0)
 ## 如何运行
 
 ```bash
-python -m pointcloud_lab.train --paths configs/paths.local.json \
-  --protocol configs/training/phase4_b1_b25_suite.json --method b35_feature_restore --gpu 0 --out runs/<run_id>/b35_feature_restore
+# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
+  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-4 --method b35_feature_restore --preview
+
+# 2) 真实执行（服务器；去掉 --preview）
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
+  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-4 --method b35_feature_restore
 ```
 
 **未在本机验证**（无数据/GPU）。本地可验证：`pytest tests/test_visual_restoration_consistency.py`（4 项：

@@ -34,9 +34,12 @@ PointTransformerV3 官方 nuScenes 单帧语义分割（纯点 XYZI、16 类 mIo
 | 作者权重 + 十 TTA 复评 | **80.31%** | 2026-12-05 稳定回执 |
 | 自训 50 轮 | 117,155 有效更新 | 训练回执 |
 | 自训训练期最佳普通验证 | **78.17%** | 用户日志 |
-| 自训 + 十 TTA 终评 | ⏳ **待回执** | 当时运行中 |
+| **自训最佳权重 + 官方十 TTA 终评** | **80.62%** mIoU / 86.63% mAcc / 94.73% OA | `records/server_uploads/continuous_r01_window/20261206_073559_253797_UTC/jobs/PTV3-OFFICIAL-NUSCENES__scratch.json`（6019 帧，tta=10，completed，2026-12-05 10:02 UTC） |
 
-**78.17% 不能与 80.31% 作同协议差距**：前者是训练期普通验证，后者是十组 TTA 精测。
+**结论：自训终评 80.62% ≥ 作者权重复评 80.31% ≥ 作者公布 80.3%**（同数据、同十 TTA 协议，可直接比较；+0.32 pp）。
+逐类 IoU 见回执 `summary.json.per_class`；权重 SHA-256 `48a47d12…`，上游 commit `f3dc35db`。
+
+**78.17% 是训练期普通验证（单次前向），不能与 80.62% 的十 TTA 终评作同协议差距。**
 详细记录：[`records/experiments/continuous_r01_window/README.md`](../../records/experiments/continuous_r01_window/README.md)
 
 ## 协议差异（13 维度，逐项登记）

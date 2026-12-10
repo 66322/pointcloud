@@ -47,8 +47,13 @@
 ## 如何运行
 
 ```bash
-python -m pointcloud_lab.train --paths configs/paths.local.json \
-  --protocol configs/training/phase5_heterogeneous_suite.json --method b32_visual_mid --gpu 0 --out runs/<run_id>/b32_visual_mid
+# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
+  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-1 --method b32_visual_mid --preview
+
+# 2) 真实执行（服务器；去掉 --preview）
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
+  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-1 --method b32_visual_mid
 ```
 
 **未在本机验证**（无数据/GPU）。本地可验证：`pytest tests/test_unimodal_consistency.py`（5 项：

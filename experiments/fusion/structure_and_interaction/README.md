@@ -59,8 +59,13 @@ B9–B19 的融合机制**没有独立模块**，而是混在一个 **440 行的
 ## 如何运行
 
 ```bash
-python -m pointcloud_lab.train --paths configs/paths.local.json \
-  --protocol configs/training/proposal_mixed_14.json --method b9_path_consistency --gpu 0 --out runs/<run_id>/b9_path_consistency
+# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
+  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-HET-P1-B --method b9_path_consistency --preview
+
+# 2) 真实执行（服务器；去掉 --preview）
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
+  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-HET-P1-B --method b9_path_consistency
 ```
 
 **未在本机验证**（无数据/GPU）。本地可验证：`pytest tests/test_fusion_consistency.py`（5 项：

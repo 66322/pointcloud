@@ -42,8 +42,13 @@ DITR 把六路相机的 DINOv2 特征按投影赋到点上，再随 PTv3 的多�
 安装函数由统一入口按 `--method` 调用，真实命令形如：
 
 ```bash
-python -m pointcloud_lab.train --paths configs/paths.local.json \
-  --protocol <本实验协议>.json --method b33_geometry_mean --gpu 0 --out runs/<run_id>/b33_geometry_mean
+# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
+  --plan configs/training/phase5_heterogeneous_suite.json --group STAGE2-PT-POOL --method b33_geometry_mean --preview
+
+# 2) 真实执行（服务器；去掉 --preview）
+python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
+  --plan configs/training/phase5_heterogeneous_suite.json --group STAGE2-PT-POOL --method b33_geometry_mean
 ```
 
 **未在本机验证**（本机无 nuScenes 数据与 GPU）；需要在服务器按实际协议跑第一条真实更新后再登记结果。
