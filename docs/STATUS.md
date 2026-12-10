@@ -20,7 +20,7 @@
 - **python**：`C:\Users\zhaizexin\AppData\Local\Programs\Python\Python311\python`（3.11.9，torch 2.15.0+cpu，pytest）；bundled python 另装有 PyYAML 6.0.4
 - **测试基线（必须带线程上限，否则 spawn worker 会 OpenBLAS OOM 假失败）**：
   `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q`
-  → **270 passed, 14 skipped, 0 failed, 226 subtests, 378.42s**
+  → **278 passed, 14 skipped, 0 failed, 226 subtests, 249.36s**（2026-12-10 16:40，含新增 8 项守卫测试）
 - **任务清单对账**：`python scripts/check_manifest.py` → `declared=33 present=0 completed=0 missing=33 unverified_cmd=2`（本机无 `runs/`）
 - **批量执行**：`python scripts/run_all.py` → 未核实 `cmd` 一律 `SKIP`，`exit=0`
 - **golden 快照**：`tests/golden/*.txt` 7 个 plan（重构前后等价性基准）
