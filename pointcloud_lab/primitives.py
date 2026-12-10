@@ -130,3 +130,58 @@ def point_validity(data, features, patch):
     return (data["image_mask"].bool() & torch.isfinite(uv).all(-1)
             & (uv[..., 0] >= 0) & (uv[..., 0] < width)
             & (uv[..., 1] >= 0) & (uv[..., 1] < height))
+
+# ---- 邻域原语（被 propagation / temporal_memory / unimodal / point_branch 共用）----
+
+def exact_neighbors(query, keys, k):
+    """Exact Euclidean lookup on the complete frame, without an N×M matrix."""
+    from scipy.spatial import cKDTree
+
+    k = min(k, len(keys))
+    if not len(query) or k == 0:
+        return (query.new_empty((len(query), k), dtype=torch.float32),
+                torch.empty((len(query), k), dtype=torch.long, device=query.device))
+    tree = cKDTree(keys.detach().float().cpu().numpy())
+    distance, index = tree.query(query.detach().float().cpu().numpy(), k=list(range(1, k + 1)), eps=0)
+    return (torch.as_tensor(distance, dtype=torch.float32, device=query.device),
+            torch.as_tensor(index, dtype=torch.long, device=query.device))
+
+
+def chunked_nearest_neighbor(query_xyz, key_xyz, chunk_size=1024):
+    """Memory-bounded nearest-neighbor lookup avoiding O(N*M) full distance matrix allocation."""
+    n = len(query_xyz)
+    if n == 0 or len(key_xyz) == 0:
+        return torch.empty(0, device=query_xyz.device), torch.empty(0, dtype=torch.long, device=query_xyz.device)
+    min_dists, nn_indices = [], []
+    # Subsample key_xyz if > 8192 to keep peak memory bounded on 100k+ point clouds
+    if len(key_xyz) > 8192:
+        step = (len(key_xyz) + 8191) // 8192
+        key_sub = key_xyz[::step]
+        key_map = torch.arange(0, len(key_xyz), step, device=key_xyz.device)
+    else:
+        key_sub = key_xyz
+        key_map = None
+    for s in range(0, n, chunk_size):
+        q_chunk = query_xyz[s:s + chunk_size].float()
+        d = torch.cdist(q_chunk, key_sub.float())
+        md, idx = d.min(dim=1)
+        min_dists.append(md)
+        nn_indices.append(key_map[idx] if key_map is not None else idx)
+    return torch.cat(min_dists), torch.cat(nn_indices)
+
+
+# ---- 训练输出辅助（被 fusion / propagation / unimodal 共用）----
+
+def model_result(model, logits, data, extra_loss=None):
+    output = {"seg_logits": logits}
+    if "segment" in data:
+        targets = data["segment"].reshape(-1)
+        loss = model.criteria(logits, targets) if (targets >= 0).any() else logits.float().sum() * 0
+        output["loss"] = loss if extra_loss is None else loss + extra_loss
+    return output
+
+
+def masked_ce(logits, targets, mask):
+    valid = mask & (targets >= 0)
+    return (F.cross_entropy(logits[valid].float(), targets[valid])
+            if valid.any() else logits.float().sum() * 0)

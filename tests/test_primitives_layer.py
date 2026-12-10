@@ -18,6 +18,15 @@ def test_business_modules_reexport_the_same_objects():
     assert sampling.point_validity is primitives.point_validity
 
 
+def test_neighborhood_and_output_primitives_are_shared():
+    from pointcloud_lab import phase4_multimodal, point_branch
+
+    assert point_branch.exact_neighbors is primitives.exact_neighbors
+    assert point_branch.chunked_nearest_neighbor is primitives.chunked_nearest_neighbor
+    assert phase4_multimodal.model_result is primitives.model_result
+    assert phase4_multimodal.masked_ce is primitives.masked_ce
+
+
 def test_anchor_presets_have_expected_shapes():
     for preset, coords in primitives.ANCHOR_PRESETS.items():
         assert primitives.get_anchors(preset).shape == (len(coords), 2)

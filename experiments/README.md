@@ -36,6 +36,7 @@ experiments/<area>/<experiment>/
 | `image/upsampling_and_visual_quality/` | B1–B5 | 自足 | 守卫 5（规格表/7 模块结构/谱权重与 4 模块前向/5 维位置场前向） |
 | `fusion/structure_and_interaction/` | B9–B10 | 钩子（部分） | 守卫 5（两损失数值/层校验/辅助函数/位置匹配融合安装）；其余见 `DISPATCHER_MAP.md` |
 | `robustness/quality_conflict_and_missing/` | B15–B20 | 自足 | 守卫 6（6 模块结构/静态证据/Dirichlet/漂移与 SLKD/缺失损失与缺失解码/动态证据与校准） |
+| `propagation/temporal_memory/` | B21–B22 | 自足 | 守卫 6（SE(3) 补偿/4 模式结构/3 模式两帧前向/空间缓存命中/时间戳校验） |
 
 ## 迁移债（登记在案，不静默丢失）
 

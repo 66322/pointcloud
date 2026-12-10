@@ -25,7 +25,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from pointcloud_lab.primitives import point_validity
+from pointcloud_lab.primitives import masked_ce, model_result, point_validity
 
 
 class PathConsistencyLoss(nn.Module):
@@ -63,20 +63,6 @@ class MSCRSynergyLoss(nn.Module):
         synergy = torch.relu(ce_f - additive + .05)
         dominance = torch.relu(ce_f - torch.minimum(ce_l, ce_i))
         return (weight * (synergy + .5 * dominance)).mean()
-
-def model_result(model, logits, data, extra_loss=None):
-    output = {"seg_logits": logits}
-    if "segment" in data:
-        targets = data["segment"].reshape(-1)
-        loss = model.criteria(logits, targets) if (targets >= 0).any() else logits.float().sum() * 0
-        output["loss"] = loss if extra_loss is None else loss + extra_loss
-    return output
-
-
-def masked_ce(logits, targets, mask):
-    valid = mask & (targets >= 0)
-    return (F.cross_entropy(logits[valid].float(), targets[valid])
-            if valid.any() else logits.float().sum() * 0)
 
 def validate_fusion_layers(backbone, api):
     stages = [layer for layer in backbone.dec.modules() if isinstance(layer, api.SerializedUnpooling)]
