@@ -1,2 +1,0 @@
-Seed 20261101; GPU 0/1; 19 train, 31 eval
-Methods: control, gate, mean, camera_dropout, center_select, center_weighted, bilinear, local_average, local_attention, valid_mask, valid_pool, valid_both, whole_camera_dropout

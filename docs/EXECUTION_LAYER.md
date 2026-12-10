@@ -41,16 +41,34 @@
 | `preflight.py` | ⏳ **待用户确认** | 属计划 §11「独立训练资格验收」的候选；但它被 `scripts/run_stage1.sh` 实际调用 |
 | `receipt_index.py` | ⏳ **待用户确认** | 只读审计工具，无生产依赖；属计划 §11「多套实验状态记录」。删它等于放弃"从回执反查实验身份"的能力 |
 
-## 三、需要用户拍板的两件事
+## 三、编排合并（已定：B 方案，2026-12-10 用户拍板）
 
-1. **编排是否合并**（从阶段一起挂起的问题）：
-   - A：废掉 DAG/调度器语义，`campaign` 只做「展开计划 → 逐任务启动」，取消 `deps` 与节点复用；
-   - B：保留锁/复用/续跑，只把 `phase4_campaign` 降为 `expand(plan) -> [Job]` 适配器。
-   - 影响：A 代码最简但丢续跑/复用；B 保留服务器上的冻结队列能力。**未决定前不动。**
-2. **运维 CLI 是否删除**：`maintenance_defer` / `preflight` / `receipt_index` 三选几。
+**结论：B 的架构在本仓库其实已经存在，本轮只补齐验收判据与文档，不改执行逻辑。**
 
-## 四、本轮已执行的删除
+| 事实 | 证据 |
+|---|---|
+| 展开已是纯适配器 | `phase4_campaign.expand(suite, root, output) -> (named_nodes, jobs, pending)`、`proposal_queue.schedule(plan, output) -> (protocols, jobs)`、`campaign.make_jobs(plan, output) -> jobs` |
+| 执行只有一处 | `phase4_campaign.py:857` 调用 `campaign.execute_queue(...)`；锁/复用/续跑/进程收养都在 `campaign` |
+| 扁平形态可用 | `phase5_heterogeneous_suite` 展开出 **7 个任务、全部零依赖** |
+| 任务 ID 集合已锁 | `tests/golden/expansion_ids.json`（7 个计划 / 1080 个任务）+ `tests/test_plan_expansion_ids.py`（10 项断言） |
+
+**新计划的写法**：`stages[*].deps = []`，即"无 DAG、任何空闲 GPU 直接领取"。既有 DAG 计划保持不变（ID 集合锁定，diff 必须为 0）。
+
+**验收命令**（改动编排后必须跑）：
+```bash
+python -m pytest -q tests/test_plan_expansion_ids.py
+```
+
+原 7 个无人消费的文本快照（277 KB）已删除，替换为可读的 `expansion_ids.json`（121 KB，含每个任务的 ID/依赖/kind）。
+
+## 四、需要用户拍板的剩余事项
+
+~~编排 A/B~~ → **已定 B**（见上）。
+~~运维 CLI~~ → **都保留**（用户 2026-12-10 决定：`maintenance_defer` / `preflight` / `receipt_index` 均不删）。
+
+## 五、本轮已执行的删除
 
 | 文件 | 行数 | 证据 |
 |---|---:|---|
-| `pointcloud_lab/select_tokens.py` | 24 | 全库零 import、零测试、零文档、零脚本引用；功能（生成 pilot token 列表）可由 `common.select_infos` 直接替代 |
+| `pointcloud_lab/select_tokens.py` | 24 | 全库零 import、零测试、零文档、零脚本引用；功能可由 `common.select_infos` 直接替代 |
+| `tests/golden/*.txt`（7 个） | 10,184 行 / 277 KB | 无任何测试或脚本消费，且生成命令未记录；已由 `expansion_ids.json` 取代 |
