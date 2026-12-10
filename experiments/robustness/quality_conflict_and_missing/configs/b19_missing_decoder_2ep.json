@@ -1,0 +1,25 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b19_missing_decoder_2ep",
+  "question": "图像整体缺失的帧，该用独立解码头（+蒸馏）还是与正常帧共用？",
+  "arm": "unshared",
+  "control": "shared",
+  "arms": [
+    "shared",
+    "unshared",
+    "unshared_slkd"
+  ],
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B19 线；内部协议 2 轮初筛、单种子 20261101；缺失帧固定由种子决定（每 3 批缺 1 批），三臂唯一差别是缺失帧的解码方式"
+}

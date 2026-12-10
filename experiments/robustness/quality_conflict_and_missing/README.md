@@ -48,21 +48,31 @@ B18 的两部分在不同文件：`mechanisms.py` 的 `SimMLMMoFeLoss`（损失�
 
 ## 如何运行
 
-```bash
-# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group STAGE2-QUAL-01 --method b15_dynamic_evidential --preview
+**本目录是独立实验**（当前独立化的是 B19 缺失模态解码这一问）：机制在 `mechanisms.py`，
+接线在 `install.py`，配置在 `configs/`，入口是本目录的 `train.py` / `evaluate.py`。
 
-# 2) 真实执行（服务器；去掉 --preview）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group STAGE2-QUAL-01 --method b15_dynamic_evidential
+```bash
+# 本机链路验证（CPU、无数据）：三臂各 4 步（缺失批每 3 批一次，需 ≥4 步才能看到蒸馏生效）
+for arm in shared unshared unshared_slkd; do
+  python experiments/robustness/quality_conflict_and_missing/train.py     --config experiments/robustness/quality_conflict_and_missing/configs/b19_missing_decoder_2ep.json     --backend mock --steps 4 --arm $arm --out runs/_b19_$arm
+done
+
+# 服务器真实训练
+python experiments/robustness/quality_conflict_and_missing/train.py   --config experiments/robustness/quality_conflict_and_missing/configs/b19_missing_decoder_2ep.json   --paths configs/paths.local.json --backend upstream --arm unshared --out runs/b19_unshared
 ```
 
-**未在本机验证**（无数据/GPU）。本地可验证：`pytest tests/test_quality_missing_consistency.py`（6 项：
-6 模块参数结构、静态证据变体、Dirichlet 数值、漂移损失与 SLKD、缺失损失与缺失帧解码头、
-动态证据与校准器前向）。
+本机实测（mock，4 步 `loss_last`）：`shared` 2.778149 / `unshared` 2.782696 / `unshared_slkd` 2.783115，
+且只有 `unshared_slkd` 带 `lab_slkd_loss = 0.000419`。
+
+**两个必须知道的前提**：
+- 蒸馏在**首步恒为 0**：两个头都从同一个预训练头复制，教师=学生时 KL 恰为 0。必须跑到下一个缺失批
+  （本配置是第 4 步）才能看到非零蒸馏项 —— 不能拿"首步没差别"当作蒸馏没生效。
+- 本目录的**质量（B15 漂移头/证据融合）、冲突（B17 双向交互、B16 梯度平衡）、校准（B20 温度缩放）**
+  模块尚未独立接线：它们的对照需要不同的数据条件（合成漂移、双分支梯度、后处理评测），
+  与缺失模态这一问不是同一组直接对照。已实现但**未在本实验运行**，不能当作已验证。
 
 ## 已有结果
+
 
 - 回执侧：`EXP-B-QUALITY` 4 个完成 / **10 个阻塞**；`EXP-D3`（TTA 温度校准）10 个完成；
   `EXP-B-CONFIRM`、`EXP-R02-HET-VISPROP` 等也在这条线上。
