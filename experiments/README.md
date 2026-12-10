@@ -40,6 +40,8 @@ experiments/<area>/<experiment>/
 | `propagation/visible_to_blind/` | B27/B30/B31/B37 | 钩子（依赖 B6 骨架） | 守卫 5（5 模块结构/区域传播前向/分帧与损失/offsets 校验/常量表） |
 | `robustness/visual_restoration/` | B35 | 自足 | 守卫 4（退化模拟/RGB 差异/距离一致性掩码/空掩码输入） |
 | `training/unimodal_transfer_and_deployment/` | B32–B34、B36 | 钩子 | 守卫 5（3 常量表/4 分级头结构/连续细节前向/边界对比/解码层级校验） |
+| `decoder/aggregation_and_objectives/` | B23–B25 | 自足 | 守卫 3（语义边界数值/8 种损失结构与前向/3 种隔离模式） |
+| `architecture/backbone_comparison/` | B8 | 钩子（需真实骨干） | 守卫 2（签名一致/失败类型一致）；真实前向须服务器验证 |
 
 ## 迁移债（登记在案，不静默丢失）
 
@@ -51,7 +53,7 @@ experiments/<area>/<experiment>/
 | D4 | 各实验 README 的"已有结果"尚未从回执回填 | 阶段六回执回填 |
 | D5 | `SEARAFTOutlierRejector`（B14 双 Laplace 拒止）仍在 `pointcloud_lab/fusion_correspondence.py` | 随 B14 完整迁移时并入 `alignment/` |
 | D6 | B23 多视角聚合（`VIEWS`）借道 `CorrespondenceAssignment` | 随 B23 组迁入 `decoder/` |
-| D7 | `POINT_BACKBONE_SPECS` 与 `LitePTBlock` 借道 `point/geometry_and_propagation/` | 随架构/骨干对比组（B8）迁入 `architecture/` |
+| D7 | `POINT_BACKBONE_SPECS` 与 `LitePTBlock` 借道 `point/geometry_and_propagation/` | ✅ **已具备解除条件（2026-12-10）**：`architecture/backbone_comparison/` 已建；正式搬家待阶段七清理时执行（避免现在改动 point 组守卫） |
 | D8 | `install_multimodal`（440 行）横跨 B9–B22 共 8 条研究线、51 个方法；`b10_factorized` 等分支仍在调度器内 | 按 `fusion/structure_and_interaction/DISPATCHER_MAP.md` 逐分支迁出（阶段五主工作量） |
 
 ## 迁移顺序（按直接对照密度）

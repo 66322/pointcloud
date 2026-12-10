@@ -38,7 +38,10 @@ SLKD（蒸馏，Z-score 标准化后再做温度 KL）：
 | 文件 | 职责 |
 |---|---|
 | `mechanisms.py` | 全部实现（约 210 行）：6 个 `nn.Module` + 3 个函数。**只依赖 torch，零内部依赖** |
+| `isolated_injection.py` | **B18 隔离注入**：`isolated_unpool_forward`（按有效掩码注入，无效点零残差）+ `install_isolated_injection`（可挂点-图门控 / 缺失 token）。复用 `decoder/visual_pooling` 的 `validity_pool_forward`（真实依赖） |
 | `README.md` | 本文件：研究问题、方法表、公式、限制 |
+
+B18 的两部分在不同文件：`mechanisms.py` 的 `SimMLMMoFeLoss`（损失）、`isolated_injection.py`（注入路径）。
 
 `TrueBidirectionalInteraction` 的 `forward(point_feat, img_grid, pix_xy, valid_mask, bidirectional=True)`
 需要真实投影网格，本机无数据，守卫只比对参数结构（已在 README 与测试注释中说明）。

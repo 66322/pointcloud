@@ -9,7 +9,7 @@
 | 一 现状冻结与盘点 | ✅ | 791 文件（排除缓存）；`pointcloud_lab` 91 模块 / 22,610 行；docs 89、configs 43、records 493、tests 51；无 CLAUDE.md/GEMINI.md/.cursorrules |
 | 二 规则、命名与目标结构 | ✅ 规则与入口 | AGENTS.md 按计划 §13.3 重写；入口收敛为 `docs/STATUS.md` + `docs/EXPERIMENTS.md`；`docs/EXPERIMENTS.md` 由 registry 权威导出 249 项实验（含研究线→目标目录迁移草案）。目录本身随迁移逐步建立，不预建空目录 |
 | 三 论文复现迁移 | ✅ | `docs/REPRODUCTION.md` 总表 + `reproduction/ditr/README.md`、`reproduction/ptv3/README.md`。只登记已实际发生的复现：DITR 作者权重复评 82.48%（独立训练未做）、PTv3 作者权重 80.31% + 自训 50 轮（十 TTA 终评待回执）。作者源码/权重不搬运，仅固定版本引用 |
-| 四 科研实验独立化 | 🔄 11 个实验目录 + 共享原语层（8 个原语） | 已迁 11 组：instance_size / visual_pooling / correspondence_and_occlusion / geometry_and_propagation / upsampling_and_visual_quality / structure_and_interaction / quality_conflict_and_missing / temporal_memory / visible_to_blind / visual_restoration / unimodal_transfer_and_deployment。**B11/B26/B29 确认无实现；B36 为组合行；B28 仅配置复用 B21 缓存**。调度器拆分见 `DISPATCHER_MAP.md`（债 D8）。剩余债 D3/D4/D5/D6/D7/D8/D9 |
+| 四 科研实验独立化 | ✅ 14 个实验目录 | 全部有实现的 B 组都已落到 `experiments/<area>/<experiment>/`：instance_size / visual_pooling / correspondence_and_occlusion / geometry_and_propagation / upsampling_and_visual_quality / structure_and_interaction / quality_conflict_and_missing（含 isolated_injection）/ temporal_memory / visible_to_blind / visual_restoration / unimodal_transfer_and_deployment / aggregation_and_objectives / backbone_comparison。每个目录 = README（为什么/问题/对照/实现/代码分工/运行/结果/限制）+ 代码 + 迁移守卫。**B11/B26/B29 无实现；B36 组合行；B28 仅配置** |
 | 五 执行层简化 | ⬜ | 审查 `campaign/phase4_campaign/maintenance/receipt_index` 等；保留简单批量执行 |
 | 六 历史资产与文档整理 | ⬜ | 新旧名称映射、实验总表、复现总表、研究规划 |
 | 七 清理与端到端验证 | ⬜ | 按实际调用关系删无用代码；代表性数值验证 |
@@ -20,7 +20,7 @@
 - **python**：`C:\Users\zhaizexin\AppData\Local\Programs\Python\Python311\python`（3.11.9，torch 2.15.0+cpu，pytest）；bundled python 另装有 PyYAML 6.0.4
 - **测试基线（必须带线程上限，否则 spawn worker 会 OpenBLAS OOM 假失败）**：
   `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q`
-  → **335 passed, 14 skipped, 0 failed, 226 subtests, 231.70s**（2026-12-10 18:1x，含 65 项迁移与契约守卫）
+  → **342 passed, 14 skipped, 0 failed, 226 subtests, 155.12s**（2026-12-10 18:16，含 72 项迁移与契约守卫）
 - **任务清单对账**：`python scripts/check_manifest.py` → `declared=33 present=0 completed=0 missing=33 unverified_cmd=2`（本机无 `runs/`）
 - **批量执行**：`python scripts/run_all.py` → 未核实 `cmd` 一律 `SKIP`，`exit=0`
 - **golden 快照**：`tests/golden/*.txt` 7 个 plan（重构前后等价性基准）
