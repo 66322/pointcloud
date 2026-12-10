@@ -1,0 +1,28 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "vino_online_residual_2ep",
+  "question": "native 骨干上冻结外挂一条零初始化在线视觉残差，是否值得（起点等价、可在线微调）？",
+  "arm": "vino_online_residual",
+  "control": "native_only",
+  "arms": [
+    "native_only",
+    "vino_online_residual"
+  ],
+  "image_size": 224,
+  "visual_features": 32,
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_points": 48,
+  "mock_coord_scale": 2.0,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "12 月实现分支 VINO 在线微调（提交 4a32aff）；内部协议 2 轮初筛、单种子 20261101；两臂共享冻结骨干，唯一变量是有无零初始化在线视觉残差；mock 的 RGB/uv/visible 为合成张量、编码器为 mock"
+}

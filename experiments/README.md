@@ -40,9 +40,11 @@ experiments/<area>/<experiment>/
 | `analysis/instance_size/` | `EXP-B-INSTANCE-SIZE`（B24 分层） | 自足工具 | 冒烟 `OK` + 守卫 3 |
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | **独立实验**（第二轮升级） | 自带 config + train/evaluate；守卫 5 + 入口验收 3（三臂 loss 互不相同） |
 | `alignment/projection_correspondence/` | B12–B14 | **部分独立**（第二轮改名：B12 搜索已独立；B13 遮挡/B14 拒止需逐点深度，mock 不构造） | 自带 config + train/evaluate + 原语副本；守卫 3+4 + 入口验收 3（三臂 loss 互不相同） |
-| `point/geometry_and_propagation/` | B6–B7 | **独立实验**（第二轮升级，纯点+传播） | 自带 config + `install.py` + train/evaluate；守卫 4 + 入口验收（none vs 传播 3 步后分化） |
+| `point/blind_zone_propagation/` | B6 | **独立实验**（第二轮改名+拆分，纯点+传播） | 自带 config + `install.py` + train/evaluate；守卫 4 + 入口验收（none vs 传播 3 步后分化） |
+| `point/local_geometry_encoding/` | B7 | **机制库（未接线）** | 无入口；README 说明为什么不能并入 B6（变量不同） |
 | `image/feature_upsampling/` | B1/B8 | **部分独立**（第二轮：B8 上采样已独立；其它模块未接线） | config + install + train/evaluate；入口验收 3 项（七臂 loss 互不相同） |
 | `fusion/fusion_regularization/` | B9–B10 | **部分独立**（第二轮改名+接线 B9） | config + install + train/evaluate；守卫 5 + 入口验收（两臂 loss 不同）；B10 协同损失与注入位置 hook 未接线 |
+| `fusion/vino_online_residual/` | VINO 在线微调（实现分支 4a32aff 迁移） | **独立实验（mock 链路）** | config + train/evaluate；入口验收 3 项（对照臂 0 参数、零初始化首步相同、后续分化） |
 | `robustness/missing_modality_decoding/` | B19 | **独立实验**（第二轮拆分） | config + install + train/evaluate；入口验收 3 项（三臂 loss 互不相同、蒸馏仅在缺失批） |
 | `robustness/evidence_under_quality_conflict/` | B15/B16/B17/B20 | **机制库（未接线）** | 无入口；README 列明每个机制需要的对照条件与未接线原因 |
 | `propagation/temporal_memory/` | B21–B22 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（四臂 4 步后分化） |
