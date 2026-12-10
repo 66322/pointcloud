@@ -1,4 +1,8 @@
-# B32–B36 单模态迁移与部署
+# B9 纯点部署路径（lidar-only deployment）
+
+> **目录改名说明（2026-12-10）**：原名 `training/unimodal_transfer_and_deployment` 由三个词拼成，
+> 但本目录真正接线的是**相机不可用时的纯点部署**（B9）。B32 层路由/阶段分类头/自蒸馏与 B34 边界对比
+> 需要真实 ViT 分层特征或双分支梯度，mock 无法诚实构造，已在下方标注“未接线”。
 
 ## 为什么做
 
@@ -53,11 +57,11 @@
 ```bash
 # 本机链路验证（CPU、无数据）：四臂各 3 步
 for arm in multimodal lidar_only lidar_only_point_bypass lidar_only_subvoxel_bypass; do
-  python experiments/training/unimodal_transfer_and_deployment/train.py     --config experiments/training/unimodal_transfer_and_deployment/configs/b9_lidar_only_2ep.json     --backend mock --steps 3 --arm $arm --out runs/_b9_$arm
+  python experiments/training/lidar_only_deployment/train.py     --config experiments/training/lidar_only_deployment/configs/b9_lidar_only_2ep.json     --backend mock --steps 3 --arm $arm --out runs/_b9_$arm
 done
 
 # 服务器真实训练
-python experiments/training/unimodal_transfer_and_deployment/train.py   --config experiments/training/unimodal_transfer_and_deployment/configs/b9_lidar_only_2ep.json   --paths configs/paths.local.json --backend upstream --arm lidar_only_subvoxel_bypass --out runs/b9_sub
+python experiments/training/lidar_only_deployment/train.py   --config experiments/training/lidar_only_deployment/configs/b9_lidar_only_2ep.json   --paths configs/paths.local.json --backend upstream --arm lidar_only_subvoxel_bypass --out runs/b9_sub
 ```
 
 本机实测（mock，3 步 `loss_last` / 旁路参数）：`multimodal` 2.919231（0）/ `lidar_only` 3.089523（0）/

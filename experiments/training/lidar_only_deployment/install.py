@@ -19,7 +19,11 @@ from types import MethodType
 import torch
 from torch import nn
 
-from unimodal import ContinuousDetail
+try:  # 包方式
+    from .unimodal import ContinuousDetail
+except ImportError:  # 脚本方式
+    from unimodal import ContinuousDetail
+
 
 ARMS = ("multimodal", "lidar_only", "lidar_only_point_bypass", "lidar_only_subvoxel_bypass")
 

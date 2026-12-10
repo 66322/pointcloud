@@ -2,7 +2,7 @@
 import torch
 from torch import nn
 
-from experiments.training.unimodal_transfer_and_deployment import unimodal as new
+from experiments.training.lidar_only_deployment import unimodal as new
 from pointcloud_lab import unimodal as live
 
 

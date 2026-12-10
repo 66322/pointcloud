@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXP = ROOT / "experiments/image/upsampling_and_visual_quality"
+EXP = ROOT / "experiments/image/feature_upsampling"
 CONFIG = EXP / "configs/b8_upsampling_2ep.json"
 ARMS = ("nearest", "bilinear", "anyup_linear", "uplift_fast", "jafar_rope",
         "rgb_guided_refine", "hard_region_hires")

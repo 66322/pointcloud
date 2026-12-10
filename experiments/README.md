@@ -41,15 +41,15 @@ experiments/<area>/<experiment>/
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | **独立实验**（第二轮升级） | 自带 config + train/evaluate；守卫 5 + 入口验收 3（三臂 loss 互不相同） |
 | `alignment/projection_correspondence/` | B12–B14 | **部分独立**（第二轮改名：B12 搜索已独立；B13 遮挡/B14 拒止需逐点深度，mock 不构造） | 自带 config + train/evaluate + 原语副本；守卫 3+4 + 入口验收 3（三臂 loss 互不相同） |
 | `point/geometry_and_propagation/` | B6–B7 | **独立实验**（第二轮升级，纯点+传播） | 自带 config + `install.py` + train/evaluate；守卫 4 + 入口验收（none vs 传播 3 步后分化） |
-| `image/upsampling_and_visual_quality/` | B1/B8 | **部分独立**（第二轮：B8 上采样已独立；其它模块未接线） | config + install + train/evaluate；入口验收 3 项（七臂 loss 互不相同） |
+| `image/feature_upsampling/` | B1/B8 | **部分独立**（第二轮：B8 上采样已独立；其它模块未接线） | config + install + train/evaluate；入口验收 3 项（七臂 loss 互不相同） |
 | `fusion/fusion_regularization/` | B9–B10 | **部分独立**（第二轮改名+接线 B9） | config + install + train/evaluate；守卫 5 + 入口验收（两臂 loss 不同）；B10 协同损失与注入位置 hook 未接线 |
 | `robustness/missing_modality_decoding/` | B19 | **独立实验**（第二轮拆分） | config + install + train/evaluate；入口验收 3 项（三臂 loss 互不相同、蒸馏仅在缺失批） |
 | `robustness/evidence_under_quality_conflict/` | B15/B16/B17/B20 | **机制库（未接线）** | 无入口；README 列明每个机制需要的对照条件与未接线原因 |
 | `propagation/temporal_memory/` | B21–B22 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（四臂 4 步后分化） |
 | `propagation/visible_to_blind/` | B27/B30/B31/B37 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（三臂 4 步后分化） |
 | `robustness/visual_restoration/` | B35 | **独立实验**（第二轮升级） | config + install + train/evaluate；入口验收 3 项（四臂 loss 互不相同，修复正则只在修复臂生效） |
-| `training/unimodal_transfer_and_deployment/` | B9/B32/B33 | **部分独立**（第二轮：B9 纯点部署已独立） | config + install + 原语副本 + train/evaluate；入口验收 3 项（四臂 loss 互不相同、两臂旁路等参数量） |
-| `decoder/aggregation_and_objectives/` | B23–B25 | **独立实验**（第二轮升级） | config + install + train/evaluate；入口验收 4 项（八臂 loss 互不相同、边界点存在） |
+| `training/lidar_only_deployment/` | B9/B32/B33 | **部分独立**（第二轮：B9 纯点部署已独立） | config + install + 原语副本 + train/evaluate；入口验收 3 项（四臂 loss 互不相同、两臂旁路等参数量） |
+| `decoder/loss_objectives/` | B23–B25 | **独立实验**（第二轮升级） | config + install + train/evaluate；入口验收 4 项（八臂 loss 互不相同、边界点存在） |
 | `architecture/backbone_comparison/` | B8 | 钩子（需真实骨干） | 守卫 2（签名一致/失败类型一致）；真实前向须服务器验证 |
 
 ## 迁移债（登记在案，不静默丢失）
@@ -68,10 +68,10 @@ experiments/<area>/<experiment>/
 ## 迁移顺序（按直接对照密度）
 
 1. `alignment/`（B12–B14）— 进行中
-2. `image/upsampling_and_visual_quality`（B1–B5，`image_branch.py` 567 行）
+2. `image/feature_upsampling`（B1–B5，`image_branch.py` 567 行）
 3. `point/geometry_and_propagation`（B6–B7，`point_branch.py` 315 行）
 4. `fusion/fusion_regularization`（B9–B11，`phase4_multimodal.py`）
 5. `robustness/quality_and_conflict`（B15–B17）、`robustness/missing_modality`（B18–B20）
 6. `propagation/`（B21–B22 时序、B27/B30–B31/B37 传播）
-7. `decoder/aggregation_and_objectives`（B23–B25）
-8. `training/unimodal_transfer_and_deployment`（B32–B36）
+7. `decoder/loss_objectives`（B23–B25）
+8. `training/lidar_only_deployment`（B32–B36）

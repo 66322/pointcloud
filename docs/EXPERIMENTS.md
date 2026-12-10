@@ -7,7 +7,7 @@
 
 | B 组 | 研究问题码 | 实现模块 | 目标目录草案 |
 |---|---|---|---|
-| B1–B5 | F1 Q Q2 Q5 Q9 | image_branch | `experiments/image/upsampling_and_visual_quality` |
+| B1–B5 | F1 Q Q2 Q5 Q9 | image_branch | `experiments/image/feature_upsampling` |
 | B6–B7 | F2 Q1 Q7 | point_branch | `experiments/point/blind_zone_propagation` |
 | B8 | F1 F2 Q7 | phase4_multimodal | `experiments/architecture/backbone_and_foundation_models` |
 | B9–B11 | F3 Q Q5 Q6 Q9 | phase4_multimodal | `experiments/fusion/fusion_regularization` |
@@ -15,10 +15,10 @@
 | B15–B17 | Q Q10 Q5 | phase4_multimodal | `experiments/robustness/quality_and_conflict` |
 | B18–B20 | M Q3 | phase4_multimodal | `experiments/robustness/missing_modality` |
 | B21–B22 | Q8 T | phase4_data | `experiments/propagation/temporal_memory` |
-| B23–B25 | F3 M Q2 Q3 Q6 Q9 | extensions_b23_b25 phase4_sampling validity | `experiments/decoder/aggregation_and_objectives` |
+| B23–B25 | F3 M Q2 Q3 Q6 Q9 | extensions_b23_b25 phase4_sampling validity | `experiments/decoder/loss_objectives` |
 | B27 |  |  | `experiments/propagation/regional_propagation` |
 | B30–B31 |  |  | `experiments/propagation/reliability_and_rejection` |
-| B32–B36 |  |  | `experiments/training/unimodal_transfer_and_deployment` |
+| B32–B36 |  |  | `experiments/training/lidar_only_deployment` |
 | B37 |  |  | `experiments/propagation/cross_domain_transfer` |
 
 研究问题码：F1 图像 / F2 点云 / F3 融合 / A 跨模态对应 / Q 质量与互补（Q1–Q10）/ M 缺失 / T 时序。
@@ -346,7 +346,7 @@
 | `EXP-L1` | 31 | 0 | 0 | 兼容十轮训练（B23.1 + B18.2） | `experiments/robustness/missing_modality_decoding` |
 | `EXP-B-POINT` | 26 | 64 | 0 | B6–B7 点云几何与传播 | `experiments/point/blind_zone_propagation` |
 | `EXP-D0` | 22 | 0 | 0 | 真实预测分层与正负融合诊断 | `experiments/analysis/instance_size` |
-| `EXP-B-IMG` | 18 | 0 | 0 | B1–B5 图像分支 | `experiments/image/upsampling_and_visual_quality` |
+| `EXP-B-IMG` | 18 | 0 | 0 | B1–B5 图像分支 | `experiments/image/feature_upsampling` |
 | `STAGE2-PT-01` | 12 | 0 | 0 | 点云骨干对比 | `experiments/architecture/backbone_comparison` |
 | `EXP-R02-HET-VISPROP` | 12 | 0 | 0 | 异构视觉传播 | `experiments/propagation/visible_to_blind` |
 | `STAGE1-DIAG-05-VISUAL` | 10 | 0 | 0 | 视觉诊断（池化/有效性） | `experiments/decoder/visual_pooling` |
@@ -354,12 +354,12 @@
 | `EXP-B-FUSION-POS` | 10 | 0 | 0 | 融合注入位置 | `experiments/fusion/fusion_regularization` |
 | `EXP-D2` | 9 | 0 | 0 | 同权重 RGB 干预配对分层 | `experiments/analysis/instance_size` |
 | `EXP-R02-B33-PTV3` | 6 | 0 | 0 | B33 图像特征有效池化 | `experiments/decoder/visual_pooling` |
-| `EXP-R02-C33-ANCHORUP` | 6 | 0 | 0 | 上采样锚点对照 | `experiments/image/upsampling_and_visual_quality` |
+| `EXP-R02-C33-ANCHORUP` | 6 | 0 | 0 | 上采样锚点对照 | `experiments/image/feature_upsampling` |
 | `EXP-B-TIME-ONLINE` | 5 | 0 | 0 | B21 在线时空记忆 | `experiments/propagation/temporal_memory` |
 | `PTV3-OFFICIAL-NUSCENES` | 4 | 0 | 0 | PTv3 官方协议复现 | `experiments/reproduction/ptv3` |
 | `EXP-B-QUALITY` | 4 | 10 | 0 | B15 质量与证据融合 | `experiments/robustness/missing_modality_decoding` |
-| `EXP-R02-B3-PROJECTION` | 3 | 0 | 0 | B3 频域细节与投影 | `experiments/image/upsampling_and_visual_quality` |
-| `EXP-R02-B34-PTV3` | 2 | 0 | 0 | B34 边界对比/解码噪声 | `experiments/decoder/aggregation_and_objectives` |
+| `EXP-R02-B3-PROJECTION` | 3 | 0 | 0 | B3 频域细节与投影 | `experiments/image/feature_upsampling` |
+| `EXP-R02-B34-PTV3` | 2 | 0 | 0 | B34 边界对比/解码噪声 | `experiments/decoder/loss_objectives` |
 | `EXP-D4` | 2 | 0 | 0 | CPU 历史视锥新增覆盖统计 | `experiments/propagation/visible_to_blind` |
 | `STAGE1-DIAG-05` | 1 | 0 | 2 | 视觉诊断（首步/数值） | `experiments/decoder/visual_pooling` |
 | `EXP-B-INSTANCE-SIZE` | 1 | 0 | 0 | 实例规模分层评测 | `experiments/analysis/instance_size` |

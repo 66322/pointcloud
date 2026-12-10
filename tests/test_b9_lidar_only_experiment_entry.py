@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXP = ROOT / "experiments/training/unimodal_transfer_and_deployment"
+EXP = ROOT / "experiments/training/lidar_only_deployment"
 CONFIG = EXP / "configs/b9_lidar_only_2ep.json"
 ARMS = ("multimodal", "lidar_only", "lidar_only_point_bypass", "lidar_only_subvoxel_bypass")
 

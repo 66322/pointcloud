@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXP = ROOT / "experiments/decoder/aggregation_and_objectives"
+EXP = ROOT / "experiments/decoder/loss_objectives"
 CONFIG = EXP / "configs/b24_objectives_2ep.json"
 ARMS = ("ce", "focal", "small_object_boost", "boundary_weighted", "class_reweighted",
         "hard_ce", "within_class_uniform", "within_class_hard")

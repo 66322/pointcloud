@@ -49,7 +49,7 @@ def decoder_stages(backbone, api):
 
 def install_layers(model, api, method):
     # 惰性导入：只有层路由需要图像编码器的分层特征，避免模块级跨实验耦合
-    from experiments.image.upsampling_and_visual_quality.image import frozen_layer_maps
+    from experiments.image.feature_upsampling.image import frozen_layer_maps
 
     encoder = model.backbone.img_enc
     vit = getattr(encoder, "vit", None)

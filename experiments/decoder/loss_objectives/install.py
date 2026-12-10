@@ -18,7 +18,11 @@ from types import MethodType
 
 import torch
 
-from objectives import LongTailSmallObjectLoss, semantic_boundary
+try:  # 包方式
+    from .objectives import LongTailSmallObjectLoss, semantic_boundary
+except ImportError:  # 脚本方式'
+    from objectives import LongTailSmallObjectLoss, semantic_boundary
+
 
 ARMS = LongTailSmallObjectLoss.MODES
 

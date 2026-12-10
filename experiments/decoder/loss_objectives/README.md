@@ -1,4 +1,8 @@
-# B23–B25 解码器聚合与目标函数
+# B24 长尾/小目标损失（loss objectives）
+
+> **目录改名说明（2026-12-10）**：原名 `decoder/aggregation_and_objectives` 把“多视角聚合”与“训练目标”并列，
+> 但本目录真正接线的是**训练目标对比**（`LongTailSmallObjectLoss` 八种模式）。聚合相关机制不在本实验运行，
+> 其独立化需要单独的数据条件（多视角证据的口径），因此不并入本实验。
 
 ## 为什么做
 
@@ -47,11 +51,11 @@
 ```bash
 # 本机链路验证（CPU、无数据）：八臂各 1–2 步
 for arm in ce focal small_object_boost boundary_weighted class_reweighted hard_ce            within_class_uniform within_class_hard; do
-  python experiments/decoder/aggregation_and_objectives/train.py     --config experiments/decoder/aggregation_and_objectives/configs/b24_objectives_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b24_$arm
+  python experiments/decoder/loss_objectives/train.py     --config experiments/decoder/loss_objectives/configs/b24_objectives_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b24_$arm
 done
 
 # 服务器真实训练（同样的命令，换 --backend upstream 与 --paths）
-python experiments/decoder/aggregation_and_objectives/train.py   --config experiments/decoder/aggregation_and_objectives/configs/b24_objectives_2ep.json   --paths configs/paths.local.json --backend upstream --arm small_object_boost --out runs/b24_small
+python experiments/decoder/loss_objectives/train.py   --config experiments/decoder/loss_objectives/configs/b24_objectives_2ep.json   --paths configs/paths.local.json --backend upstream --arm small_object_boost --out runs/b24_small
 ```
 
 本机实测（mock，2 步首步 loss，八臂互不相同）：

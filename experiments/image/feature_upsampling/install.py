@@ -23,7 +23,11 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from image import ImageFeatureUpsampler
+try:  # 包方式
+    from .image import ImageFeatureUpsampler
+except ImportError:  # 脚本方式
+    from image import ImageFeatureUpsampler
+
 
 ARMS = ImageFeatureUpsampler.MODES
 

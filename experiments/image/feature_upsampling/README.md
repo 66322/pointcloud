@@ -1,4 +1,8 @@
-# B1–B5 图像分支：上采样、视觉质量与频域细节
+# B8 图像特征上采样（feature upsampling）
+
+> **目录改名说明（2026-12-10）**：原名 `image/upsampling_and_visual_quality` 把“上采样分辨率”与“视觉质量”并列，
+> 但本目录真正接线的是**上采样方式**（B8）。去噪/频域增强/低秩/谱衰减/位置伪影/AnyUp 官版权重加载
+> 需要不同的退化条件与外部权重，未在本实验运行（见下）。
 
 ## 为什么做
 
@@ -68,11 +72,11 @@ DITR 的图像侧是**冻结的 DINOv2-L**：patch 14、无高分辨率细节，
 ```bash
 # 本机链路验证（CPU、无数据）：七臂各 2 步
 for arm in nearest bilinear anyup_linear uplift_fast jafar_rope rgb_guided_refine hard_region_hires; do
-  python experiments/image/upsampling_and_visual_quality/train.py     --config experiments/image/upsampling_and_visual_quality/configs/b8_upsampling_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b8_$arm
+  python experiments/image/feature_upsampling/train.py     --config experiments/image/feature_upsampling/configs/b8_upsampling_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b8_$arm
 done
 
 # 服务器真实训练
-python experiments/image/upsampling_and_visual_quality/train.py   --config experiments/image/upsampling_and_visual_quality/configs/b8_upsampling_2ep.json   --paths configs/paths.local.json --backend upstream --arm anyup_linear --out runs/b8_anyup
+python experiments/image/feature_upsampling/train.py   --config experiments/image/feature_upsampling/configs/b8_upsampling_2ep.json   --paths configs/paths.local.json --backend upstream --arm anyup_linear --out runs/b8_anyup
 ```
 
 本机实测（mock，2 步 `loss_last` / 上采样参数）：`bilinear` 2.728790（0）/ `anyup_linear` 2.729317（13104）/

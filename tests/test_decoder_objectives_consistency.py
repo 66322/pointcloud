@@ -1,7 +1,7 @@
 """迁移期一致性守卫：B23–B25 解码器目标函数复制品 vs 旧实现（迁移完成后本文件移除）。"""
 import torch
 
-from experiments.decoder.aggregation_and_objectives import objectives as new
+from experiments.decoder.loss_objectives import objectives as new
 from pointcloud_lab import extensions_b23_b25 as live
 
 
