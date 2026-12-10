@@ -39,22 +39,23 @@ DITR 把六路相机的 DINOv2 特征按投影赋到点上，再随 PTv3 的多�
 
 ## 如何运行
 
-安装函数由统一入口按 `--method` 调用，真实命令形如：
+**本目录是独立实验**：机制在自己的 `hook.py`，配置在自己的 `configs/`，入口是本目录的 `train.py` / `evaluate.py`（用 `experiments/_runtime.py` 的循环，不经过 pointcloud_lab）。
 
 ```bash
-# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group STAGE2-PT-POOL --method b33_geometry_mean --preview
+# 本机链路验证（CPU、无数据）：三个臂各 1–3 步
+for arm in valid_both b33_masked_mean b33_support_mean; do
+  python experiments/decoder/visual_pooling/train.py     --config experiments/decoder/visual_pooling/configs/b33_pooling_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b33_$arm
+done
+python experiments/decoder/visual_pooling/evaluate.py   --checkpoint runs/_b33_b33_support_mean/checkpoint.pth --backend mock --out runs/_b33_eval
 
-# 2) 真实执行（服务器；去掉 --preview）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group STAGE2-PT-POOL --method b33_geometry_mean
+# 服务器真实训练（同一配置，换 --backend upstream 与 --paths）
+python experiments/decoder/visual_pooling/train.py   --config experiments/decoder/visual_pooling/configs/b33_pooling_2ep.json   --paths configs/paths.local.json --backend upstream --arm b33_support_mean --out runs/b33_support
 ```
 
-**未在本机验证**（本机无 nuScenes 数据与 GPU）；需要在服务器按实际协议跑第一条真实更新后再登记结果。
-本地已可验证的是：`pytest tests/test_visual_pooling_consistency.py`（5 项，守卫与旧实现同口径）。
+本机实测（mock，1 步）：`valid_both` 2.613386 / `b33_masked_mean` 2.625863 / `b33_support_mean` 2.625803 —— 三种归约真的走不同计算路径。
 
 ## 已有结果
+
 
 - 回执侧：B33 相关方法有 job 登记（`EXP-B-POINT` 等），但**具体 mIoU 未从回执中提取回填**。
 - 已知科研结论（来自历史分析，非本目录复算）：有效池化曾出现首步非有限值失败（`valid_pool` / `valid_both`），属执行问题，不等于算法无效。

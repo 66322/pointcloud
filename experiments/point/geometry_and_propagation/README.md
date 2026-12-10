@@ -40,19 +40,24 @@
 
 ## 如何运行
 
-安装由统一入口按 `--method` 调用，真实命令形如：
+**本目录是独立实验**：机制在 `branch.py`，接线在 `install.py`，配置在 `configs/`，入口是本目录的 `train.py` / `evaluate.py`（用 `experiments/_runtime.py` 的循环，不经过 pointcloud_lab）。
 
 ```bash
-# 该机制只由 Phase 4/5 套件展开，没有独立训练协议文件。
-# 不要用 train --protocol 传套件或计划文件（协议必须含 methods/epochs/batch_size/seed/max_lr）。
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group <stage> --preview
+# 本机链路验证（CPU、无数据、无图像特征）：三个臂各 3 步
+for arm in none local_knn_prop geom_consistent_prop; do
+  python experiments/point/geometry_and_propagation/train.py     --config experiments/point/geometry_and_propagation/configs/b6_propagation_2ep.json     --backend mock --steps 3 --arm $arm --out runs/_b6_$arm
+done
+
+# 服务器真实训练
+python experiments/point/geometry_and_propagation/train.py   --config experiments/point/geometry_and_propagation/configs/b6_propagation_2ep.json   --paths configs/paths.local.json --backend upstream --arm geom_consistent_prop --out runs/b6_geom
 ```
 
-**未在本机验证**（无 nuScenes 数据与 GPU）。本地可验证：
-`pytest tests/test_point_branch_consistency.py`（4 项：规格表与配对判定、辅助函数数值、6 个模块参数结构、3 个模块前向输出）。
+本机实测（mock，3 步，传播模块 2513 参数、对照 0 参数）：
+`none` 3.089523 / `local_knn_prop` 3.089140 / `geom_consistent_prop` 3.089369 —— 传播真的改变了计算。
+零初始化残差使**首步 loss 三臂相同**，这是设计（与 P1 同理），不能当作机制没生效。
 
 ## 已有结果
+
 
 - 回执侧：`EXP-B-POINT` 有 26 个 job 完成、**64 个阻塞**（见 `records/server_uploads/`）；
   另有 `STAGE2-PT-01`（点云骨干对比）12 个完成。

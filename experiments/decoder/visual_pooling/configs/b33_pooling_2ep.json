@@ -1,0 +1,21 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b33_visual_pooling_2ep",
+  "question": "图像特征在多级池化里怎么归约：掩码 max、有效点均值、还是支撑度加权？",
+  "arm": "b33_support_mean",
+  "control": "b33_masked_mean",
+  "arms": ["valid_both", "b33_masked_mean", "b33_support_mean"],
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 6,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B33 线（有效视觉池化）；内部协议 2 轮初筛、Batch 6、单种子 20261101；本配置的 batch_size 是 mock 取值，真实训练按服务器显存设置"
+}

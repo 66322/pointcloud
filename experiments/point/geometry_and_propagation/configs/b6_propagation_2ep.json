@@ -1,0 +1,21 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b6_blind_zone_propagation_2ep",
+  "question": "把相机可见区的语义传播到点云盲区，哪种邻域/权重最稳？",
+  "arm": "geom_consistent_prop",
+  "control": "none",
+  "arms": ["none", "local_knn_prop", "geom_consistent_prop", "exact_knn_prop", "lact_fast_weight"],
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B6 线（盲区传播）；内部协议 2 轮初筛、单种子 20261101；batch_size 为 mock 取值，真实训练按服务器显存设置；mock 视角数 3 以保证约 17% 的点在全部视角无效（盲区）"
+}
