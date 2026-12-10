@@ -1,0 +1,64 @@
+# PTv3 复现（Pointcept / PointTransformerV3）
+
+PointTransformerV3 官方 nuScenes 单帧语义分割（纯点 XYZI、16 类 mIoU）。作者公布 **80.3%**（4 GPU、全局 batch 12、50 轮、无额外数据、十组 TTA）。
+
+## 固定版本
+
+| 项 | 值 |
+|---|---|
+| 官方源码 | Pointcept `v1.5.1` @ `72a799353c568c29a3365c02a15129ebe7fe637a` |
+| 服务器实际兼容提交 | `f3dc35d`（在 v1.5.1 基础上做运行兼容，见下"差异"） |
+| 官方配置归档 | `5e25cfaf759289b03db1f90f143b3dc5172929d3`，`nuscenes-semseg-pt-v3m1-0-base/config.py`，SHA-256 `e76714db…edb68804` |
+| 项目内纯点探针 pin | `POINTCEPT_PTV3_PIN = 4e277e68…`（供 point-foundation 探针用，**与本次复现不是同一用途**） |
+| DITR 侧点算子来源 | DITR `f66d1da` 的 `point_transformer_v3`（官方 tag 的 AST 已对照） |
+
+## 本次实际执行协议（登记为「官方协议的单卡硬件适配复现」）
+
+| 项 | 官方 | 本次 |
+|---|---|---|
+| 卡数 / 每卡 batch | 4 卡 × 3 | **单卡 × 12** |
+| 全局 batch | 12 | 12（一致） |
+| 轮数 | 50 | 50 |
+| seed | 28024989 | 28024989 |
+| 初始化 | 官方随机初始化 | 同 |
+| AMP / FlashAttention | 启用 | 对齐 |
+| TTA | 十组（五尺度 × 原/翻转） | 已配置，终评**未收** |
+
+> 单卡每卡 12 与四卡每卡 3 即使全局 batch 相同，**非同步 BN、Mix3D 局部组批、DDP 采样与随机流仍可能不同**；因此这是硬件适配复现，不是逐细节等价的四卡复现。发布配置的历史执行 Git SHA 未完全公开，不能声称重建了作者环境。
+
+## 结果
+
+| 项 | 数字 | 证据 |
+|---|---|---|
+| 作者公布 | 80.3% | 论文 / HF `Pointcept/PointTransformerV3` |
+| 作者权重 + 十 TTA 复评 | **80.31%** | 2026-12-05 稳定回执 |
+| 自训 50 轮 | 117,155 有效更新 | 训练回执 |
+| 自训训练期最佳普通验证 | **78.17%** | 用户日志 |
+| 自训 + 十 TTA 终评 | ⏳ **待回执** | 当时运行中 |
+
+**78.17% 不能与 80.31% 作同协议差距**：前者是训练期普通验证，后者是十组 TTA 精测。
+详细记录：[`records/experiments/continuous_r01_window/README.md`](../../records/experiments/continuous_r01_window/README.md)
+
+## 协议差异（13 维度，逐项登记）
+
+完整对照见 [`docs/PTV3_OFFICIAL_PARITY_AUDIT.md`](../../docs/PTV3_OFFICIAL_PARITY_AUDIT.md) 与
+[`records/analyses/ptv3_official_parity.csv`](../../records/analyses/ptv3_official_parity.csv)。
+
+标为「可能影响精度」的关键项：
+
+1. **Block 与稀疏特征**：官方 tag 在 `Block.forward` 末尾调用 `replace_feature`；DITR 显式接回返回值，并引入 LayerScale（当前 `init_values=None` 即 Identity）。未在 CUDA 上做逐层差分。
+2. **Mix3D**：概率 0.8 一致，但单卡每批 6 帧与 4 卡每 rank 3 帧的混合组成不同。
+3. **Scheduler**：OneCycleLR 规则相同，但 batch 与总尝试数不同 → LR 随数据进度的有效轨迹不等价。
+4. **Epoch 与更新**：官方 4 卡名义 2,344 次/轮；项目同帧数下 4,688 次/轮（batch 6）或按本次单卡 12 折算。两种协议每轮都是 28,128 帧输入。
+5. **验证选权重**：官方 `eval_epoch=50` + `PreciseEvaluator(test_last=False)` 选 `model_best`；项目训练不做内部逐轮选优，严格读末轮 `model_last.pth`。
+6. **TTA**：官方十组；若登记十组 TTA 必须显式配置并核对 `test_aug_count=10`（已按"必须修复"处理）。
+
+## 与项目内部纯点基线的关系
+
+`b9_fresh_lidar`（项目 Batch 6、2 轮、单 TTA）得到 **62.99%**，属**项目独立纯点筛选**，不是官方复现，不能与 80.3% 直接比较。
+网络规格一致（Embedding 4 输入、5 级编码 / 4 级解码、stride 2×4、线性头 64→16），点算子来自固定 DITR 分支。
+
+## 待办
+
+1. 自训最佳权重的**十组 TTA 终评**回执（唯一缺口）。
+2. 若要与作者结果做严格同协议对照，还需补：4-rank 每 rank batch 3 的条件、官方选模流程、原点指标核验。

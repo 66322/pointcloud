@@ -8,7 +8,7 @@
 |---|---|---|
 | 一 现状冻结与盘点 | ✅ | 791 文件（排除缓存）；`pointcloud_lab` 91 模块 / 22,610 行；docs 89、configs 43、records 493、tests 51；无 CLAUDE.md/GEMINI.md/.cursorrules |
 | 二 规则、命名与目标结构 | ✅ 规则与入口 | AGENTS.md 按计划 §13.3 重写；入口收敛为 `docs/STATUS.md` + `docs/EXPERIMENTS.md`；`docs/EXPERIMENTS.md` 由 registry 权威导出 249 项实验（含研究线→目标目录迁移草案）。目录本身随迁移逐步建立，不预建空目录 |
-| 三 论文复现迁移 | ⬜ | 目标 `reproduction/{ditr,ptv3}/` |
+| 三 论文复现迁移 | ✅ | `docs/REPRODUCTION.md` 总表 + `reproduction/ditr/README.md`、`reproduction/ptv3/README.md`。只登记已实际发生的复现：DITR 作者权重复评 82.48%（独立训练未做）、PTv3 作者权重 80.31% + 自训 50 轮（十 TTA 终评待回执）。作者源码/权重不搬运，仅固定版本引用 |
 | 四 科研实验独立化 | ⬜ | 目标 `experiments/<area>/<experiment>/` |
 | 五 执行层简化 | ⬜ | 审查 `campaign/phase4_campaign/maintenance/receipt_index` 等；保留简单批量执行 |
 | 六 历史资产与文档整理 | ⬜ | 新旧名称映射、实验总表、复现总表、研究规划 |
