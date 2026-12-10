@@ -31,7 +31,9 @@ experiments/<area>/<experiment>/
 
 | 目录 | 历史编号 | 形态 | 本地可验证 |
 |---|---|---|---|
+| `_runtime.py` | — | 共享运行时（训练循环 + mock/upstream 后端 + 16 类指标） | 被 F0/M1 的入口使用 |
 | `invalid_visual_feature_isolation/` | `REDESIGN-F0-ISOLATED` | **独立实验（样板）** | 训练/评测入口实跑 + 4 项验收测试 |
+| `appearance_consistency_under_blur/` | `REDESIGN-M1-APPEARANCE`（12 月分支迁移） | **独立实验** | 三臂实跑 + 3 项验收测试（一致性项只在该臂生效） |
 | `analysis/instance_size/` | `EXP-B-INSTANCE-SIZE`（B24 分层） | 自足工具 | 冒烟 `OK` + 守卫 3 |
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | 钩子 | 守卫 5 passed（含 8 个方法的安装等价） |
 | `alignment/correspondence_and_occlusion/` | B12–B14 | 钩子（完整） | 守卫 3（纯函数）+ 4（类：常量/26 方法结构/前向/报错行为） |
