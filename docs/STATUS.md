@@ -49,6 +49,18 @@
 - 本地分阶段 commit，**不 push、不合 main、不动服务器活动队列与权重**。
 - 历史 `run_id`、回执、权重路径、冻结代码不改；已确认协议不静默变更。
 
+- **分支执行改造核对（第二轮，2026-12-10）**：`9c08646`（"Run experiments directly and separate scientific
+  controls from dependencies"）中仍有意义的部分逐项核对结果：
+  - 资格验收（`qualification.py`、`--qualification-frame`、`scripts/qualify_december_recovery.py`）：**HEAD 已无**
+  - review 链（`review_handoff.py` / `review_first_update.py` / `review_controls` 依赖）：**HEAD 已无**
+  - 共享运行时错误暂停（`pause_shared_errors` / `shared_runtime_failure` / `sparse_tuner_failure`）：**HEAD 已无**
+  - `core_pool.py` 简化：**HEAD 无该文件**
+  - **`medium` 训练不再依赖 `screen` 评测**：本轮已应用（`campaign.make_jobs`）。依据是计划里中等预算方法
+    为预先声明、不按 screen 得分筛选，因此科学对照不构成执行依赖。验证：三个含 medium 的计划
+    任务数不变（40/50/56），仅 medium 训练依赖由 `[screen_*_clean]` 变为空。
+  - VINO 在线微调（`4a32aff`：`vino_fusion.py` 188 行 + `scripts/vino_online.py` + `test_vino_online.py`）：
+    **尚未迁移**。它需要真实 VINO 权重与 GPU 才能验证；其中 `OnlineVisualResidual` 是一个自足模块
+    （冻结编码器 + 零初始化投影 + grid_sample），可作为独立实验在 mock 上验证链路，权重加载留在服务器。
 - **执行层不再解析方法内部结构（第二轮，2026-12-10）**：`campaign.py` / `phase4_campaign.py` 原先有
   4 处按方法名前缀写的分支（`b8_cross_` 别名、`b18_/b19_` 追加对照、`b1_diveup_` 需 NATTEN、
   `b21_/b22_` 需样本路径）与 2 张方法白名单（可复用 / 历史兼容），现已全部迁入数据表

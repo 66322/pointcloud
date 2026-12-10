@@ -103,7 +103,9 @@ def make_jobs(plan, output):
                         condition=name, camera_count=6, shift_x=0., local_pattern=pattern, local_fraction=fraction)
     for method in plan["medium_methods"]:
         train = f"medium_{method}_train"
-        add(train, "train", "medium", method, [f"screen_{method}_clean"])
+        # 中等预算方法在计划里是预先声明的，不按 screen 得分筛选；
+        # 因此这里不把 medium 训练挂在 screen 评测之后 —— 科学对照不构成执行依赖。
+        add(train, "train", "medium", method)
         add(f"medium_{method}_clean", "eval", "medium", method, [train],
             train_job=train, condition="clean", camera_count=6, shift_x=0.0)
     return jobs
