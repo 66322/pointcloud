@@ -45,6 +45,7 @@ experiments/<area>/<experiment>/
 | `image/feature_upsampling/` | B1/B8 | **部分独立**（第二轮：B8 上采样已独立；其它模块未接线） | config + install + train/evaluate；入口验收 3 项（七臂 loss 互不相同） |
 | `fusion/fusion_regularization/` | B9–B10 | **部分独立**（第二轮改名+接线 B9） | config + install + train/evaluate；守卫 5 + 入口验收（两臂 loss 不同）；B10 协同损失与注入位置 hook 未接线 |
 | `fusion/vino_online_residual/` | VINO 在线微调（实现分支 4a32aff 迁移） | **独立实验（mock 链路）** | config + train/evaluate；入口验收 3 项（对照臂 0 参数、零初始化首步相同、后续分化） |
+| `fusion/regional_visual_fusion/` | 12 月 mechanisms 分支 `CORE-REGION-FUSION` 迁移 | **独立实验** | config + train/evaluate；入口验收 4 项（四臂等容量、loss 互不相同、sibling_mean 排除自己且孤点无效） |
 | `robustness/missing_modality_decoding/` | B19 | **独立实验**（第二轮拆分） | config + install + train/evaluate；入口验收 3 项（三臂 loss 互不相同、蒸馏仅在缺失批） |
 | `robustness/evidence_under_quality_conflict/` | B15/B16/B17/B20 | **机制库（未接线）** | 无入口；README 列明每个机制需要的对照条件与未接线原因 |
 | `propagation/temporal_memory/` | B21–B22 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（四臂 4 步后分化） |
