@@ -93,4 +93,4 @@ python experiments/robustness/missing_modality_decoding/train.py   --config expe
 由 `tests/test_quality_missing_consistency.py` 保证同口径。
 
 调度器（`install_multimodal`）里 B15–B18 的分支主要是**接线**，拆分时优先复用本目录实现，
-见 `fusion/structure_and_interaction/DISPATCHER_MAP.md`（债 D8）。
+见 `fusion/fusion_regularization/DISPATCHER_MAP.md`（债 D8）。

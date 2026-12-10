@@ -42,7 +42,7 @@ experiments/<area>/<experiment>/
 | `alignment/projection_correspondence/` | B12–B14 | **部分独立**（第二轮改名：B12 搜索已独立；B13 遮挡/B14 拒止需逐点深度，mock 不构造） | 自带 config + train/evaluate + 原语副本；守卫 3+4 + 入口验收 3（三臂 loss 互不相同） |
 | `point/geometry_and_propagation/` | B6–B7 | **独立实验**（第二轮升级，纯点+传播） | 自带 config + `install.py` + train/evaluate；守卫 4 + 入口验收（none vs 传播 3 步后分化） |
 | `image/upsampling_and_visual_quality/` | B1/B8 | **部分独立**（第二轮：B8 上采样已独立；其它模块未接线） | config + install + train/evaluate；入口验收 3 项（七臂 loss 互不相同） |
-| `fusion/structure_and_interaction/` | B9–B10 | 钩子（部分） | 守卫 5（两损失数值/层校验/辅助函数/位置匹配融合安装）；其余见 `DISPATCHER_MAP.md` |
+| `fusion/fusion_regularization/` | B9–B10 | **部分独立**（第二轮改名+接线 B9） | config + install + train/evaluate；守卫 5 + 入口验收（两臂 loss 不同）；B10 协同损失与注入位置 hook 未接线 |
 | `robustness/missing_modality_decoding/` | B19 | **独立实验**（第二轮拆分） | config + install + train/evaluate；入口验收 3 项（三臂 loss 互不相同、蒸馏仅在缺失批） |
 | `robustness/evidence_under_quality_conflict/` | B15/B16/B17/B20 | **机制库（未接线）** | 无入口；README 列明每个机制需要的对照条件与未接线原因 |
 | `propagation/temporal_memory/` | B21–B22 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（四臂 4 步后分化） |
@@ -63,14 +63,14 @@ experiments/<area>/<experiment>/
 | D5 | `SEARAFTOutlierRejector`（B14 双 Laplace 拒止）仍在 `pointcloud_lab/fusion_correspondence.py` | 随 B14 完整迁移时并入 `alignment/` |
 | D6 | B23 多视角聚合（`VIEWS`）借道 `CorrespondenceAssignment` | 随 B23 组迁入 `decoder/` |
 | D7 | `POINT_BACKBONE_SPECS` 与 `LitePTBlock` 借道 `point/geometry_and_propagation/` | ✅ **已具备解除条件（2026-12-10）**：`architecture/backbone_comparison/` 已建；正式搬家待阶段七清理时执行（避免现在改动 point 组守卫） |
-| D8 | `install_multimodal`（440 行）横跨 B9–B22 共 8 条研究线、51 个方法；`b10_factorized` 等分支仍在调度器内 | 按 `fusion/structure_and_interaction/DISPATCHER_MAP.md` 逐分支迁出（阶段五主工作量） |
+| D8 | `install_multimodal`（440 行）横跨 B9–B22 共 8 条研究线、51 个方法；`b10_factorized` 等分支仍在调度器内 | 逐分支迁出到各自实验目录（阶段五主工作量）；原 `DISPATCHER_MAP.md` 已删（内容属盘点账本，按审查意见不再维护） |
 
 ## 迁移顺序（按直接对照密度）
 
 1. `alignment/`（B12–B14）— 进行中
 2. `image/upsampling_and_visual_quality`（B1–B5，`image_branch.py` 567 行）
 3. `point/geometry_and_propagation`（B6–B7，`point_branch.py` 315 行）
-4. `fusion/structure_and_interaction`（B9–B11，`phase4_multimodal.py`）
+4. `fusion/fusion_regularization`（B9–B11，`phase4_multimodal.py`）
 5. `robustness/quality_and_conflict`（B15–B17）、`robustness/missing_modality`（B18–B20）
 6. `propagation/`（B21–B22 时序、B27/B30–B31/B37 传播）
 7. `decoder/aggregation_and_objectives`（B23–B25）

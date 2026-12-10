@@ -1,8 +1,11 @@
-"""迁移期一致性守卫：B9–B10 融合可分离部分 vs 旧实现（迁移完成后本文件移除）。"""
+"""迁移期一致性守卫：B9/B10 融合损失与旧实现逐值一致（迁移完成后本文件移除）。
+
+机制文件已改名为 experiments/fusion/fusion_regularization/objectives.py。
+"""
 import torch
 from torch import nn
 
-from experiments.fusion.structure_and_interaction import fusion as new
+from experiments.fusion.fusion_regularization import objectives as new
 from pointcloud_lab import fusion_correspondence as fc_live
 from pointcloud_lab import phase4_multimodal as mm_live
 

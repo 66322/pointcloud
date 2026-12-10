@@ -21,7 +21,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from experiments.fusion.structure_and_interaction.fusion import validate_fusion_layers
+from experiments.fusion.fusion_regularization.objectives import validate_fusion_layers
 from pointcloud_lab.proposal_model import point_only_unpool
 
 def install_backbone_comparison(model, api, method, resources):

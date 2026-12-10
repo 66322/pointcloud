@@ -10,7 +10,7 @@
 | B1–B5 | F1 Q Q2 Q5 Q9 | image_branch | `experiments/image/upsampling_and_visual_quality` |
 | B6–B7 | F2 Q1 Q7 | point_branch | `experiments/point/blind_zone_propagation` |
 | B8 | F1 F2 Q7 | phase4_multimodal | `experiments/architecture/backbone_and_foundation_models` |
-| B9–B11 | F3 Q Q5 Q6 Q9 | phase4_multimodal | `experiments/fusion/structure_and_interaction` |
+| B9–B11 | F3 Q Q5 Q6 Q9 | phase4_multimodal | `experiments/fusion/fusion_regularization` |
 | B12–B14 | A Q4 | phase4_sampling | `experiments/alignment/projection_correspondence` |
 | B15–B17 | Q Q10 Q5 | phase4_multimodal | `experiments/robustness/quality_and_conflict` |
 | B18–B20 | M Q3 | phase4_multimodal | `experiments/robustness/missing_modality` |
@@ -351,7 +351,7 @@
 | `EXP-R02-HET-VISPROP` | 12 | 0 | 0 | 异构视觉传播 | `experiments/propagation/visible_to_blind` |
 | `STAGE1-DIAG-05-VISUAL` | 10 | 0 | 0 | 视觉诊断（池化/有效性） | `experiments/decoder/visual_pooling` |
 | `EXP-D3` | 10 | 0 | 0 | 场景独立 TTA 温度校准 | `experiments/robustness/missing_modality_decoding` |
-| `EXP-B-FUSION-POS` | 10 | 0 | 0 | 融合注入位置 | `experiments/fusion/structure_and_interaction` |
+| `EXP-B-FUSION-POS` | 10 | 0 | 0 | 融合注入位置 | `experiments/fusion/fusion_regularization` |
 | `EXP-D2` | 9 | 0 | 0 | 同权重 RGB 干预配对分层 | `experiments/analysis/instance_size` |
 | `EXP-R02-B33-PTV3` | 6 | 0 | 0 | B33 图像特征有效池化 | `experiments/decoder/visual_pooling` |
 | `EXP-R02-C33-ANCHORUP` | 6 | 0 | 0 | 上采样锚点对照 | `experiments/image/upsampling_and_visual_quality` |

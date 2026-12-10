@@ -25,7 +25,27 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from pointcloud_lab.primitives import masked_ce, model_result, point_validity
+try:  # 脚本方式（experiments/ 在 sys.path）
+    from _runtime import point_validity
+except ImportError:  # 包方式
+    from experiments._runtime import point_validity
+
+
+def masked_ce(logits, targets, mask):
+    """按掩码计算交叉熵（本实验自带）。"""
+    valid = mask & (targets >= 0)
+    return (F.cross_entropy(logits[valid].float(), targets[valid])
+            if valid.any() else logits.float().sum() * 0)
+
+
+def model_result(model, logits, data, extra_loss=None):
+    """统一的输出与损失组装（与训练入口的损失口径一致）。"""
+    output = {"seg_logits": logits}
+    if "segment" in data:
+        targets = data["segment"].reshape(-1)
+        loss = masked_ce(logits, targets, torch.ones_like(targets, dtype=torch.bool))
+        output["loss"] = loss if extra_loss is None else loss + extra_loss
+    return output
 
 
 class PathConsistencyLoss(nn.Module):
