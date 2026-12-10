@@ -25,6 +25,8 @@
 
 > 注：`B_RESEARCH` 与 `B_IMPLEMENTATION` 只登记到 B25，因此 B27/B30–B37 的"研究问题码/实现模块"两列为空，**迁移时必须按真实代码补**，不要按旧编号猜。已知落点：`propagation.py` 承载 b27/b30/b31/b37，`unimodal.py` 与 `validity.py` 承载 b32–b35，`training_models.py` 承载 b8 交叉骨干。
 
+> **核实结论（2026-12-10）**：全库检索 `b11_` / `b26_` / `b29_` 前缀**零命中** —— 这三个编号只有设计（研究问题码），**没有实现**，属"仅设计"而非"实现后弃用"。`b28_` 有 2 处命中但都是**配置文件**（`configs/training/phase5_b28_suite.json`、`phase5_b28_features.json`），registry 无 B28 条目、无 `b28_*` 方法；其配置内容是空间特征缓存参数（`cell_size 0.4 / max_age 1.0 / max_cells 100000`），与已迁移的 `CausalSpatialCache`（B21 时序组）同口径，**B28 很可能复用该缓存而非独立实现**。
+
 ## 二、实验总表（249 项）
 
 | 旧 ID | B 组 | 说明 | 状态 | 代码 | 配置 | 记录 |
