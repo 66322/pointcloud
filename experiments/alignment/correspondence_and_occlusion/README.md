@@ -44,18 +44,29 @@
 
 ## 如何运行
 
-安装由统一入口按 `--method` 调用，真实命令形如：
+**本目录是独立实验**：机制在 `pure.py`（纯函数）+ `assignment.py`（搜索/遮挡/拒止主逻辑）
++ `primitives.py`（本实验自带的原语副本），配置在 `configs/`，入口是本目录的
+`train.py` / `evaluate.py`（用 `experiments/_runtime.py` 的循环，**不 import `pointcloud_lab`**）。
 
 ```bash
-# 该机制只由 Phase 4/5 套件展开，没有独立训练协议文件。
-# 不要用 train --protocol 传套件或计划文件（协议必须含 methods/epochs/batch_size/seed/max_lr）。
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group <stage> --preview
+# 本机链路验证（CPU、无数据）：三个臂各 1–2 步
+for arm in b12_center b12_anchors_iso b12_coarse_to_fine; do
+  python experiments/alignment/correspondence_and_occlusion/train.py     --config experiments/alignment/correspondence_and_occlusion/configs/b12_search_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b12_$arm
+done
+python experiments/alignment/correspondence_and_occlusion/evaluate.py   --checkpoint runs/_b12_b12_anchors_iso/checkpoint.pth --backend mock --out runs/_b12_eval
+
+# 服务器真实训练
+python experiments/alignment/correspondence_and_occlusion/train.py   --config experiments/alignment/correspondence_and_occlusion/configs/b12_search_2ep.json   --paths configs/paths.local.json --backend upstream --arm b12_anchors_iso --out runs/b12_iso
 ```
 
-**未在本机验证**（无 nuScenes 数据与 GPU）。本地可验证：`pytest tests/test_correspondence_consistency.py`。
+本机实测（mock，2 步）：`b12_center` 2.880436 / `b12_anchors_iso` 2.776428 /
+`b12_coarse_to_fine` 2.744606；赋值器参数 0 / 1088 / 1088 —— 三种搜索真的走不同计算路径。
+
+**注意**：`b13_*` 遮挡判定需要逐点相机系深度（`lab_depth`），mock 不构造该字段，
+因此本实验的 mock 臂只含 `b12_*` 搜索类方法；真实训练时补齐深度后可加 `b13`/`b14` 臂。
 
 ## 已有结果
+
 
 - 回执侧：对齐/质量/缺失三组共 102 个 job 完成（`EXP-L2`，见 `records/server_uploads/`），
   另有 `EXP-B-POINT` 26 完成 / 64 阻塞。

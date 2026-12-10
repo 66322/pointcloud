@@ -21,11 +21,19 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
-from experiments.alignment.correspondence_and_occlusion.pure import (
-    adaptive_depth_surface, finite_bilinear_support, view_consensus)
-from pointcloud_lab.fusion_correspondence import SEARAFTOutlierRejector  # 迁移债 D5
-from pointcloud_lab.primitives import (MultiViewAggregator, get_anchors, point_validity,
-                                       splat_depth_buffer)
+try:  # 作为包导入时（python -m ...）
+    from .pure import adaptive_depth_surface, finite_bilinear_support, view_consensus
+except ImportError:  # 作为脚本导入时（python experiments/.../train.py）
+    from pure import adaptive_depth_surface, finite_bilinear_support, view_consensus
+try:  # 实验自带的原语副本（不再依赖 pointcloud_lab）
+    from .primitives import (MultiViewAggregator, SEARAFTOutlierRejector, get_anchors,
+                             splat_depth_buffer)
+except ImportError:  # 脚本方式运行
+    from primitives import MultiViewAggregator, SEARAFTOutlierRejector, get_anchors, splat_depth_buffer
+try:  # 脚本方式（experiments/ 在 sys.path）
+    from _runtime import point_validity
+except ImportError:  # 包方式（仓库根在 sys.path）
+    from experiments._runtime import point_validity
 
 # 与 phase4_methods.RAW_DEPTH_METHODS 同口径（守卫测试校验相等）
 RAW_DEPTH_METHODS = frozenset({"b13_raw_depth_3x3"})

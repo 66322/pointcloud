@@ -1,0 +1,53 @@
+"""B12 点-图对应搜索 评测入口。"""
+import argparse
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "experiments"))
+sys.path.insert(0, str(HERE))
+
+import torch
+
+import _runtime as rt
+import install as b12
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--paths")
+    parser.add_argument("--backend", choices=("mock", "upstream"), default="mock")
+    parser.add_argument("--batches", type=int, default=4)
+    parser.add_argument("--gpu", default="0")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+
+    state = torch.load(args.checkpoint, map_location="cpu")
+    config, arm = state["config"], state["arm"]
+    if args.backend == "mock":
+        network, api = rt.build_mock(config)
+    else:
+        if not args.paths:
+            parser.error("upstream 后端需要 --paths")
+        paths = rt.read_json(ROOT / args.paths)
+        network, api, _, _ = rt.build_upstream(paths, config)
+        if torch.cuda.is_available():
+            network = network.cuda(int(args.gpu))
+    b12.install(network, api, arm, channels=config["mock_channels"],
+                point_inputs=config["mock_channels"])
+    network.load_state_dict(state["model"])
+
+    batches = rt.mock_batches(config, config["seed"] + 991)
+    metrics = rt.evaluate_batches(network, batches, args.batches)
+    metrics.update({"experiment": "b12_correspondence_search", "arm": arm,
+                    "note": "mock 后端数字只证明链路连通，不是科研结果" if args.backend == "mock" else ""})
+    rt.write_json(Path(args.out) / "metrics.json", metrics)
+    print(f"{arm}: mIoU={metrics['miou_pct']:.2f} mAcc={metrics['macc_pct']:.2f} "
+          f"OA={metrics['oa_pct']:.2f} labelled={metrics['labelled_points']}")
+
+
+if __name__ == "__main__":
+    main()
