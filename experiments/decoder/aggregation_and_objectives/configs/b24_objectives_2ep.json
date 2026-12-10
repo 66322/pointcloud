@@ -1,0 +1,33 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b24_long_tail_objectives_2ep",
+  "question": "长尾/小目标/边界点上，哪种训练目标最能提升少数类？",
+  "arm": "small_object_boost",
+  "control": "ce",
+  "arms": [
+    "ce",
+    "focal",
+    "small_object_boost",
+    "boundary_weighted",
+    "class_reweighted",
+    "hard_ce",
+    "within_class_uniform",
+    "within_class_hard"
+  ],
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B24 线；内部协议 2 轮初筛、单种子 20261101；八臂共享同一骨干与数据，唯一变量是损失函数",
+  "mock_points": 96,
+  "mock_note": "mock 点数 96、坐标尺度 2.0（默认 8 / 5.0）：这样约 16% 的点落在语义边界上，否则 boundary_weighted 会与 ce 完全等价",
+  "mock_coord_scale": 2.0
+}

@@ -19,8 +19,6 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
-from pointcloud_lab.primitives import MultiViewAggregator  # noqa: F401  (原语层已抽出)
-
 def semantic_boundary(data, cell_size=1.0):
     xyz, labels = data["coord"], data["segment"]
     offset = data.get("unmix3d_offset", data["offset"]).long()

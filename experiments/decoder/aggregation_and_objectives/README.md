@@ -41,20 +41,34 @@
 
 ## 如何运行
 
-```bash
-# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-2 --method b24_boundary_ce --preview
+**本目录是独立实验**：八种损失在 `objectives.py`，接线在 `install.py`（只替换损失、保留骨干前向），
+配置在 `configs/`，入口是本目录的 `train.py` / `evaluate.py`。
 
-# 2) 真实执行（服务器；去掉 --preview）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-2 --method b24_boundary_ce
+```bash
+# 本机链路验证（CPU、无数据）：八臂各 1–2 步
+for arm in ce focal small_object_boost boundary_weighted class_reweighted hard_ce            within_class_uniform within_class_hard; do
+  python experiments/decoder/aggregation_and_objectives/train.py     --config experiments/decoder/aggregation_and_objectives/configs/b24_objectives_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b24_$arm
+done
+
+# 服务器真实训练（同样的命令，换 --backend upstream 与 --paths）
+python experiments/decoder/aggregation_and_objectives/train.py   --config experiments/decoder/aggregation_and_objectives/configs/b24_objectives_2ep.json   --paths configs/paths.local.json --backend upstream --arm small_object_boost --out runs/b24_small
 ```
 
-**未在本机验证**（无数据/GPU）。本地可验证：`pytest tests/test_decoder_objectives_consistency.py`（3 项：
-`semantic_boundary` 数值（两种 cell_size）、8 种损失模式结构与前向、3 种隔离开关结构与前向）。
+本机实测（mock，2 步首步 loss，八臂互不相同）：
+
+| 臂 | loss | 臂 | loss |
+|---|---|---|---|
+| `ce` | 2.902119 | `class_reweighted` | 2.891389 |
+| `focal` | 2.583873 | `hard_ce` | 3.555408 |
+| `small_object_boost` | 3.634758 | `within_class_uniform` | 2.840987 |
+| `boundary_weighted` | 3.378174 | `within_class_hard` | 3.344342 |
+
+**mock 的一个关键前提**：默认每批 8 点、坐标尺度 5.0 时，同一 1m 体素内几乎没有多类点，
+`boundary_weighted` 会与 `ce` **完全等价**。本实验配置改为每批 96 点、坐标尺度 2.0，
+使约 16% 的点落在语义边界上（测试会断言 0 < 边界点数 < 96）。
 
 ## 已有结果
+
 
 - 回执侧：B24 相关方法出现在 `EXP-B-POINT`、`EXP-R02-B3-PROJECTION` 等；`EXP-B-CONFIRM` 亦含确认组。
 - **本目录尚未从回执中提取逐方法 mIoU 回填**，不给结论数字。

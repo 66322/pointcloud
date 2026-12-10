@@ -213,11 +213,11 @@ def build_mock(config):
 
 def synthetic_batch(config, generator, *, vision=True):
     """形状与真实数据一致的合成批（无真实场景）。"""
-    points = config["batch_size"] * 4
+    points = config.get("mock_points", config["batch_size"] * 4)
     views = config.get("cameras", 6)
     channels = config.get("mock_channels", 16)
     data = {
-        "coord": torch.randn(points, 3, generator=generator) * 5,
+        "coord": torch.randn(points, 3, generator=generator) * config.get("mock_coord_scale", 5),
         "feat": torch.randn(points, channels, generator=generator),
         "offset": torch.tensor([points]),
         "segment": torch.randint(0, 16, (points,), generator=generator),
