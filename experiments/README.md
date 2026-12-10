@@ -41,7 +41,7 @@ experiments/<area>/<experiment>/
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | **独立实验**（第二轮升级） | 自带 config + train/evaluate；守卫 5 + 入口验收 3（三臂 loss 互不相同） |
 | `alignment/correspondence_and_occlusion/` | B12–B14 | **独立实验**（第二轮升级） | 自带 config + train/evaluate + 原语副本；守卫 3+4 + 入口验收 3（三臂 loss 互不相同） |
 | `point/geometry_and_propagation/` | B6–B7 | **独立实验**（第二轮升级，纯点+传播） | 自带 config + `install.py` + train/evaluate；守卫 4 + 入口验收（none vs 传播 3 步后分化） |
-| `image/upsampling_and_visual_quality/` | B1–B5 | 自足 | 守卫 5（规格表/7 模块结构/谱权重与 4 模块前向/5 维位置场前向） |
+| `image/upsampling_and_visual_quality/` | B1/B8 | **部分独立**（第二轮：B8 上采样已独立；其它模块未接线） | config + install + train/evaluate；入口验收 3 项（七臂 loss 互不相同） |
 | `fusion/structure_and_interaction/` | B9–B10 | 钩子（部分） | 守卫 5（两损失数值/层校验/辅助函数/位置匹配融合安装）；其余见 `DISPATCHER_MAP.md` |
 | `robustness/quality_conflict_and_missing/` | B15–B20 | **部分独立**（第二轮：B19 缺失解码已独立；B15/B16/B17/B20 已实现未接线） | config + install + train/evaluate；入口验收 3 项 |
 | `propagation/temporal_memory/` | B21–B22 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（四臂 4 步后分化） |

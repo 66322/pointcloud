@@ -1,0 +1,30 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b8_image_upsampling_2ep",
+  "question": "赋值前把图像特征超分到更高分辨率，用哪种上采样能减少投影误差？",
+  "arm": "anyup_linear",
+  "control": "bilinear",
+  "arms": [
+    "nearest",
+    "bilinear",
+    "anyup_linear",
+    "uplift_fast",
+    "jafar_rope",
+    "rgb_guided_refine",
+    "hard_region_hires"
+  ],
+  "scale": 4,
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 16,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B8 线；内部协议 2 轮初筛、单种子 20261101；七臂共享同一低分辨率特征与同一骨干，唯一变量是上采样方式；mock 无真实 RGB，用图像前 3 通道当引导"
+}

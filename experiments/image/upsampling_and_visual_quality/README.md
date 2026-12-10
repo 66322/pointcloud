@@ -61,17 +61,33 @@ DITR 的图像侧是**冻结的 DINOv2-L**：patch 14、无高分辨率细节，
 
 ## 如何运行
 
+**本目录是独立实验**（当前独立化的是 B8 特征上采样这一问）：机制在 `image.py` 的
+`ImageFeatureUpsampler`，接线在 `install.py`，配置在 `configs/`，入口是本目录的
+`train.py` / `evaluate.py`。
+
 ```bash
-# 该机制只由 Phase 4/5 套件展开，没有独立训练协议文件。
-# 不要用 train --protocol 传套件或计划文件（协议必须含 methods/epochs/batch_size/seed/max_lr）。
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group <stage> --preview
+# 本机链路验证（CPU、无数据）：七臂各 2 步
+for arm in nearest bilinear anyup_linear uplift_fast jafar_rope rgb_guided_refine hard_region_hires; do
+  python experiments/image/upsampling_and_visual_quality/train.py     --config experiments/image/upsampling_and_visual_quality/configs/b8_upsampling_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b8_$arm
+done
+
+# 服务器真实训练
+python experiments/image/upsampling_and_visual_quality/train.py   --config experiments/image/upsampling_and_visual_quality/configs/b8_upsampling_2ep.json   --paths configs/paths.local.json --backend upstream --arm anyup_linear --out runs/b8_anyup
 ```
 
-**未在本机验证**（无 nuScenes 数据、无 GPU、无上游 DINOv2 权重）。
-本地可验证：`pytest tests/test_image_branch_consistency.py`（5 项）。
+本机实测（mock，2 步 `loss_last` / 上采样参数）：`bilinear` 2.728790（0）/ `anyup_linear` 2.729317（13104）/
+`uplift_fast` 2.733534（12560）/ `rgb_guided_refine` 2.729641（12560）。
+
+**两点必须知道**：
+- 学习式上采样的残差末层零初始化，**首步与 `bilinear` 完全相同**是设计（`uplift_fast` 因结构不同而不同），
+  第二步才分化。
+- mock 没有真实 RGB，用图像前 3 通道当引导；真实训练必须用真实相机图像验证。
+- 本目录的其它机制（`VisualFeatureDenoiser`、`FrequencyDetailEnhancer`、`VisualAdapterSuite`、
+  `LowRankWeight`、`SpectralWeightAttenuation`、`PositionalArtifactField`、AnyUp 官方权重加载等）
+  **尚未独立接线**，不属本实验的直接对照，未在本实验运行。
 
 ## 已有结果
+
 
 - 回执侧：`EXP-B-IMG` 有 18 个 job 完成；`EXP-R02-B3-PROJECTION` 3 个；`EXP-R02-B33-PTV3` 6 个。
 - **本目录尚未从回执中提取逐方法 mIoU 回填**，不给结论数字。
