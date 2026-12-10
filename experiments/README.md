@@ -34,6 +34,7 @@ experiments/<area>/<experiment>/
 | `alignment/correspondence_and_occlusion/` | B12–B14 | 钩子（完整） | 守卫 3（纯函数）+ 4（类：常量/26 方法结构/前向/报错行为） |
 | `point/geometry_and_propagation/` | B6–B7 | 自足 | 守卫 4（规格表/辅助函数/6 模块结构/3 模块前向） |
 | `image/upsampling_and_visual_quality/` | B1–B5 | 自足 | 守卫 5（规格表/7 模块结构/谱权重与 4 模块前向/5 维位置场前向） |
+| `fusion/structure_and_interaction/` | B9–B10 | 钩子（部分） | 守卫 5（两损失数值/层校验/辅助函数/位置匹配融合安装）；其余见 `DISPATCHER_MAP.md` |
 
 ## 迁移债（登记在案，不静默丢失）
 
@@ -46,6 +47,7 @@ experiments/<area>/<experiment>/
 | D5 | `SEARAFTOutlierRejector`（B14 双 Laplace 拒止）仍在 `pointcloud_lab/fusion_correspondence.py` | 随 B14 完整迁移时并入 `alignment/` |
 | D6 | B23 多视角聚合（`VIEWS`）借道 `CorrespondenceAssignment` | 随 B23 组迁入 `decoder/` |
 | D7 | `POINT_BACKBONE_SPECS` 与 `LitePTBlock` 借道 `point/geometry_and_propagation/` | 随架构/骨干对比组（B8）迁入 `architecture/` |
+| D8 | `install_multimodal`（440 行）横跨 B9–B22 共 8 条研究线、51 个方法；`b10_factorized` 等分支仍在调度器内 | 按 `fusion/structure_and_interaction/DISPATCHER_MAP.md` 逐分支迁出（阶段五主工作量） |
 
 ## 迁移顺序（按直接对照密度）
 
