@@ -6,8 +6,8 @@ import torch
 
 from pointcloud_lab import phase4_sampling as live
 
-PATH = Path(__file__).resolve().parents[1] / "experiments/alignment/correspondence_and_occlusion/pure.py"
-SPEC = importlib.util.spec_from_file_location("correspondence_pure", PATH)
+PATH = Path(__file__).resolve().parents[1] / "experiments/alignment/projection_correspondence/correspondence_checks.py"
+SPEC = importlib.util.spec_from_file_location("correspondence_checks", PATH)
 pure = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(pure)
 

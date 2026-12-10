@@ -39,7 +39,7 @@ experiments/<area>/<experiment>/
 | `residual_head_gradient_isolation/` | `REDESIGN-F2-RESIDUAL`（12 月分支迁移） | **独立实验** | 两臂实跑 + 3 项验收测试（isolated 融合路径梯度精确为 0，joint 为 35.89） |
 | `analysis/instance_size/` | `EXP-B-INSTANCE-SIZE`（B24 分层） | 自足工具 | 冒烟 `OK` + 守卫 3 |
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | **独立实验**（第二轮升级） | 自带 config + train/evaluate；守卫 5 + 入口验收 3（三臂 loss 互不相同） |
-| `alignment/correspondence_and_occlusion/` | B12–B14 | **独立实验**（第二轮升级） | 自带 config + train/evaluate + 原语副本；守卫 3+4 + 入口验收 3（三臂 loss 互不相同） |
+| `alignment/projection_correspondence/` | B12–B14 | **部分独立**（第二轮改名：B12 搜索已独立；B13 遮挡/B14 拒止需逐点深度，mock 不构造） | 自带 config + train/evaluate + 原语副本；守卫 3+4 + 入口验收 3（三臂 loss 互不相同） |
 | `point/geometry_and_propagation/` | B6–B7 | **独立实验**（第二轮升级，纯点+传播） | 自带 config + `install.py` + train/evaluate；守卫 4 + 入口验收（none vs 传播 3 步后分化） |
 | `image/upsampling_and_visual_quality/` | B1/B8 | **部分独立**（第二轮：B8 上采样已独立；其它模块未接线） | config + install + train/evaluate；入口验收 3 项（七臂 loss 互不相同） |
 | `fusion/structure_and_interaction/` | B9–B10 | 钩子（部分） | 守卫 5（两损失数值/层校验/辅助函数/位置匹配融合安装）；其余见 `DISPATCHER_MAP.md` |
@@ -56,7 +56,7 @@ experiments/<area>/<experiment>/
 
 | 债 | 内容 | 状态 / 解除条件 |
 |---|---|---|
-| ~~D1~~ | `CorrespondenceAssignment`（~260 行）仍在 `pointcloud_lab/phase4_sampling.py` | ✅ **已解除（2026-12-10）**：逐字迁入 `alignment/correspondence_and_occlusion/assignment.py`，守卫覆盖常量、26 个方法参数结构、4 个方法前向输出 |
+| ~~D1~~ | `CorrespondenceAssignment`（~260 行）仍在 `pointcloud_lab/phase4_sampling.py` | ✅ **已解除（2026-12-10）**：逐字迁入 `alignment/projection_correspondence/assignment.py`，守卫覆盖常量、26 个方法参数结构、4 个方法前向输出 |
 | ~~D2~~ | 4 个原语 `get_anchors` / `splat_depth_buffer` / `MultiViewAggregator` / `point_validity` 散在业务模块 | ✅ **已解除（2026-12-10）**：抽到 `pointcloud_lab/primitives.py`，原位置改为 re-export（身份一致，非副本）；实验直接导入该模块 |
 | D3 | 训练/评测入口仍是 `pointcloud_lab.train` / `evaluate` | 阶段五执行层简化后确定最终形态 |
 | D4 | 各实验 README 的"已有结果"尚未从回执回填 | 阶段六回执回填 |

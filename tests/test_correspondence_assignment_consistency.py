@@ -1,11 +1,11 @@
 """迁移期一致性守卫：B12–B14 主逻辑复制品 vs 旧实现（迁移完成后本文件移除）。
 
-复制品在 `experiments/alignment/correspondence_and_occlusion/assignment.py`，
+复制品在 `experiments/alignment/projection_correspondence/assignment.py`，
 旧实现在 `pointcloud_lab/phase4_sampling.py`。三层比对：常量表 / 参数结构 / 前向输出。
 """
 import torch
 
-from experiments.alignment.correspondence_and_occlusion import assignment as new
+from experiments.alignment.projection_correspondence import assignment as new
 from pointcloud_lab import phase4_methods
 from pointcloud_lab import phase4_sampling as live
 

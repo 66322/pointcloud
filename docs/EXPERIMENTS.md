@@ -11,7 +11,7 @@
 | B6–B7 | F2 Q1 Q7 | point_branch | `experiments/point/blind_zone_propagation` |
 | B8 | F1 F2 Q7 | phase4_multimodal | `experiments/architecture/backbone_and_foundation_models` |
 | B9–B11 | F3 Q Q5 Q6 Q9 | phase4_multimodal | `experiments/fusion/structure_and_interaction` |
-| B12–B14 | A Q4 | phase4_sampling | `experiments/alignment/correspondence_and_occlusion` |
+| B12–B14 | A Q4 | phase4_sampling | `experiments/alignment/projection_correspondence` |
 | B15–B17 | Q Q10 Q5 | phase4_multimodal | `experiments/robustness/quality_and_conflict` |
 | B18–B20 | M Q3 | phase4_multimodal | `experiments/robustness/missing_modality` |
 | B21–B22 | Q8 T | phase4_data | `experiments/propagation/temporal_memory` |

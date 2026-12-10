@@ -22,9 +22,11 @@ from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
 try:  # 作为包导入时（python -m ...）
-    from .pure import adaptive_depth_surface, finite_bilinear_support, view_consensus
+    from .correspondence_checks import (adaptive_depth_surface, finite_bilinear_support,
+                                    view_consensus)
 except ImportError:  # 作为脚本导入时（python experiments/.../train.py）
-    from pure import adaptive_depth_surface, finite_bilinear_support, view_consensus
+    from correspondence_checks import (adaptive_depth_surface, finite_bilinear_support,
+                                       view_consensus)
 try:  # 实验自带的原语副本（不再依赖 pointcloud_lab）
     from .primitives import (MultiViewAggregator, SEARAFTOutlierRejector, get_anchors,
                              splat_depth_buffer)

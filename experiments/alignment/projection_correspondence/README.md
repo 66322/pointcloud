@@ -51,12 +51,12 @@
 ```bash
 # 本机链路验证（CPU、无数据）：三个臂各 1–2 步
 for arm in b12_center b12_anchors_iso b12_coarse_to_fine; do
-  python experiments/alignment/correspondence_and_occlusion/train.py     --config experiments/alignment/correspondence_and_occlusion/configs/b12_search_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b12_$arm
+  python experiments/alignment/projection_correspondence/train.py     --config experiments/alignment/projection_correspondence/configs/b12_search_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b12_$arm
 done
-python experiments/alignment/correspondence_and_occlusion/evaluate.py   --checkpoint runs/_b12_b12_anchors_iso/checkpoint.pth --backend mock --out runs/_b12_eval
+python experiments/alignment/projection_correspondence/evaluate.py   --checkpoint runs/_b12_b12_anchors_iso/checkpoint.pth --backend mock --out runs/_b12_eval
 
 # 服务器真实训练
-python experiments/alignment/correspondence_and_occlusion/train.py   --config experiments/alignment/correspondence_and_occlusion/configs/b12_search_2ep.json   --paths configs/paths.local.json --backend upstream --arm b12_anchors_iso --out runs/b12_iso
+python experiments/alignment/projection_correspondence/train.py   --config experiments/alignment/projection_correspondence/configs/b12_search_2ep.json   --paths configs/paths.local.json --backend upstream --arm b12_anchors_iso --out runs/b12_iso
 ```
 
 本机实测（mock，2 步）：`b12_center` 2.880436 / `b12_anchors_iso` 2.776428 /

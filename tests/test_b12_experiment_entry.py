@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXP = ROOT / "experiments/alignment/correspondence_and_occlusion"
+EXP = ROOT / "experiments/alignment/projection_correspondence"
 CONFIG = EXP / "configs/b12_search_2ep.json"
 ARMS = ("b12_center", "b12_anchors_iso", "b12_coarse_to_fine")
 

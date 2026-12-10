@@ -1,7 +1,7 @@
 """B12 点-图对应搜索 训练入口。
 
-    python experiments/alignment/correspondence_and_occlusion/train.py \
-        --config experiments/alignment/correspondence_and_occlusion/configs/b12_search_2ep.json \
+    python experiments/alignment/projection_correspondence/train.py \
+        --config experiments/alignment/projection_correspondence/configs/b12_search_2ep.json \
         --backend mock --steps 2 --out runs/_b12_smoke
 """
 import argparse
