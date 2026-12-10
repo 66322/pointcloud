@@ -1,0 +1,47 @@
+# STATUS — 重构进度与当前状态
+
+更新: 2026-12-10 · 覆盖式重写，不要追加
+
+## 重构进度（八阶段）
+
+| 阶段 | 状态 | 说明 |
+|---|---|---|
+| 一 现状冻结与盘点 | ✅ | 791 文件（排除缓存）；`pointcloud_lab` 91 模块 / 22,610 行；docs 89、configs 43、records 493、tests 51；无 CLAUDE.md/GEMINI.md/.cursorrules |
+| 二 规则、命名与目标结构 | 🔄 进行中 | AGENTS.md 已按计划 §13.3 重写；本文件建立；旧 `STATE.md` 停用 |
+| 三 论文复现迁移 | ⬜ | 目标 `reproduction/{ditr,ptv3}/` |
+| 四 科研实验独立化 | ⬜ | 目标 `experiments/<area>/<experiment>/` |
+| 五 执行层简化 | ⬜ | 审查 `campaign/phase4_campaign/maintenance/receipt_index` 等；保留简单批量执行 |
+| 六 历史资产与文档整理 | ⬜ | 新旧名称映射、实验总表、复现总表、研究规划 |
+| 七 清理与端到端验证 | ⬜ | 按实际调用关系删无用代码；代表性数值验证 |
+| 八 本地验收与部署准备 | ⬜ | 交用户审核后再决定上传 |
+
+## 现在能跑（均为本机实测）
+
+- **python**：`C:\Users\zhaizexin\AppData\Local\Programs\Python\Python311\python`（3.11.9，torch 2.15.0+cpu，pytest）；bundled python 另装有 PyYAML 6.0.4
+- **测试基线（必须带线程上限，否则 spawn worker 会 OpenBLAS OOM 假失败）**：
+  `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q`
+  → **270 passed, 14 skipped, 0 failed, 226 subtests, 378.42s**
+- **任务清单对账**：`python scripts/check_manifest.py` → `declared=33 present=0 completed=0 missing=33 unverified_cmd=2`（本机无 `runs/`）
+- **批量执行**：`python scripts/run_all.py` → 未核实 `cmd` 一律 `SKIP`，`exit=0`
+- **golden 快照**：`tests/golden/*.txt` 7 个 plan（重构前后等价性基准）
+- **服务器**：未验证。唯一入口 `python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> --plan configs/training/<plan>.json`
+
+## 什么坏了 / 待处理
+
+1. `EXPERIMENTS.yaml` 两条 `cmd` 仍是 TODO —— 只能由用户填"本地跑通过一次"的命令。
+2. 本机 PowerShell 被策略拦截（rc=126），已改走 Git Bash（profile 层面），不影响项目代码。
+3. `opencv` 原未在任何 requirements 声明（4 处数据管道惰性调用），已补声明；**服务器是否有 cv2 未核实**。
+4. `events` 中 5 处旧链接仍指向已归档手册（位于历史日志），按"历史不改写"保留。
+5. 计划 §11 点名的 `review_handoff.py` / `review_chain.py` / `continuous_campaign.py` / `research_window.py` / `resource_audit.py` / `dispatch_priority.py` / `core_pool.py` **不在本克隆**（在 codex 分支），本树只需审查 `maintenance.py`、`maintenance_defer.py`、`receipt_index.py`、`phase4_campaign.py`、`campaign.py`。
+
+## 下一步 3 件事
+
+1. 建立语义化命名映射（历史 `EXP-*/STAGE*/B*` → 科研语义名），写入文档供迁移使用。
+2. 迁移论文复现：`reproduction/ditr/`、`reproduction/ptv3/`。
+3. 按科研问题拆 `experiments/` 第一批（建议先点云分支与跨模态对应，二者最多直接对照）。
+
+## 本次重构的硬约束
+
+- 只在本克隆写；codex / Claude 工作区只读。
+- 本地分阶段 commit，**不 push、不合 main、不动服务器活动队列与权重**。
+- 历史 `run_id`、回执、权重路径、冻结代码不改；已确认协议不静默变更。

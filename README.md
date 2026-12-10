@@ -6,7 +6,7 @@
 |---|---|
 | AI / 开发者协作规范（接手前必读） | [AGENTS.md](AGENTS.md) · [实验记录模板](docs/RECORD_TEMPLATE.md) |
 | 查做过什么实验、结果、分析与下一步 | [按研究方向整理的实验总表](docs/EXPERIMENT_MASTER.md) · [批次报告目录](records/experiments/README.md) |
-| 接手项目，查最新状态 | [当前状态](STATE.md) · [实验清单](EXPERIMENTS.yaml) · [连续窗口报告](records/experiments/continuous_r01_window/README.md) |
+| 接手项目，查最新状态 | [当前状态](docs/STATUS.md) · [实验清单](EXPERIMENTS.yaml) · [连续窗口报告](records/experiments/continuous_r01_window/README.md) |
 | 看本轮问题、对照和证据 | [基于 DITR 的实验计划](docs/research/20261126_proposal_experiments.md) · [论文与代码的数据流](docs/BASELINE_AND_DATAFLOW.md) · [异构传感器调研](docs/research/sensor_heterogeneity_202611/README.md) · [Phase 5 实验协议](docs/research/sensor_heterogeneity_202611/PHASE5.md) · [2025–2026 自主基线专项](docs/research/autonomous_baseline_202612/README.md) |
 | 运行或预览 | [双卡运行手册](docs/PROPOSAL_RUNBOOK.md) · [正常六路默认配置](configs/training/proposal_20261126.json) |
 | 独立分析训练及评测吞吐 | [DITR 性能诊断执行手册](docs/DITR_PERFORMANCE_RUNBOOK.md) |
