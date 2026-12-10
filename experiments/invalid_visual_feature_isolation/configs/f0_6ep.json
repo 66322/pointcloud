@@ -1,0 +1,20 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "f0_invalid_visual_isolation_6ep",
+  "question": "图像特征只在有效观测点上注入，是否优于掩码池化+投影后掩码（valid_both）？",
+  "treatment": "valid_isolated",
+  "control": "valid_both",
+  "epochs": 6,
+  "batch_size": 6,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "block_lr_ratio": 0.1,
+  "workers": 2,
+  "cameras": 6,
+  "camera_dropout": 0.0,
+  "train_split": "train",
+  "val_split": "val",
+  "mock_channels": 16,
+  "mock_steps_per_epoch": 8,
+  "protocol_source": "12 月 redesign 协议：REDESIGN-F0-ISOLATED 为 6 轮、Batch 6、pairs={valid_isolated: valid_both}；epochs/batch/seed 属于本实验，不是全局限制"
+}

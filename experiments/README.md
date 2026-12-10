@@ -9,8 +9,8 @@
 
 | 形态 | 目录里放什么 | 判据 | 现状 |
 |---|---|---|---|
-| **自足型** | 全部代码，只依赖 numpy / scipy / torch 等通用库，**不导入 `pointcloud_lab`** | 有可执行冒烟，无数据无 GPU 也能跑 | `analysis/instance_size/` |
-| **钩子型** | **只放机制实现 + 安装函数**；模型构建、数据管道、训练/评测循环走共享底盘 | 有迁移守卫，本地逐方法比对与旧实现一致 | `decoder/visual_pooling/` |
+| **独立实验**（目标形态） | 自己的模型代码 + 训练配置 + 训练入口 + 评测入口 + README，**不经过 pointcloud_lab 的注册表/套件** | `pytest tests/test_f0_experiment_entry.py`：入口调用自己的模型、配置被真实读取、改机制会改变自身 loss | `invalid_visual_feature_isolation/`（F0） |
+| **迁移副本**（过渡形态） | 机制代码 + README + 迁移守卫，入口仍是 pointcloud_lab | 守卫证明与旧实现等价 | 其余 13 个目录，待按 F0 形态改造 |
 
 为什么钩子型不复制训练入口：实测共享底盘被引用次数为 `common` 81 次、`training_models` 23、
 `phase4_methods` 22 次，复制它等于把 750 行训练循环抄十几遍，违背"最小完整实现"。
@@ -31,7 +31,8 @@ experiments/<area>/<experiment>/
 
 | 目录 | 历史编号 | 形态 | 本地可验证 |
 |---|---|---|---|
-| `analysis/instance_size/` | `EXP-B-INSTANCE-SIZE`（B24 分层） | 自足 | 冒烟 `OK` + 守卫 3 passed |
+| `invalid_visual_feature_isolation/` | `REDESIGN-F0-ISOLATED` | **独立实验（样板）** | 训练/评测入口实跑 + 4 项验收测试 |
+| `analysis/instance_size/` | `EXP-B-INSTANCE-SIZE`（B24 分层） | 自足工具 | 冒烟 `OK` + 守卫 3 |
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | 钩子 | 守卫 5 passed（含 8 个方法的安装等价） |
 | `alignment/correspondence_and_occlusion/` | B12–B14 | 钩子（完整） | 守卫 3（纯函数）+ 4（类：常量/26 方法结构/前向/报错行为） |
 | `point/geometry_and_propagation/` | B6–B7 | 自足 | 守卫 4（规格表/辅助函数/6 模块结构/3 模块前向） |
