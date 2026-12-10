@@ -35,6 +35,7 @@ experiments/<area>/<experiment>/
 | `point/geometry_and_propagation/` | B6–B7 | 自足 | 守卫 4（规格表/辅助函数/6 模块结构/3 模块前向） |
 | `image/upsampling_and_visual_quality/` | B1–B5 | 自足 | 守卫 5（规格表/7 模块结构/谱权重与 4 模块前向/5 维位置场前向） |
 | `fusion/structure_and_interaction/` | B9–B10 | 钩子（部分） | 守卫 5（两损失数值/层校验/辅助函数/位置匹配融合安装）；其余见 `DISPATCHER_MAP.md` |
+| `robustness/quality_conflict_and_missing/` | B15–B20 | 自足 | 守卫 6（6 模块结构/静态证据/Dirichlet/漂移与 SLKD/缺失损失与缺失解码/动态证据与校准） |
 
 ## 迁移债（登记在案，不静默丢失）
 
