@@ -36,9 +36,9 @@
 
 ## 下一步 3 件事
 
-1. 建立语义化命名映射（历史 `EXP-*/STAGE*/B*` → 科研语义名），写入文档供迁移使用。
-2. 迁移论文复现：`reproduction/ditr/`、`reproduction/ptv3/`。
-3. 按科研问题拆 `experiments/` 第一批（建议先点云分支与跨模态对应，二者最多直接对照）。
+1. **阶段四**：迁第一批实验目录（建议先点云几何 B6–B7 或跨模态对应 B12–B14，二者直接对照最多），产出 `experiments/<area>/<experiment>/` + 中文 README。
+2. **交叉核对**：registry 登记 249 项中仅 3 项标"训练与评测完成"，需与 `records/server_uploads` 实际回执核对，避免把"配置完成"误当"实验完成"。
+3. **阶段五准备**：对 `campaign` / `phase4_campaign` / `maintenance` / `receipt_index` 按真实调用关系列出"保留 / 简化 / 归档 / 删除"，不按行数判断。
 
 ## 本次重构的硬约束
 
