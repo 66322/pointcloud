@@ -1,31 +1,33 @@
 # EXPERIMENTS — 科研实验索引
 
-> 2026-12-10 由 `pointcloud_lab/experiment_registry.py` 的 `EXPERIMENT_REGISTRY` 直接导出，共 249 项。
-> 旧 ID 一律保留以追溯历史；语义化新名称按**研究线**逐组迁移（见第一节），单个方法最终名称以实际实现为准，不凭旧名猜测。
+> 第二节的 249 项由 `pointcloud_lab/experiment_registry.py` 的 `EXPERIMENT_REGISTRY` 导出（2026-12-10），
+> 作为**历史 ID 追溯**保留；第一节已更新为**当前实际目录**（2026-12-11），单个方法的最终名称以实际实现为准。
+> 历史 `run_id`/`job_id`/权重路径/归档回执不改名。
 
-## 一、研究线与目标目录（迁移草案）
+## 一、研究线 → 现在的实际位置（2026-12-11 更新为现状，不再是草案）
 
-| B 组 | 研究问题码 | 实现模块 | 目标目录草案 |
+| B 组 / 研究线 | 实现模块 | 现在的位置 | 状态 |
 |---|---|---|---|
-| B1–B5 | F1 Q Q2 Q5 Q9 | image_branch | `experiments/image/feature_upsampling` |
-| B6–B7 | F2 Q1 Q7 | point_branch | `experiments/point/blind_zone_propagation` |
-| B8 | F1 F2 Q7 | phase4_multimodal | `experiments/architecture/backbone_and_foundation_models` |
-| B9–B11 | F3 Q Q5 Q6 Q9 | phase4_multimodal | `experiments/fusion/fusion_regularization` |
-| B12–B14 | A Q4 | phase4_sampling | `experiments/alignment/projection_correspondence` |
-| B15–B17 | Q Q10 Q5 | phase4_multimodal | `experiments/robustness/quality_and_conflict` |
-| B18–B20 | M Q3 | phase4_multimodal | `experiments/robustness/missing_modality` |
-| B21–B22 | Q8 T | phase4_data | `experiments/propagation/temporal_memory` |
-| B23–B25 | F3 M Q2 Q3 Q6 Q9 | extensions_b23_b25 phase4_sampling validity | `experiments/decoder/loss_objectives` |
-| B27 |  |  | `experiments/propagation/regional_propagation` |
-| B30–B31 |  |  | `experiments/propagation/reliability_and_rejection` |
-| B32–B36 |  |  | `experiments/training/lidar_only_deployment` |
-| B37 |  |  | `experiments/propagation/cross_domain_transfer` |
+| B1–B8 图像分支 | `image_branch.py` | `experiments/image/feature_upsampling/` | B8 上采样七臂**已独立**；去噪/频域/低秩/谱衰减/位置伪影/官方 AnyUp **未接线** |
+| B6–B7 点云几何与传播 | `point_branch.py` | `experiments/point/blind_zone_propagation/` + `experiments/point/local_geometry_encoding/` | B6 传播**已独立**；B7 几何编码为**机制库（未接线）** |
+| B9–B11 融合结构与正则 | `fusion_correspondence.py`、`phase4_multimodal.py` | `experiments/fusion/fusion_regularization/` + `experiments/fusion/regional_visual_fusion/` | B9 路径一致性与区域融合**已独立**；MSCR 协同损失、注入位置 hook **未接线** |
+| B12–B14 跨模态对应 | `phase4_sampling.py` | `experiments/alignment/projection_correspondence/` | B12 搜索七臂**已独立**；B13 遮挡需逐点深度、B14 拒止 **未接线** |
+| B15–B17 质量与冲突 | `phase4_multimodal.py` | `experiments/robustness/evidence_under_quality_conflict/` | **机制库（未接线）**，README 逐项列需要的对照条件 |
+| B18–B20 缺失模态 | `phase4_multimodal.py` | `experiments/robustness/missing_modality_decoding/` | B19 缺失解码**已独立**；B18 MoFe 损失、B20 校准 **未接线** |
+| B21–B22 时序记忆 | `phase4_data.py` | `experiments/propagation/temporal_memory/` | **已独立**（四臂） |
+| B23–B25 解码与目标 | `extensions_b23_b25.py`、`validity.py` | `experiments/decoder/loss_objectives/` + `experiments/decoder/visual_pooling/` | B24 八种损失**已独立**；B33 有效池化**已独立** |
+| B27/B30/B31/B37 可见→盲区 | `propagation.py` | `experiments/propagation/visible_to_blind/` | **已独立**（五臂） |
+| B32–B36 单模态与部署 | `unimodal.py` | `experiments/training/lidar_only_deployment/` | B9 纯点部署**已独立**；B32 层路由/阶段头/自蒸馏、B34 边界对比 **未接线** |
+| B35 图像修复 | `visual_restoration.py` | `experiments/robustness/visual_restoration/` | **已独立**（四臂） |
+| 12 月分支机制 | `redesign.py`、`local_slots.py`、`subpatch.py`、`vino_fusion.py`、`region_correspondence.py` | `invalid_visual_feature_isolation`、`appearance_consistency_under_blur`、`visual_vote_aggregation`、`local_structure_residual`、`residual_head_gradient_isolation`、`decoder/semantic_slots`、`decoder/subpatch_decoding`、`fusion/vino_online_residual`、`fusion/regional_visual_fusion` | 9 个**已独立** |
 
 研究问题码：F1 图像 / F2 点云 / F3 融合 / A 跨模态对应 / Q 质量与互补（Q1–Q10）/ M 缺失 / T 时序。
 
-> 注：`B_RESEARCH` 与 `B_IMPLEMENTATION` 只登记到 B25，因此 B27/B30–B37 的"研究问题码/实现模块"两列为空，**迁移时必须按真实代码补**，不要按旧编号猜。已知落点：`propagation.py` 承载 b27/b30/b31/b37，`unimodal.py` 与 `validity.py` 承载 b32–b35，`training_models.py` 承载 b8 交叉骨干。
-
-> **核实结论（2026-12-10）**：全库检索 `b11_` / `b26_` / `b29_` 前缀**零命中** —— 这三个编号只有设计（研究问题码），**没有实现**，属"仅设计"而非"实现后弃用"。`b28_` 有 2 处命中但都是**配置文件**（`configs/training/phase5_b28_suite.json`、`phase5_b28_features.json`），registry 无 B28 条目、无 `b28_*` 方法；其配置内容是空间特征缓存参数（`cell_size 0.4 / max_age 1.0 / max_cells 100000`），与已迁移的 `CausalSpatialCache`（B21 时序组）同口径，**B28 很可能复用该缓存而非独立实现**。`b36_` 同样零命中：B36 是**组合行**（`causal_history`→B21、`motion_reference`→B22、`feature_cache`→B28），无独立实现。`b35_*` 的实现位于 `pointcloud_lab/visual_restoration.py`（已迁入 `experiments/robustness/visual_restoration/`）。
+> 注：`B_RESEARCH` 与 `B_IMPLEMENTATION` 只登记到 B25，B27/B30–B37 的研究问题码两列为空，**已按真实代码补位置**而非按旧编号猜。
+>
+> **编号核实**：`b11_` / `b26_` / `b29_` 前缀**零命中** —— 只有设计、没有实现。`b28_` 仅配置文件（空间特征缓存参数，与 `CausalSpatialCache` 同口径，**复用而非独立实现**）。`b36_` 零命中，是**组合行**（causal_history→B21、motion_reference→B22、feature_cache→B28）。
+>
+> **未接线 ≠ 未实现**：上表标"机制库/未接线"的目录都有真实代码与 README，但没有配置化训练入口，因此**不构成已验证结论**。
 
 ## 二、实验总表（249 项）
 

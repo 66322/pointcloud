@@ -49,6 +49,20 @@
 - 本地分阶段 commit，**不 push、不合 main、不动服务器活动队列与权重**。
 - 历史 `run_id`、回执、权重路径、冻结代码不改；已确认协议不静默变更。
 
+- **"T1 适应 / 区域融合 / 自主网络"核对结论（第二轮，2026-12-11）**：
+  - **T1 适应**（`REDESIGN-T1-ADAPTATION`，方法 `p_imgdepth` / `p_reject`）：**HEAD 已实现**。
+    `pointcloud_lab/proposal_model.py` 已含 `IMAGE_DEPTH`、`QUALITY_GATES`、`image_statistics`
+    与 `p_reject` 分支；`training_protocol.py` 也已有对应协议校验。**无需迁移**。
+  - **区域融合**（`CORE-REGION-FUSION`）：**已迁成独立实验** `experiments/fusion/regional_visual_fusion/`
+    （四臂等容量：point / semantic / mean / affinity）。
+  - **自主网络**：HEAD 已有 `pointcloud_lab/autonomous.py`（369 行）与 13 个 `AUTONOMOUS_*` 方法注册；
+    分支额外加了 `camera_layout.py`（179 行投影/有限性检查）与 `autonomous.py` 的 `missing_visual_loss`
+    （PMM：在学生 RGB 缺失的点上预测 detach 的完整输入 DINO 目标）。**均未迁**：它们绑定
+    `phase4_methods` 的全局方法注册表（正是要淘汰的机制），且需要真实相机数据与服务器环境才能验证。
+  - **R03/R04 研究方法**（independent gate、factored gate、observation state、range context、
+    RGB detail、token template、metric offset、covariance offset、calibration 扩展；对应
+    `configs/training/r03_*.json` / `r04_*.json`）：**未迁**。同样只经 proposal 方法框架执行、
+    需服务器数据；若要保留应重建为独立实验，而不是把全局方法表搬回来。
 - **两个分支的独有内容核对（第二轮，2026-12-11）**：逐项判定"迁 / 不迁 / 已等价"。已迁：F0、M1、D1、P1、F2
   （implementation 分支 `redesign.py`）、语义槽与 SPCD（mechanisms 分支 `local_slots.py`/`subpatch.py`）、
   VINO 在线残差（implementation 分支 `vino_fusion.py`）。**不迁但已记录常量与原因**：
