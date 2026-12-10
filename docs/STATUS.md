@@ -49,6 +49,20 @@
 - 本地分阶段 commit，**不 push、不合 main、不动服务器活动队列与权重**。
 - 历史 `run_id`、回执、权重路径、冻结代码不改；已确认协议不静默变更。
 
+- **两个分支的独有内容核对（第二轮，2026-12-11）**：逐项判定"迁 / 不迁 / 已等价"。已迁：F0、M1、D1、P1、F2
+  （implementation 分支 `redesign.py`）、语义槽与 SPCD（mechanisms 分支 `local_slots.py`/`subpatch.py`）、
+  VINO 在线残差（implementation 分支 `vino_fusion.py`）。**不迁但已记录常量与原因**：
+  - `anchorup.py`（官方 AnchorUp）：需固定作者仓库 commit + 权重 sha256 + 隔离 `src` 包，本机无法验证；
+    常量已写入 `experiments/image/feature_upsampling/README.md`，并注明本地 `anyup_linear` 只是近似实现
+  - `official_ptv3.py` / `official_ptv3_identity.py`（官方 PTv3 复现运行器与单 TTA 再评测）：需固定 Pointcept
+    源码、GPU 与权重；其**强制校验常量**（batch 12 / epoch 50 / seed 28024989 / 10 TTA / 6019 帧 /
+    46,159,312 参数 / 28,130 训练帧）与两个权重的完整 sha256 已补进 `reproduction/ptv3/README.md`
+  - `evaluate.py` 的 `--scene-confusions` / `--checkpoint-epoch` / `--visual-placebo`（逐场景混淆导出、
+    中间快照评测、视觉安慰剂条件）：与分支独有的方法注册表耦合，且需要真实数据才能验证，未合并
+  - `autonomous.py` 增量、`camera_layout.py`、`visual_risk_registry.py`、`scene_metrics.py`：属自主/风控线，
+    与当前主线实验无直接依赖，未合并
+  - 管理框架类（`workspace_audit.py`、`core_catalog.py`、`dispatch_priority.py`、`continuous_campaign.py`、
+    review/qualification 系列）：**按审查意见明确不合并**
 - **分支执行改造核对（第二轮，2026-12-10）**：`9c08646`（"Run experiments directly and separate scientific
   controls from dependencies"）中仍有意义的部分逐项核对结果：
   - 资格验收（`qualification.py`、`--qualification-frame`、`scripts/qualify_december_recovery.py`）：**HEAD 已无**

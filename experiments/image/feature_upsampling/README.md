@@ -90,6 +90,24 @@ python experiments/image/feature_upsampling/train.py   --config experiments/imag
   `LowRankWeight`、`SpectralWeightAttenuation`、`PositionalArtifactField`、AnyUp 官方权重加载等）
   **尚未独立接线**，不属本实验的直接对照，未在本实验运行。
 
+## 官方 AnyUp 路径（未迁入，需服务器资源）
+
+分支 `origin/codex/redesign-202612-mechanisms` 上有 `pointcloud_lab/anchorup.py`：
+它把**作者官方 AnchorUp** 接进 DITR 的 2× token 几何，并强制校验
+
+| 项 | 值 |
+|---|---|
+| 作者源码 commit | `8e899109dab1d6f09577b9c81923a34eac4633f2`（要求 checkout 干净且 sha 一致） |
+| 权重 SHA-256 | `5f0deb4d14bab3088bde642c8649eb2a36b92e6d0d346d2ee4f5d1375441805c` |
+| 权重内部配置 | `dim=128, heads_attn=4, heads_rope=4, kernel_size=9, use_encoder=True, img_layers=2, rope_base=100., base_mode="bilinear"` |
+| checkpoint 格式 | `checkpoint_format_version == 2` |
+
+**没有迁入本实验**：它需要固定版本的作者仓库、官方权重与 GPU，本机无法验证；而且它会
+`sys.path` 注入作者的 `src` 包（拒绝与其他 `src` 共存），属于服务器侧的隔离环境要求。
+
+因此本实验的 `anyup_linear` 是**本地近似实现**，不能声称与官方 AnchorUp 等价。
+要做官方对照，必须在服务器上用上述 pinned 资源跑 `b1_anyup_official` 这一路。
+
 ## 已有结果
 
 

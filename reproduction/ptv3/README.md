@@ -37,9 +37,32 @@ PointTransformerV3 官方 nuScenes 单帧语义分割（纯点 XYZI、16 类 mIo
 | **自训最佳权重 + 官方十 TTA 终评** | **80.62%** mIoU / 86.63% mAcc / 94.73% OA | `records/server_uploads/continuous_r01_window/20261206_073559_253797_UTC/jobs/PTV3-OFFICIAL-NUSCENES__scratch.json`（6019 帧，tta=10，completed，2026-12-05 10:02 UTC） |
 
 **结论：自训终评 80.62% ≥ 作者权重复评 80.31% ≥ 作者公布 80.3%**（同数据、同十 TTA 协议，可直接比较；+0.32 pp）。
-逐类 IoU 见回执 `summary.json.per_class`；权重 SHA-256 `48a47d12…`，上游 commit `f3dc35db`。
+逐类 IoU 见回执 `summary.json.per_class`。
+
+### 溯源与硬校验常量（2026-12-11 补齐）
+
+上面两个权重复评都由**官方复现运行器**执行，该运行器的代码和它强制的校验常量如下
+（运行器只在 `origin/codex/redesign-202612-mechanisms` 分支上：
+`pointcloud_lab/official_ptv3.py` 与 `pointcloud_lab/official_ptv3_identity.py`；
+**未迁入当前分支**，因为它需要固定 Pointcept 源码、GPU 与权重，本机无法验证）：
+
+| 项 | 值 |
+|---|---|
+| 上游基线 commit | `72a799353c568c29a3365c02a15129ebe7fe637a`（Pointcept v1.5.1） |
+| 官方配置 SHA-256 | `e76714dbd93b7eed2e436df0cc2041072d17b1225ef0fd9897283d47edb68804` |
+| 作者权重 SHA-256 | `e2774d2fa1dd33e640a514afe0bd1e5af94eb08be19d08d1f9402f20dfd6db94` |
+| 自训权重 SHA-256 | `48a47d123a78c488f9e3767113b078e3bd7b8845e2cd4d9d9d36f3a7254e7400` |
+| 运行器强制的训练配置 | batch **12**、epoch **50**、seed **28024989**、`data.test.split == "val"`、**10** 组 TTA |
+| 运行器强制的规模校验 | 模型参数 **46,159,312**；训练输入 **28,130** 帧；验证 **6019** 帧 |
+| 指标解析口径 | 必须恰好一组 `Val result: mIoU/mAcc/allAcc` + 16 行 `Class_i` 逐类结果，否则报错 |
+
+这些常量是"结果可追溯"的一部分：改动任一项都不再是同一个复现。
+分支另有一个 `official_ptv3_identity.py`（单张 identity 增强的再评测），
+用于把"训练期普通验证"和"十 TTA 终评"之间的距离量化；它同样未迁入本分支。
 
 **78.17% 是训练期普通验证（单次前向），不能与 80.62% 的十 TTA 终评作同协议差距。**
+若要量化这一差距，应使用分支上的 `official_ptv3_identity.py` 做"单张 identity 增强"再评测，
+而不是直接比较两个不同口径的数字。
 详细记录：[`records/experiments/continuous_r01_window/README.md`](../../records/experiments/continuous_r01_window/README.md)
 
 ## 协议差异（13 维度，逐项登记）
