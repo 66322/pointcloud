@@ -1,0 +1,54 @@
+# experiments/ — 独立科研实验
+
+以**一个科研问题或一组直接对照**为独立单元，不是每次训练/评测一个项目。
+研究线索引与历史编号映射见 [`docs/EXPERIMENTS.md`](../docs/EXPERIMENTS.md)。
+
+## 两类形态
+
+| 形态 | 目录里放什么 | 判据 | 现状 |
+|---|---|---|---|
+| **自足型** | 全部代码，只依赖 numpy / scipy / torch 等通用库，**不导入 `pointcloud_lab`** | 有可执行冒烟，无数据无 GPU 也能跑 | `analysis/instance_size/` |
+| **钩子型** | **只放机制实现 + 安装函数**；模型构建、数据管道、训练/评测循环走共享底盘 | 有迁移守卫，本地逐方法比对与旧实现一致 | `decoder/visual_pooling/` |
+
+为什么钩子型不复制训练入口：实测共享底盘被引用次数为 `common` 81 次、`training_models` 23、
+`phase4_methods` 22 次，复制它等于把 750 行训练循环抄十几遍，违背"最小完整实现"。
+
+## 目录规范
+
+```
+experiments/<area>/<experiment>/
+├── README.md      必填：为什么做 / 研究问题 / 对照与方法 / 实现 / 代码分工 / 如何运行 / 已有结果 / 限制
+├── <机制>.py      本实验特有代码（钩子型放 hook.py / pure.py）
+└── configs/       （按需）实验自己的训练/评测协议
+```
+
+`<area>` 取值：`image` / `point` / `alignment` / `fusion` / `decoder` / `propagation` / `robustness` / `architecture` / `training` / `analysis`。
+**不预建空目录**；没有实际内容就不建。
+
+## 当前索引
+
+| 目录 | 历史编号 | 形态 | 本地可验证 |
+|---|---|---|---|
+| `analysis/instance_size/` | `EXP-B-INSTANCE-SIZE`（B24 分层） | 自足 | 冒烟 `OK` + 守卫 3 passed |
+| `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | 钩子 | 守卫 5 passed（含 8 个方法的安装等价） |
+| `alignment/correspondence_and_occlusion/` | B12–B14 | 钩子（部分） | 守卫 3 passed（纯函数）；类待迁 |
+
+## 迁移债（登记在案，不静默丢失）
+
+| 债 | 内容 | 解除条件 |
+|---|---|---|
+| D1 | `CorrespondenceAssignment`（~260 行）仍在 `pointcloud_lab/phase4_sampling.py` | 共享原语层抽出后迁入 `alignment/` |
+| D2 | 4 个原语仍在共享底盘：`get_anchors`、`splat_depth_buffer`、`MultiViewAggregator`、`point_validity` | 抽到统一原语层，实验可导入 |
+| D3 | 训练/评测入口仍是 `pointcloud_lab.train` / `evaluate` | 阶段五执行层简化后确定最终形态 |
+| D4 | 各实验 README 的"已有结果"尚未从回执回填 | 阶段六回执回填 |
+
+## 迁移顺序（按直接对照密度）
+
+1. `alignment/`（B12–B14）— 进行中
+2. `image/upsampling_and_visual_quality`（B1–B5，`image_branch.py` 567 行）
+3. `point/geometry_and_propagation`（B6–B7，`point_branch.py` 315 行）
+4. `fusion/structure_and_interaction`（B9–B11，`phase4_multimodal.py`）
+5. `robustness/quality_and_conflict`（B15–B17）、`robustness/missing_modality`（B18–B20）
+6. `propagation/`（B21–B22 时序、B27/B30–B31/B37 传播）
+7. `decoder/aggregation_and_objectives`（B23–B25）
+8. `training/unimodal_transfer_and_deployment`（B32–B36）
