@@ -32,6 +32,7 @@ experiments/<area>/<experiment>/
 | `analysis/instance_size/` | `EXP-B-INSTANCE-SIZE`（B24 分层） | 自足 | 冒烟 `OK` + 守卫 3 passed |
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | 钩子 | 守卫 5 passed（含 8 个方法的安装等价） |
 | `alignment/correspondence_and_occlusion/` | B12–B14 | 钩子（完整） | 守卫 3（纯函数）+ 4（类：常量/26 方法结构/前向/报错行为） |
+| `point/geometry_and_propagation/` | B6–B7 | 自足 | 守卫 4（规格表/辅助函数/6 模块结构/3 模块前向） |
 
 ## 迁移债（登记在案，不静默丢失）
 
@@ -43,6 +44,7 @@ experiments/<area>/<experiment>/
 | D4 | 各实验 README 的"已有结果"尚未从回执回填 | 阶段六回执回填 |
 | D5 | `SEARAFTOutlierRejector`（B14 双 Laplace 拒止）仍在 `pointcloud_lab/fusion_correspondence.py` | 随 B14 完整迁移时并入 `alignment/` |
 | D6 | B23 多视角聚合（`VIEWS`）借道 `CorrespondenceAssignment` | 随 B23 组迁入 `decoder/` |
+| D7 | `POINT_BACKBONE_SPECS` 与 `LitePTBlock` 借道 `point/geometry_and_propagation/` | 随架构/骨干对比组（B8）迁入 `architecture/` |
 
 ## 迁移顺序（按直接对照密度）
 
