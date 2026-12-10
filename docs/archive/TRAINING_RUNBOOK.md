@@ -2,7 +2,7 @@
 
 **2026-11-02更新：四组r02已全部完成，结束于北京时间00:50:19。**
 control82.20%、gate82.21%、mean82.47%、camera_dropout82.04%；前两项成功更新9371/9372，后两项各9371。
-[结果依据](../records/experiments/finetune_stage1_20261101_r02/README.md) · [当前交接](HANDOFF.md)。
+[结果依据](../records/experiments/finetune_stage1_20261101_r02/README.md) · [当前交接](../HANDOFF.md)。
 
 原推理r02也已完成：mean82.64%、first82.55%。多路线r01已复用这四组的8个节点并继续运行，不重复启动旧批次。
 本页保留训练协议与历史操作；优化器适配r01失败和修复见原记录，本地测试不代替服务器结果。
@@ -63,7 +63,7 @@ tail -n 10 runs/finetune_stage1_20261101_r02/gate_train_console.log
 每20次训练步打印实际每步耗时、阻塞取数耗时、loss及ETA。首次模型加载、数据进程
 启动和DINO编译需要时间，前几步ETA会偏大，以后续实际日志为准，不预报固定总时长。
 2026-11-01 20:50的140步回执只是历史启动记录。最终四组已完成9376次计划迭代，端到端累计wall/step约control0.467、gate0.470、mean0.480、camera_dropout0.477秒；不是独立GPU算子耗时。
-当前进度应查看multi_route_20261101_r01的恢复日志，见[HANDOFF](HANDOFF.md)。
+当前进度应查看multi_route_20261101_r01的恢复日志，见[HANDOFF](../HANDOFF.md)。
 nohup已接好stdin/stdout/stderr并记录PID，普通网页断开不会依赖终端存活。
 不要因没看到新的终端输出重复启动；新批次必须使用新目录名。
 如某项失败，队列只终止自己创建的其他训练/验证进程，保留checkpoint与错误日志。

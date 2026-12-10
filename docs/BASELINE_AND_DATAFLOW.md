@@ -4,7 +4,7 @@
 > 不重复准备工作，不例行做文件/权重哈希。旧离线映射错误说明见
 > [诊断更正](../records/analyses/diagnostic_mapping_correction_20261101.md)。
 
-日期：2026-11-01（基线来源）；状态补充：2026-11-02。最新结果见[实验总表](EXPERIMENT_MASTER.md)和[HANDOFF](HANDOFF.md)。
+日期：2026-11-01（基线来源）；状态补充：2026-11-02。最新结果见[实验总表](EXPERIMENTS.md)和[HANDOFF](HANDOFF.md)。
 
 ## DITR 论文与本项目的上游实现
 

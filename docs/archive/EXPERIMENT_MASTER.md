@@ -27,7 +27,7 @@ Phase4 163/695完成（23训91评49诊断）、526待、2失败、4阻塞，15:0
 
 ### 更新规则
 
-本主题索引维护当前有效代表结果、限制、具体下一步、证据链接，不再只堆叠日期。每次新回执更新对应主题行和批次README：目的、方法/对照、协议、结果、逐类/专项、分析、限制、下一步。详查[批次报告目录](../records/experiments/README.md)、[执行矩阵](EXPERIMENT_MATRIX.md)、[交接](HANDOFF.md)。保留历史负结果和不同协议，不提前锁定论文主线。
+本主题索引维护当前有效代表结果、限制、具体下一步、证据链接，不再只堆叠日期。每次新回执更新对应主题行和批次README：目的、方法/对照、协议、结果、逐类/专项、分析、限制、下一步。详查[批次报告目录](../records/experiments/README.md)、[执行矩阵](EXPERIMENT_MATRIX.md)、[交接](../HANDOFF.md)。保留历史负结果和不同协议，不提前锁定论文主线。
 
 ---
 
@@ -43,15 +43,15 @@ Phase4 163/695完成（23训91评49诊断）、526待、2失败、4阻塞，15:0
 
 ## 2026-12-03 双卡评测效率专项
 
-固定 Phase 4 已有权重和完整 TTA，从 200 帧单机制筛选、组合与换卡复测晋级到 6019 帧。对照分别登记 Control、Gate、Local Attention 和 P-Asym 的 clean、only_front、none。主要指标为原点预测一致性、混淆及分层、墙钟、frames/s 与 points/s。授权维护只排空已运行的训练与评测，两卡按依赖动态派发。真实 CUDA 和收益待回执。 [专项方案和操作步骤](EVAL_STUDY_RUNBOOK.md)
+固定 Phase 4 已有权重和完整 TTA，从 200 帧单机制筛选、组合与换卡复测晋级到 6019 帧。对照分别登记 Control、Gate、Local Attention 和 P-Asym 的 clean、only_front、none。主要指标为原点预测一致性、混淆及分层、墙钟、frames/s 与 points/s。授权维护只排空已运行的训练与评测，两卡按依赖动态派发。真实 CUDA 和收益待回执。 [专项方案和操作步骤](../EVAL_STUDY_RUNBOOK.md)
 
 ## 2026-12-03 调研整合与风险验收
 
 新增 P201–P248、C27–C42 及五专题八方案均已保留。现有分支独立研究有各自对照资格。以已有研究改进、跨域迁移和任务适配为候选，按同协议的总体、类别、边界、鲁棒性、效率与代价决定方向。0.5、0.8、1.0、1.5 pp 等为阶段参考。组合方案先验证单因素。 [五专题](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md) · [增量映射](research/autonomous_baseline_202612/15_incremental_evidence_20261203.md)
 
-冻结旧视觉路径的 74 项在最新快照均待执行。已回传的独立实现成绩继续引用原回执。保留 Gate/Center clean 回收、有效池化首步、视觉风险代表性核查、独立纯点锚点。Batch Size 专项结果可更新后续批次的批量，固定历史协议按各自预算解释。 [风险与后续补跑条件](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [专项手册](BATCH_STUDY_RUNBOOK.md)
+冻结旧视觉路径的 74 项在最新快照均待执行。已回传的独立实现成绩继续引用原回执。保留 Gate/Center clean 回收、有效池化首步、视觉风险代表性核查、独立纯点锚点。Batch Size 专项结果可更新后续批次的批量，固定历史协议按各自预算解释。 [风险与后续补跑条件](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [专项手册](../BATCH_STUDY_RUNBOOK.md)
 
-B12 Dynamic 的插值反传隔离已通过 CPU 合成回归。后续 `STAGE1-DIAG-05-VISUAL` 比较 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 的同输入冻结/修复配对，默认只做首个真实更新尝试。原 Control 和有效池化仍走 `STAGE1-DIAG-05`。两组真实 CUDA 与 AMP 数值结论待回执。 [方案和判读](PROPOSAL_RUNBOOK.md#视觉候选数值验证)
+B12 Dynamic 的插值反传隔离已通过 CPU 合成回归。后续 `STAGE1-DIAG-05-VISUAL` 比较 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 的同输入冻结/修复配对，默认只做首个真实更新尝试。原 Control 和有效池化仍走 `STAGE1-DIAG-05`。两组真实 CUDA 与 AMP 数值结论待回执。 [方案和判读](../PROPOSAL_RUNBOOK.md#视觉候选数值验证)
 
 ## 2026-12-03 阶段证据与后续选择
 
@@ -59,19 +59,19 @@ B12 Dynamic 的插值反传隔离已通过 CPU 合成回归。后续 `STAGE1-DIA
 
 正式最新来源仍为北京时间 2026-12-02 21:00:54 的冻结回执。已复核 104 项完成和 6 项失败/阻塞原件，正式评测通过 31 组匹配差值。Gate / Center Select 十轮 clean 待回执。十轮缺图收益与正常六路代价、两轮 Center/Bilinear 类别变化、最细级视觉注入、校准和时序的证据边界见原批次分析。 [逐项报告与结构化导出](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-03-逐项证据复核)
 
-先解决有效池化的 CUDA 首步证据并保留独立纯点对照。下一批按矩阵复用同条件产物。Batch Size 专项在第一波自然结束后先测吞吐，再用新 Batch 6 Control 和 2～3 个候选完成同轮数精度比较。方法和训练预算按具体证据调整。 [成熟度与去重](EXPERIMENT_MATRIX.md) · [Batch Size 专项](BATCH_STUDY_RUNBOOK.md)
+先解决有效池化的 CUDA 首步证据并保留独立纯点对照。下一批按矩阵复用同条件产物。Batch Size 专项在第一波自然结束后先测吞吐，再用新 Batch 6 Control 和 2～3 个候选完成同轮数精度比较。方法和训练预算按具体证据调整。 [成熟度与去重](EXPERIMENT_MATRIX.md) · [Batch Size 专项](../BATCH_STUDY_RUNBOOK.md)
 
 ## 2026-12-02 21:00:54 最新 Phase 4 回执与下轮研究
 
 Gate 和 Center Select 的十轮训练均已完成，两个 clean 评测正在运行。该次冻结快照共有 695 项，104 完成、2 运行、583 等待、2 失败、4 阻塞。两项失败仍为 `valid_pool` 和 `valid_both` 两轮训练。clean mIoU 待正式回执。 [批次分析与原始证据](../records/experiments/phase4_full_20261130_r01/README.md) · [2026-12-02 深化调研与 8 项证伪设计](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md)
 
-下一轮先验证独立从零 PTv3/LitePT-S 和有效池化首批。纯点匹配固定相同 nuScenes 划分、点增强、seed 20261101、Batch 6、预算与评价，主变量为点主干。初筛沿用两轮，另备可选 50 轮配对。有效池化固定原两轮协议与权重，主变量为 masked Max 后端，实际仅诊断首批。A/B/C/C-Fast 的局部对照分别留档，架构选择待匹配实验。服务器性能诊断暂缓。 [统一矩阵](EXPERIMENT_MATRIX.md#2026-12-02-独立纯点对照与首步正确性) · [执行与首步门槛](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
+下一轮先验证独立从零 PTv3/LitePT-S 和有效池化首批。纯点匹配固定相同 nuScenes 划分、点增强、seed 20261101、Batch 6、预算与评价，主变量为点主干。初筛沿用两轮，另备可选 50 轮配对。有效池化固定原两轮协议与权重，主变量为 masked Max 后端，实际仅诊断首批。A/B/C/C-Fast 的局部对照分别留档，架构选择待匹配实验。服务器性能诊断暂缓。 [统一矩阵](EXPERIMENT_MATRIX.md#2026-12-02-独立纯点对照与首步正确性) · [执行与首步门槛](../PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
 
 ## 2026-12-02 DITR 训练与 TTA 性能诊断
 
-先区分主机同步、动态点云算子、DINO/跨模态采样和评测 TTA 管线。固定完整 nuScenes、兼容原权重、seed 20261101、同方法、Batch 6 和 40 步预热。120–200 步普通吞吐提供直接对照，5–20 步模块、算子和时间线另采。评测固定有序 token、六路及全部 TTA fragments。活动队列保持原设置，专项还没有服务器测量。 [已核查实现、证据与单变量计划](research/ditr_performance_20261202.md) · [独立执行命令](DITR_PERFORMANCE_RUNBOOK.md)
+先区分主机同步、动态点云算子、DINO/跨模态采样和评测 TTA 管线。固定完整 nuScenes、兼容原权重、seed 20261101、同方法、Batch 6 和 40 步预热。120–200 步普通吞吐提供直接对照，5–20 步模块、算子和时间线另采。评测固定有序 token、六路及全部 TTA fragments。活动队列保持原设置，专项还没有服务器测量。 [已核查实现、证据与单变量计划](research/ditr_performance_20261202.md) · [独立执行命令](../DITR_PERFORMANCE_RUNBOOK.md)
 
-首组 Gate 在授权维护窗口中使用可核实的冻结 loader 设置，16/2 按独立资源条件登记。先测普通吞吐、模块和 Nsight Systems，算子疑点再用 PyTorch Profiler。 [维护操作](PHASE4_MAINTENANCE_RUNBOOK.md) · [Gate 协议差异](research/ditr_maintenance_20261202.md)
+首组 Gate 在授权维护窗口中使用可核实的冻结 loader 设置，16/2 按独立资源条件登记。先测普通吞吐、模块和 Nsight Systems，算子疑点再用 PyTorch Profiler。 [维护操作](../PHASE4_MAINTENANCE_RUNBOOK.md) · [Gate 协议差异](research/ditr_maintenance_20261202.md)
 
 ## 2026-12-02 16:56:35 正式回执：两轮缺图与投影偏移
 
@@ -197,7 +197,7 @@ B30 在同 K 下检验边界门的独立贡献，B31 测量初始错误被修正
 
 本轮按 F、A、Q、M 四个核心方向及 T、HET、EFF 三个专项关联 B1–B31、Phase 4/5 配置与历史记录。最新上传的 695 个冻结 ID 已与静态计划逐项核对。差额为 102 个静态节点，归因等待冻结选择及资源证据。现有实验的假设、对照、指标与历史结论沿用，覆盖索引和下一批验证缺口见实验矩阵。[统一研究覆盖索引](EXPERIMENT_MATRIX.md#统一研究覆盖索引)
 
-优先补齐 L1 缺视角正式评测、D0 可复用缓存核查、SemanticKITTI 完整目录及 CUDA、SemanticSTF 模型预测分层。Phase 4 继续使用冻结队列。两轮、十轮及正式训练分别判断，所有新 GPU 工作接续实际前序终态及共享锁。[执行手册](PROPOSAL_RUNBOOK.md#phase-5-异构传感器与有限视觉覆盖)
+优先补齐 L1 缺视角正式评测、D0 可复用缓存核查、SemanticKITTI 完整目录及 CUDA、SemanticSTF 模型预测分层。Phase 4 继续使用冻结队列。两轮、十轮及正式训练分别判断，所有新 GPU 工作接续实际前序终态及共享锁。[执行手册](../PROPOSAL_RUNBOOK.md#phase-5-异构传感器与有限视觉覆盖)
 
 ## 12 月 1 日 16:18:13 服务器结构化回执
 
@@ -234,7 +234,7 @@ EFF-1 在相同权重比较六路、遮蔽及实际视觉跳过，另列独立�
 
 SemanticSTF 验证 250 帧的本地 CPU 前视覆盖为 7.91%（全点）、8.80%（有效标签）和 9.62%（九共同类）。nuScenes 全量覆盖及新增 GPU 性能待实际回执。保留 100 帧和 6,019 帧历史结果的各自协议。[原始统计](../records/experiments/het_d1_semanticstf_val_20261201/README.md) · [实现状态](EXPERIMENT_MATRIX.md#2026-12-01-phase-5-接续)
 
-续做登记 P1-B 的 12 组单机制对照以及 P1-C 的五个覆盖级别和纯点部署。在共享固定前视控制、匹配机制和点云基线后，两轮合并 A/B/C 静态展开 35 训、149 评。阶段性归档与 GPU 成绩由各单项终态记录。SemanticKITTI 目前有官方首帧真实数据读取及投影结果，完整序列验证等数据和服务器回执。[首帧回执](../records/experiments/het_p2_sk_native_frame08_20261201/README.md) · [启动命令](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
+续做登记 P1-B 的 12 组单机制对照以及 P1-C 的五个覆盖级别和纯点部署。在共享固定前视控制、匹配机制和点云基线后，两轮合并 A/B/C 静态展开 35 训、149 评。阶段性归档与 GPU 成绩由各单项终态记录。SemanticKITTI 目前有官方首帧真实数据读取及投影结果，完整序列验证等数据和服务器回执。[首帧回执](../records/experiments/het_p2_sk_native_frame08_20261201/README.md) · [启动命令](../PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
 
 本地复审在模拟 DITR 验证 B6 的 KNN/LaCT 会在更新后改变同一盲区的特征和 logits，B19 独立解码器仅在缺失条件参与，B21 只读历史允许视角。蒸馏学生部署前向无 RGB，固定几何参考点的评价仍单独读取图像尺寸。当前未取得新 mIoU 或新双卡吞吐。十轮 A/C 合并为 21 训、39 评。[派发、预览和证据索引](../records/analyses/phase5_phase4_reuse_20261201.md#本地派发与行为复审)
 
@@ -244,7 +244,7 @@ SemanticSTF 验证 250 帧的本地 CPU 前视覆盖为 7.91%（全点）、8.80
 
 新版训练、推理和严格重载共用固定 DITR 接口。已修复损失自比、9 候选截断、假遮挡、未执行证据融合、零系数视角输出和无效视觉注入。兼容实验保留共同种子 20261101。更换骨干、分辨率或训练输入分布使用各自直接对照。
 
-本地集成状态、各 B 方案边界和真实验证缺项见 [实验矩阵](EXPERIMENT_MATRIX.md#2026-11-30-第四阶段代码复审) 与 [方法登记](../pointcloud_lab/experiment_registry.py)。统一队列及检查按 [第四阶段运行手册](PROPOSAL_RUNBOOK.md#第四阶段统一队列与验证) 执行。历史基线和负结果仍从原回执读取。
+本地集成状态、各 B 方案边界和真实验证缺项见 [实验矩阵](EXPERIMENT_MATRIX.md#2026-11-30-第四阶段代码复审) 与 [方法登记](../pointcloud_lab/experiment_registry.py)。统一队列及检查按 [第四阶段运行手册](../PROPOSAL_RUNBOOK.md#第四阶段统一队列与验证) 执行。历史基线和负结果仍从原回执读取。
 
 接续批次的 EXP-D0/D2/D3/D4 与 EXP-L-RECOVERY 已进入统一队列。新增点云、对应和视觉 Adapter 子方案按两轮机制摸底、登记十轮对照及 B8 五十轮骨干训练配置。正式训练待 Linux 执行和回执。详见 [当前诊断及历史补跑](EXPERIMENT_MATRIX.md#诊断队列和回执)。
 
@@ -252,9 +252,9 @@ EXP-B-TIME-ONLINE 已提供时序分数层评价。EXP-B-CONFIRM 提供显式选
 
 新的独立机制包括官方 FreqFusion 与 Rein 特征模块、MMPareto、Dirichlet 两种折扣、点云质量监督及渐进蒸馏。CPU 可处理有原始标注或历史缓存支撑的实例尺寸、重叠收益。真实回执仍待服务器执行。详见 [诊断分类](EXPERIMENT_MATRIX.md#诊断队列和回执)。
 
-EXP-B-MOTION-EMA 在同一顺序推理中比较有/无对象运动补偿，并评估移动框离开区域的误伤。显式启用前核对因果 LiDAR 跟踪文件与验证样本。详见 [服务器时序说明](PROPOSAL_RUNBOOK.md#linux-服务器从核查到归档)。
+EXP-B-MOTION-EMA 在同一顺序推理中比较有/无对象运动补偿，并评估移动框离开区域的误伤。显式启用前核对因果 LiDAR 跟踪文件与验证样本。详见 [服务器时序说明](../PROPOSAL_RUNBOOK.md#linux-服务器从核查到归档)。
 
-第四阶段新队列分开登记评估权重和优化器断点。各任务先导出审计证据，终态再核实后续引用与预登记用途。B9 逐层两轮探针的组合使用同一原始初始化与轻量诊断，允许按证据核查 D 类权重。需复用训练权重时可在输入快照显式保留。见 [产物归档和清理](PROPOSAL_RUNBOOK.md#大型产物归档和清理)。
+第四阶段新队列分开登记评估权重和优化器断点。各任务先导出审计证据，终态再核实后续引用与预登记用途。B9 逐层两轮探针的组合使用同一原始初始化与轻量诊断，允许按证据核查 D 类权重。需复用训练权重时可在输入快照显式保留。见 [产物归档和清理](../PROPOSAL_RUNBOOK.md#大型产物归档和清理)。
 
 独立新组包含 EXP-B-UP-S14 的三个作者模块和同骨干双线性，EXP-B-FUSION-POS 的等容量编码器与末层对照，以及 EXP-B-WEATHER 的 250 帧外部天气转移。LitePT 固定源码、CUDA/AMP 验证和整帧入口并行准备。实验结果需对应 Linux 回执。
 
@@ -277,7 +277,7 @@ EXP-B-SE3 比较已知合成外参偏移下的固定中心、局部偏移、等�
 | 可靠对应 | 相同解码后注入位置的局部候选与中心采样如何？ | 单种子，各两轮；含原多级 DITR 参照，三次训练与九次评测；新成绩待回传 |
 | 质量与缺失 | 定位哪个方向分享了有用信息，辨别同帧选视角与历史新增观测 | 门控与同帧路由已有原型。时间邻近的几何可行性可先查；时序融合效果待验证 |
 
-[实验问题与论文依据](research/20261126_proposal_experiments.md) · [运行与记录](PROPOSAL_RUNBOOK.md)
+[实验问题与论文依据](research/20261126_proposal_experiments.md) · [运行与记录](../PROPOSAL_RUNBOOK.md)
 
 **2026-11-08 开发更新。** [首批资源执行安排](RESOURCE_EXPERIMENT_RUNBOOK.md)
 已落实 N000/M0/M1/M11/M2 五组十轮入口，含 5 次训练、20 次完整评测的固定上限。
@@ -288,7 +288,7 @@ EXP-B-SE3 比较已知合成外参偏移下的固定中心、局部偏移、等�
 
 更新日期：2026-11-02。来源是用户回传的服务器日志/报告/两份最终summary JSON；最近带时间的完成事件为北京时间14:15:23，随后确认下一批START。未直连服务器，不把回执中的running写成实时保证。
 
-换电脑先读[HANDOFF](HANDOFF.md)。数值依据按批次存放在[records/experiments](../records/experiments/README.md)，运行手册中的历史命令不代表需要重跑。
+换电脑先读[HANDOFF](../HANDOFF.md)。数值依据按批次存放在[records/experiments](../records/experiments/README.md)，运行手册中的历史命令不代表需要重跑。
 
 ## 共同协议与已有基础
 

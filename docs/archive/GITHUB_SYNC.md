@@ -9,7 +9,7 @@ git status --short
 git pull --ff-only
 ~~~
 
-先读[HANDOFF](HANDOFF.md)、[EXPERIMENT_MASTER](EXPERIMENT_MASTER.md)、[EXPERIMENT_MATRIX](EXPERIMENT_MATRIX.md)。本地有修改先保留；如果分支分叉，检查双方提交并合并处理，不用force push或reset --hard覆盖另一台电脑。
+先读[HANDOFF](../HANDOFF.md)、[EXPERIMENT_MASTER](EXPERIMENT_MASTER.md)、[EXPERIMENT_MATRIX](EXPERIMENT_MATRIX.md)。本地有修改先保留；如果分支分叉，检查双方提交并合并处理，不用force push或reset --hard覆盖另一台电脑。
 
 服务器已有run使用启动时的code/计划/路径快照，git pull更新文档不会改变它；不要为同步文档重启实验。
 

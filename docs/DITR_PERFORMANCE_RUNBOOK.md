@@ -1,6 +1,6 @@
 # DITR 性能诊断执行手册
 
-[源码审查与实验设计](research/ditr_performance_20261202.md) · [授权维护操作](PHASE4_MAINTENANCE_RUNBOOK.md) · [Gate 冻结协议核查](research/ditr_maintenance_20261202.md) · [结果模板](RECORD_TEMPLATE.md#ditr-性能诊断记录)
+[源码审查与实验设计](research/ditr_performance_20261202.md) · [授权维护操作](PHASE4_MAINTENANCE_RUNBOOK.md) · [Gate 冻结协议核查](research/ditr_maintenance_20261202.md) · [结果模板](archive/RECORD_TEMPLATE.md#ditr-性能诊断记录)
 
 ## 读取冻结版本和确认工具
 

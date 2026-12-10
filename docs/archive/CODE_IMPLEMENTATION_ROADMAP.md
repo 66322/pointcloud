@@ -16,7 +16,7 @@
 | B28 | 新增原生 DITR 语义头因果特征回放，独立队列与 CPU 回归 | 真实两场景、0/6 路；稀疏计算跳过另做实验 |
 | 2D RGB | 独立训练和原像素评测、像素先验直接对照、严格头加载 | 提供原生像素标签和 S/14 权重；先检查同场景泄漏与真实 CUDA |
 
-[准确命令和回执要求](NEXT_PHASE_EXECUTION_PLAN.md#本批新增训练和评测入口) · [LitePT-S 版本与下载](PROPOSAL_RUNBOOK.md#litept-算子检查与真实单帧冒烟)
+[准确命令和回执要求](NEXT_PHASE_EXECUTION_PLAN.md#本批新增训练和评测入口) · [LitePT-S 版本与下载](../PROPOSAL_RUNBOOK.md#litept-算子检查与真实单帧冒烟)
 
 ## P0 先用已接通的对照
 
@@ -38,7 +38,7 @@ python -m pointcloud_lab.campaign --plan configs/training/phase5_heterogeneous_s
 python -m pointcloud_lab.eval_study preview
 ~~~
 
-实际执行条件与维护授权沿用原手册。 [Phase 5](PROPOSAL_RUNBOOK.md) · [评测效率](EVAL_STUDY_RUNBOOK.md) · [训练 Batch Size](BATCH_STUDY_RUNBOOK.md)
+实际执行条件与维护授权沿用原手册。 [Phase 5](../PROPOSAL_RUNBOOK.md) · [评测效率](../EVAL_STUDY_RUNBOOK.md) · [训练 Batch Size](../BATCH_STUDY_RUNBOOK.md)
 
 ## P0 代码完整但需要补强的证据门
 

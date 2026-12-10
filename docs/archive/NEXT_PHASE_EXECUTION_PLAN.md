@@ -1,6 +1,6 @@
 # 下一阶段实验执行计划
 
-服务器执行须另获批准，使用独立检出及独立运行目录。当前 Phase 4 冻结任务继续执行。现有 Phase 5 训练控制器要求 `--after` 指向实际前序项目批次的终态回执，再按项目锁准入。评测效率专项的授权维护排空适用其自身流程。本计划不使用该专项的权限启动训练。 [复用及锁检查](../pointcloud_lab/phase4_campaign.py#L737) · [PTv3 核验](PTV3_OFFICIAL_PARITY_AUDIT.md)
+服务器执行须另获批准，使用独立检出及独立运行目录。当前 Phase 4 冻结任务继续执行。现有 Phase 5 训练控制器要求 `--after` 指向实际前序项目批次的终态回执，再按项目锁准入。评测效率专项的授权维护排空适用其自身流程。本计划不使用该专项的权限启动训练。 [复用及锁检查](../pointcloud_lab/phase4_campaign.py#L737) · [PTv3 核验](../PTV3_OFFICIAL_PARITY_AUDIT.md)
 
 ## P0　基础可靠性
 
@@ -40,7 +40,7 @@ python -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
   --method b9_fresh_lidar --gpu 0 --after "$prior" --out "$PWD/runs/phase5_ptv3_smoke_r01"
 ~~~
 
-冒烟是资格检查，不是二轮结果。视觉数值风险另用 `STAGE1-DIAG-05-VISUAL` 的五组冻结/当前配对，沿用 74 项风险映射。若首步诊断有单个失败，先复核是否影响纯点路径。P0 诊断结果仅决定相关视觉机制是否进入 P2。 [有效池化现有手册](PROPOSAL_RUNBOOK.md#视觉候选数值验证)
+冒烟是资格检查，不是二轮结果。视觉数值风险另用 `STAGE1-DIAG-05-VISUAL` 的五组冻结/当前配对，沿用 74 项风险映射。若首步诊断有单个失败，先复核是否影响纯点路径。P0 诊断结果仅决定相关视觉机制是否进入 P2。 [有效池化现有手册](../PROPOSAL_RUNBOOK.md#视觉候选数值验证)
 
 ## P1　独立纯点云
 
@@ -81,7 +81,7 @@ bash scripts/start_campaign.sh phase5_ptv3_50ep_r01 --plan "$solo" \
   --group STAGE2-PT-01-FULL-PTV3 --method b9_fresh_lidar --after "$prior"
 ~~~
 
-配对 50 轮选择 `--plan "$suite" --group STAGE2-PT-01-FULL --method autonomy_lite_only`。首批只使用 20261101。官方 80.3% 仅为外部参照，按 [可比条件](PTV3_OFFICIAL_PARITY_AUDIT.md#数据资格与官方-803-的使用范围) 标记。
+配对 50 轮选择 `--plan "$suite" --group STAGE2-PT-01-FULL --method autonomy_lite_only`。首批只使用 20261101。官方 80.3% 仅为外部参照，按 [可比条件](../PTV3_OFFICIAL_PARITY_AUDIT.md#数据资格与官方-803-的使用范围) 标记。
 
 ## P2　融合与自主架构
 

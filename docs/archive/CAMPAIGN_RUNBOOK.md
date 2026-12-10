@@ -2,7 +2,7 @@
 
 2026-11-02更新：multi_route_20261101_r01已在服务器执行，旧四组r02已完成并复用8个节点。
 最近带时间的完成事件为14:15:23，随后GPU0启动dropout零相机、GPU1启动dropout单相机评价。
-两轮clean已有11组结果，valid_pool/both训练失败；具体结果见[总表](EXPERIMENT_MASTER.md)和[交接记录](HANDOFF.md)。
+两轮clean已有11组结果，valid_pool/both训练失败；具体结果见[总表](EXPERIMENT_MASTER.md)和[交接记录](../HANDOFF.md)。
 
 机器重启后的两项验证已经重新排队、完成并接续；保持当前队列，不重复执行下面的首次启动命令。
 [重启记录与恢复边界](../records/analyses/campaign_restart_20261102.md)

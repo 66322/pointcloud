@@ -66,4 +66,4 @@ PTv3 实际独立复现已经采用固定原生 Pointcept 代码（v1.5.1 基础
 - 可以将 80.3% 与项目成绩列在同一外部参照表，明确同数据集、纯点 XYZI、16 类 mIoU、同 PTv3 架构规格。50 轮数相同也可列明。Batch、更新预算、随机性、稀疏特征实现、TTA 和 checkpoint 取法不同。两轮是可靠性初筛，50 轮是项目充分预算，不能用任何一者与 80.3% 的差值归因 PTv3 实现、融合或项目优化。
 - 若后续要声明官方协议复现，另立受控条目，固定作者源码和执行环境，核对数据、4-rank 的每 rank Batch 3、实际更新预算、seed、十组 TTA、选模及原点指标。现有两项单卡并行的资源方案不能提供这一训练条件。可以单独验证作者发布权重和十组 TTA 的分值再现，证据类型是官方权重复评。 [发布目录](https://huggingface.co/Pointcept/PointTransformerV3/tree/5e25cfaf759289b03db1f90f143b3dc5172929d3/nuscenes-semseg-pt-v3m1-0-base)
 
-执行顺序、分批放行与可复核的计划展开见 [下一阶段执行计划](NEXT_PHASE_EXECUTION_PLAN.md)。
+执行顺序、分批放行与可复核的计划展开见 [下一阶段执行计划](archive/NEXT_PHASE_EXECUTION_PLAN.md)。

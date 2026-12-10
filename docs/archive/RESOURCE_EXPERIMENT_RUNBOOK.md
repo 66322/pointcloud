@@ -3,7 +3,7 @@
 编制于 2026-11-08，Asia/Shanghai。代码从 GitHub main 的 5a9e16e 接续。
 历史服务器证据截至 11 月 2 日回执，本文件的新增配置待用户在服务器执行。
 
-2026-12-02 的专项使用[独立训练与 TTA 诊断入口](DITR_PERFORMANCE_RUNBOOK.md)及[允许登记任务自然完成的维护交接](PHASE4_MAINTENANCE_RUNBOOK.md)。本页历史暂停后短训流程按当次授权记录保留。
+2026-12-02 的专项使用[独立训练与 TTA 诊断入口](../DITR_PERFORMANCE_RUNBOOK.md)及[允许登记任务自然完成的维护交接](../PHASE4_MAINTENANCE_RUNBOOK.md)。本页历史暂停后短训流程按当次授权记录保留。
 
 ## Phase 5 常规资源检查
 
@@ -31,7 +31,7 @@ CUDA_VISIBLE_DEVICES=0,1 python -m pointcloud_lab.resource_monitor \
   --data-path /home/jovyan/zzx/pointcloud_data --out "audits/phase5_gpu01_$stamp.json"
 ~~~
 
-先核对 CPU/内存限制、`/dev/shm`、数据与缓存所在文件系统和 I/O 压力。结合已完成短训证据与双卡实际窗口决定是否改变 worker 或缓存。只为区分当前瓶颈运行必要的新配对。已结束的单项可以立即导出阶段、依赖和采样性能证据。[阶段性导出命令](PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
+先核对 CPU/内存限制、`/dev/shm`、数据与缓存所在文件系统和 I/O 压力。结合已完成短训证据与双卡实际窗口决定是否改变 worker 或缓存。只为区分当前瓶颈运行必要的新配对。已结束的单项可以立即导出阶段、依赖和采样性能证据。[阶段性导出命令](../PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
 
 ### 活动队列的轻量资源观测
 

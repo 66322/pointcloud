@@ -4,16 +4,17 @@
 
 | 要做的事 | 从这里开始 |
 |---|---|
-| AI / 开发者协作规范（接手前必读） | [AGENTS.md](AGENTS.md) · [实验记录模板](docs/RECORD_TEMPLATE.md) |
-| 查做过什么实验、结果、分析与下一步 | [按研究方向整理的实验总表](docs/EXPERIMENT_MASTER.md) · [批次报告目录](records/experiments/README.md) |
-| 接手项目，查最新状态 | [当前状态](docs/STATUS.md) · [实验清单](EXPERIMENTS.yaml) · [连续窗口报告](records/experiments/continuous_r01_window/README.md) |
+| AI / 开发者协作规范（接手前必读） | [AGENTS.md](AGENTS.md) · [历史记录模板（已归档）](docs/archive/RECORD_TEMPLATE.md) |
+| 查做过什么实验、结果、分析与下一步 | [科研实验索引（249 项 + 回执映射）](docs/EXPERIMENTS.md) · [批次报告目录](records/experiments/README.md) |
+| 接手项目，查最新状态 | [当前状态](docs/STATUS.md) · [研究规划](docs/RESEARCH_PLAN.md) · [实验清单](EXPERIMENTS.yaml) |
+| 论文复现到什么程度 | [复现总表](docs/REPRODUCTION.md) · [DITR](reproduction/ditr/README.md) · [PTv3](reproduction/ptv3/README.md) |
 | 看本轮问题、对照和证据 | [基于 DITR 的实验计划](docs/research/20261126_proposal_experiments.md) · [论文与代码的数据流](docs/BASELINE_AND_DATAFLOW.md) · [异构传感器调研](docs/research/sensor_heterogeneity_202611/README.md) · [Phase 5 实验协议](docs/research/sensor_heterogeneity_202611/PHASE5.md) · [2025–2026 自主基线专项](docs/research/autonomous_baseline_202612/README.md) |
 | 运行或预览 | [双卡运行手册](docs/PROPOSAL_RUNBOOK.md) · [正常六路默认配置](configs/training/proposal_20261126.json) |
 | 独立分析训练及评测吞吐 | [DITR 性能诊断执行手册](docs/DITR_PERFORMANCE_RUNBOOK.md) |
 | 第一波结束后评估更大 Batch Size | [Batch Size 专项](docs/BATCH_STUDY_RUNBOOK.md) |
-| 找旧实验、失败和逐类结果 | [路线索引](docs/EXPERIMENT_MATRIX.md) · [11 月 8 日五组十轮](docs/archive/RESOURCE_EXPERIMENT_RUNBOOK.md) · [实验回执目录](records/experiments/README.md) |
+| 找旧实验、失败和逐类结果 | [路线索引](docs/EXPERIMENTS.md) · [11 月 8 日五组十轮](docs/archive/RESOURCE_EXPERIMENT_RUNBOOK.md) · [实验回执目录](records/experiments/README.md) |
 | 服务器直接上传结果 | [服务器实验结果收件箱](records/server_uploads/README.md) |
-| 换电脑、同步回执 | [GitHub 同步约定](docs/GITHUB_SYNC.md) |
+| 换电脑、同步回执 | [GitHub 同步约定](docs/archive/GITHUB_SYNC.md) |
 
 ## 当前安排
 
