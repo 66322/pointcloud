@@ -5,12 +5,7 @@ from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
 
-def point_validity(data, features, patch):
-    uv = data["image_coord"] / patch
-    height, width = features.shape[-2:]
-    return (data["image_mask"].bool() & torch.isfinite(uv).all(-1)
-            & (uv[..., 0] >= 0) & (uv[..., 0] < width)
-            & (uv[..., 1] >= 0) & (uv[..., 1] < height))
+from .primitives import point_validity  # noqa: F401  (原语层已抽出，此处 re-export 保持旧导入可用)
 
 
 class LocalTokenAttention(nn.Module):

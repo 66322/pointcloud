@@ -37,8 +37,8 @@
 | 文件 | 职责 | 状态 |
 |---|---|---|
 | `pure.py` | 3 个可脱离模型验证的纯函数：自适应深度搜索、留一视角一致性、双线性模板有限性 | ✅ 已迁入（守卫 `tests/test_correspondence_consistency.py` 3 passed） |
-| （迁移债）`CorrespondenceAssignment` | 搜索/遮挡/拒止主逻辑（约 260 行） | ⏳ 仍在 `pointcloud_lab/phase4_sampling.py` |
-| （迁移债）4 个原语 | `get_anchors`、`splat_depth_buffer`、`MultiViewAggregator`、`point_validity` | ⏳ 仍在共享底盘，待抽"原语层" |
+| （迁移债）`CorrespondenceAssignment` | 搜索/遮挡/拒止主逻辑（约 260 行） | ⏳ 仍在 `pointcloud_lab/phase4_sampling.py`（D1） |
+| 共享原语 | `get_anchors`、`splat_depth_buffer`、`MultiViewAggregator`、`point_validity` | ✅ 已抽到 `pointcloud_lab/primitives.py`（D2 已解除，原位置 re-export，同一实现） |
 
 ## 如何运行
 

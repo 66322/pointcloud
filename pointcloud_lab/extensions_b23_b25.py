@@ -4,56 +4,7 @@ from torch import nn
 import torch.nn.functional as F
 
 
-class MultiViewAggregator(nn.Module):
-    """B23: Multi-view feature aggregation (last, first, mean, center_weighted, quality_weighted, topk_attn)."""
-
-    MODES = ("last", "first", "mean", "center_weighted", "quality_weighted", "topk_attn")
-
-    def __init__(self, channels, mode="mean", topk=2):
-        super().__init__()
-        if mode not in self.MODES:
-            raise ValueError(f"Unsupported multi-view mode: {mode}")
-        self.mode = mode
-        self.topk = topk
-        if mode == "topk_attn":
-            self.scorer = nn.Linear(channels, 1)
-
-    def forward(self, view_feats, valid_mask, center_dist=None, quality=None):
-        """view_feats: (N, V, C), valid_mask: (N, V)."""
-        # Invalid views can contain nonfinite placeholders. Mask before the
-        # learned scorer as well as before reductions so its gradients stay finite.
-        view_feats = view_feats.masked_fill(~valid_mask[..., None], 0)
-        if self.mode == "last":
-            idx = torch.arange(valid_mask.shape[1], device=valid_mask.device)[None].expand_as(valid_mask)
-            chosen = torch.where(valid_mask, idx, -1).argmax(dim=1)
-            return view_feats[torch.arange(len(view_feats), device=view_feats.device), chosen] * valid_mask.any(1, keepdim=True).float()
-        if self.mode == "first":
-            idx = torch.arange(valid_mask.shape[1], device=valid_mask.device)[None].expand_as(valid_mask)
-            chosen = torch.where(valid_mask, idx, 999).argmin(dim=1)
-            return view_feats[torch.arange(len(view_feats), device=view_feats.device), chosen] * valid_mask.any(1, keepdim=True).float()
-        if self.mode == "mean":
-            cnt = valid_mask.sum(dim=1, keepdim=True).clamp_min(1).float()
-            return ((view_feats.float() * valid_mask[..., None]).sum(dim=1) / cnt).to(view_feats.dtype)
-        if self.mode == "center_weighted":
-            distances = (center_dist.masked_fill(~valid_mask, 0) if center_dist is not None
-                         else torch.zeros_like(valid_mask).float())
-            raw_w = torch.exp(-2.0 * distances)
-            w = raw_w.masked_fill(~valid_mask, 0.0)
-            w = w / w.sum(dim=1, keepdim=True).clamp_min(1e-6)
-            return (view_feats * w[..., None].to(view_feats.dtype)).sum(dim=1)
-        if self.mode == "quality_weighted":
-            raw_w = quality if quality is not None else torch.ones_like(valid_mask).float()
-            w = raw_w.masked_fill(~valid_mask, 0.0)
-            w = w / w.sum(dim=1, keepdim=True).clamp_min(1e-6)
-            return (view_feats * w[..., None].to(view_feats.dtype)).sum(dim=1)
-        # topk_attn
-        scores = self.scorer(view_feats).squeeze(-1).masked_fill(~valid_mask, -1e4)
-        k = scores.shape[1] if self.topk is None else min(self.topk, scores.shape[1])
-        vals, idx = scores.topk(k, dim=1)
-        w = torch.softmax(vals.float(), dim=1) * valid_mask.gather(1, idx)
-        w = w / w.sum(dim=1, keepdim=True).clamp_min(1e-6)
-        gathered = view_feats.gather(1, idx[..., None].expand(-1, -1, view_feats.shape[-1]))
-        return (gathered * w[..., None].to(gathered.dtype)).sum(dim=1)
+from .primitives import MultiViewAggregator  # noqa: F401  (原语层已抽出，此处 re-export 保持旧导入可用)
 
 
 def semantic_boundary(data, cell_size=1.0):

@@ -3,59 +3,7 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
-ANCHOR_PRESETS = {
-    "center": [[0.0, 0.0]],
-    "vertical_5": [[0.0, 0.0], [0.0, -1.0], [0.0, 1.0], [0.0, -2.0], [0.0, 2.0]],
-    "horizontal_5": [[0.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [-2.0, 0.0], [2.0, 0.0]],
-    "isotropic_5": [[0.0, 0.0], [-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]],
-    "ring_9": [[0.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0],
-               [-2.0, 0.0], [2.0, 0.0], [0.0, -2.0], [0.0, 2.0]],
-}
-
-
-def get_anchors(preset="vertical_5", device=None):
-    if preset not in ANCHOR_PRESETS:
-        raise ValueError(f"Unknown anchor preset: {preset}")
-    return torch.tensor(ANCHOR_PRESETS[preset], dtype=torch.float32, device=device)
-
-
-def splat_depth_buffer(xy, z, valid, h, w, mode="depth_splat", radius_scale=15.0, max_radius=2):
-    """B13: Occlusion depth buffer (single_pixel, min_pool_3x3, or 1/d radius Depth-Splat)."""
-    if mode not in {"single_pixel", "min_pool_3x3", "depth_splat"}:
-        raise ValueError(f"Unknown depth buffer mode: {mode}")
-    buf = z.float().new_full((h * w,), torch.inf)
-    if not valid.any():
-        return buf.view(h, w)
-    xy_v = xy[valid]
-    z_v = z[valid].float()
-    pix = (xy_v + 0.5).floor().long()
-    px = pix[:, 0].clamp(0, w - 1)
-    py = pix[:, 1].clamp(0, h - 1)
-
-    if mode == "single_pixel":
-        buf.scatter_reduce_(0, py * w + px, z_v, reduce="amin")
-        return buf.view(h, w)
-
-    if mode == "min_pool_3x3":
-        buf.scatter_reduce_(0, py * w + px, z_v, reduce="amin")
-        grid = buf.view(1, 1, h, w)
-        return -F.max_pool2d(-grid, kernel_size=3, stride=1, padding=1)[0, 0]
-
-    # depth_splat: closer points splat over a larger pixel radius (~ radius_scale / z)
-    buf.scatter_reduce_(0, py * w + px, z_v, reduce="amin")
-    radii = torch.clamp((radius_scale / z_v.clamp_min(1.0)).floor().long(), 0, max_radius)
-    for dy in range(-max_radius, max_radius + 1):
-        for dx in range(-max_radius, max_radius + 1):
-            if dx == 0 and dy == 0:
-                continue
-            r_need = max(abs(dx), abs(dy))
-            active = radii >= r_need
-            if not active.any():
-                continue
-            nx = (px[active] + dx).clamp(0, w - 1)
-            ny = (py[active] + dy).clamp(0, h - 1)
-            buf.scatter_reduce_(0, ny * w + nx, z_v[active], reduce="amin")
-    return buf.view(h, w)
+from .primitives import ANCHOR_PRESETS, get_anchors, splat_depth_buffer  # noqa: F401  (原语层已抽出，此处 re-export 保持旧导入可用)
 
 
 def occlusion_rejection_mask(xy, z, valid, depth_buf, margin=0.8):

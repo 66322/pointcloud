@@ -35,10 +35,10 @@ experiments/<area>/<experiment>/
 
 ## 迁移债（登记在案，不静默丢失）
 
-| 债 | 内容 | 解除条件 |
+| 债 | 内容 | 状态 / 解除条件 |
 |---|---|---|
-| D1 | `CorrespondenceAssignment`（~260 行）仍在 `pointcloud_lab/phase4_sampling.py` | 共享原语层抽出后迁入 `alignment/` |
-| D2 | 4 个原语仍在共享底盘：`get_anchors`、`splat_depth_buffer`、`MultiViewAggregator`、`point_validity` | 抽到统一原语层，实验可导入 |
+| D1 | `CorrespondenceAssignment`（~260 行）仍在 `pointcloud_lab/phase4_sampling.py` | ⏳ 待迁入 `alignment/`（前置 D2 已解除） |
+| ~~D2~~ | 4 个原语 `get_anchors` / `splat_depth_buffer` / `MultiViewAggregator` / `point_validity` 散在业务模块 | ✅ **已解除（2026-12-10）**：抽到 `pointcloud_lab/primitives.py`，原位置改为 re-export（身份一致，非副本）；实验直接导入该模块 |
 | D3 | 训练/评测入口仍是 `pointcloud_lab.train` / `evaluate` | 阶段五执行层简化后确定最终形态 |
 | D4 | 各实验 README 的"已有结果"尚未从回执回填 | 阶段六回执回填 |
 
