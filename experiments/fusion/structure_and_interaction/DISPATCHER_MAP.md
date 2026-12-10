@@ -4,21 +4,21 @@
 > （第 192–631 行，共 440 行）生成。**这不是一个实验，是横跨 B9–B22 共 8 条研究线的调度器。**
 > 阶段五要把每个分支迁到对应实验目录，本表给出「研究线 → 常量 → 分支行号 → 目标目录」。
 > 注：B15–B18 的机制代码大多已存在于 `pointcloud_lab/quality_missing.py`（已整组迁入
-> `experiments/robustness/quality_conflict_and_missing/mechanisms.py`），调度器里的这些分支主要是**接线**，拆分时优先复用已迁实现。
+> `experiments/robustness/missing_modality_decoding/mechanisms.py`），调度器里的这些分支主要是**接线**，拆分时优先复用已迁实现。
 
 | 研究线 | 常量 | 方法数 | 分支行号 | 目标目录 |
 |---|---|---:|---|---|
 | B9 路径融合 | `PATH` | 6 | 215 | `experiments/fusion/structure_and_interaction` |
 | B10 协同 | `SYNERGY` | 2 | 293, 295 | `experiments/fusion/structure_and_interaction` |
 | B10 共享-私有 | `FACTORIZED` | 2 | 297, 562 | `experiments/fusion/structure_and_interaction` |
-| B16 帕累托/SAM 配对 | `PARETO_PAIR` | 4 | 306, 414, 583 | `experiments/robustness/quality_conflict_and_missing` |
-| B15 证据/质量 | `EVIDENCE` | 8 | 312, 480, 524 | `experiments/robustness/quality_conflict_and_missing` |
-| B15 退化输入 | `DARKENED` | 4 | （未直接分支，随下游使用） | `experiments/robustness/quality_conflict_and_missing` |
-| B15 点质量 | `POINT_QUALITY` | 2 | 314, 535 | `experiments/robustness/quality_conflict_and_missing` |
-| B15 消融 | `DIRICHLET_ABLATIONS` | 2 | 530 | `experiments/robustness/quality_conflict_and_missing` |
-| B17 双向冲突 | `BIDIRECTIONAL` | 5 | 320, 483 | `experiments/robustness/quality_conflict_and_missing` |
-| B18 缺失模态 | `MISSING` | 22 | 274, 428 | `experiments/robustness/quality_conflict_and_missing` |
-| B18 局部缺失 | `LOCAL_MISSING` | 3 | 444 | `experiments/robustness/quality_conflict_and_missing` |
+| B16 帕累托/SAM 配对 | `PARETO_PAIR` | 4 | 306, 414, 583 | `experiments/robustness/missing_modality_decoding` |
+| B15 证据/质量 | `EVIDENCE` | 8 | 312, 480, 524 | `experiments/robustness/missing_modality_decoding` |
+| B15 退化输入 | `DARKENED` | 4 | （未直接分支，随下游使用） | `experiments/robustness/missing_modality_decoding` |
+| B15 点质量 | `POINT_QUALITY` | 2 | 314, 535 | `experiments/robustness/missing_modality_decoding` |
+| B15 消融 | `DIRICHLET_ABLATIONS` | 2 | 530 | `experiments/robustness/missing_modality_decoding` |
+| B17 双向冲突 | `BIDIRECTIONAL` | 5 | 320, 483 | `experiments/robustness/missing_modality_decoding` |
+| B18 缺失模态 | `MISSING` | 22 | 274, 428 | `experiments/robustness/missing_modality_decoding` |
+| B18 局部缺失 | `LOCAL_MISSING` | 3 | 444 | `experiments/robustness/missing_modality_decoding` |
 | B19 教师蒸馏 | `TEACHERS` | 3 | 200, 459 | `experiments/training/unimodal_transfer_and_deployment` |
 | B19 EMA 教师 | `EMA_TEACHERS` | 2 | 210 | `experiments/training/unimodal_transfer_and_deployment` |
 | B19 独立解码器 | `INDEPENDENT_DECODERS` | 8 | 332 | `experiments/training/unimodal_transfer_and_deployment` |

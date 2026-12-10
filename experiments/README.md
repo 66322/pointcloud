@@ -43,7 +43,8 @@ experiments/<area>/<experiment>/
 | `point/geometry_and_propagation/` | B6–B7 | **独立实验**（第二轮升级，纯点+传播） | 自带 config + `install.py` + train/evaluate；守卫 4 + 入口验收（none vs 传播 3 步后分化） |
 | `image/upsampling_and_visual_quality/` | B1/B8 | **部分独立**（第二轮：B8 上采样已独立；其它模块未接线） | config + install + train/evaluate；入口验收 3 项（七臂 loss 互不相同） |
 | `fusion/structure_and_interaction/` | B9–B10 | 钩子（部分） | 守卫 5（两损失数值/层校验/辅助函数/位置匹配融合安装）；其余见 `DISPATCHER_MAP.md` |
-| `robustness/quality_conflict_and_missing/` | B15–B20 | **部分独立**（第二轮：B19 缺失解码已独立；B15/B16/B17/B20 已实现未接线） | config + install + train/evaluate；入口验收 3 项 |
+| `robustness/missing_modality_decoding/` | B19 | **独立实验**（第二轮拆分） | config + install + train/evaluate；入口验收 3 项（三臂 loss 互不相同、蒸馏仅在缺失批） |
+| `robustness/evidence_under_quality_conflict/` | B15/B16/B17/B20 | **机制库（未接线）** | 无入口；README 列明每个机制需要的对照条件与未接线原因 |
 | `propagation/temporal_memory/` | B21–B22 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（四臂 4 步后分化） |
 | `propagation/visible_to_blind/` | B27/B30/B31/B37 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（三臂 4 步后分化） |
 | `robustness/visual_restoration/` | B35 | **独立实验**（第二轮升级） | config + install + train/evaluate；入口验收 3 项（四臂 loss 互不相同，修复正则只在修复臂生效） |

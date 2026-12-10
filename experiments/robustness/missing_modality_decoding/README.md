@@ -54,11 +54,11 @@ B18 的两部分在不同文件：`mechanisms.py` 的 `SimMLMMoFeLoss`（损失�
 ```bash
 # 本机链路验证（CPU、无数据）：三臂各 4 步（缺失批每 3 批一次，需 ≥4 步才能看到蒸馏生效）
 for arm in shared unshared unshared_slkd; do
-  python experiments/robustness/quality_conflict_and_missing/train.py     --config experiments/robustness/quality_conflict_and_missing/configs/b19_missing_decoder_2ep.json     --backend mock --steps 4 --arm $arm --out runs/_b19_$arm
+  python experiments/robustness/missing_modality_decoding/train.py     --config experiments/robustness/missing_modality_decoding/configs/b19_missing_decoder_2ep.json     --backend mock --steps 4 --arm $arm --out runs/_b19_$arm
 done
 
 # 服务器真实训练
-python experiments/robustness/quality_conflict_and_missing/train.py   --config experiments/robustness/quality_conflict_and_missing/configs/b19_missing_decoder_2ep.json   --paths configs/paths.local.json --backend upstream --arm unshared --out runs/b19_unshared
+python experiments/robustness/missing_modality_decoding/train.py   --config experiments/robustness/missing_modality_decoding/configs/b19_missing_decoder_2ep.json   --paths configs/paths.local.json --backend upstream --arm unshared --out runs/b19_unshared
 ```
 
 本机实测（mock，4 步 `loss_last`）：`shared` 2.778149 / `unshared` 2.782696 / `unshared_slkd` 2.783115，

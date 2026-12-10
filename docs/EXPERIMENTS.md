@@ -343,21 +343,21 @@
 |---|---:|---:|---:|---|---|
 | `EXP-L2` | 102 | 0 | 0 | 多实验混合协议筛查（对齐/融合/传播） | `experiments/alignment/ + fusion/` |
 | `EXP-L-RECOVERY` | 32 | 4 | 4 | 续跑与恢复验证 | `experiments/执行层（campaign resume）` |
-| `EXP-L1` | 31 | 0 | 0 | 兼容十轮训练（B23.1 + B18.2） | `experiments/robustness/quality_conflict_and_missing` |
+| `EXP-L1` | 31 | 0 | 0 | 兼容十轮训练（B23.1 + B18.2） | `experiments/robustness/missing_modality_decoding` |
 | `EXP-B-POINT` | 26 | 64 | 0 | B6–B7 点云几何与传播 | `experiments/point/geometry_and_propagation` |
 | `EXP-D0` | 22 | 0 | 0 | 真实预测分层与正负融合诊断 | `experiments/analysis/instance_size` |
 | `EXP-B-IMG` | 18 | 0 | 0 | B1–B5 图像分支 | `experiments/image/upsampling_and_visual_quality` |
 | `STAGE2-PT-01` | 12 | 0 | 0 | 点云骨干对比 | `experiments/architecture/backbone_comparison` |
 | `EXP-R02-HET-VISPROP` | 12 | 0 | 0 | 异构视觉传播 | `experiments/propagation/visible_to_blind` |
 | `STAGE1-DIAG-05-VISUAL` | 10 | 0 | 0 | 视觉诊断（池化/有效性） | `experiments/decoder/visual_pooling` |
-| `EXP-D3` | 10 | 0 | 0 | 场景独立 TTA 温度校准 | `experiments/robustness/quality_conflict_and_missing` |
+| `EXP-D3` | 10 | 0 | 0 | 场景独立 TTA 温度校准 | `experiments/robustness/missing_modality_decoding` |
 | `EXP-B-FUSION-POS` | 10 | 0 | 0 | 融合注入位置 | `experiments/fusion/structure_and_interaction` |
 | `EXP-D2` | 9 | 0 | 0 | 同权重 RGB 干预配对分层 | `experiments/analysis/instance_size` |
 | `EXP-R02-B33-PTV3` | 6 | 0 | 0 | B33 图像特征有效池化 | `experiments/decoder/visual_pooling` |
 | `EXP-R02-C33-ANCHORUP` | 6 | 0 | 0 | 上采样锚点对照 | `experiments/image/upsampling_and_visual_quality` |
 | `EXP-B-TIME-ONLINE` | 5 | 0 | 0 | B21 在线时空记忆 | `experiments/propagation/temporal_memory` |
 | `PTV3-OFFICIAL-NUSCENES` | 4 | 0 | 0 | PTv3 官方协议复现 | `experiments/reproduction/ptv3` |
-| `EXP-B-QUALITY` | 4 | 10 | 0 | B15 质量与证据融合 | `experiments/robustness/quality_conflict_and_missing` |
+| `EXP-B-QUALITY` | 4 | 10 | 0 | B15 质量与证据融合 | `experiments/robustness/missing_modality_decoding` |
 | `EXP-R02-B3-PROJECTION` | 3 | 0 | 0 | B3 频域细节与投影 | `experiments/image/upsampling_and_visual_quality` |
 | `EXP-R02-B34-PTV3` | 2 | 0 | 0 | B34 边界对比/解码噪声 | `experiments/decoder/aggregation_and_objectives` |
 | `EXP-D4` | 2 | 0 | 0 | CPU 历史视锥新增覆盖统计 | `experiments/propagation/visible_to_blind` |

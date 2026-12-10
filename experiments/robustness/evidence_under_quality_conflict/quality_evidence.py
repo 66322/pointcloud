@@ -1,27 +1,14 @@
-"""B15–B20 鲁棒性：质量漂移、证据融合、冲突交互、缺失模态与校准 —— 独立实验实现。
+"""本文件原属 experiments/robustness/quality_conflict_and_missing/mechanisms.py（2026-12-10 拆分）。
 
-研究问题：多模态系统在"模态不可靠"和"模态缺失"两类退化下怎么不崩。这条线有六个子问题：
+按科研问题拆分：这里留下"图像质量不确定性与跨模态冲突"的证据式处理机制；
+缺失模态解码（UnsharedMissingDecoder + SLKD）已独立到 ../missing_modality_decoding/。
 
-  **B15 质量与证据**：`UPFuseDriftHead`（2D 漂移预测，用合成特征漂移做监督）、
-      `DynamicEvidentialFusion`（Dirichlet 证据融合：aleatoric/epistemic 分解）、
-      `dirichlet_uncertainty`（不确定性换算）。
-  **B16 优化平衡**：`mmpareto_grad_balance`（多模态帕累托梯度平衡，
-      避免一个模态的梯度压死另一个）、`check_trainable_branches`（可训练分支核对）。
-  **B17 双向冲突**：`TrueBidirectionalInteraction`（点→图、图→点双向交互，
-      冲突时重建/抑制/拒止三档）。
-  **B18 缺失鲁棒**：`SimMLMMoFeLoss`（缺失模态混合专家损失，训练期模拟缺失）。
-  **B19–B20 缺失解码与校准**：`UnsharedMissingDecoder`（缺失帧专用解码头）、
-      `MMALTSCalibrator`（按相机难度与保留掩码做多模态自适应温度校准）。
-
-**只依赖 torch**，不导入 `pointcloud_lab` —— 本模块零内部依赖，整条线可一次性迁完。
-
-迁移来源：`pointcloud_lab/quality_missing.py`（2026-12-10，逐字复制，计算逻辑未改）。
-迁移期由 `tests/test_quality_missing_consistency.py` 守护（参数结构、辅助函数数值、
-代表性前向输出、缺失帧分支）。
+这些模块**已实现但尚未接线到任何训练入口**，因此不构成已验证结论。
 """
 import torch
 from torch import nn
-import torch.nn.functional as F
+from torch.nn import functional as F
+
 
 class UPFuseDriftHead(nn.Module):
     """B15: Lightweight 2D drift predictor U(u,v) supervised by synthetic feature drift ||F_clean - F_corrupt||."""
@@ -163,30 +150,6 @@ def dirichlet_uncertainty(evidence):
     total = -(probabilities * probabilities.log()).sum(-1, keepdim=True)
     aleatoric = torch.digamma(concentration + 1) - (probabilities * torch.digamma(alpha + 1)).sum(-1, keepdim=True)
     return aleatoric.clamp_min(0), (total - aleatoric).clamp_min(0)
-
-
-class UnsharedMissingDecoder(nn.Module):
-    """B19: AdaMM-style unshared missing-modality decoder head + MST-KDNet Z-score SLKD."""
-
-    def __init__(self, in_channels, num_classes=16):
-        super().__init__()
-        self.head_full = nn.Linear(in_channels, num_classes)
-        self.head_missing = nn.Linear(in_channels, num_classes)
-
-    def forward(self, feat, is_missing_frame=False):
-        return self.head_missing(feat) if is_missing_frame else self.head_full(feat)
-
-    @staticmethod
-    def slkd_loss(student_logits, teacher_logits, temp=2.0):
-        """MST-KDNet Z-score standardized logit KL distillation."""
-        def _zscore(x):
-            mu = x.mean(dim=-1, keepdim=True)
-            sd = x.std(dim=-1, keepdim=True).clamp_min(1e-5)
-            return (x - mu) / sd
-
-        s = F.log_softmax(_zscore(student_logits.float()) / temp, dim=-1)
-        t = F.softmax(_zscore(teacher_logits.detach().float()) / temp, dim=-1)
-        return (temp ** 2) * F.kl_div(s, t, reduction="batchmean")
 
 
 class MMALTSCalibrator(nn.Module):

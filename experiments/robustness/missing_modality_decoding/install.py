@@ -20,7 +20,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from mechanisms import UnsharedMissingDecoder
+from missing_decoder import UnsharedMissingDecoder
 
 ARMS = ("shared", "unshared", "unshared_slkd")
 

@@ -1,7 +1,11 @@
-"""迁移期一致性守卫：B15–B20 鲁棒性机制复制品 vs 旧实现（迁移完成后本文件移除）。"""
+"""迁移期一致性守卫：B15/B16/B17/B20 证据式鲁棒机制复制品 vs 旧实现（迁移完成后本文件移除）。
+
+缺失模态解码（B19）已独立到 experiments/robustness/missing_modality_decoding/，本文件不再覆盖它。
+"""
 import torch
 
-from experiments.robustness.quality_conflict_and_missing import mechanisms as new
+from experiments.robustness.evidence_under_quality_conflict import quality_evidence as new
+from experiments.robustness.missing_modality_decoding import missing_decoder as missing
 from pointcloud_lab import quality_missing as live
 
 MODULE_CASES = [
@@ -9,7 +13,6 @@ MODULE_CASES = [
     ("DynamicEvidentialFusion", dict(num_classes=16, dynamic=True)),
     ("TrueBidirectionalInteraction", dict(channels=8)),
     ("SimMLMMoFeLoss", dict(weight=1.0)),
-    ("UnsharedMissingDecoder", dict(in_channels=8)),
     ("MMALTSCalibrator", dict(num_cams=6)),
 ]
 
@@ -51,7 +54,7 @@ def test_drift_loss_and_slkd_loss_match():
 
     student, teacher = torch.randn(6, 16), torch.randn(6, 16)
     assert torch.allclose(
-        new.UnsharedMissingDecoder.slkd_loss(student, teacher),
+        missing.UnsharedMissingDecoder.slkd_loss(student, teacher),
         live.UnsharedMissingDecoder.slkd_loss(student, teacher), atol=1e-6)
 
 
@@ -64,7 +67,7 @@ def test_missing_loss_and_decoder_matches():
 
     feat = torch.randn(7, 8)
     for flag in (False, True):
-        a, b = new.UnsharedMissingDecoder(8), live.UnsharedMissingDecoder(8)
+        a, b = missing.UnsharedMissingDecoder(8), live.UnsharedMissingDecoder(8)
         b.load_state_dict(a.state_dict())
         assert torch.allclose(a(feat, is_missing_frame=flag), b(feat, is_missing_frame=flag)), flag
 

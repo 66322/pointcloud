@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXP = ROOT / "experiments/robustness/quality_conflict_and_missing"
+EXP = ROOT / "experiments/robustness/missing_modality_decoding"
 CONFIG = EXP / "configs/b19_missing_decoder_2ep.json"
 ARMS = ("shared", "unshared", "unshared_slkd")
 
