@@ -33,6 +33,7 @@ experiments/<area>/<experiment>/
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | 钩子 | 守卫 5 passed（含 8 个方法的安装等价） |
 | `alignment/correspondence_and_occlusion/` | B12–B14 | 钩子（完整） | 守卫 3（纯函数）+ 4（类：常量/26 方法结构/前向/报错行为） |
 | `point/geometry_and_propagation/` | B6–B7 | 自足 | 守卫 4（规格表/辅助函数/6 模块结构/3 模块前向） |
+| `image/upsampling_and_visual_quality/` | B1–B5 | 自足 | 守卫 5（规格表/7 模块结构/谱权重与 4 模块前向/5 维位置场前向） |
 
 ## 迁移债（登记在案，不静默丢失）
 
