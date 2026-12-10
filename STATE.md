@@ -4,8 +4,10 @@
 
 ## 现在能跑
 - **本机 python**：`C:\Users\zhaizexin\AppData\Local\Programs\Python\Python311\python`（3.11.9，torch 2.15.0+cpu，pytest、PyYAML 6.0.4、opencv-python-headless 5.1.0 已装）
-- **测试基线**：`python -m pytest -q` → 284 collected → **269 passed / 14 skipped / 1 failed**（481s，14:55）
-  - 那 1 项失败为 `No module named 'cv2'`；装 opencv 后单独复跑已 **1 passed** → 预期全量 **270 passed / 14 skipped / 0 failed**（全量复跑进行中）
+- **测试基线命令（必须带线程上限，否则会假失败）**：
+  `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q`
+  → 284 collected；认证结果见下方"上次验证"
+  - 不加线程上限时，spawn 出来的 dataloader worker 会报 `OpenBLAS error: Memory allocation still failed after 10 retries` 而整个 worker 退出，表现为 **2 项 spawn 测试偶发失败**（非代码问题）
 - **清单自检**：`python scripts/check_manifest.py --decl-only` → `declared=33`（X01=2 stage，X02=31 stage），`exit=0`
 - **golden 快照**：`tests/golden/*.txt` 7 个 plan（phase4 系列为完整 job 统计 JSON）
 - **服务器**：未验证。唯一入口 `python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> --plan configs/training/<plan>.json`
@@ -22,7 +24,9 @@
 3. 再编排合一（`phase4_campaign`/`proposal_queue`/`diagnostic_campaign` → `expand(plan)` 适配器），验收 = **7 个 golden 快照逐项 diff=0**。
 
 ## 上次验证
-- `python -m pytest -q` → `1 failed, 269 passed, 14 skipped, 226 subtests passed in 481.34s`（cv2 修复前）
-- 单项复跑 → `1 passed in 35.70s`（cv2 修复后）
+- **认证基线**：`OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q`
+  → **270 passed, 14 skipped, 0 failed, 226 subtests passed in 378.42s**（2026-12-10）
+- 不带线程上限时 → 2 项 spawn 测试因 OpenBLAS 内存分配失败而假失败（已定位，非代码问题）
+- 单项复跑 `test_semantic_intervention_only_modifies_target_neighborhood` → `1 passed`（cv2 修复后）
 - `python scripts/check_manifest.py --decl-only` → `declared=33`，`[exit=0]`
 - `git log --oneline -1` → `13f57cb refactor(rules): 收敛为单一操作契约 + 实验清单 + 判据脚本`
