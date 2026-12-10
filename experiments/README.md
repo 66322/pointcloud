@@ -38,6 +38,8 @@ experiments/<area>/<experiment>/
 | `robustness/quality_conflict_and_missing/` | B15–B20 | 自足 | 守卫 6（6 模块结构/静态证据/Dirichlet/漂移与 SLKD/缺失损失与缺失解码/动态证据与校准） |
 | `propagation/temporal_memory/` | B21–B22 | 自足 | 守卫 6（SE(3) 补偿/4 模式结构/3 模式两帧前向/空间缓存命中/时间戳校验） |
 | `propagation/visible_to_blind/` | B27/B30/B31/B37 | 钩子（依赖 B6 骨架） | 守卫 5（5 模块结构/区域传播前向/分帧与损失/offsets 校验/常量表） |
+| `robustness/visual_restoration/` | B35 | 自足 | 守卫 4（退化模拟/RGB 差异/距离一致性掩码/空掩码输入） |
+| `training/unimodal_transfer_and_deployment/` | B32–B34、B36 | 钩子 | 守卫 5（3 常量表/4 分级头结构/连续细节前向/边界对比/解码层级校验） |
 
 ## 迁移债（登记在案，不静默丢失）
 
