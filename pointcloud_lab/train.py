@@ -47,8 +47,6 @@ def main():
     parser.add_argument("--gpu", choices=("0", "1"), required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--resume", action="store_true", help="Resume this run's own last checkpoint")
-    parser.add_argument("--qualification-frame", type=int,
-                        help="Stop after one verified production update. On resume, also test inference on this frame")
     parser.add_argument("--split-checkpoint", action="store_true",
                         help="Keep rolling resume state separate from terminal evaluation weights")
     parser.add_argument("--benchmark-stop-step", type=int,
@@ -67,10 +65,6 @@ def main():
     parser.add_argument("--checkpoint-probe", action="store_true",
                         help="Time one temporary real checkpoint after a module window")
     args = parser.parse_args()
-    qualifying = args.qualification_frame is not None
-    if qualifying and (args.qualification_frame < 0 or args.audit_first_update or args.benchmark_stop_step is not None
-                       or args.performance_mode):
-        parser.error("Qualification uses the unmodified production loop and a nonnegative view-test frame")
     try:
         performance_steps = validate_window(args.performance_mode, args.performance_warmup,
                                             args.performance_steps, args.performance_record_shapes)
@@ -113,25 +107,20 @@ def main():
     print(f"BOOT {timestamp()}: method={args.method}, GPU={args.gpu}, output={output}", flush=True)
     instrumentation = ExitStack()
     batch_observation = None
-    qualification = None
     try:
         diagnostic_source = None
         saved_provenance = read_json(output / "provenance.json") if args.resume and args.method in (
             C0_METHODS | {PARENT}) else {}
         track_point_source = (args.method == PARENT and not (args.audit_first_update or benchmark_stop)
                               and (not args.resume or saved_provenance.get("point_inputs") is not None))
-        if (qualifying or args.performance_mode or args.visual_candidate_audit or track_point_source
+        if (args.performance_mode or args.visual_candidate_audit or track_point_source
                 or args.method in (C0_METHODS | {"autonomy_a_sync"})):
             from .diagnostic_upstream import runtime_audit, verify_imports
 
             diagnostic_source = runtime_audit(paths, output)
-        if qualifying:
-            from .diagnostic_upstream import configure_hf_cache
+        from .diagnostic_upstream import configure_hf_cache
 
-            configure_hf_cache(paths)
-        else:
-            os.environ.setdefault("HF_HOME", paths["hf_cache"])
-            os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        configure_hf_cache(paths)
         os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
         for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
             os.environ.setdefault(name, "1")
@@ -317,23 +306,6 @@ def main():
             start_epoch, next_batch, attempts, updates = restore_training_checkpoint(
                 resume_path, model, optimizer, scheduler, scaler, policy, method=args.method, protocol=protocol,
             )
-        if qualifying:
-            from .qualification import TrainingQualification
-
-            cursor = (start_epoch, next_batch, attempts, updates)
-            if args.resume and (updates != 1 or not optimizer.state):
-                raise RuntimeError("Qualification needs the first verified checkpoint and its optimizer state")
-            tag = "resumed" if args.resume else "initial"
-            qualification = TrainingQualification(output / f"qualification-{tag}.json", model, cfg, protocol,
-                                                  args.method, args.gpu, cursor, loader)
-            instrumentation.callback(qualification.close)
-            optimizer_fields = ("lr", "weight_decay", "betas", "eps", "momentum", "fused", "foreach")
-            qualification.report.update(upstream=diagnostic_source[0], cuda_amp_state=scaler.state_dict(),
-                                        scheduler_lr=scheduler.get_last_lr(),
-                                        optimizer=type(optimizer).__name__,
-                                        optimizer_groups=[{field: group[field] for field in optimizer_fields if field in group}
-                                                          for group in optimizer.param_groups])
-            qualification.write("running")
         total_attempts = len(loader) * protocol["epochs"]
         point_initialization = None
         if args.method in FRESH_POINT_METHODS:
@@ -477,8 +449,6 @@ def main():
                                 batch[key] = value.cuda(non_blocking=True)
                     if profiling:
                         events[1].record()
-                    if qualification:
-                        qualification.begin(batch, scaler, attempts + 1)
                     with perf.scope("zero_grad"):
                         optimizer.zero_grad()
                     if args.method == "b19_progressive_independent":
@@ -500,10 +470,8 @@ def main():
                         phase_profile.active = False
                     if profiling:
                         events[2].record()
-                    if not checked or args.audit_first_update or qualification:
+                    if not checked or args.audit_first_update:
                         finite_loss = bool(torch.isfinite(loss.detach()))
-                        if qualification:
-                            qualification.rows[-1]["loss"] = float(loss.detach()) if finite_loss else None
                         if args.audit_first_update:
                             first_audit.update(
                                 finite_loss=finite_loss,
@@ -524,7 +492,6 @@ def main():
                     if scaler:
                         with perf.scope("amp_unscale"):
                             scaler.unscale_(optimizer)
-                    watched = qualification.gradients(model, loss) if qualification else None
                     if profiling:
                         events[3].record()
                     if not checked or args.audit_first_update:
@@ -589,6 +556,13 @@ def main():
                     if cfg.clip_grad is not None:
                         with perf.scope("gradient_clip"):
                             torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.clip_grad)
+                    watched = []
+                    if not checked and not args.audit_first_update and finite:
+                        for name, param in sorted(model.named_parameters(), key=lambda item: item[1].numel()):
+                            if param.requires_grad and param.grad is not None and bool(param.grad.detach().ne(0).any()):
+                                watched.append((name, param, param.detach().clone()))
+                                if len(watched) == 4:
+                                    break
                     successful = True
                     if scaler:
                         with perf.scope("amp_get_scale_before", cuda=False):
@@ -598,20 +572,27 @@ def main():
                         with perf.scope("amp_update"):
                             scaler.update()
                         with perf.scope("amp_get_scale_after", cuda=False):
-                            successful = before_scale <= scaler.get_scale()
+                            after_scale = scaler.get_scale()
+                            successful = before_scale <= after_scale
                     else:
                         if not finite:
                             raise RuntimeError("Non-finite first training gradients")
                         optimizer.step()
                     if successful:
+                        if not checked and not args.audit_first_update:
+                            updated = [name for name, param, before in watched
+                                       if not torch.equal(param.detach(), before) and bool(param.detach().isfinite().all())]
+                            if not finite or not updated:
+                                raise RuntimeError("First optimizer step had no verified finite parameter update")
                         with perf.scope("treatment_after_update"):
                             after_treatment_update(model)
                         with perf.scope("scheduler", cuda=False):
                             scheduler.step()
                         updates += 1
                     attempts += 1
-                    if qualification:
-                        qualification.finish_attempt(scaler, successful, watched, updates)
+                    if not checked and not successful and not args.audit_first_update:
+                        logger.info("AMP skipped startup attempt %d: loss=%g scale=%g -> %g",
+                                    attempts, float(loss.detach()), before_scale, after_scale)
                     if args.audit_first_update:
                         first_audit.update(first_attempt_updated=bool(successful),
                                            optimizer_step_observed=True,
@@ -641,35 +622,22 @@ def main():
                         write_json(output / "first_step.json", {
                             "status": "passed", "loss": float(loss.detach()),
                             "dino_frozen_and_eval": frozen_dino, "backward": True,
-                            "kind": "first actual optimizer update; no extra smoke training pass",
+                            "kind": "first actual optimizer update",
+                            "attempt": attempts, "optimizer_updates": updates,
+                            "finite_unscaled_gradients": finite, "amp": scaler is not None,
+                            "amp_scale_before": before_scale if scaler else None,
+                            "amp_scale_after": after_scale if scaler else None,
+                            "amp_skipped_steps": attempts - updates,
+                            "updated_parameters": updated if not args.audit_first_update else None,
                         })
                         checked = True
                         logger.info("First actual update passed: forward/backward connected, DINO frozen/eval%s",
                                     "; saving checkpoint" if benchmark_stop is None and not args.audit_first_update else "")
-                        if benchmark_stop is None and not args.audit_first_update and not qualification:
+                        if benchmark_stop is None and not args.audit_first_update:
                             if batch_index + 1 == len(loader):
                                 save_checkpoint(epoch + 1, 0)
                             else:
                                 save_checkpoint(epoch, batch_index + 1)
-                    if qualification:
-                        if successful:
-                            cursor = (epoch + 1, 0) if batch_index + 1 == len(loader) else (epoch, batch_index + 1)
-                            save_checkpoint(*cursor)
-                            if args.resume:
-                                row = args.qualification_frame
-                                sample = paired[row]
-                                sample.pop("_lab_sample")
-                                sample.pop("_lab_decoded_cache_hit", None)
-                                sample = point_collate_fn([sample], mix_prob=0.)
-                                sample = {k: v.cuda() if isinstance(v, torch.Tensor) else v for k, v in sample.items()}
-                                names = tuple(dataset.data_list[row % len(dataset.data_list)].get("cams", ()))
-                                qualification.check_views(model, sample, names)
-                            qualification.write("passed", checkpoint_cursor=[*cursor, attempts, updates],
-                                                checkpoint_scaler=scaler.state_dict(), checkpoint_lr=scheduler.get_last_lr())
-                            write_json(output / "status.json", {"status": "qualification_passed", "ended_at": timestamp()})
-                            return
-                        if len(qualification.rows) == 16:
-                            raise RuntimeError("Qualification exceeded 16 attempts without a verified AMP optimizer update")
                     if args.audit_first_update and attempts == args.audit_steps:
                         write_json(output / "summary.json", {
                             "kind": "first_optimizer_update_audit", "method": args.method,
@@ -825,11 +793,6 @@ def main():
         write_json(output / "status.json", {"status": "completed", "ended_at": timestamp()})
     except BaseException as error:
         failure = {"status": "failed", "ended_at": timestamp(), "error": str(error)}
-        if qualification and qualification.rows:
-            try:
-                qualification.write("failed", error=str(error))
-            except Exception as audit_error:
-                failure["qualification_evidence_error"] = str(audit_error)
         if args.performance_mode == "throughput":
             failure.update(last_loaded_batch=batch_observation,
                            cuda_oom=type(error).__name__ == "OutOfMemoryError"

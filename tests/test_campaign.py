@@ -20,7 +20,7 @@ def plan():
 
 
 class CampaignTests(unittest.TestCase):
-    def test_repeated_sparse_tuner_failure_pauses_before_the_next_model(self):
+    def test_repeated_training_failures_leave_other_models_runnable(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "logs").mkdir()
@@ -30,6 +30,12 @@ class CampaignTests(unittest.TestCase):
 
             def launch(command, **kwargs):
                 started.append(command[0])
+                if command[0] == "later":
+                    output = root / "later"
+                    output.mkdir()
+                    write_json(output / "status.json", {"status": "completed"})
+                    write_json(output / "summary.json", {"optimizer_updates": 1})
+                    return SimpleNamespace(pid=103, poll=lambda: 0)
                 stream = kwargs["stdout"]
                 stream.write("!all_profile_res.empty() assert faild. can't find suitable algorithm for 0\n")
                 stream.flush()
@@ -37,12 +43,11 @@ class CampaignTests(unittest.TestCase):
 
             with patch("pointcloud_lab.campaign.subprocess.Popen", side_effect=launch), patch(
                     "pointcloud_lab.campaign.gpu_idle", return_value=True), patch("pointcloud_lab.campaign.time.sleep"):
-                result = execute_queue(root, jobs, 6019, poll_seconds=0, pause_shared_errors=True,
+                result = execute_queue(root, jobs, 6019, poll_seconds=0,
                                        command_builder=lambda job, *_: [job["id"]], reporter=lambda *_: None)
-            self.assertEqual(result, "paused_shared_error")
-            self.assertEqual(started, ["control", "trial"])
-            self.assertEqual([job["status"] for job in jobs], ["failed", "failed", "pending"])
-            self.assertTrue(jobs[1]["shared_error"])
+            self.assertEqual(result, "completed_with_failures")
+            self.assertEqual(started, ["control", "trial", "later"])
+            self.assertEqual(jobs[-1]["status"], "completed")
 
     def test_default_has_nine_new_short_six_medium_and_twelve_stress_evaluations(self):
         jobs = make_jobs(plan(), Path("/run"))

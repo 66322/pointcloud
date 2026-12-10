@@ -101,14 +101,14 @@ def make_jobs(plan, output):
                         condition=name, camera_count=6, shift_x=0., local_pattern=pattern, local_fraction=fraction)
     for method in plan["medium_methods"]:
         train = f"medium_{method}_train"
-        add(train, "train", "medium", method, [f"screen_{method}_clean"])
+        add(train, "train", "medium", method)
         add(f"medium_{method}_clean", "eval", "medium", method, [train],
             train_job=train, condition="clean", camera_count=6, shift_x=0.0)
     return jobs
 
 
 def dependency_state(job, by_id):
-    states = [by_id[key]["status"] for key in (*job["dependencies"], *job.get("review_controls", ()))]
+    states = [by_id[key]["status"] for key in job["dependencies"]]
     if any(state in {"failed", "blocked"} for state in states):
         return "blocked"
     return "ready" if all(state in DONE for state in states) else "waiting"
@@ -427,25 +427,9 @@ def queue_summary(job, result):
     return result
 
 
-def shared_runtime_failure(message):
-    message = message.lower()
-    return any(detail in message for detail in (
-        "no space left on device", "found no nvidia driver", "cuda driver version is insufficient",
-        "cuda driver initialization failed", "uncorrectable ecc error", "gpu has fallen off the bus",
-        "no module named 'torch'", "no module named 'pointcept'", "no module named 'spconv'",
-        "ditr upstream head does not match", "ditr has tracked changes against its registered checkout",
-        "ditr has unreviewed untracked or ignored paths", "ditr index hides tracked paths",
-        "frozen config, checkpoint or cache path changed since launch",
-    ))
-
-
-def sparse_tuner_failure(message):
-    return "all_profile_res.empty()" in message and "can't find suitable algorithm" in message
-
-
 def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder=None, reporter=None,
                   managed_resources=False, shared_cpu=None, drain_evals=None, observe_jobs=None, lock_fds=(),
-                  pause_shared_errors=False, priority=None, selected_ids=None, gpus=("0", "1"), scene_gate=None):
+                  priority=None, selected_ids=None, gpus=("0", "1"), scene_gate=None):
     command_builder = command_builder or job_command
     reporter = reporter or write_reports
     draining = drain_evals is not None
@@ -455,7 +439,6 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
         raise ValueError("Review scope and maintenance draining are separate operations")
     if scene_gate is None and any(job.get("scene_gate") for job in jobs):
         raise ValueError("Conditional nodes require the admitted scene-evidence evaluator")
-    paused = False
     by_id, active = {job["id"]: job for job in jobs}, {}
     reviewed_scene = set()
     if any(job["status"] == "pending" and job.get("gpu_affinity") not in {*gpus, None}
@@ -543,19 +526,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                         with log.open(encoding="utf-8", errors="replace") as stream:
                             tail = "".join(deque(stream, maxlen=25)).rstrip()
                     job.update(status="failed", error=f"exit={code}; {tail}")
-                    repeated_sparse_error = False
-                    if pause_shared_errors and job["kind"] == "train" and sparse_tuner_failure(tail):
-                        job["startup_failure"] = "spconv_algorithm_selection"
-                        repeated_sparse_error = any(
-                            previous.get("startup_failure") == job["startup_failure"]
-                            and previous["method"] != job["method"] for previous in jobs)
-                    if pause_shared_errors and ((status or {}).get("shared_error") or shared_runtime_failure(tail)
-                                                or repeated_sparse_error):
-                        paused = True
-                        job["shared_error"] = True
-                    action = ("shared runtime failure, draining active tasks" if job.get("shared_error")
-                              else "independent tasks will continue")
-                    print(f"FAILED {job['id']}: {action}; {log}", flush=True)
+                    print(f"FAILED {job['id']}: {log}", flush=True)
                 if draining and isinstance(process, AdoptedProcess):
                     job.update(ended_at=status.get("ended_at") or timestamp(), exit_code=None,
                                exit_code_source="terminal_task_receipt")
@@ -571,7 +542,7 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                 if depend == "blocked":
                     job.update(status="blocked", error="A required training/validation job failed")
                     save()
-                elif (depend == "ready" and not paused and job.get("scene_gate")
+                elif (depend == "ready" and job.get("scene_gate")
                       and job["id"] not in reviewed_scene):
                     evidence, error = scene_gate(job, by_id)
                     reviewed_scene.add(job["id"])
@@ -581,11 +552,6 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     save()
             if draining and not active and all(by_id[key]["status"] in TERMINAL for key in drain_evals):
                 return "maintenance_paused"
-            if paused:
-                if not active:
-                    return "paused_shared_error"
-                time.sleep(poll_seconds)
-                continue
             if selected_ids is not None and not active and all(
                     by_id[job_id]["status"] in TERMINAL for job_id in selected_ids):
                 if any(job["status"] not in TERMINAL for job in jobs):
@@ -655,7 +621,8 @@ def execute_queue(output, jobs, frame_count, *, poll_seconds=15, command_builder
                     else:
                         launch_command = command
                     launch_options = dict(cwd=output / "code", stdout=stream, stderr=subprocess.STDOUT,
-                                          stdin=subprocess.DEVNULL, env=env)
+                                          stdin=subprocess.DEVNULL, env=env,
+                                          start_new_session=sys.platform == "linux")
                     gate_options = {"lock_fds": lock_fds} if lock_fds else {}
                     with launch_gate(launch_command, managed_resources or draining or bool(lock_fds), launch_options,
                                      **gate_options) as (process, release):

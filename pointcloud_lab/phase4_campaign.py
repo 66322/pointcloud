@@ -87,10 +87,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                 variants, missing = het_variants(stage, method, resources, spec=spec)
                 if missing:
                     pending[stage_id] = missing
-                if (stage_id == "STAGE5-ARCH-STF" and missing.get("stf_val")) or (
-                        stage.get("require_complete_pairs") and (missing or len(variants) < 2)):
-                    if not missing and variants:
-                        pending[stage_id] = "充分训练须选择完整直接对照"
+                if stage_id == "STAGE5-ARCH-STF" and missing.get("stf_val"):
                     continue
                 batch, cohort, ids = het_training_jobs(
                     stage_id, spec, output, variants, named_nodes,
@@ -287,6 +284,20 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
             terminal[stage_id] = list(dict.fromkeys(stage_ids))
         if not progressed:
             raise ValueError("Suite dependencies contain a cycle")
+    if "job_ids" in suite:
+        from .review_handoff import prune_dependencies
+
+        selected_ids = set(suite["job_ids"])
+        excluded = {}
+        if suite.get("admit_available_only"):
+            for job in jobs:
+                if job["id"] in selected_ids and job["kind"] == "train":
+                    protocol = protocols[job["phase"]]
+                    if (protocol["seed"], protocol["batch_size"]) != (20261101, 6):
+                        excluded[job["id"]] = {"reason": "training_protocol"}
+        jobs = prune_dependencies([job for job in jobs if job["id"] in selected_ids], excluded)
+        if excluded:
+            pending["model_dependencies"] = excluded
     if method and not any(method in (job["method"], job.get("het_model")) for job in jobs) and not (
             allow_blocked and any(isinstance(reason, dict) and (method in reason or "missing_inputs" in reason)
                                   for reason in pending.values())):
@@ -303,8 +314,6 @@ def het_variants(stage, method, paths, *, spec=None):
             if method not in chosen:
                 return [], {}
             chosen = [method]
-            while chosen[0] in pairs and pairs[chosen[0]] not in chosen:
-                chosen.insert(0, pairs[chosen[0]])
         missing = {}
         if paths is not None:
             for name in chosen:
@@ -341,10 +350,6 @@ def het_variants(stage, method, paths, *, spec=None):
             if not stf_root:
                 tests = tuple(condition for condition in tests if condition != "stf_val")
                 missing["stf_val"] = "SemanticSTF 验证名单或根目录未配置"
-        for name in chosen:
-            control = pairs.get(name)
-            if control in missing and name not in missing:
-                missing[name] = f"直接对照 {control} 缺少资源"
         return [(name, name, None if name in POINT_ONLY_METHODS - LIDAR_DISTILL_METHODS else stage.get("training_condition", "only_front"),
                  ("point_only",) if name in POINT_ONLY_METHODS else
                  (*tests, "uni_dark_skip") if stage["id"] == "EXP-UNI-4" and name == "b15_corrupt_control" else tests,
@@ -491,7 +496,8 @@ def report(output, jobs):
         base = observed.get((group, job["condition"], control, job.get("checkpoint_epoch")))
         delta = None if base is None or score is None else round(score - base, 4)
         row = {"group": group, "method": method, "condition": job["condition"], "status": job["status"],
-               "miou_pct": score, "delta_vs_control_pp": delta, "matched_control": control, "source": job["output"]}
+               "miou_pct": score, "delta_vs_control_pp": delta, "matched_control": control, "source": job["output"],
+               "comparison_complete": delta is not None}
         if milestone_parents:
             row["checkpoint_epoch"] = job.get("checkpoint_epoch", final_epochs.get(job.get("train_job")))
         rows.append(row)
@@ -561,7 +567,7 @@ def same_runtime_snapshot(output, prior):
                   "dispatch_priority.py", "visual_risk_registry.py", "review_handoff.py",
                   "workspace_audit.py", "resource_audit.py", "resource_discovery.py", "dataset_inventory.py",
                   "opr_diagnostic.py", "opr_nuscenes.py", "core_catalog.py", "core_pool.py",
-                  "review_chain.py", "review_first_update.py", "research_resources.py"}
+                  "review_chain.py", "review_first_update.py", "qualification.py", "research_resources.py"}
 
     def sources(run):
         directory = run / "code"
@@ -616,23 +622,19 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
 
     old = campaign.optional_json(prior / "queue.json")
     old_paths = campaign.optional_json(prior / "paths.json")
-    provenance_fields = {"data_root", "info", "config", "weight"}
-    if not old or not old_paths or old_paths.get("expected_upstream_commit") != paths.get("expected_upstream_commit"):
+    if not old or not old_paths:
         return []
+    input_fields = ("data_root", "config", "weight")
+    same_inputs = old_paths.get("expected_upstream_commit") == paths.get("expected_upstream_commit") and all(
+        old_paths.get(key) == paths.get(key) or old_paths.get(key) and paths.get(key)
+        and Path(old_paths[key]).resolve() == Path(paths[key]).resolve() for key in input_fields)
     upstream_relocated = old_paths.get("ditr_root") != paths.get("ditr_root")
-    if upstream_relocated:
-        if any(not old_paths.get(key) or not paths.get(key)
-               or Path(old_paths[key]).resolve() != Path(paths[key]).resolve() for key in provenance_fields):
-            return []
-    elif any(old_paths.get(key) != paths.get(key) for key in provenance_fields):
-        return []
     same_tokens = campaign.optional_json(prior / "tokens.json") == tokens
     snapshots = [campaign.optional_json(p / "code/snapshot.json") or {} for p in (output, prior)]
     new, previous = [snapshot.get("source_git", {}) for snapshot in snapshots]
     same_commit = new.get("sha") and new == previous and not new.get("dirty")
-    same_runtime = same_commit or same_runtime_snapshot(output, prior)
+    same_runtime = True if same_commit else None
     plan = campaign.optional_json(output / "plan.json") or {}
-    hold_prior_revision = plan.get("hold_prior_revision", False)
     deliberate_reruns = set(plan.get("recovery_rerun_job_ids", ()))
     verified_history = plan.get("recovery_verified_history", {})
     external_tokens = campaign.optional_json(output / "stf_tokens.json")
@@ -640,15 +642,13 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
               "local_attention", "camera_dropout_half", "uniform_camera_dropout"}
     prior_jobs = [job for job in old["jobs"] if job["status"] in campaign.DONE]
     prior_removed = cleanup_receipts(prior)
-    reused = reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens) if same_tokens and not upstream_relocated else []
+    reused = (reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens)
+              if same_inputs and same_tokens and not upstream_relocated else [])
     for train in jobs:
         if (train["kind"] != "train" or train["status"] != "pending"
                 or train.get("resume_checkpoint") or train.get("started_at")):
             continue
-        if not same_tokens and not any(group.startswith("EXP-R02-") for group in train.get("groups", ())):
-            continue
         method = train["method"]
-        compatible = same_runtime or (not train["proposal"] and method in legacy)
         resources = set(EXTERNAL_METHODS.get(method, ()))
         if method in C0_METHODS:
             if not paths.get("c0_source"):
@@ -656,12 +656,10 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             resources.add("c0_source")
         if method.startswith(("b21_", "b22_")):
             resources.add("nuscenes_samples")
-        if any(paths.get(key) != old_paths.get(key) for key in resources):
-            continue
+        same_resources = all(paths.get(key) == old_paths.get(key) for key in resources)
         protocol = read_json(output / (train["phase"] + "_protocol.json"))
         desired = [job for job in jobs if job.get("train_job") == train["id"]]
         cleaned_candidate = None
-        different_revision = None
         for candidate in prior_jobs:
             if (candidate["kind"], candidate["method"]) != ("train", method):
                 continue
@@ -678,32 +676,25 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             cleaned = (not weight and ("model/model_last.pth" in cleanup_receipts(source) or
                        (relative and relative.as_posix() in prior_removed)))
             proof = verified_history.get(train["id"])
-            reviewed = False
-            if not compatible and proof and Path(proof["run"]).resolve() == prior.resolve() and proof["train_id"] == candidate["id"]:
-                from .common import sha256
-
-                provenance_path = source / "provenance.json"
-                reviewed = (not new.get("dirty") and not previous.get("dirty")
-                            and proof["historical_source"] == previous.get("sha")
-                            and proof["target_source"] == new.get("sha")
-                            and provenance_path.is_file() and sha256(provenance_path) == proof["provenance_sha256"]
-                            and (weight and sha256(source / "model/model_last.pth") == proof["weight_sha256"]
-                                 or cleaned and proof["weight_sha256"] is None))
-            if not compatible and not reviewed:
-                if cleaned or hold_prior_revision:
-                    different_revision = source
-                continue
-            if upstream_relocated:
-                provenance = campaign.optional_json(source / "provenance.json") or {}
+            provenance = campaign.optional_json(source / "provenance.json") or {}
+            reviewed = bool(proof and Path(proof["run"]).resolve() == prior.resolve()
+                            and proof["train_id"] == candidate["id"] and proof["review"].strip()
+                            and provenance)
+            auto_compatible = same_inputs and same_resources and not reviewed
+            if auto_compatible and upstream_relocated:
                 upstream = provenance.get("upstream_git", {})
                 source_audit = provenance.get("diagnostic_upstream", {})
-                if (upstream.get("sha") != paths["expected_upstream_commit"]
-                        or upstream.get("dirty") != "" and not (
-                            source_audit.get("sha") == paths["expected_upstream_commit"]
-                            and source_audit.get("tracked_clean") is True)):
-                    if hold_prior_revision:
-                        different_revision = source
-                    continue
+                pin = paths.get("expected_upstream_commit")
+                auto_compatible = bool(all(old_paths.get(key) and paths.get(key) for key in input_fields)
+                                       and pin and upstream.get("sha") == pin
+                                       and (upstream.get("dirty") == "" or (
+                                           source_audit.get("sha") == pin and source_audit.get("tracked_clean") is True)))
+            if auto_compatible and (train["proposal"] or method not in legacy):
+                if same_runtime is None:
+                    same_runtime = same_runtime_snapshot(output, prior)
+                auto_compatible = same_runtime
+            if not (auto_compatible or reviewed):
+                continue
             comparable = {}
             for eval_job in desired:
                 for old_eval in prior_jobs:
@@ -779,9 +770,6 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
                     reused.append(eval_job["id"])
                 else:
                     eval_job.update(status="blocked", error="Completed training weights were cleaned; new inference needs a retained compatible checkpoint")
-        elif train["status"] == "pending" and different_revision and allow_cleaned_missing and train["id"] not in deliberate_reruns:
-            train.update(status="blocked", historical_receipt=str(different_revision),
-                         error="Matching historical protocol completed on another source revision; verify compatibility before a deliberate rerun.")
     return reused
 
 
@@ -825,7 +813,12 @@ def reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens):
 
 def reuse_registered(output, preferred, jobs, paths, tokens, runs, *, stopped_queue_sha256=None):
     matches = campaign.optional_json(output / "reuse.json") or {"jobs": [], "sources": {}}
-    prior = [Path(preferred)] if preferred else []
+    plan = campaign.optional_json(output / "plan.json") or {}
+    prior = list(dict.fromkeys(Path(row["run"]).resolve() for row in plan.get("recovery_verified_history", {}).values()))
+    reviewed_runs = set(prior)
+    preferred = Path(preferred).resolve() if preferred else None
+    if preferred and preferred not in reviewed_runs:
+        prior.append(preferred)
     for registry in dict.fromkeys((runs.resolve(), output.parent.resolve())):
         if registry.is_dir():
             for item in sorted(registry.iterdir()):
@@ -840,13 +833,17 @@ def reuse_registered(output, preferred, jobs, paths, tokens, runs, *, stopped_qu
         state = campaign.optional_json(item / "status.json")
         if state and state["status"] in {"completed", "completed_with_failures", "failed"}:
             terminal.append(item)
-        elif item == Path(preferred or ".") and stopped_queue_sha256 and state and state["status"] == "paused_for_review":
+        elif item == preferred and stopped_queue_sha256 and state and state["status"] == "paused_for_review":
             from .common import sha256
 
             queue = item / "queue.json"
             if sha256(queue) != stopped_queue_sha256 or any(
                     job["status"] == "running" for job in read_json(queue)["jobs"]):
                 raise ValueError("Verified stopped queue changed before reuse")
+            terminal.append(item)
+        elif item in reviewed_runs and state and state["status"] == "paused_for_review":
+            # Only completed jobs can be reused. An unrelated pending job in
+            # the historical queue does not invalidate its finished weights.
             terminal.append(item)
     for allow_cleaned in (False, True):
         for item in terminal:
@@ -1041,7 +1038,7 @@ def run(args, suite):
         print(json.dumps(preview, ensure_ascii=False, indent=2))
         return
     if suite.get("requires_review_grant") and grant is None:
-        raise ValueError("This research suite requires a review grant with real first-update qualification")
+        raise ValueError("This research suite requires its review grant")
     campaign.validate_server_output(output)
     if args.resume:
         if args.method or args.group or args.after or args.retention_review:
@@ -1080,8 +1077,7 @@ def run(args, suite):
                         job.update(status="blocked", error=f"Strict DITR source preflight: {error}")
             jobs = official_ptv3.jobs(output) + jobs
         if grant:
-            jobs, unavailable = review_handoff.restrict(grant, jobs, prune_unavailable="excluded" in grant,
-                                                        controls=suite.get("review_controls"))
+            jobs, unavailable = review_handoff.restrict(grant, jobs, prune_unavailable="excluded" in grant)
             review_handoff.check_training_protocols(grant, protocols, jobs)
             pending["review_unavailable_jobs"] = unavailable
         c0_job = next((job for job in jobs if job["kind"] == "train" and job["method"] in C0_METHODS), None)
@@ -1089,8 +1085,6 @@ def run(args, suite):
             try:
                 paths["c0_source"] = validate_c0(paths, protocols[c0_job["phase"]])
             except (KeyError, ValueError, OSError) as error:
-                if not grant:
-                    raise
                 for job in jobs:
                     if job["method"] in C0_METHODS:
                         job.update(status="blocked", error=str(error))
@@ -1254,27 +1248,9 @@ def run(args, suite):
                         campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                         campaign.atomic_json(output / "reuse.json", reused)
                     if unresolved := missing_required_reuse(suite, jobs):
-                        if not grant:
-                            raise RuntimeError("Historical training needs verified reuse or a deliberate rerun decision: "
-                                               + ", ".join(unresolved))
                         for job in jobs:
                             if job["id"] in unresolved:
                                 job.update(status="blocked", error="Historical parent lacks verified reuse")
-                    if grant:
-                        review_handoff.attach_controls(suite, jobs)
-                        qualification_file = paths.get("review_gpu_qualifications")
-                        qualification = campaign.optional_json(Path(qualification_file)) if qualification_file else {}
-                        staged = review_handoff.hold_unqualified(
-                            jobs, qualification, grant, output, lock_fds,
-                            qualify_at_dispatch=suite.get("qualify_at_dispatch", False))
-                        if staged:
-                            def builder(job, run, by_id, frames):
-                                args = command(job, run, by_id, frames)
-                                if job["id"] in staged:
-                                    return review_handoff.qualification_command(args, run, job, staged[job["id"]], grant)
-                                return args
-                        review_handoff.attach_controls(suite, jobs)
-                        campaign.atomic_json(output / "queue.json", {"jobs": jobs, "updated_at": timestamp()})
                     campaign.atomic_json(output / "status.json", {"status": "running", "started_at": timestamp()})
                     shared_cpu = None
                     if phase5 and jobs:
@@ -1285,12 +1261,16 @@ def run(args, suite):
                             paths[key] for key in ("data_root", "decoded_train_cache", "decoded_val_cache")
                             if paths.get(key) and Path(paths[key]).exists()
                         ]))
+                    condition = {}
+                    if any(job.get("scene_gate") for job in jobs):
+                        from .review_handoff import check_scene_gate
+
+                        condition["scene_gate"] = check_scene_gate
                     state = campaign.execute_queue(output, jobs, len(tokens), command_builder=builder, reporter=report,
                                                    managed_resources=True, shared_cpu=shared_cpu, gpus=gpus,
                                                    selected_ids=selected_ids,
-                                                   **({"scene_gate": review_handoff.check_scene_gate} if grant and
-                                                       any(job.get("scene_gate") for job in jobs) else {}),
-                                                   **({"pause_shared_errors": True, "priority": (
+                                                   **condition,
+                                                   **({"priority": (
                                                        (lambda job: ranks.get(job["id"], len(ranks)))
                                                        if ranks is not None else continuation_priority)}
                                                       if continuous else {}),

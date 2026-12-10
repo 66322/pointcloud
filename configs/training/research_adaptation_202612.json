@@ -7,7 +7,6 @@
   "shared_cpu_budget": true,
   "requires_review_grant": true,
   "admit_available_only": true,
-  "qualify_at_dispatch": true,
   "validation_frames": 6019,
   "stages": [
     {

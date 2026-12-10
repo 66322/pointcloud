@@ -181,7 +181,7 @@ test -z "$(git -C "$lab" status --porcelain)"
 conda activate pointcept-torch2.5.0-cu12.4
 ```
 
-随后执行 AB 计划预览。使用此处所登记的 AB 工程提交和已验证的 DITR 解释器。预览显示资源缺件、完整期望节点和可核对的条件匹配控制；历史权重与正式 CUDA 资格在真实路径上依次核验。无 `--paths` 时只展开静态配置。带 `--paths` 时读取资源注册和路径元数据，缺件与连带控制分别报告。创建计划、复制注册表和授予文件只写入新 `workspace/resources/research-plans/`。`--qualify` 以实际训练任务 ID 加帧索引登记一项独立 H800 首步，可重复指定。高风险或外部资源方法只在同身份的已有首步可验证，或本次授权的对应首步通过后进入训练。训练父节点先检查训练协议、源码快照、权重与完整有效更新；评测复用再核条件、TTA、原点和场景边车。自然停点的 Phase 4 回执经队列摘要验证后也可供复用。八个必复用父臂若核验失败，连带候选停在对应分支，其他就绪分支可派发。
+随后执行 AB 计划预览。资源预览列出缺件与真实数据、模型依赖。历史训练完成与评测证据按各自协议核对。使用维护授权时沿用原自然停点和锁交接。新训练在正式首个有效更新记录 loss、梯度、AMP 和参数变化。
 
 ```bash
 base=/home/jovyan/zzx/pointcloud
@@ -206,7 +206,7 @@ cp -- "$frozen/paths.json" "$paths"
   --paths "$paths" --out "$out" --selection "$selection"
 ```
 
-草案打印确切 SHA-256、节点数及尚未展开条件。用 `cat "$grant"` 审阅 `whitelist`、`first_updates`、路径和 checkout 身份。用户对具体摘要授权后才执行下列命令。若要在同一次授权中订入代表性首步，创建新的草案文件，并在 prepare 加如 `--qualify STAGE2-IMG-02__autonomy_geometric_query_train=0`。已经同协议复用或缺少资源的节点不会执行额外首步。AB 首次采用合并去重白名单，共 33 个训练节点和 55 个评测节点，包括可复用节点。先按资产盘点填写未来批次的注册表，保留已完成权重并只给缺真实资格的新臂登记首步。原生 VINO 保持独立解释器，可在已审核的增量整体终态后使用其现有 `--after "$out"` 入口另行批准。
+草案打印审核摘要、节点数和缺少的资源。核对路径、白名单和运行目录后可使用已有的自然停点交接命令。独立训练在正式进程内验证首个有效更新。
 
 ### 一次批准后等待、恢复与交还
 
@@ -233,148 +233,88 @@ tail -n 60 "$launch/console.log"
 "$py" -B -m pointcloud_lab.review_handoff status --grant "$grant"
 ```
 
-### 独立区域融合首步
-
-AB 仍以本节登记的工程提交派发。区域套件在包含 `research_region_fusion.json` 的干净检出预览；正式使用自己的授权摘要、选帧和输出目录。只有原序列仍在合法自然停点并完成上一批锁交接时，才可按上述 watch / resume / release 流程使用。`--qualify` 可用每臂实际具备前视、其他视角、同帧双尺度支持的帧索引；每个待训练臂须有同身份的合格首步，直接对照先通过。样本不足时相应分支保持阻塞，检查 `qualification/<任务>/summary.json` 或失败日志。
-
-```bash
-region_plan="$PWD/configs/training/research_region_fusion.json"
-"$py" -B -m pointcloud_lab.campaign --plan "$region_plan" --group CORE-REGION-FUSION \
-  --paths "$paths" --preview --preview-details
-
-# 已审核帧索引示例，填写实际索引后只生成授权草案。
-probe=()
-for arm in semantic point mean affinity affinity_aux; do
-  probe+=(--qualify "CORE-REGION-FUSION__autonomy_region_${arm}_train=$frame")
-done
-"$py" -B -m pointcloud_lab.review_handoff prepare --grant "$region_grant" --plan "$region_plan" \
-  --paths "$paths" --out "$region_out" --group CORE-REGION-FUSION "${probe[@]}"
-```
-
 ## 12 月重设计与已有候选的连续队列
 
-`december` 合并 25 组经登记实验，静态展开为 70 训、148 评、3 同权重诊断。六个重设计组占 12 训、33 评、3 诊，其中三个 M1 平移评测按成对结果接续。其余沿用 AB、区域融合、r02–r04 和 Phase 5 的现有实现。11 个已有训练父臂优先只复用。其余 59 个训练节点的授权可包含原地首步。以下命令在已有合法自然停点上接续。本机预览计数不代表资源齐全或实际开始。 [白名单任务 ID](research/redesign_202612/DECEMBER_TASK_IDS.txt) · [科学对照及后续条件](research/redesign_202612/IMPLEMENTATION.md)
+从包含本次简化改动的独立检出启动。沿用项目 GPU 锁、原 nuScenes 数据和已登记路径。正式训练会在首个有效更新记录 loss、梯度、AMP 及参数变化，然后在原进程继续。评测依赖自己的训练权重。缺少科研对照时，单项结果正常记录，配对差值留空。已有活跃队列使用各自的原快照。
 
-服务器报告的 176 项资源初步满足和 45 项缺件来自原预检。新授权再过滤 Batch 2 的历史探针、缺少对照和下游节点，以新 grant 的 `whitelist` 和 `excluded` 为准。历史协议和已授权目录保留。资源恢复后生成新的补充授权；活动批次仍用自己的代码、注册表和原摘要。
+### 直接启动新计划
 
-### 独立检出、资源核验和白名单
+以下变量由现场的实际运行目录指定。`active` 是当前占用双卡的队列。`paths` 直接读取已登记的路径文件。新计划使用不同的 `out` 和日志路径。
 
 ~~~bash
-set -euo pipefail
 base=/home/jovyan/zzx/pointcloud
-frozen="$base/runs/phase4_full_20261130_r01"
-seq="$base/runs/continuous_r01"
 plans="$base/workspace/resources/research-plans"
 stamp="$(date -u +%Y%m%d_%H%M%S)"
-lab="$base/workspace/worktrees/redesign_202612_$stamp"
-mkdir -p -- "$(dirname "$lab")" "$plans" "$base/workspace/tmp"
-git clone --single-branch --branch codex/redesign-202612-implementation \
-  https://github.com/66322/pointcloud.git "$lab"
-sha="$(git -C "$lab" rev-parse HEAD)"
-git -C "$lab" switch --detach "$sha"
-cd "$lab"
-test -z "$(git status --porcelain)"
-conda activate pointcept-torch2.5.0-cu12.4
 py="$(command -v python)"
-"$py" -B -m pointcloud_lab.continuous_campaign --frozen "$frozen" --out "$seq" --status
-
-name="redesign_december_$stamp"
-out="$base/runs/$name"
-plan="$plans/$name.json"
-selection="$plans/$name.selection.json"
-paths="$plans/$name.paths.json"
-grant="$plans/$name.grant.json"
-launch="$base/workspace/tmp/$name.launch"
-mkdir -- "$launch"
-# 复用既有数据、权重和 HF cache。从已通过审计的源码检出读取代码。
-"$py" -B -m pointcloud_lab.research_resources --base-paths "$frozen/paths.json" --out "$paths" \
-  --ditr-root /home/jovyan/zzx/DITR_diagnostics_f66d1da --check-env
-
+paths="$active/paths.json"
+plan="$plans/december-$stamp.json"
+selection="$plans/december-$stamp.selection.json"
+out="$base/runs/december-$stamp"
+log="$base/workspace/tmp/december-$stamp.log"
+mkdir -p -- "$plans" "$base/workspace/tmp"
 "$py" -B -m pointcloud_lab.core_pool december --paths "$paths" --plan "$plan" --selection "$selection"
-probes=()
-mapfile -t probe_ids < <("$py" -B -c \
-  'import json,sys; print("\n".join(json.load(open(sys.argv[1],encoding="utf-8"))["first_update_train_job_ids"]))' \
-  "$selection")
-for id in "${probe_ids[@]}"; do probes+=(--qualify "$id=0"); done
-"$py" -B -m pointcloud_lab.review_handoff prepare --grant "$grant" --plan "$plan" \
-  --paths "$paths" --out "$out" --selection "$selection" "${probes[@]}"
+"$py" -B -m pointcloud_lab.campaign --plan "$plan" --paths "$paths" --preview --preview-details
+setsid -f "$py" -B -u -m pointcloud_lab.campaign --plan "$plan" --paths "$paths" \
+  --out "$out" --after "$active" --gpus 0,1 > "$log" 2>&1 < /dev/null
 ~~~
 
-资源入口调用真实 `audit_upstream`，复用 `workspace/third_party` 的固定提交并校验已登记权重。原 DITR 树及缓存保持原位。资源注册和宿主导入检查分开报告。首步默认第 0 帧，遇到前视、深度或区域支持不足的候选，可在审阅白名单时为对应节点另选一帧。授权之后使用原注册表、计划、任务 ID 和首步范围。 [权重续传及依赖复验](RESOURCE_PREPARATION_20261206.md#december-服务器资源登记)
+也可在独立 tmux 会话中直接运行最后的 Python 命令。队列等待 `active` 终态后取得项目 GPU 锁。已有同协议任务优先复用。另有旧授权的失败或阻塞节点时，`core_pool december` 仍可通过 `--recover-from "$previous_grant" --recover-authorize "$previous_digest"` 读取已释放的原队列，生成只含剩余节点的计划。T1 使用 `core_pool adaptation` ，仍是 20 轮 OneCycle 和第 2、5、10、20 轮的匹配评测。
 
-### 补充资源或排入适应曲线
+### 历史权重复用
 
-补充批次使用新注册表和新 run ID。在上述预览命令增加 `--followup-of "$previous_grant"`。它只选上次授权中缺席、现已可用的节点及其依赖，已授权训练父节点只允许复用。适应曲线批次将 `core_pool december` 换成 `core_pool adaptation`，其余准入和首步参数生成流程相同。T1 使用 3 个相同 20 轮 OneCycle 训练，按 2、5、10、20 轮使用原验证集和同一协议评测，共 36 评。额外权重只保存变化的模型状态，沿用原滚动训练断点。
+14 项短训均有两轮、Batch 6、seed 20261101 和有效训练预算匹配的历史回执。服务器已报告权重及断点存在。逐方法核对旧工作树的实际补丁、输入数据身份、初始化、模型结构和训练计算后，可在计划生成命令加入 `--reuse-evidence "$reviewed"`。文件是以当前训练 ID 为键的 JSON。每项只需真实历史目录 `run`、历史 `train_id` 和说明兼容依据的 `review`。复用仍检查历史完训、预算和权重，并由原评测入口严格载入模型。已有评测需要单独匹配帧、相机条件及 TTA。
 
-### 12 月 9 日失败队列的取证和恢复
+| 方法族 | 核对结果 | 签入复用前检查 |
+| --- | --- | --- |
+| 独立 B9、B33 两臂、B34 | 两轮，点分支 LR 0.002。B9 来源是 `EXP-R02-B33-PTV3__b9_fresh_lidar_train` | 纯点初始化、原点/体素协议、B34 边界损失；两轮 B9 与十轮 P1 分开 |
+| Plan A/B 与 Plan C 三臂 | 两轮，LR 0.002。Plan C 三个臂均为前视训练 | 冻结视觉及点分支初始化，逐臂核对融合路径与覆盖；传播关闭、固定和可靠性各自匹配 |
+| AnchorUp 线性对照及 FreqFusion 双路配对对照 | 两轮，LR 0.0002，对应相同方法的历史训练 ID | 特征尺寸、投影、融合与评测尺度按线性对照核对 |
+| `p_asym`、`p_offset`、`p_center` | 两轮，LR 0.0002，proposal mixed。历史 ID 都在 `EXP-L2` | proposal 数据和模型的共享路径有改动，核对旧图像尺寸、混合条件、投影和实际参数结构 |
+| Control、Center Select、Local Attention | `STAGE2-CORR-01` 均为十轮、Batch 6、seed 20261101，LR 0.0002、分组倍率 0.1 | 匹配候选是 `EXP-L1__screen_control_train`、`EXP-L-RECOVERY__medium_center_select_train`、`EXP-L-RECOVERY__medium_local_attention_train`。核实权重后先复用，clean 和 +4 px 各自比对 |
 
-从修复提交的干净独立检出运行。沿用 `pointcept-torch2.5.0-cu12.4` 和原始数据、资源及固定上游提交。以下命令读取原任务回执与指定历史目录，并生成新的轻量证据文件。
+需补齐记录时用仓库现有 `scripts.collect_december_recovery` 从原 December 队列、`continuous_r01/continuous_r01_window` 与 `phase4_full_20261130_r01` 一次读取相关回执。默认读取训练及文件元数据，正式归档可显式选择计算权重摘要。
+
+### 补跑中断的 F0 和 M1
+
+将 `interrupted` 指向保留两项 KeyboardInterrupt 记录的原运行目录。按已有任务 ID 生成补跑计划，两个训练臂共享新的双卡队列。已运行的任务继续原快照。复用原中断断点时使用其原代码和协议；以下新目录按同协议重新执行这两项。
 
 ~~~bash
-base=/home/jovyan/zzx/pointcloud
-plans="$base/workspace/resources/research-plans"
-old="$base/runs/redesign_december_fixed_20261209_102322"
-t1="$base/runs/redesign_adaptation_20261209_102322"
-dec_sha=ad78d215bfcf66343c0686c2357ca1e809b8f6a83f3e0e996696ab7b5f1bb4bc
-stamp="$(date -u +%Y%m%d_%H%M%S)"
-conda activate pointcept-torch2.5.0-cu12.4
-py="$(command -v python)"
-"$py" -B -m scripts.collect_december_recovery \
-  --december "$old" --december-authorize "$dec_sha" --adaptation "$t1" \
-  --chain "$plans/chain_20261209_102322.json" --chain-pid 1672506 \
-  --chain-authorize 982a24eca2b0b1776569714c542b6bab9201a1be71a9eaf22f23c246834e891c \
-  --prior "$base/runs/continuous_r01/continuous_r01_window" \
-  --prior "$base/runs/phase4_full_20261130_r01" --hash-weights \
-  --out "$plans/december_evidence_$stamp.json"
+plan="$plans/f0-m1-retry-$stamp.json"
+"$py" -B - "$interrupted/queue.json" "$plan" <<'PY'
+import json
+import sys
+from pathlib import Path
+from pointcloud_lab.common import read_json
+from pointcloud_lab.core_pool import ROOT, build
+
+plan, _, rows = build("december", ROOT / "runs/static-preview")
+old = read_json(sys.argv[1])["jobs"]
+groups = ("REDESIGN-F0-ISOLATED", "REDESIGN-M1-APPEARANCE")
+retry = set()
+for group in groups:
+    matches = [job["id"] for job in old if job["id"].startswith(group + "__")
+               and job["kind"] == "train" and job["status"] == "failed"
+               and "KeyboardInterrupt" in str(job.get("error", ""))]
+    if len(matches) != 1:
+        raise SystemExit(f"请从该原队列核对 {group} 的中断训练 ID: {matches}")
+    retry.add(matches[0])
+if not retry <= {row["id"] for row in rows}:
+    raise SystemExit("原任务 ID 和当前项目配置不匹配")
+plan["stages"] = [stage for stage in plan["stages"] if stage["id"] in groups]
+plan["job_ids"] = [row["id"] for row in rows if row["id"] in retry or
+                   row.get("train_job") in retry and not row.get("scene_gate")]
+with Path(sys.argv[2]).open("x", encoding="utf-8") as stream:
+    json.dump(plan, stream, ensure_ascii=False, indent=2)
+PY
+out="$base/runs/f0-m1-retry-$stamp"
+log="$base/workspace/tmp/f0-m1-retry-$stamp.log"
+setsid -f "$py" -B -u -m pointcloud_lab.campaign --plan "$plan" --paths "$paths" \
+  --out "$out" --after "$active" --gpus 0,1 > "$log" 2>&1 < /dev/null
 ~~~
 
-检查 `december.m0` 的 camera_mean 状态、`december.released` 和回执中的队列摘要，以及 `adaptation.queue_exists`。外层控制器最后写入的状态可能滞后，以原 PID 与原清单是否匹配为运行佐证。`hf_marker` 读取环境变量与服务器已安装 Transformers 的缓存标记写入源码。旧版 Transformers 的 `utils/hub.py` 会在导入时把缓存格式版本写到 `${TRANSFORMERS_CACHE}/version.txt`，缺少显式缓存目录时使用 Hub 缓存位置。实际服务器是否由此路径写入，须结合该回执确认。 [Transformers 4.44.2 源码](https://github.com/huggingface/transformers/blob/v4.44.2/src/transformers/utils/hub.py#L1202-L1250)
+### 继续已有的审核链
 
-选择新注册表 `paths`。下列最小门禁执行正式 Batch 6 的 loader、优化器、调度器和 AMP，首次有效更新后停止，另起进程用该断点恢复。先验 Control、纯点、Plan A 和稠密图像方案。每次 `--out` 新建，现场可指定空闲物理 GPU `0` 或 `1`。
-
-~~~bash
-paths="$plans/december_recovery_$stamp.paths.json"
-"$py" -B -m pointcloud_lab.research_resources --base-paths "$old/paths.json" \
-  --out "$paths" --ditr-root /home/jovyan/zzx/DITR_diagnostics_f66d1da --check-env
-"$py" -B -u -m scripts.qualify_december_recovery --paths "$paths" --gpu 1 \
-  --out "$base/runs/december_qualification_base_$stamp" \
-  --id STAGE2-CORR-01__control_train \
-  --id REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train \
-  --id STAGE2-PT-01__autonomy_a_fresh_train \
-  --id STAGE2-IMG-02__autonomy_dense_query_train
-"$py" -B -u -m scripts.qualify_december_recovery --paths "$paths" --gpu 1 \
-  --out "$base/runs/december_qualification_mechanisms_$stamp" \
-  --id REDESIGN-F0-ISOLATED__valid_both_train \
-  --id REDESIGN-M1-APPEARANCE__redesign_blur_clean_train \
-  --id REDESIGN-D1-VOTES__redesign_point_votes_train \
-  --id REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_train
-~~~
-
-验收查看每项 `summary.json`、`initial.json`、`resumed.json` 和 `provenance.json`。每阶段成功行应有 6 帧、有限 loss、有限非零梯度范数、参数确实改变和未跳过的 AMP 更新。`resumed` 应恢复初始保存的游标、调度器 LR 与 AMP scaler，累计更新数为 2。相机模型同时核对六路、前视和零路；纯点模型核对仅点云。允许 `--frame` 指定有前视及其它相机投影的视图检验帧。它只影响视图评测，训练批次始终由生产 sampler 决定。早期 AMP 溢出按尝试逐项保留，连续 16 次没有有效更新就停止诊断。
-
-spconv 仍失败时读取失败回执的 `last_spconv_input`、索引和输入的范围、dtype、空间形状、卷积选项与环境字段。相同环境下的对照优先看是否仅单帧旧入口失败，以及历史 Batch 6 与本次 Batch 6 的实际数据形状及生效配置。保持现有 Torch/spconv 版本与正式 AMP，等真实运行证据决定后续修复。
-
-已上传的 `continuous_r01_window` 回执确认 B33 两臂、B34、Plan A/B、AnchorUp 的双线性对照、FreqFusion 配对对照和 Plan C 传播三臂完成了 Batch 6 两轮训练。每项有 9,376 次尝试与 5–7 次 AMP 跳步。十项使用 H800、Torch 2.5.1+cu124、工程提交 `a08b953cd283a02583550ba5bb57b5c316db39ad`，首步记录来自正式训练。另有四份同方法而任务 ID 不同的两轮完训记录。独立 B9 在 `EXP-R02-B33-PTV3`，`p_asym`、`p_offset`、`p_center` 在 `EXP-L2`。B9 的 10 轮 P1 基线不与两轮历史臂合并；proposal 的混合训练策略、损失和部署路径需逐方法比对。旧回执的 DITR pin 与当前相同，`dirty` 仅存布尔值。取证记录同时保留原训练的实际 provenance 和旧源码树在采集时的跟踪差异，两者的时间含义需要分别核对。
-
-收到原队列释放和 H800 结果后，用新的 `name`、`out`、`plan`、`selection` 和 `grant` 生成恢复计划。`previous_grant` 指向原 December grant 文件。以下命令只生成草案；继续使用本节前面的 `prepare` 命令封存新授权。
-
-~~~bash
-name="redesign_recovered_$stamp"
-out="$base/runs/$name"
-plan="$plans/$name.json"
-selection="$plans/$name.selection.json"
-grant="$plans/$name.grant.json"
-test "$(sha256sum "$previous_grant" | cut -d' ' -f1)" = "$dec_sha"
-"$py" -B -m pointcloud_lab.core_pool december --paths "$paths" \
-  --recover-from "$previous_grant" --recover-authorize "$dec_sha" \
-  --plan "$plan" --selection "$selection"
-~~~
-
-先核对草案里的 `previously_failed_or_blocked`、资源缺口和只复用的已完成依赖。确证需重训的历史父节点，另用新草案路径并逐个加 `--rerun-historical TRAIN_ID`。匹配预算、源码和评测协议的历史结果优先复用。存在兼容权重时补新条件评测，历史权重清理且已有匹配评测时保留原证据。缺必要权重、污染或预算不符时重训关联对照，先解除独立 PTv3 和 Plan A/B 的阻塞。新版 T1 独立生成 39 节点并封存，使用原 20 轮 OneCycle 和 2、5、10、20 轮评测。两批均审核后可使用 `review_chain` 接续。
-
-跨工程版本且运行文件不完全相同时，逐方法审核源码差异及已知缺陷。通过后可将取证结果登记到 `--reuse-evidence`。JSON 的键是当前训练 ID，对应对象包含历史队列目录 `run`、历史训练 ID `train_id`、两个完整提交 `historical_source` 和 `target_source`、按取证得到的 `provenance_sha256` 和 `weight_sha256`，以及说明该方法未受运行差异或已知缺陷影响的 `review`。归档证明确已清理的权重将 `weight_sha256` 设为 `null`。运行时仍核对数据与配置身份、上游固定提交、训练预算、历史完成状态、权重和评测证据。变更源代码后使用新的目标提交重新审核。
-
-需要一次授权自动接续多个已审核的 grant 时，创建一个新清单，按顺序记录各自的检出和 SHA。若首批已有控制器运行，新入口等待它发布终态，再核对释放回执。全局故障保留暂停，失去资源的单组节点不会扩大下一批授权。
+已经按旧流程封存的 grant 沿用其固定检出、摘要及释放回执。下面的命令适用于已有审核链。
 
 ~~~bash
 # 第二批可以是资源补充或 adaptation。变量来自各批实际草案。

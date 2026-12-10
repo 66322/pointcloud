@@ -36,8 +36,17 @@ class DecemberRecoveryTests(unittest.TestCase):
             self.assertEqual(phase4_campaign.reuse_prior(new, old, [train], paths, ["val"]), [])
             write_json(source / "provenance.json", {"upstream_git": {"sha": pin, "dirty": ""}})
             self.assertEqual(phase4_campaign.reuse_prior(new, old, [train], paths, ["val"]), ["next"])
+            train["status"] = "pending"
+            write_json(old / "code/snapshot.json", {"source_git": {"sha": "older", "dirty": ""}})
+            write_json(old / "status.json", {"status": "paused_for_review"})
+            write_json(source / "provenance.json", {"upstream_git": {"sha": pin, "dirty": True}})
+            write_json(new / "plan.json", {"recovery_verified_history": {"next": {
+                "run": str(old), "train_id": "past", "review": "Reviewed method, input and protocol identity"}}})
+            result = phase4_campaign.reuse_registered(new, None, [train], paths, ["another-val-split"], root)
+            self.assertEqual(result["jobs"], ["next"])
+            self.assertEqual(train["historical_compatibility"]["train_id"], "past")
 
-    def test_selects_terminal_failures_and_controls_from_the_previous_whitelist(self):
+    def test_selects_terminal_failures_without_completed_scientific_controls(self):
         output = core_pool.ROOT / "runs/static-preview"
         plan, selection, rows = core_pool.build("december", output)
         old = deepcopy(rows)
@@ -53,10 +62,9 @@ class DecemberRecoveryTests(unittest.TestCase):
         previous = {"whitelist": review_handoff.report_rows(old)}
         core_pool.recovery_selection(plan, selection, rows, previous, old, [historical])
         self.assertEqual(selection["previously_failed_or_blocked"], 2)
-        self.assertEqual(set(selection["job_ids"]), {candidate, control, historical})
-        self.assertEqual(selection["completed_dependencies_reuse_only"], [control])
-        self.assertEqual(set(selection["first_update_train_job_ids"]), {candidate, historical})
-        self.assertIn(control, plan["require_reused_job_ids"])
+        self.assertEqual(set(selection["job_ids"]), {candidate, historical})
+        self.assertIn(control, selection["direct_controls"][candidate])
+        self.assertEqual(selection["completed_dependencies_reuse_only"], [])
         self.assertNotIn(historical, plan["require_reused_job_ids"])
         self.assertEqual(before, {job["id"]: job["status"] for job in old})
 
@@ -71,3 +79,17 @@ class DecemberRecoveryTests(unittest.TestCase):
                 self.assertEqual((protocol["epochs"], protocol["batch_size"], protocol["seed"]), (20, 6, 20261101))
                 stages = [row.get("checkpoint_epoch") or 20 for row in rows if row.get("train_job") == job["id"]]
                 self.assertCountEqual(stages, [2, 5, 10, 20] * 3)
+
+    def test_correlation_budget_and_only_its_own_training_dependency(self):
+        output = core_pool.ROOT / "runs/static-preview"
+        plan, _, _ = core_pool.build("december", output)
+        for method in ("control", "center_select", "local_attention"):
+            protocols, jobs, _ = phase4_campaign.expand(plan, core_pool.ROOT, output,
+                                                         ["STAGE2-CORR-01"], method=method)
+            train, *evaluations = jobs
+            protocol = protocols[train["phase"]]
+            self.assertEqual((protocol["epochs"], protocol["batch_size"], protocol["seed"], protocol["max_lr"]),
+                             (10, 6, 20261101, .0002))
+            self.assertEqual(train["dependencies"], [])
+            self.assertTrue(evaluations)
+            self.assertTrue(all(row["dependencies"] == [train["id"]] for row in evaluations))

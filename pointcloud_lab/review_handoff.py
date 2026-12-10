@@ -1,6 +1,6 @@
 """Admit one explicitly approved incremental suite after the registered Phase 4 review."""
 import argparse
-from collections import Counter, deque
+from collections import Counter
 from contextlib import ExitStack, contextmanager
 import hashlib
 import json
@@ -80,14 +80,14 @@ def seal_inputs(output):
     return {name: sha256(output / name) for name in sorted(paths)}
 
 
-def prune_dependencies(jobs, controls, excluded):
+def prune_dependencies(jobs, excluded):
     present = {job["id"] for job in jobs} - excluded.keys()
     while True:
         blocked = {}
         for job in jobs:
             if job["id"] not in present:
                 continue
-            missing = (set(job["dependencies"]) | set(controls.get(job["id"], ()))) - present
+            missing = set(job["dependencies"]) - present
             if missing:
                 blocked[job["id"]] = {"reason": "dependency_unavailable", "dependencies": sorted(missing)}
         if not blocked:
@@ -97,7 +97,6 @@ def prune_dependencies(jobs, controls, excluded):
 
 
 def available_selection(suite, paths, out, groups, protocols, selected):
-    controls = suite.get("review_controls", {})
     excluded = {}
     for job in selected:
         if job["kind"] == "train":
@@ -107,9 +106,9 @@ def available_selection(suite, paths, out, groups, protocols, selected):
                                        "batch_size": protocol["batch_size"]}
     actual_protocols, expanded, pending = expand(suite, campaign.ROOT, out, groups, resources=paths,
                                                 allow_blocked=True)
-    eligible = prune_dependencies(selected, controls, excluded)
+    eligible = prune_dependencies(selected, excluded)
     grant = {"whitelist": report_rows(eligible), "out": str(out)}
-    available, missing = restrict(grant, expanded, prune_unavailable=True, controls=controls)
+    available, missing = restrict(grant, expanded, prune_unavailable=True)
     expanded_ids = {job["id"] for job in expanded}
     excluded.update({job_id: {"reason": "resource_unavailable" if job_id not in expanded_ids
                               else "dependency_unavailable"} for job_id in missing})
@@ -126,7 +125,7 @@ def check_training_protocols(grant, protocols, jobs):
             raise ValueError(f"Approved effective training protocol changed: {job['id']}")
 
 
-def prepare(plan, paths, out, groups, ids, probes=None):
+def prepare(plan, paths, out, groups, ids):
     frozen, sequence = locations()
     info, sequence_id = payload(sequence / "experiment.json")
     if info["frozen"] != str(frozen.resolve()):
@@ -146,12 +145,6 @@ def prepare(plan, paths, out, groups, ids, probes=None):
         jobs = select_jobs(jobs, ids)
     if not jobs:
         raise ValueError("The selection has no registered runnable job definitions")
-    approved = {j["id"] for j in jobs}
-    if any(set(suite.get("review_controls", {}).get(j["id"], ())) - approved for j in jobs):
-        raise ValueError("The whitelist must include the approved condition-matched controls")
-    approved_probes = probes or {}
-    if set(approved_probes) - {job["id"] for job in jobs if job["kind"] == "train"}:
-        raise ValueError("A first-update probe must name an approved training node")
     for job in jobs:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,149}", job["id"]):
             raise ValueError("Invalid registered task ID")
@@ -166,7 +159,6 @@ def prepare(plan, paths, out, groups, ids, probes=None):
             raise ValueError("No eligible tasks after resource and training protocol checks")
         pending = {"static": pending, "resources": resources}
         admission = {"excluded": excluded, "training_protocols": effective}
-        approved_probes = {key: frame for key, frame in approved_probes.items() if key in effective}
     grant = {"schema": SCHEMA, "sequence_identity_sha256": sequence_id, "source": source["sha"],
              "frozen_catalog_sha256": catalog_digest(queue["jobs"]), "frozen_selected": selected,
              "frozen_inputs": {name: sha256(frozen / name) for name in FROZEN_INPUTS},
@@ -174,7 +166,7 @@ def prepare(plan, paths, out, groups, ids, probes=None):
              "plan": str(plan.resolve(strict=True)), "plan_sha256": plan_digest,
              "paths": str(paths.resolve(strict=True)), "paths_sha256": paths_digest,
              "out": str(out), "groups": groups, "whitelist": report_rows(jobs), "unexpanded": pending,
-             "first_updates": approved_probes, **admission}
+             **admission}
     return grant
 
 
@@ -208,7 +200,7 @@ def verify_grant(path, digest, out):
     return grant
 
 
-def restrict(grant, jobs, *, prune_unavailable=False, controls=None):
+def restrict(grant, jobs, *, prune_unavailable=False):
     allowed = grant["whitelist"]
     result = [j for j in jobs if j["id"] in allowed]
     for key, row in report_rows(result).items():
@@ -224,30 +216,13 @@ def restrict(grant, jobs, *, prune_unavailable=False, controls=None):
             elif not path.is_absolute() or path.resolve() != (output / "jobs" / job["id"]):
                 raise ValueError("An increment job's output differs from its registered destination")
     if prune_unavailable:
-        result = prune_dependencies(result, controls or {}, {})
+        result = prune_dependencies(result, {})
     else:
         ids = {j["id"] for j in result}
         if any(set(job["dependencies"]) - ids for job in result):
             raise ValueError("Resource filtering made an approved dependency unavailable")
     ids = {j["id"] for j in result}
     return result, sorted(allowed.keys() - ids)
-
-
-def attach_controls(suite, jobs):
-    by_id = {j["id"]: j for j in jobs}
-    for job in jobs:
-        required = suite.get("review_controls", {}).get(job["id"], ())
-        missing = set(required) - by_id.keys()
-        job["review_controls"] = [key for key in required if key in by_id]
-        if missing and job["status"] == "pending":
-            job.update(status="blocked", error="Approved direct control unavailable: " + ", ".join(sorted(missing)))
-    changed = True
-    while changed:
-        changed = False
-        for job in jobs:
-            if job["status"] == "pending" and campaign.dependency_state(job, by_id) == "blocked":
-                job.update(status="blocked", error="Registered parent or direct control did not qualify")
-                changed = True
 
 
 def bind_scene_followups(stage, jobs):
@@ -286,148 +261,6 @@ def check_scene_gate(job, by_id):
         evidence.append({**rule, "delta_miou_pp": paired["delta_miou_pp"], "ci95_pp": paired["ci95_pp"]})
     passed = all(row["delta_miou_pp"] >= row["minimum_delta_pp"] for row in evidence)
     return evidence, None if passed else "Conditional follow-up deferred by registered paired thresholds"
-
-
-def qualified(manifest, method, grant, protocol_sha=None):
-    record = (manifest or {}).get(method, {})
-    if (record.get("paths_sha256") != grant["paths_sha256"] or not record.get("summary")
-            or protocol_sha and record.get("protocol_sha256") != protocol_sha):
-        return False
-    try:
-        summary = Path(record["summary"]).resolve(strict=True)
-        if not summary.is_relative_to((PROJECT / "runs").resolve()):
-            return False
-        row, digest = payload(summary)
-        if grant.get("qualification") == "production_v1":
-            if (digest != record.get("summary_sha256") or row["status"] != "production_qualification_ok"
-                    or read_json(summary.parent / "status.json")["status"] != "completed"
-                    or row["method"] != method or row["lab_git"] != {"sha": grant["source"], "dirty": ""}
-                    or row["strict_reload"] is not True):
-                return False
-            for name, updates in (("initial", 1), ("resumed", 2)):
-                run = row[name]
-                step = run["attempts"][-1]
-                if (run["status"] != "passed" or run["method"] != method or "H800" not in run["cuda_device"]
-                        or run["physical_gpu"] not in {"0", "1"} or run["batch_size"] != 6 or run["amp"] is not True
-                        or run["peak_allocated_bytes"] <= 0 or step["batch_frames"] != 6
-                        or not math.isfinite(step["loss"]) or not step["finite_gradients"]
-                        or not math.isfinite(step["gradient_norm"]) or step["gradient_norm"] <= 0
-                        or step["amp_skipped"] is not False or step["optimizer_updates"] != updates
-                        or not step["parameter_updates"]):
-                    return False
-            return (row["resumed"]["resume_cursor"] == row["initial"]["checkpoint_cursor"]
-                    and bool(row["resumed"]["views"])
-                    and all(view["finite_logits"] for view in row["resumed"]["views"].values()))
-        from .phase4_methods import AUTONOMOUS_REGION
-        from .unified_runner import VIEW_SMOKE_TARGETS
-
-        if method in VIEW_SMOKE_TARGETS:
-            views = row["views"]
-            if (not row["updated_mechanism_grad_l2"] or not row["strict_reload_all_views"]
-                    or not all(views[name]["finite_logits"] and math.isfinite(views[name]["loss"])
-                               for name in ("clean", "only_front", "none"))
-                    or min(views["clean"]["available_projected_points"],
-                           views["only_front"]["available_projected_points"]) <= 0
-                    or views["none"]["available_projected_points"] != 0):
-                return False
-        if method in AUTONOMOUS_REGION:
-            if "H800" not in row.get("cuda_device", ""):
-                return False
-            keys = ("region_fine_points", "region_coarse_points") if method in AUTONOMOUS_REGION[2:] else ()
-            if method == "autonomy_region_affinity_aux":
-                keys += ("region_supervised_points",)
-            if not all(row.get("mechanism", {}).get(key, 0) > 0 for key in keys):
-                return False
-        return (digest == record.get("summary_sha256")
-                and read_json(summary.parent / "status.json")["status"] == "completed"
-                and row["method"] == method and row["status"] == "real_ditr_smoke_ok"
-                and row["lab_git"] == {"sha": grant["source"], "dirty": ""}
-                and row["amp"] is True and row["strict_reload"] is True
-                and row["physical_gpu"] in {"0", "1", 0, 1}
-                and row["peak_allocated_bytes"] > 0 and math.isfinite(row["loss"])
-                and row["updated_tensors"] > 0)
-    except (OSError, ValueError, KeyError, TypeError, IndexError):
-        return False
-
-
-def run_probe(out, job, frame, grant, lock_fds):
-    from .research_window import supervised_command
-
-    target = out / "qualification" / job["id"]
-    if not target.exists():
-        target.mkdir(parents=True)
-        status = target / "status.json"
-        campaign.atomic_json(status, {"status": "running", "started_at": timestamp()})
-        child = (
-            "import sys; from pathlib import Path; "
-            "from pointcloud_lab.common import write_json,git_state; "
-            "from pointcloud_lab.unified_runner import run_real_ditr_smoke; "
-            "paths,protocol,method,frame,out,root=sys.argv[1:]; "
-            "result=run_real_ditr_smoke(paths,protocol,method,'0',frame_index=int(frame),work_dir=Path(out)); "
-            "write_json(Path(out)/'summary.json',dict(result,lab_git=git_state(root)))"
-        )
-        command = [sys.executable, "-B", "-u", "-c", child, str(out / "paths.json"),
-                   str(out / (job["phase"] + "_protocol.json")), job["method"], str(frame),
-                   str(target), str(campaign.ROOT)]
-        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-        env.update(CUDA_DEVICE_ORDER="PCI_BUS_ID", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
-                   MKL_NUM_THREADS="1", TMPDIR=str(target))
-        command, env = supervised_command(command, lock_fds, env)
-        log = target / "console.log"
-        with log.open("x", encoding="utf-8") as stream:
-            finished = subprocess.run(command, cwd=campaign.ROOT, stdout=stream, stderr=subprocess.STDOUT,
-                                      env=env, pass_fds=lock_fds)
-        with log.open(encoding="utf-8", errors="replace") as stream:
-            tail = "".join(deque(stream, maxlen=25)).lower()
-        shared = campaign.shared_runtime_failure(tail)
-        passed = finished.returncode == 0 and (target / "summary.json").is_file()
-        campaign.atomic_json(status, {"status": "completed" if passed else "failed", "shared_error": shared,
-                                      "exit_code": finished.returncode, "ended_at": timestamp()})
-        if shared:
-            raise RuntimeError(f"Shared runtime failure in {job['id']} qualification; inspect {log}")
-    prior = campaign.optional_json(target / "status.json") or {}
-    if prior.get("shared_error"):
-        raise RuntimeError(f"Shared qualification failure was recorded for {job['id']}; stop dispatch")
-    result = target / "summary.json"
-    if result.is_file():
-        candidate = {job["method"]: {"paths_sha256": grant["paths_sha256"], "summary": str(result),
-                                     "summary_sha256": sha256(result)}}
-        return qualified(candidate, job["method"], grant)
-    return False
-
-
-def hold_unqualified(jobs, manifest, grant, out=None, lock_fds=(), *, qualify_at_dispatch=False):
-    from .phase4_methods import (EXTERNAL_METHODS, LSS_METHODS, REDESIGN_BLUR_METHODS, REDESIGN_FUSION_METHODS,
-                                 REDESIGN_POOL_METHODS)
-
-    staged = {}
-    for job in jobs:
-        method = job["method"]
-        if job["kind"] != "train" or job["status"] != "pending":
-            continue
-        probes = grant.get("first_updates", {})
-        required = (job["id"] in probes or method in EXTERNAL_METHODS
-                    or method in (*LSS_METHODS, *REDESIGN_BLUR_METHODS, *REDESIGN_FUSION_METHODS, *REDESIGN_POOL_METHODS)
-                    or method.startswith(("p_", "b12_", "b13_", "b14_", "b23_", "b25_route_", "autonomy_region_")))
-        if not required:
-            continue
-        protocol_sha = sha256(out / (job["phase"] + "_protocol.json")) if out and job.get("phase") else None
-        if qualified(manifest, method, grant, protocol_sha):
-            continue
-        if qualify_at_dispatch and job["id"] in probes:
-            staged[job["id"]] = probes[job["id"]]
-            continue
-        if out is not None and job["id"] in probes and run_probe(out, job, probes[job["id"]], grant, lock_fds):
-            continue
-        job.update(status="blocked", error="Missing approved real GPU first-update evidence")
-    return staged
-
-
-def qualification_command(command, run, job, frame, grant):
-    if job["kind"] != "train" or frame != grant["first_updates"].get(job["id"]):
-        raise ValueError("Inline GPU qualification requires an approved training node and frame")
-    return [sys.executable, "-B", "-u", "-m", "pointcloud_lab.review_first_update",
-            str(run), job["id"], str(frame), grant["source"], grant["paths_sha256"], *command]
 
 
 def verify_stop(grant):
@@ -571,8 +404,6 @@ def main():
     parser.add_argument("--group", action="append", default=[])
     parser.add_argument("--job", action="append", default=[])
     parser.add_argument("--selection", type=Path, help="Exact selection exported by core_pool")
-    parser.add_argument("--qualify", action="append", default=[], metavar="TRAIN_JOB=FRAME",
-                        help="Approve one DITR H800 first update for the exact training job")
     parser.add_argument("--poll-seconds", type=int, default=30)
     parser.add_argument("--auto-release", action="store_true", help="Seal an exhausted increment and hand back locks")
     args = parser.parse_args()
@@ -591,13 +422,7 @@ def main():
         out = fixed_location(args.out, PROJECT / "runs")
         if out.exists():
             parser.error("prepare requires a new run ID")
-        probes = {}
-        for item in args.qualify:
-            job, sep, frame = item.partition("=")
-            if not sep or not frame.isascii() or not frame.isdecimal() or job in probes:
-                parser.error("Expected distinct --qualify TRAIN_JOB=NONNEGATIVE_FRAME entries")
-            probes[job] = int(frame)
-        grant = prepare(args.plan, args.paths, out, args.group, args.job, probes)
+        grant = prepare(args.plan, args.paths, out, args.group, args.job)
         with grant_path.open("x", encoding="utf-8") as stream:
             json.dump(grant, stream, ensure_ascii=False, indent=2)
             stream.write("\n")

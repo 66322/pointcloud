@@ -7,11 +7,11 @@ from pointcloud_lab import campaign, official_ptv3, official_ptv3_identity
 from pointcloud_lab.common import sha256, write_json
 from pointcloud_lab.core_pool import build
 from pointcloud_lab.phase4_campaign import expand, reuse_registered
-from pointcloud_lab.review_handoff import attach_controls, report_rows, restrict
+from pointcloud_lab.review_handoff import report_rows, restrict
 
 
 class ABReadinessTest(unittest.TestCase):
-    def test_paired_controls_remain_closed_when_resources_missing(self):
+    def test_blocked_comparison_control_leaves_independent_training_ready(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             out = root / "candidate"
@@ -27,8 +27,8 @@ class ABReadinessTest(unittest.TestCase):
             self.assertIn("EXP-B-POINT-FM", pending)
             by_id = {j["id"]: j for j in usable}
             by_id["EXP-R02-C33-ANCHORUP__control_train"]["status"] = "blocked"
-            attach_controls(plan, usable)
-            self.assertEqual(by_id["EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train"]["status"], "blocked")
+            candidate = by_id["EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train"]
+            self.assertEqual(campaign.dependency_state(candidate, by_id), "ready")
             self.assertEqual(by_id["STAGE2-IMG-02__autonomy_dense_query_train"]["status"], "pending")
 
     def test_only_verified_natural_stop_can_supply_reuse(self):

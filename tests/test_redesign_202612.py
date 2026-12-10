@@ -185,7 +185,7 @@ class DecemberQueueTests(unittest.TestCase):
         self.assertFalse(campaign.shared_runtime_failure("ModuleNotFoundError: No module named 'natten'"))
         self.assertFalse(campaign.shared_runtime_failure("CUDA out of memory while querying a candidate"))
 
-    def test_actual_configs_bind_controls_probes_and_placebo_commands(self):
+    def test_actual_configs_record_controls_and_dispatch_training_directly(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory).resolve()
             plan, selection, selected = core_pool.build("december", output)
@@ -233,14 +233,10 @@ class DecemberQueueTests(unittest.TestCase):
             self.assertIn("REDESIGN-D1-VOTES__redesign_point_votes_train", plan["review_controls"][train["id"]])
             protocol = protocols[train["phase"]]
             self.assertEqual((protocol["batch_size"], protocol["seed"], protocol["epochs"]), (6, 20261101, 10))
-            grant.update(first_updates={train["id"]: 0}, source="pinned", paths_sha256="registered")
-            staged = review_handoff.hold_unqualified([train], {}, grant, qualify_at_dispatch=True)
-            self.assertEqual(staged, {train["id"]: 0})
+
+            self.assertEqual(campaign.dependency_state(train, {train["id"]: train}), "ready")
             train_cmd = phase4_campaign.command(dict(train, gpu="1"), output, names, 6019)
-            wrapped = review_handoff.qualification_command(train_cmd, output, train, 0, grant)
-            self.assertEqual(wrapped[-len(train_cmd):], train_cmd)
-            with self.assertRaises(ValueError):
-                review_handoff.qualification_command(train_cmd, output, train, 1, grant)
+            self.assertIn("pointcloud_lab.train", train_cmd)
 
 
 if __name__ == "__main__":

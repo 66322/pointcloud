@@ -12,29 +12,6 @@ from pointcloud_lab.dispatch_priority import catalog_digest
 
 
 class ReviewHandoffTest(unittest.TestCase):
-    def test_production_receipt_requires_two_real_updates(self):
-        root = self.output / "qualification"
-        key = {"paths_sha256": "paths", "source": "revision", "qualification": "production_v1"}
-        row = {"status": "production_qualification_ok", "lab_git": {"sha": "revision", "dirty": ""},
-               "strict_reload": True, "method": "control"}
-        common = {"status": "passed", "method": "control", "cuda_device": "NVIDIA H800", "physical_gpu": "1",
-                  "batch_size": 6, "amp": True, "peak_allocated_bytes": 100}
-        step = {"batch_frames": 6, "finite_gradients": True, "gradient_norm": 0.5, "loss": 1.0,
-                "amp_skipped": False, "parameter_updates": ["seg_head.weight"]}
-        row["initial"] = dict(common, attempts=[dict(step, optimizer_updates=1)], checkpoint_cursor=[0, 2, 2, 1])
-        row["resumed"] = dict(common, attempts=[dict(step, optimizer_updates=2)], resume_cursor=[0, 2, 2, 1],
-                              views={"none": {"finite_logits": True}})
-        self.save(root / "status.json", {"status": "completed"})
-
-        def accepted():
-            self.save(root / "summary.json", row)
-            record = dict(key, summary=str(root / "summary.json"), summary_sha256=sha256(root / "summary.json"))
-            return handoff.qualified({"control": record}, "control", key)
-
-        self.assertTrue(accepted())
-        row["resumed"]["attempts"][-1]["amp_skipped"] = True
-        self.assertFalse(accepted())
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -84,7 +61,7 @@ class ReviewHandoffTest(unittest.TestCase):
         self.addCleanup(target.stop)
         return mock
 
-    def test_december_real_layout_isolates_legacy_budget_and_unavailable_control(self):
+    def test_december_real_layout_isolates_legacy_budget_and_unavailable_resources(self):
         from pointcloud_lab import core_pool
         from pointcloud_lab.phase4_campaign import expand
 
@@ -102,12 +79,10 @@ class ReviewHandoffTest(unittest.TestCase):
         self.save(plan_file, plan)
         self.save(config_file, resources)
         with patch.object(handoff, "git_state", return_value={"sha": "fixture", "dirty": ""}):
-            grant = handoff.prepare(plan_file, config_file, self.output, selection["groups"], selection["job_ids"],
-                                    {job_id: 0 for job_id in selection["first_update_train_job_ids"]})
+            grant = handoff.prepare(plan_file, config_file, self.output, selection["groups"], selection["job_ids"])
         rejected = {key for key, row in grant["excluded"].items() if row.get("batch_size") == 2}
         self.assertTrue(rejected)
         self.assertTrue(all(key.startswith("EXP-B-POINT-FM") for key in rejected))
-        self.assertFalse(rejected & grant["first_updates"].keys())
         self.assertFalse(rejected & grant["whitelist"].keys())
         self.assertTrue(any(key.startswith("REDESIGN-M1") for key in grant["whitelist"]))
         self.assertTrue(any(key.startswith("EXP-R02-C33-ANCHORUP") and "official_train" in key
@@ -115,15 +90,15 @@ class ReviewHandoffTest(unittest.TestCase):
         prior = {"whitelist": {key: row for key, row in grant["whitelist"].items()
                                if "anchorup_l14_official" not in key}}
         _, ready, _ = expand(plan, campaign.ROOT, self.output, selection["groups"], resources)
-        ready, _ = handoff.restrict(grant, ready, prune_unavailable=True, controls=plan["review_controls"])
+        ready, _ = handoff.restrict(grant, ready, prune_unavailable=True)
         successor_plan = dict(plan)
         successor = dict(selection)
         core_pool.followup_selection(successor_plan, successor, ready, prior)
-        self.assertTrue(any("anchorup_l14_official" in key for key in successor["first_update_train_job_ids"]))
-        self.assertTrue(any("b1_grid_2x_linear" in key for key in successor["historical_required"]))
+        self.assertTrue(any("anchorup_l14_official" in key for key in successor["job_ids"]))
+        self.assertFalse(any("b1_grid_2x_linear" in key for key in successor["job_ids"]))
         del resources["anchorup_weight"]
         protocols, expanded, _ = expand(plan, campaign.ROOT, self.output, selection["groups"], resources)
-        surviving, removed = handoff.restrict(grant, expanded, prune_unavailable=True, controls=plan["review_controls"])
+        surviving, removed = handoff.restrict(grant, expanded, prune_unavailable=True)
         handoff.check_training_protocols(grant, protocols, surviving)
         self.assertTrue(any("anchorup_l14_official" in key for key in removed))
         self.assertTrue(any(job["id"].startswith("REDESIGN-M0") for job in surviving))
@@ -217,11 +192,11 @@ class ReviewHandoffTest(unittest.TestCase):
         job = "STAGE2-IMG-02__autonomy_geometric_query_train"
         with patch.object(handoff, "git_state", return_value={"sha": "next-source", "dirty": ""}):
             grant = handoff.prepare(plan_file, paths_file, self.output, selection["groups"],
-                                    selection["job_ids"], {job: 0})
+                                    selection["job_ids"])
             grant_file = self.output / "draft_grant.json"
             self.save(grant_file, grant)
             digest = sha256(grant_file)
-            self.assertEqual(handoff.verify_grant(grant_file, digest, self.output)["first_updates"], {job: 0})
+            self.assertIn(job, handoff.verify_grant(grant_file, digest, self.output)["whitelist"])
             self.save(paths_file, {"weight": "changed"})
             with self.assertRaisesRegex(ValueError, "Approved paths bytes changed"):
                 handoff.verify_grant(grant_file, digest, self.output)
@@ -230,32 +205,6 @@ class ReviewHandoffTest(unittest.TestCase):
         seal = handoff.seal_inputs(self.output)
         self.save(self.output / "tokens.json", ["different token"])
         self.assertNotEqual(seal, handoff.seal_inputs(self.output))
-
-    def test_unqualified_failure_does_not_quit_independent_task_and_blocks_dependents(self):
-        jobs = [
-            {"id": "method", "kind": "train", "method": "p_offset_metric", "status": "pending",
-             "dependencies": []},
-            {"id": "control", "kind": "train", "method": "control", "status": "pending",
-             "dependencies": []},
-            {"id": "eval", "kind": "eval", "method": "p_offset_metric", "status": "pending",
-             "dependencies": ["method"]},
-            {"id": "prior", "kind": "train", "method": "p_offset", "status": "completed",
-             "dependencies": []},
-        ]
-        with patch.object(handoff, "run_probe", return_value=False) as probe:
-            handoff.hold_unqualified(jobs, {}, {"paths_sha256": "old", "first_updates": {"method": 3}},
-                                     self.output, (1, 2, 3))
-            self.assertEqual(probe.call_count, 1)
-        by_id = {j["id"]: j for j in jobs}
-        self.assertEqual(jobs[0]["status"], "blocked")
-        self.assertEqual(campaign.dependency_state(jobs[2], by_id), "blocked")
-        self.assertEqual(campaign.dependency_state(jobs[1], by_id), "ready")
-        self.assertEqual(jobs[3]["status"], "completed")
-        jobs[0]["status"] = "pending"
-        with patch.object(handoff, "run_probe", side_effect=RuntimeError("shared CUDA or disk failure")):
-            with self.assertRaisesRegex(RuntimeError, "shared CUDA"):
-                handoff.hold_unqualified(jobs, {}, {"paths_sha256": "old", "first_updates": {"method": 3}},
-                                         self.output, (1, 2, 3))
 
     def test_authorization_whitelist_and_resource_filter(self):
         grant = self.output / "grant.json"
@@ -270,7 +219,6 @@ class ReviewHandoffTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "made an approved dependency unavailable"):
             handoff.restrict(manifest, rows[1:])
         self.assertEqual(handoff.restrict(manifest, rows[:1]), (rows[:1], ["e"]))
-        self.assertFalse(handoff.qualified({}, "control", {"paths_sha256": "not-present"}))
         rows[0]["kind"] = "gpu_diag"
         with self.assertRaisesRegex(ValueError, "task/dependencies changed"):
             handoff.restrict(manifest, rows)

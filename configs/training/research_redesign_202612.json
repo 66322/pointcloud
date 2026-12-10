@@ -5,9 +5,7 @@
   "gpus": [0, 1],
   "max_jobs_per_gpu": 1,
   "shared_cpu_budget": true,
-  "requires_review_grant": true,
   "validation_frames": 6019,
-  "qualify_at_dispatch": true,
   "stages": [
     {
       "id": "REDESIGN-M0-PLACEBO",

@@ -1,7 +1,6 @@
 """Generate auditable, bounded candidate selections from existing research definitions."""
 import argparse
 from collections import Counter
-from graphlib import TopologicalSorter
 import json
 from pathlib import Path
 
@@ -61,7 +60,7 @@ REUSE_REQUIRED = ("b9_fresh_lidar", "ptv3_b33_absolute", "ptv3_b33_relative", "p
                   "b3_freqfusion_pair_control")
 
 
-def direct_control_dependencies(rows):
+def matched_controls(rows):
     by_cell = {}
     for job in rows:
         for group, comparison in job.get("het_comparisons", {}).items():
@@ -80,8 +79,6 @@ def direct_control_dependencies(rows):
         added.setdefault(job["id"], set()).add(paired["id"])
         if job["train_job"] != paired["train_job"]:
             added.setdefault(job["train_job"], set()).add(paired["train_job"])
-    graph = {job["id"]: {*job["dependencies"], *added.get(job["id"], ())} for job in rows}
-    TopologicalSorter(graph).prepare()
     return {key: sorted(value) for key, value in added.items()}
 
 
@@ -94,8 +91,7 @@ def build(wave, output):
         raise ValueError("Registered core pool groups changed")
     plan = dict(read_json(PHASE5), stages=stages, id=f"core_research_{wave}")
     if wave in {"december", "adaptation"}:
-        plan.update(requires_review_grant=True, qualify_at_dispatch=True, validation_frames=6019,
-                    hold_prior_revision=True, admit_available_only=True)
+        plan.update(validation_frames=6019, admit_available_only=True)
     else:
         plan["require_reused_training"] = REUSE_REQUIRED
     groups = [stage["id"] for stage in stages]
@@ -132,7 +128,7 @@ def build(wave, output):
             hours["low"] += .85
             hours["high"] += 1.2
     if wave in {"a", "b", "ab", "december"}:
-        plan["review_controls"] = direct_control_dependencies(rows)
+        plan["review_controls"] = matched_controls(rows)
     plan["require_reused_job_ids"] = [j["id"] for j in rows if j["kind"] == "train" and (
         (j["method"] == "control" and "EXP-R02-C33-ANCHORUP" in j["groups"])
         or (wave == "december" and j["method"] in REUSE_REQUIRED
@@ -143,9 +139,6 @@ def build(wave, output):
                                               or j["id"] in plan["require_reused_job_ids"])],
                  "nominal_gpu_hours": {k: round(v, 1) for k, v in hours.items()}, "unexpanded": pending,
                  "direct_controls": plan.get("review_controls", {})}
-    if wave in {"december", "adaptation"}:
-        selection["first_update_train_job_ids"] = [j["id"] for j in rows if j["kind"] == "train"
-                                                   and j["id"] not in selection["historical_required"]]
     return plan, selection, rows
 
 
@@ -156,7 +149,7 @@ def followup_selection(plan, selection, available, previous):
     todo = list(wanted)
     while todo:
         key = todo.pop()
-        dependencies = set(registered[key]["dependencies"]) | set(plan.get("review_controls", {}).get(key, ()))
+        dependencies = set(registered[key]["dependencies"])
         added = dependencies - wanted
         wanted.update(added)
         todo.extend(added)
@@ -167,8 +160,6 @@ def followup_selection(plan, selection, available, previous):
     plan["require_reused_job_ids"] = sorted(set(plan["require_reused_job_ids"]) | historical)
     selection.update(job_ids=[job["id"] for job in chosen], counts=dict(Counter(job["kind"] for job in chosen)),
                      historical_required=sorted(wanted.intersection(plan["require_reused_job_ids"])),
-                     first_update_train_job_ids=[key for key in selection["first_update_train_job_ids"]
-                                                 if key in wanted and key not in historical],
                      direct_controls={k: v for k, v in plan.get("review_controls", {}).items() if k in wanted})
     selection.pop("nominal_gpu_hours", None)
 
@@ -190,7 +181,7 @@ def recovery_selection(plan, selection, available, previous, jobs, deliberate_re
     todo = list(wanted)
     while todo:
         key = todo.pop()
-        deps = set(index[key]["dependencies"]) | set(plan.get("review_controls", {}).get(key, ()))
+        deps = set(index[key]["dependencies"])
         if unavailable := deps - index.keys():
             raise ValueError(f"Unavailable recovery dependencies for {key}: {sorted(unavailable)}")
         todo.extend(deps - wanted)
@@ -207,8 +198,6 @@ def recovery_selection(plan, selection, available, previous, jobs, deliberate_re
     plan["recovery_completed_job_ids"] = sorted(done)
     selection.update(job_ids=[job["id"] for job in selected], counts=dict(Counter(job["kind"] for job in selected)),
                      historical_required=sorted(wanted & historical),
-                     first_update_train_job_ids=[job["id"] for job in selected if job["kind"] == "train"
-                                                 and job["id"] not in historical],
                      direct_controls={k: v for k, v in plan.get("review_controls", {}).items() if k in wanted},
                      previously_failed_or_blocked=len(recoverable),
                      unresolved_resource_ids=sorted(recoverable - index.keys()),
@@ -235,15 +224,14 @@ def main():
         parser.error("Choose either --followup-of or --recover-from")
     if (args.followup_of or args.recover_from) and (args.wave != "december" or not args.paths):
         parser.error("A December successor requires its current resource registry")
-    if bool(args.recover_from) != bool(args.recover_authorize) or (
-            (args.rerun_historical or args.reuse_evidence) and not args.recover_from):
+    if bool(args.recover_from) != bool(args.recover_authorize) or (args.rerun_historical and not args.recover_from):
         parser.error("Recovery requires both the released grant and its SHA-256")
     if args.plan and (args.plan.exists() or args.selection.exists() or args.plan.resolve() == args.selection.resolve()):
         parser.error("Pool outputs must be distinct and new")
     output = ROOT / "runs/static-preview"
     plan, selection, rows = build(args.wave, output)
     if args.paths:
-        from .review_handoff import attach_controls, available_selection, report_rows, restrict
+        from .review_handoff import available_selection, report_rows, restrict
 
         registry = read_json(args.paths)
         if plan.get("admit_available_only"):
@@ -254,10 +242,8 @@ def main():
         else:
             _, expanded, pending = expand(plan, ROOT, output, selection["groups"], registry, allow_blocked=True)
             usable, missing = restrict({"whitelist": report_rows(rows), "out": str(output)}, expanded)
-        attach_controls(plan, usable)
         selection["resource_preview"] = {"present_nodes": dict(Counter(j["kind"] for j in usable)),
                                          "missing_ids": missing, "unexpanded": pending,
-                                         "missing_control_ids": [j["id"] for j in usable if j["status"] == "blocked"],
                                          "reuse_and_gpu_unverified": True}
         if args.followup_of:
             from .review_handoff import SCHEMA
@@ -282,26 +268,23 @@ def main():
                 parser.error("Released December queue changed during recovery planning")
             recovery_selection(plan, selection, usable, previous, queue["jobs"], args.rerun_historical)
             plan["recovery_origin"] = {"run": str(prior), "grant_sha256": digest, "queue_sha256": queue_digest}
-            if args.reuse_evidence:
-                import re
+    if args.reuse_evidence:
+        from .review_handoff import PROJECT
 
-                decisions = read_json(args.reuse_evidence)
-                trains = {job["id"] for job in usable if job["kind"] == "train"} & set(selection["job_ids"])
-                if not isinstance(decisions, dict) or decisions.keys() - trains:
-                    parser.error("Reuse evidence must map selected training IDs to their verified historical evidence")
-                fields = {"run", "train_id", "historical_source", "target_source", "provenance_sha256",
-                          "weight_sha256", "review"}
-                for key, decision in decisions.items():
-                    if (not isinstance(decision, dict) or set(decision) != fields or not decision["review"].strip()
-                            or not Path(decision["run"]).resolve().is_relative_to((PROJECT / "runs").resolve())
-                            or any(not re.fullmatch("[0-9a-f]{40}", decision[name])
-                                   for name in ("historical_source", "target_source"))
-                            or not re.fullmatch("[0-9a-f]{64}", decision["provenance_sha256"])
-                            or decision["weight_sha256"] is not None
-                            and not re.fullmatch("[0-9a-f]{64}", decision["weight_sha256"])):
-                        parser.error(f"Incomplete reviewed historical reuse evidence for {key}")
-                plan["recovery_verified_history"] = decisions
+        decisions = read_json(args.reuse_evidence)
+        selected = set(selection["job_ids"])
+        trains = {job["id"] for job in rows if job["kind"] == "train"} & selected
+        if not isinstance(decisions, dict) or decisions.keys() - trains:
+            parser.error("Reuse evidence must map selected training IDs to completed historical jobs")
+        for key, decision in decisions.items():
+            if (not isinstance(decision, dict) or any(not isinstance(decision.get(field), str)
+                    or not decision[field].strip() for field in ("run", "train_id", "review"))
+                    or not Path(decision["run"]).is_absolute()
+                    or not Path(decision["run"]).resolve().is_relative_to((PROJECT / "runs").resolve())):
+                parser.error(f"Expected historical run, training ID and compatibility notes for {key}")
+        plan["recovery_verified_history"] = decisions
     if args.plan:
+        plan["job_ids"] = selection["job_ids"]
         with args.plan.open("x", encoding="utf-8") as stream:
             json.dump(plan, stream, ensure_ascii=False, indent=2)
         selection["plan_sha256"] = sha256(args.plan)
