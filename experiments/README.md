@@ -46,7 +46,7 @@ experiments/<area>/<experiment>/
 | `robustness/quality_conflict_and_missing/` | B15–B20 | 自足 | 守卫 6（6 模块结构/静态证据/Dirichlet/漂移与 SLKD/缺失损失与缺失解码/动态证据与校准） |
 | `propagation/temporal_memory/` | B21–B22 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（四臂 4 步后分化） |
 | `propagation/visible_to_blind/` | B27/B30/B31/B37 | **独立实验**（第二轮升级） | config + install + 原语副本 + train/evaluate；入口验收（三臂 4 步后分化） |
-| `robustness/visual_restoration/` | B35 | 自足 | 守卫 4（退化模拟/RGB 差异/距离一致性掩码/空掩码输入） |
+| `robustness/visual_restoration/` | B35 | **独立实验**（第二轮升级） | config + install + train/evaluate；入口验收 3 项（四臂 loss 互不相同，修复正则只在修复臂生效） |
 | `training/unimodal_transfer_and_deployment/` | B32–B34、B36 | 钩子 | 守卫 5（3 常量表/4 分级头结构/连续细节前向/边界对比/解码层级校验） |
 | `decoder/aggregation_and_objectives/` | B23–B25 | 自足 | 守卫 3（语义边界数值/8 种损失结构与前向/3 种隔离模式） |
 | `architecture/backbone_comparison/` | B8 | 钩子（需真实骨干） | 守卫 2（签名一致/失败类型一致）；真实前向须服务器验证 |

@@ -157,7 +157,7 @@ def assign_image_feat(data, maps, patch, missing=None):
     total = (gathered * weights).sum(1)
     count = weights.sum(1).clamp_min(1)
     features = total / count
-    if missing is not None:
+    if missing is not None and missing.shape[0] == features.shape[1]:
         features = torch.where(valid.any(1, keepdim=True), features, missing.to(features.dtype))
     return features
 

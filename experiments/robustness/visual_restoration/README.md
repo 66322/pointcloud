@@ -36,20 +36,26 @@ projected_range_keep(data, maps, patch, margin_m=1.0)
 
 ## 如何运行
 
-```bash
-# 1) 离线预演：只展开该 stage，不读数据、不需要 GPU（本机可跑通）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-4 --method b35_feature_restore --preview
+**本目录是独立实验**：机制在 `restoration.py`，接线在 `install.py`，配置在 `configs/`，
+入口是本目录的 `train.py` / `evaluate.py`（经 `experiments/_runtime.py`，**不 import `pointcloud_lab`**）。
 
-# 2) 真实执行（服务器；去掉 --preview）
-python -m pointcloud_lab.campaign --paths configs/paths.local.json --out runs/<run_id> \
-  --plan configs/training/phase5_heterogeneous_suite.json --group EXP-UNI-4 --method b35_feature_restore
+```bash
+# 本机链路验证（CPU、无数据）：四臂各 2 步
+for arm in control b35_rgb_restore b35_feature_restore b35_depth_filter; do
+  python experiments/robustness/visual_restoration/train.py     --config experiments/robustness/visual_restoration/configs/b35_restoration_2ep.json     --backend mock --steps 2 --arm $arm --out runs/_b35_$arm
+done
+python experiments/robustness/visual_restoration/evaluate.py   --checkpoint runs/_b35_b35_rgb_restore/checkpoint.pth --backend mock --out runs/_b35_eval
 ```
 
-**未在本机验证**（无数据/GPU）。本地可验证：`pytest tests/test_visual_restoration_consistency.py`（4 项：
-退化模拟、RGB 差异度量、距离一致性掩码（两种 margin）、全无效掩码的空输入）。
+本机实测（mock，2 步，首步 loss / 变更参数）：`control` 2.835364（37）/ `b35_rgb_restore` 2.912904（41）/
+`b35_feature_restore` 2.842502（39）/ `b35_depth_filter` 2.825509（37）。
+两条修复臂有额外损失（`lab_restore_loss`），control 与 depth_filter 没有 —— 修复正则只在该生效的臂生效。
+
+**mock 限制**：没有真实 RGB，取 `image_pixels` 前 3 通道当"假 RGB"；特征臂的退化在特征域做（中心压暗 0.25），
+与 RGB 退化同构但不等价。真实训练必须在服务器上用真实图像验证。
 
 ## 已有结果
+
 
 - 回执侧：B35 相关 job 分布在同一批 `EXP-B-IMG` / `EXP-B-QUALITY` 里；
 - **本目录尚未从回执中提取逐方法 mIoU 回填**，不给结论数字。

@@ -23,8 +23,29 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from pointcloud_lab.phase4_multimodal import paired_decode  # 迁移债 D9：通用运行时辅助，待提到原语层
-from pointcloud_lab.primitives import model_result, point_validity
+try:  # 脚本方式（experiments/ 在 sys.path）
+    from _runtime import point_validity
+except ImportError:  # 包方式（仓库根在 sys.path）
+    from experiments._runtime import point_validity
+
+
+def paired_decode(backbone, api, data, maps, patch):
+    """把图像特征按投影赋到点上并跑骨干（本实验自带，不再依赖 pointcloud_lab 运行时）。"""
+    inputs = dict(data)
+    inputs["image_feat"] = api.assign_image_feat(inputs, maps, patch,
+                                                 backbone.missing_feature_embedding)
+    return api.run_point_backbone(backbone, api.Point, inputs)
+
+
+def model_result(model, logits, data, extra_loss=None):
+    """统一的输出与损失组装（与训练入口的损失口径一致）。"""
+    output = {"seg_logits": logits}
+    if "segment" in data:
+        targets = data["segment"].reshape(-1)
+        loss = (model.criteria(logits, targets) if (targets >= 0).any()
+                else logits.float().sum() * 0)
+        output["loss"] = loss if extra_loss is None else loss + extra_loss
+    return output
 
 def darken_center(image):
     """Registered B15 synthetic degradation in ImageNet-normalized space."""
@@ -64,14 +85,38 @@ def projected_range_keep(data, maps, patch, margin_m=1.):
     return keep
 
 
-def install_dino_skip(model, api):
-    """Reuse the measured B29 encoder short circuit with a matched UNI-4 checkpoint."""
-    from pointcloud_lab.inference_profile import deploy_path  # 迁移债 D9：部署路径仍是共享运行时
+def point_only_unpool(self, point):
+    """不注入图像的纯点反池化。"""
+    parent = point.pop("pooling_parent")
+    inverse = point.pop("pooling_inverse")
+    point, parent = self.proj(point), self.proj_skip(parent)
+    parent["feat"] = parent["feat"] + point["feat"][inverse]
+    if self.traceable:
+        parent["unpooling_parent"] = point
+    return parent
 
-    deploy_path(model, api, "fusion_skip_encoder")
+
+def install_dino_skip(model, api):
+    """部署形态：四级都不注入图像（等价于 stagewise injection 全 False）。
+
+    原实现走 ``pointcloud_lab.inference_profile.deploy_path``（共享运行时）；这里用
+    ``api`` 原语直接实现同一计算，不再依赖 ``pointcloud_lab``。
+    """
+    backbone = model.backbone
+    stages = [layer for layer in backbone.dec.modules() if isinstance(layer, api.SerializedUnpooling)]
+    if len(stages) != 4:
+        raise ValueError(f"期望 4 级反池化，实际 {len(stages)}")
+    for layer in stages:
+        layer.proj_image_feat = nn.Identity()
+        layer.forward = MethodType(point_only_unpool, layer)
 
     def forward(self, data):
-        return {"seg_logits": self.seg_head(self.backbone(data).feat)}
+        point = api.Point(coord=data["coord"], feat=data["feat"])
+        for pool in self.backbone.enc:
+            point = pool(point)
+        for unpool in self.backbone.dec:
+            point = unpool(point)
+        return {"seg_logits": self.seg_head(point.feat)}
 
     model.forward = MethodType(forward, model)
 
