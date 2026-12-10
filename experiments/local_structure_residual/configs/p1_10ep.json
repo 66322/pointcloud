@@ -1,0 +1,23 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "p1_local_structure_residual_10ep",
+  "question": "纯点路径下，给每个点补『相对簇中心的局部结构』是否优于『等参数量的逐点几何』？",
+  "arm": "ptv3_redesign_lss",
+  "control": "ptv3_redesign_pointwise",
+  "arms": ["ptv3_redesign_pointwise", "ptv3_redesign_lss"],
+  "baseline": "b9_fresh_lidar",
+  "cell_size": 1.0,
+  "epochs": 10,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 6,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_steps_per_epoch": 6,
+  "image": false,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "12 月 redesign 协议：REDESIGN-P1-LOCAL-STRUCTURE，10 轮；pairs={ptv3_redesign_pointwise: b9_fresh_lidar, ptv3_redesign_lss: ptv3_redesign_pointwise}；两臂参数量相同，只换几何输入"
+}
