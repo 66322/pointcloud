@@ -36,6 +36,7 @@ experiments/<area>/<experiment>/
 | `appearance_consistency_under_blur/` | `REDESIGN-M1-APPEARANCE`（12 月分支迁移） | **独立实验** | 三臂实跑 + 3 项验收测试（一致性项只在该臂生效） |
 | `visual_vote_aggregation/` | `REDESIGN-D1-VOTES`（12 月分支迁移） | **独立实验** | 两臂实跑 + 3 项验收测试（逐点/去重投票 loss 不同；混批必须报错） |
 | `local_structure_residual/` | `REDESIGN-P1-LOCAL-STRUCTURE`（12 月分支迁移） | **独立实验（纯点，无图像）** | 两臂实跑 + 3 项验收测试（等参数量 2448、零初始化首步相同、第二步分化） |
+| `residual_head_gradient_isolation/` | `REDESIGN-F2-RESIDUAL`（12 月分支迁移） | **独立实验** | 两臂实跑 + 3 项验收测试（isolated 融合路径梯度精确为 0，joint 为 35.89） |
 | `analysis/instance_size/` | `EXP-B-INSTANCE-SIZE`（B24 分层） | 自足工具 | 冒烟 `OK` + 守卫 3 |
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | 钩子 | 守卫 5 passed（含 8 个方法的安装等价） |
 | `alignment/correspondence_and_occlusion/` | B12–B14 | 钩子（完整） | 守卫 3（纯函数）+ 4（类：常量/26 方法结构/前向/报错行为） |
