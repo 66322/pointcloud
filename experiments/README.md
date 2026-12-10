@@ -31,16 +31,18 @@ experiments/<area>/<experiment>/
 |---|---|---|---|
 | `analysis/instance_size/` | `EXP-B-INSTANCE-SIZE`（B24 分层） | 自足 | 冒烟 `OK` + 守卫 3 passed |
 | `decoder/visual_pooling/` | B33（`b33_*`、`valid_*`） | 钩子 | 守卫 5 passed（含 8 个方法的安装等价） |
-| `alignment/correspondence_and_occlusion/` | B12–B14 | 钩子（部分） | 守卫 3 passed（纯函数）；类待迁 |
+| `alignment/correspondence_and_occlusion/` | B12–B14 | 钩子（完整） | 守卫 3（纯函数）+ 4（类：常量/26 方法结构/前向/报错行为） |
 
 ## 迁移债（登记在案，不静默丢失）
 
 | 债 | 内容 | 状态 / 解除条件 |
 |---|---|---|
-| D1 | `CorrespondenceAssignment`（~260 行）仍在 `pointcloud_lab/phase4_sampling.py` | ⏳ 待迁入 `alignment/`（前置 D2 已解除） |
+| ~~D1~~ | `CorrespondenceAssignment`（~260 行）仍在 `pointcloud_lab/phase4_sampling.py` | ✅ **已解除（2026-12-10）**：逐字迁入 `alignment/correspondence_and_occlusion/assignment.py`，守卫覆盖常量、26 个方法参数结构、4 个方法前向输出 |
 | ~~D2~~ | 4 个原语 `get_anchors` / `splat_depth_buffer` / `MultiViewAggregator` / `point_validity` 散在业务模块 | ✅ **已解除（2026-12-10）**：抽到 `pointcloud_lab/primitives.py`，原位置改为 re-export（身份一致，非副本）；实验直接导入该模块 |
 | D3 | 训练/评测入口仍是 `pointcloud_lab.train` / `evaluate` | 阶段五执行层简化后确定最终形态 |
 | D4 | 各实验 README 的"已有结果"尚未从回执回填 | 阶段六回执回填 |
+| D5 | `SEARAFTOutlierRejector`（B14 双 Laplace 拒止）仍在 `pointcloud_lab/fusion_correspondence.py` | 随 B14 完整迁移时并入 `alignment/` |
+| D6 | B23 多视角聚合（`VIEWS`）借道 `CorrespondenceAssignment` | 随 B23 组迁入 `decoder/` |
 
 ## 迁移顺序（按直接对照密度）
 
