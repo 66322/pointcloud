@@ -10,7 +10,7 @@
 | 二 规则、命名与目标结构 | ✅ 规则与入口 | AGENTS.md 按计划 §13.3 重写；入口收敛为 `docs/STATUS.md` + `docs/EXPERIMENTS.md`；`docs/EXPERIMENTS.md` 由 registry 权威导出 249 项实验（含研究线→目标目录迁移草案）。目录本身随迁移逐步建立，不预建空目录 |
 | 三 论文复现迁移 | ✅ | `docs/REPRODUCTION.md` 总表 + `reproduction/ditr/README.md`、`reproduction/ptv3/README.md`。只登记已实际发生的复现：DITR 作者权重复评 82.48%（独立训练未做）、PTv3 作者权重 80.31% + 自训 50 轮（十 TTA 终评待回执）。作者源码/权重不搬运，仅固定版本引用 |
 | 四 科研实验独立化 | ✅ 13 个实验目录 | 全部有实现的 B 组都已落到 `experiments/<area>/<experiment>/`：instance_size / visual_pooling / correspondence_and_occlusion / geometry_and_propagation / upsampling_and_visual_quality / structure_and_interaction / quality_conflict_and_missing（含 isolated_injection）/ temporal_memory / visible_to_blind / visual_restoration / unimodal_transfer_and_deployment / aggregation_and_objectives / backbone_comparison。每个目录 = README（为什么/问题/对照/实现/代码分工/运行/结果/限制）+ 代码 + 迁移守卫。**B11/B26/B29 无实现；B36 组合行；B28 仅配置** |
-| 五 执行层简化 | ⬜ | 审查 `campaign/phase4_campaign/maintenance/receipt_index` 等；保留简单批量执行 |
+| 五 执行层简化 | 🔄 取证完成，1 项已执行 | 12 个候选机制按真实 import 图/测试/文档/回执取证，结论见 [`docs/EXECUTION_LAYER.md`](EXECUTION_LAYER.md)。已删：`select_tokens.py`（24 行，全库零引用）。**保留**：`campaign`（唯一入口）、`phase4_campaign`、`queue_resources`（GPU 互斥）、`artifact_cleanup`、`diagnostic_campaign`、`proposal_queue`、`unified_runner`、`pidfd_compat`。**待用户拍板**：编排合并 A/B、运维 CLI（`maintenance_defer`/`preflight`/`receipt_index`）去留 |
 | 六 历史资产与文档整理 | ⬜ | 新旧名称映射、实验总表、复现总表、研究规划 |
 | 七 清理与端到端验证 | ⬜ | 按实际调用关系删无用代码；代表性数值验证 |
 | 八 本地验收与部署准备 | ⬜ | 交用户审核后再决定上传 |
