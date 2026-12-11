@@ -9,7 +9,10 @@
 | 一 现状冻结与盘点 | ✅ | 791 文件（排除缓存）；`pointcloud_lab` 91 模块 / 22,610 行；docs 89、configs 43、records 493、tests 51；无 CLAUDE.md/GEMINI.md/.cursorrules |
 | 二 规则、命名与目标结构 | ✅ 规则与入口 | AGENTS.md 按计划 §13.3 重写；入口收敛为 `docs/STATUS.md` + `docs/EXPERIMENTS.md`；`docs/EXPERIMENTS.md` 由 registry 权威导出 249 项实验（含研究线→目标目录迁移草案）。目录本身随迁移逐步建立，不预建空目录 |
 | 三 论文复现迁移 | ✅ | `docs/REPRODUCTION.md` 总表 + `reproduction/ditr/README.md`、`reproduction/ptv3/README.md`。只登记已实际发生的复现：DITR 作者权重复评 82.48%（独立训练未做）、PTv3 作者权重 80.31% + 自训 50 轮 + 十 TTA 终评 80.62%。作者源码/权重不搬运，仅固定版本引用 |
-| 四 科研实验独立化 | 🔄 第二轮进行中（四态区分） | **状态定义**：①机制代码已迁移 ②mock 链路已验证 ③**真实训练/评测代码已实现** ④服务器实际运行已验证。
+| 四 科研实验独立化 | 🔄 第二轮进行中（四态区分） | **状态**：①机制代码已迁移 ②mock 链路已验证 ③真实训练/评测代码已实现 ④服务器实际运行已验证。
+当前 **①②③**：`invalid_visual_feature_isolation`（F0 视觉有效性隔离）、`training/lidar_only_deployment`（P1 纯点局部结构残差，含 b9_fresh_lidar 对照）。
+其余 18 个目录 = **①②**（upstream 分支仍是占位，不得称为正式可运行）。
+下一步：按 F0/P1 模板逐个迁移其余实验真实训练代码，并补 AnchorUp / PMM / camera_layout / T1 / R03/R04 / Visual Placebo / 逐场景诊断 / 中间轮次评测 / 官方 PTv3 执行代码。未接线机制目录：`point/local_geometry_encoding`、`robustness/evidence_under_quality_conflict`、`architecture/backbone_comparison`、`analysis/instance_size`。**B11/B26/B29 无实现；B36 组合行；B28 仅配置** |
 当前：`invalid_visual_feature_isolation`（F0）= **①②③**（真实 nuScenes+DITR 训练/评测/续训已实现，服务器运行未验证）；其余 19 个目录 = **①②**（只有 mock 链路，`train.py` 的 upstream 分支仍是占位），**不得再称为正式可运行**。下一步按 F0 为参考逐个迁移真实训练代码。未接线机制目录：`point/local_geometry_encoding`、`robustness/evidence_under_quality_conflict`、`architecture/backbone_comparison`、`analysis/instance_size`。**B11/B26/B29 无实现；B36 组合行；B28 仅配置** |
 | 五 执行层简化 | ✅ 两半均完成 | 前半：`campaign.py`/`phase4_campaign.py` 不再解析方法内部结构 —— 4 处前缀分支 + 2 张方法白名单迁入数据表 `pointcloud_lab/method_facts.py`，`--preview` 对 4 个计划与改动前逐字一致。后半：去掉 `medium` 训练对 `screen` 评测的执行依赖（计划里 medium 方法是预先声明、不按 screen 得分筛选），任务数与 ID 不变、仅依赖清空，golden 受控更新。同时核对 de-bloat 提交 `9c08646`：资格验收/review 链/共享错误暂停/core_pool 在 HEAD 本就不存在，仅上述依赖一项仍有效 |
 | 六 历史资产与文档整理 | ✅ | **`docs/RESEARCH_PLAN.md` 新建**（主线、9 条研究线现状、已确认 vs 未验证、下一步 5 项）。`docs/EXPERIMENTS.md` 新增**第六节：22 个回执 ID → 研究线 → 实验目录映射**（完成 328 / 阻塞 78 / 失败 6 个 job），补上"两套 ID 宇宙"的桥（债 D4 部分解除）。归档 7 个被取代文档到 `docs/archive/`（EXPERIMENT_MASTER / EXPERIMENT_MATRIX / NEXT_PHASE_EXECUTION_PLAN / CODE_COVERAGE_AUDIT / CODE_IMPLEMENTATION_ROADMAP / RECORD_TEMPLATE / GITHUB_SYNC），docs 根 21→14 个 md，全部链接复查 `broken_links: 0` |

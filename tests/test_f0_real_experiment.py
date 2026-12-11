@@ -16,6 +16,21 @@ ROOT = Path(__file__).resolve().parents[1]
 EXP = ROOT / "experiments/invalid_visual_feature_isolation"
 sys.path.insert(0, str(ROOT / "experiments"))
 sys.path.insert(0, str(EXP))
+EXPERIMENT_TAG = "f0"
+
+
+def _experiment_module(name):
+    """按文件路径加载实验模块，用唯一模块名，避免不同实验同名文件在 sys.modules 里互相污染。"""
+    import importlib.util
+
+    unique = f"{EXPERIMENT_TAG}_{name}"
+    if unique in sys.modules:
+        return sys.modules[unique]
+    spec = importlib.util.spec_from_file_location(unique, EXP / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[unique] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def _run(script, *args):
@@ -45,8 +60,8 @@ def test_mock_chain_runs_for_both_treatments(tmp_path):
 
 def test_treatment_installs_different_decoder_injection():
     """两种治疗必须装不同的解码注入函数，且覆盖 4 级池化 + 4 级反池化。"""
-    import backends
-    import real_model
+    backends = _experiment_module('backends')
+    real_model = _experiment_module('real_model')
 
     names = {}
     for treatment in ("valid_both", "valid_isolated"):
@@ -101,7 +116,7 @@ def test_real_entries_are_actual_training_and_evaluation_code():
 
 def test_checkpoint_roundtrip_keeps_optimizer_and_progress(tmp_path):
     """断点续训：模型/优化器/调度器/进度/RNG 都要能存回来（本机可验证的机制部分）。"""
-    import checkpoint as f0_checkpoint
+    f0_checkpoint = _experiment_module('checkpoint')
     import torch
 
     class Tiny(torch.nn.Module):

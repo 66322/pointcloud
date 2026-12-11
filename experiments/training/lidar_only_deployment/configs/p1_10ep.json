@@ -1,0 +1,40 @@
+{
+  "schema": "p1_experiment_v1",
+  "id": "redesign_p1_local_structure_10ep",
+  "protocol_id": "redesign_autonomous_10ep",
+  "base_config": "configs/training/phase5_autonomous_training.json",
+
+  "method": "ptv3_redesign_lss",
+  "control": "b9_fresh_lidar",
+  "methods": ["b9_fresh_lidar", "ptv3_redesign_pointwise", "ptv3_redesign_lss"],
+  "pairs": {
+    "ptv3_redesign_pointwise": "b9_fresh_lidar",
+    "ptv3_redesign_lss": "ptv3_redesign_pointwise"
+  },
+
+  "epochs": 10,
+  "batch_size": 6,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "block_lr_ratio": 0.1,
+  "workers": 16,
+  "prefetch_factor": 2,
+
+  "condition": "clean",
+  "validation_frames": 6019,
+  "scene_confusions": false,
+
+  "initialization": {
+    "b9_fresh_lidar": "随机初始化（原版 FRESH_POINT_METHODS：不加载任何预训练权重，seed 20261101，PTv3 结构）",
+    "ptv3_redesign_pointwise": "严格加载 DITR 完整权重后丢弃图像分支，再加零初始化的 pointwise 局部结构残差",
+    "ptv3_redesign_lss": "严格加载 DITR 完整权重后丢弃图像分支，再加零初始化的帧内体素中心化局部结构残差"
+  },
+
+  "non_effective_fields": {
+    "camera_dropout": "0.2 来自基础协议；纯点模型没有图像输入，不触发相机丢弃",
+    "gate_hidden": "32 只用于 gate 方法；本实验不使用"
+  },
+
+  "protocol_source": "12 月 REDESIGN-P1-LOCAL-STRUCTURE：base configs/training/phase5_autonomous_training.json（batch 6、workers 16、prefetch 2、max_lr 0.002、block_lr_ratio 0.1、seed 20261101），stage 覆盖 epochs=10，pairs={ptv3_redesign_pointwise: b9_fresh_lidar, ptv3_redesign_lss: ptv3_redesign_pointwise}；纯点评测因此只在 clean 上做，validation_frames 6019 来自 suite 级配置",
+  "comparison_note": "b9_fresh_lidar 是随机初始化从头训练，两个 ptv3_redesign_* 是从 DITR 完整权重微调；因此'局部结构残差 vs 基线'的差异同时包含初始化差异，不能当成单一变量结论。pointwise vs lss 之间初始化相同，是更干净的局部结构对照。"
+}

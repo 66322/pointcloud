@@ -1,97 +1,108 @@
-# B9 纯点部署路径（lidar-only deployment）
+# P1 纯点局部结构残差（lidar-only local structure residual）
 
-> **目录改名说明（2026-12-10）**：原名 `training/unimodal_transfer_and_deployment` 由三个词拼成，
-> 但本目录真正接线的是**相机不可用时的纯点部署**（B9）。B32 层路由/阶段分类头/自蒸馏与 B34 边界对比
-> 需要真实 ViT 分层特征或双分支梯度，mock 无法诚实构造，已在下方标注“未接线”。
+## 研究问题
 
-## 为什么做
+论文主线是"图像辅助点云"，但真实部署里图像可能完全没有（隧道、雨雾、相机故障）。
+**没有图像时，点云侧的局部几何编码能不能补回一部分精度？** 本实验把 DITR 的图像分支整个移除，
+只在点骨干上做文章，因此结论不依赖任何视觉输入。
 
-论文主线是"图像辅助点云"，但真实部署里图像**可能完全没有**（隧道、雨雾、相机故障）。
-如果所有改进都依赖图像，那系统在最需要它的时候恰好失效。
-这条线问：**改进能不能落在点云侧或解码器侧，从而在纯点模式下依然有效？**
+## 实验组与对照方法
 
-## 研究问题与方法
+12 月 `REDESIGN-P1-LOCAL-STRUCTURE` 的三组（全部纯点）：
 
-### B32 分层路由与分级分类头
+| 组别 | 点骨干初始化 | 局部结构残差 | 角色 |
+|---|---|---|---|
+| `b9_fresh_lidar` | **随机初始化**（seed 20261101，PTv3 结构，不加载任何预训练权重） | 无 | 对照方法（历史"仅点云基线"的训练方式） |
+| `ptv3_redesign_pointwise` | 严格加载 DITR 完整权重后丢弃图像分支 | pointwise 几何编码（体素内分数坐标 + 平方和 + 常数） | 实验组 1 |
+| `ptv3_redesign_lss` | 同上 | **帧内体素中心化**的局部结构编码（位移 + log 点数 + 半径） | 实验组 2 |
 
-| 方法（历史编号） | 机制 |
+**注意两处不是单一变量：**
+
+1. `b9_fresh_lidar` 是**从头训练**，两个 `ptv3_redesign_*` 是**从 DITR 完整权重微调**。
+   所以"有残差 vs 基线"的差异同时包含初始化差异，不能当成纯结构效应。
+2. `ptv3_redesign_pointwise` 与 `ptv3_redesign_lss` 初始化相同、参数量相同，只有几何口径不同
+   —— 这一对是干净的局部结构对照。
+
+## 状态（四种状态分开记）
+
+| 状态 | 结论 |
 |---|---|
-| `b32_visual_mid` | 只在中段解码层注入视觉残差 |
-| `b32_visual_equal` | 各级等权注入（对照） |
-| `b32_scale_layer` | 每级可学习尺度 |
-| `b32_static_mix` | 静态混合权重 |
-| `b32_cond_layer` | 条件层（按输入调节） |
-| `b32_fdr` | 特征深度路由（Feature Depth Routing）：多层分类头结果按深度加权 |
-| `b32_deep_ce` | 深层监督（多层级 CE） |
-| `b32_self_kd` / `b32_selective_kd` | 用最终层当教师蒸馏中间层 / 只蒸馏选择性层 |
+| ① 机制代码已迁移 | ✅ `real_model.py`：`LocalStructureResidual` / `frame_index` / `point_only_unpool` / `lidar_only` 前向 / `model_result`，逐字来自分支 `redesign.py` 与 `phase4_multimodal.py` |
+| ② mock 链路已验证 | ✅ `smoke_train.py` / `smoke_evaluate.py`（合成批 + 模拟骨干，经 `experiments/_runtime`；只证明接线） |
+| ③ 真实训练/评测代码已实现 | ✅ `train.py` / `evaluate.py` / `pipeline.py` / `setup.py` / `checkpoint.py` |
+| ④ 服务器实际运行已验证 | ❌ **未验证**（本机无 nuScenes、H800、DITR 源码与权重） |
 
-### B33 旁路细节
+## 真实协议（逐项核对）
 
-`b33_point_bypass` / `b33_subvoxel_bypass`：在解码器旁路引入**连续细节特征**
-（`ContinuousDetail`），并加边界对比约束（`boundary_contrast`）。
-注意与 `decoder/visual_pooling` 的 `b33_*` 区分：**同一 B 编号下是两类不同机制**
-（那边是视觉池化的有效性，这边是点侧细节旁路）。
-
-### B34–B36
-
-| 编号 | 内容 | 状态 |
+| 项 | 值 | 来源 |
 |---|---|---|
-| B34 | 边界对比（`b34_boundary_contrast`）与解码器噪声（`b34_decoder_noise`） | 边界对比在本目录；噪声项在调度器内 |
-| B35 | 图像修复（`b35_rgb_restore` / `b35_feature_restore` / `b35_depth_filter`） | **实现不在本目录**，在 `pointcloud_lab/visual_restoration.py`（待迁） |
-| B36 | `causal_history` + `motion_reference` + `feature_cache` | **组合行，无独立实现**：分别对应 B21/B22/B28 已有机制的组合 |
+| epochs | 10 | stage 覆盖基础配置的 2 |
+| batch_size / seed | 6 / 20261101 | `phase5_autonomous_training.json` + suite |
+| max_lr | **0.002** | 该基础配置（与 F0 用的 `phase5_view_training.json` 不同，注意别混） |
+| block_lr_ratio | 0.1 | 同上，`img_enc\|block` 参数组 lr×0.1（纯点下只有 block 组有参数） |
+| workers / prefetch | 16 / 2 | 同上 |
+| 图像输入 | **关闭** | `pipeline.configure_point_only`：剔除 Image* 变换与 `image*` 键 |
+| 评测条件 | `clean` | 纯点模型对相机条件不敏感，其余条件不适用 |
+| 验证集 | **6019 帧** | suite `validation_frames` |
+
+**非生效字段**：`camera_dropout=0.2`、`gate_hidden=32` 属基础协议但与纯点路径无关，
+在 `configs/p1_10ep.json` 的 `non_effective_fields` 注明。
 
 ## 代码分工
 
 | 文件 | 职责 |
 |---|---|
-| `unimodal.py` | `decoder_stages`、`install_layers`、`layer_routed_unpool`、`StageClassifier`、`install_stage_heads`、`ContinuousDetail`、`boundary_contrast`、`install_point_detail`、`install_unimodal`。约 280 行 |
-
-依赖：torch + 已迁移的图像实验（`frozen_layer_maps`）+ 共享原语层（`model_result`、`exact_neighbors`）。
+| `real_model.py` | 三个组别的真实实现：移除图像分支、4 级纯点反池化、局部结构残差、loss/logits 返回 |
+| `pipeline.py` | 纯点数据集配置（`configure_point_only`）、按 epoch 确定性增强、批处理、DataLoader |
+| `setup.py` | 上游配置覆盖、优化器（含 block 参数组）、OneCycleLR、AMP、DINO 结构初始化 |
+| `checkpoint.py` | 训练检查点（模型+优化器+调度器+AMP+进度+RNG） |
+| `train.py` / `evaluate.py` | 真实训练 / 评测入口 |
+| `smoke_train.py` / `smoke_evaluate.py` + `install.py` / `unimodal.py` / `primitives.py` | mock 链路检查工具（B32–B36 机械实现仅作测试工具，不产科研结论） |
 
 ## 如何运行
 
-**本目录是独立实验**（当前独立化的是 B9 纯点部署路径这一问）：机制在 `unimodal.py`，
-接线在 `install.py`，原语副本在 `primitives.py`，配置在 `configs/`，入口是本目录的
-`train.py` / `evaluate.py`。
-
 ```bash
-# 本机链路验证（CPU、无数据）：四臂各 3 步
-for arm in multimodal lidar_only lidar_only_point_bypass lidar_only_subvoxel_bypass; do
-  python experiments/training/lidar_only_deployment/train.py     --config experiments/training/lidar_only_deployment/configs/b9_lidar_only_2ep.json     --backend mock --steps 3 --arm $arm --out runs/_b9_$arm
-done
+# 训练（三组各一次，GPU 0/1）
+./experiments/training/lidar_only_deployment/run.sh train runs/p1_fresh  b9_fresh_lidar            0
+./experiments/training/lidar_only_deployment/run.sh train runs/p1_pw     ptv3_redesign_pointwise   1
+./experiments/training/lidar_only_deployment/run.sh train runs/p1_lss    ptv3_redesign_lss         0
 
-# 服务器真实训练
-python experiments/training/lidar_only_deployment/train.py   --config experiments/training/lidar_only_deployment/configs/b9_lidar_only_2ep.json   --paths configs/paths.local.json --backend upstream --arm lidar_only_subvoxel_bypass --out runs/b9_sub
+# 续训（复用原目录）
+./experiments/training/lidar_only_deployment/run.sh resume runs/p1_lss ptv3_redesign_lss 0
+
+# 评测（组别取检查点记录；clean，6019 帧，含距离/密度/边界分层）
+./experiments/training/lidar_only_deployment/run.sh eval runs/p1_lss 0
+
+# 本机链路检查
+./experiments/training/lidar_only_deployment/run.sh smoke
 ```
 
-本机实测（mock，3 步 `loss_last` / 旁路参数）：`multimodal` 2.919231（0）/ `lidar_only` 3.089523（0）/
-`lidar_only_point_bypass` 3.079227（688）/ `lidar_only_subvoxel_bypass` 3.079923（688）。
+`paths.local.json` 需要：`ditr_root`、`data_root`、`config`（用 `phase5_autonomous_training.json`
+对应的 DITR 配置）、`weight`（DITR 完整权重；`b9_fresh_lidar` 不加载它）。
 
-**三点必须知道**：
-- `multimodal` 是**上界参照，不是同条件对照**；真正的对照是三个 `lidar_only` 臂（它们条件完全相同）。
-- 两条旁路的参数量刻意相同（688），只换几何口径（绝对坐标 vs 相对半米格心）。
-- mock 里 `data["feat"]` 是 16 维特征，而 `ContinuousDetail` 要求输入是真实 DITR 的
-  `(XYZ, 强度)` 四维；实验用坐标 + 常数强度重建该口径。真实训练用原始点特征，无需重建。
-- 本目录其它机制（B32 层路由/阶段分类头/自蒸馏、B34 边界对比）**尚未独立接线**，未在本实验运行。
+产物：`model/model_resume.pth`、`trajectory.jsonl`、`train.log`、`config.py`、`first_step.json`、
+`summary.json`（含 `initialization` 字段）、`status.json`；评测 `eval/summary.json` +
+`eval/eval_config.py`。
 
-## 已有结果
+## 本机已验证
 
+- 机制：`LocalStructureResidual` 零初始化（残差恰为 0）、pointwise 与 centered 参数量相同
+- 安装：三组都移除 `img_enc` 图像分支、4 级注入换 `point_only_unpool`、只有 redesign 组带残差模块
+- 真实协议常量（epochs 10 / batch 6 / max_lr 0.002 / block_lr_ratio 0.1 / seed 20261101 /
+  clean / 6019 帧 / 各组初始化说明）
+- 真实入口契约（构造真实数据集与模型、无 `DataLoader=None`、无主动退出、评测不回落到合成批）
+- mock 链路（合成批跑通，各组回执正确）
+- 注意：局部结构残差的真实效果、三组指标差异、6019 帧评测均**未验证**
 
-- 回执侧：`EXP-R02-B33-PTV3` 6 个完成、`EXP-R02-C33-ANCHORUP` 6 个完成、`EXP-B-BACKBONE` 等。
-- **本目录尚未从回执中提取逐方法 mIoU 回填**，不给结论数字。
-- 历史结论：`b32_visual_mid`（中段注入）优于各级等权，说明"不是越深/越多越好"；
-  但该结论只在两轮协议下得到，未做 50 轮复核。
+## 未验证（需服务器）
+
+真实 nuScenes 纯点读取、DITR 权重严格加载（含图像分支丢弃）、PTv3 真实前向、AMP 数值行为、
+10 epoch 训练、6019 帧评测、三组 mIoU 差异、分层指标数值。
 
 ## 限制
 
-- `ContinuousDetail` 要求输入是 **XYZ + strength 共 4 维**（DITR 原始布局）；喂 6 维会直接报错，
-  这是刻意的（避免把别的布局误当原始输入）。
-- 分级头的层宽 `widths` 必须与解码器实际层宽一致，写错不会报错而是静默降维。
-- B33 在两条研究线里重名（视觉池化 / 点侧旁路），读结果时必须看 module 字段而不是 method 名。
-- 无图模式（image 缺失）必须显式走部署开关，不能靠"传空图像" —— 那会命中无效投影掩码。
-
-## 迁移说明
-
-`unimodal.py` 由 `pointcloud_lab/unimodal.py` 逐字复制（2026-12-10，逻辑未改）。
-迁移期由 `tests/test_unimodal_consistency.py` 保证同口径。
-B35 的实现留待 `visual_restoration.py` 迁移时并入本目录或新建 `robustness/visual_restoration`。
+- `b9_fresh_lidar` 的随机初始化依赖 `set_seed(20261101)` 后的构造顺序，服务器上需与历史实现
+  比较首步 loss 才能确认完全一致（本机无权重无法核对）。
+- 评测只做 `clean`；如果将来要报告"相机退化条件下纯点模型不变"这一事实，可直接用同一 checkpoint
+  在任意条件重跑——但纯点模型不读图像，结果必然完全相同，因此不设条件维度。
+- 历史 mock 时期的 B32/B33/B36 机械实现保留为测试工具，未迁入真实训练路径。

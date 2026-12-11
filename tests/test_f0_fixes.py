@@ -15,6 +15,21 @@ ROOT = Path(__file__).resolve().parents[1]
 EXP = ROOT / "experiments/invalid_visual_feature_isolation"
 sys.path.insert(0, str(ROOT / "experiments"))
 sys.path.insert(0, str(EXP))
+EXPERIMENT_TAG = "f0"
+
+
+def _experiment_module(name):
+    """按文件路径加载实验模块，用唯一模块名，避免不同实验同名文件在 sys.modules 里互相污染。"""
+    import importlib.util
+
+    unique = f"{EXPERIMENT_TAG}_{name}"
+    if unique in sys.modules:
+        return sys.modules[unique]
+    spec = importlib.util.spec_from_file_location(unique, EXP / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[unique] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def _tiny_model():
@@ -25,7 +40,7 @@ def _tiny_model():
 # ---------------------------------------------------------------- 1. 首步快照顺序
 def test_parameter_snapshot_must_be_taken_before_the_update():
     """旧实现把快照放在 step 之后 → 必然判定"没有参数变化"。这里两个方向都验证。"""
-    import train as f0_train
+    f0_train = _experiment_module('train')
 
     model = _tiny_model()
     optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
@@ -71,7 +86,7 @@ class _SkippingScaler:
 
 
 def test_amp_overflow_skips_step_without_raising():
-    import train as f0_train
+    f0_train = _experiment_module('train')
 
     class Counting(torch.optim.SGD):
         def __init__(self, params, **kwargs):
@@ -96,7 +111,7 @@ def test_amp_overflow_skips_step_without_raising():
 
 
 def test_amp_success_advances_scheduler_once():
-    import train as f0_train
+    f0_train = _experiment_module('train')
 
     model = _tiny_model()
     optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
@@ -135,7 +150,7 @@ def test_fragment_probabilities_accumulate_and_restore_original_points(monkeypat
     数据流与原版一致：``inverse`` 的长度等于 ``origin_segment``（每个原始点对应的变换点下标），
     概率表长度等于变换点数。
     """
-    import evaluate as f0_eval
+    f0_eval = _experiment_module('evaluate')
 
     frame = {
         "name": "frame",
@@ -172,7 +187,7 @@ def test_fragment_probabilities_accumulate_and_restore_original_points(monkeypat
 
 
 def test_uncovered_points_are_rejected(monkeypatch):
-    import evaluate as f0_eval
+    f0_eval = _experiment_module('evaluate')
 
     _inject_pointcept_collate(monkeypatch, lambda batch: {"index": batch[0]["index"].long(),
                                                           "coord": batch[0]["coord"],
@@ -188,7 +203,7 @@ def test_uncovered_points_are_rejected(monkeypatch):
 # ---------------------------------------------------------------- 4. 赋值语义（两臂不同）
 def test_valid_both_keeps_original_assignment_and_valid_isolated_masks(monkeypatch):
     """原版：valid_both 走原赋值（原 image_mask + missing 嵌入）；valid_isolated 才换成有效掩码 + None。"""
-    import pipeline
+    pipeline = _experiment_module('pipeline')
 
     calls = {}
 
@@ -217,7 +232,7 @@ def test_valid_both_keeps_original_assignment_and_valid_isolated_masks(monkeypat
 # ---------------------------------------------------------------- 5. DataLoader 参数
 def test_train_loader_gets_generator_and_spawn_context(monkeypatch):
     """原版 build_train_loader：独立 Generator(seed+503) + multiprocessing_context + prefetch。"""
-    import train as f0_train
+    f0_train = _experiment_module('train')
 
     captured = {}
 
@@ -247,7 +262,7 @@ def test_train_loader_gets_generator_and_spawn_context(monkeypatch):
 
 # ---------------------------------------------------------------- 6. 运行目录与入口参数
 def test_new_run_refuses_to_overwrite_and_resume_reuses(tmp_path):
-    import train as f0_train
+    f0_train = _experiment_module('train')
 
     output = tmp_path / "run"
     assert f0_train.prepare_output(output, resume=False) == output.resolve()
@@ -260,8 +275,8 @@ def test_new_run_refuses_to_overwrite_and_resume_reuses(tmp_path):
 
 
 def test_gpu_choices_and_treatment_resolution():
-    import evaluate as f0_eval
-    import train as f0_train
+    f0_eval = _experiment_module('evaluate')
+    f0_train = _experiment_module('train')
 
     # 真实入口只允许物理 GPU 0/1
     parser_source = f0_train.parse_args.__code__.co_consts  # 仅用于确认解析器存在（不依赖字符串断言）
@@ -278,7 +293,7 @@ def test_gpu_choices_and_treatment_resolution():
 # ---------------------------------------------------------------- 7. random_one 与原版一致
 def test_random_one_matches_original_algorithm():
     """原版：random.Random(f"{SEED}:{epoch}:{token}").choice(sorted(names))。"""
-    import pipeline
+    pipeline = _experiment_module('pipeline')
     import random
 
     names = ("CAM_FRONT", "CAM_BACK", "CAM_FRONT_LEFT", "CAM_BACK_RIGHT",
@@ -295,8 +310,8 @@ def test_random_one_matches_original_algorithm():
 # ---------------------------------------------------------------- 8. 路径解析必须在 chdir 之前
 def test_relative_paths_resolve_against_caller_directory(tmp_path, monkeypatch):
     """--out / --checkpoint 等相对路径必须在切换 cwd 之前解析，否则会跑进 DITR 源码目录。"""
-    import evaluate as f0_eval
-    import train as f0_train
+    f0_eval = _experiment_module('evaluate')
+    f0_train = _experiment_module('train')
 
     caller = tmp_path / "caller"
     caller.mkdir()
@@ -314,7 +329,7 @@ def test_relative_paths_resolve_against_caller_directory(tmp_path, monkeypatch):
 def test_scene_mapping_goes_through_sample_token(tmp_path, monkeypatch):
     """帧名是 lidar_token，不能直接查 sample.json；必须经 info 文件换成 sample_token。"""
     import pickle
-    import evaluate as f0_eval
+    f0_eval = _experiment_module('evaluate')
 
     infos = {
         "key_a": {"lidar_token": "lidar_a", "token": "sample_a"},
@@ -336,7 +351,7 @@ def test_scene_mapping_goes_through_sample_token(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- 10. 标签范围与分层
 def test_label_range_is_checked_not_silently_dropped():
-    import strata
+    strata = _experiment_module('strata')
 
     strata.check_labels(np.array([0, 15, -1, 255]))        # 合法
     with pytest.raises(ValueError, match="超出合法范围"):
@@ -347,7 +362,7 @@ def test_label_range_is_checked_not_silently_dropped():
 
 def test_strata_masks_match_original_definitions():
     """可见/盲区、相机数、距离、密度、语义边界，按原版定义计算。"""
-    import strata
+    strata = _experiment_module('strata')
 
     xyz = np.array([[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [20.0, 0.0, 0.0], [40.0, 0.0, 0.0]])
     valid = np.array([[True, True], [True, False], [False, False], [False, False]])
@@ -374,7 +389,7 @@ def test_strata_masks_match_original_definitions():
 
 # ---------------------------------------------------------------- 11. 训练结束的有效更新检查
 def test_training_without_any_update_cannot_be_marked_completed():
-    import train as f0_train
+    f0_train = _experiment_module('train')
 
     with pytest.raises(RuntimeError, match="没有任何有效参数更新"):
         f0_train.require_effective_updates(0)
@@ -382,7 +397,7 @@ def test_training_without_any_update_cannot_be_marked_completed():
 
 
 def test_non_finite_loss_is_rejected_every_step():
-    import train as f0_train
+    f0_train = _experiment_module('train')
 
     f0_train.check_finite_loss(torch.tensor(1.5), "epoch=0 batch=0")
     with pytest.raises(RuntimeError, match="非有限 loss"):
