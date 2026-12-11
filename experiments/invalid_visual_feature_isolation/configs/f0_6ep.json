@@ -1,20 +1,30 @@
 {
-  "schema": "single_experiment_v1",
-  "id": "f0_invalid_visual_isolation_6ep",
-  "question": "图像特征只在有效观测点上注入，是否优于掩码池化+投影后掩码（valid_both）？",
+  "schema": "f0_experiment_v1",
+  "id": "redesign_f0_isolated_6ep",
+  "protocol_id": "redesign_ditr_6ep",
+  "base_config": "configs/training/phase5_view_training.json",
+
   "treatment": "valid_isolated",
   "control": "valid_both",
+  "treatments": ["valid_both", "valid_isolated"],
+
   "epochs": 6,
   "batch_size": 6,
   "seed": 20261101,
-  "max_lr": 0.002,
+  "max_lr": 0.0002,
   "block_lr_ratio": 0.1,
-  "workers": 2,
-  "cameras": 6,
-  "camera_dropout": 0.0,
-  "train_split": "train",
-  "val_split": "val",
-  "mock_channels": 16,
-  "mock_steps_per_epoch": 8,
-  "protocol_source": "12 月 redesign 协议：REDESIGN-F0-ISOLATED 为 6 轮、Batch 6、pairs={valid_isolated: valid_both}；epochs/batch/seed 属于本实验，不是全局限制"
+  "workers": 16,
+  "prefetch_factor": 2,
+  "camera_dropout": 0.2,
+  "gate_hidden": 32,
+  "profile_steps": 20,
+
+  "training_condition": "random_one",
+  "single_augmentation": true,
+  "tests": ["clean", "only_front", "none"],
+  "validation_frames": 6019,
+  "scene_confusions": true,
+  "propagation_strata": true,
+
+  "protocol_source": "12 月 REDESIGN-F0-ISOLATED（configs/training/research_redesign_202612.json）逐项核对：stage epochs=6、pairs={valid_isolated: valid_both}、tests=[clean, only_front, none]、training_condition=random_one、single_augmentation=true；基础协议 configs/training/phase5_view_training.json：batch 6、workers 16、prefetch 2、max_lr 0.0002、block_lr_ratio 0.1、camera_dropout 0.2、gate_hidden 32；seed 20261101 与 validation_frames 6019 来自 suite 级配置"
 }

@@ -1,80 +1,107 @@
 # F0 无效视觉特征隔离（invalid visual feature isolation）
 
-## 为什么做
-
-DITR 把六路相机的 DINOv2 特征按投影赋到点上，再在解码器跳连处注入。
-但一个点在某相机里**不可见**（落在图像外、被遮挡、`image_mask` 为假）时，图像特征位是
-占位值。直接注入等于把噪声灌进点特征 —— 而城市街景里这种点占相当比例。
-
 ## 研究问题
 
-**把"只在有效观测点上注入"和"掩码池化 + 投影后掩码"做配对比较：**
-无效点是否应该彻底不进入投影层？
+DITR 把六路相机的 DINOv2 特征按投影赋到点上，再在解码器跳连处注入。但一个点在某相机里
+**不可见**（落在图像外、被遮挡、`image_mask` 为假）时，图像特征位是占位值。直接注入等于把
+噪声灌进点特征，而城市街景里这种点占比很高。
 
-| 处理 | 机制 | 角色 |
+配对比较（12 月 `REDESIGN-F0-ISOLATED` 的 `pairs`）：
+
+| 治疗 | 池化侧 | 解码侧注入 | 角色 |
+|---|---|---|---|
+| `valid_both` | 有效性掩码池化 | 正常注入，**投影之后**再按有效性掩掉（无效点仍过投影层） | **直接对照** |
+| `valid_isolated` | 同样的掩码池化 | **无效点完全不进投影层**，残差恒为 0 | 候选 |
+
+两臂共享池化侧改动，唯一差别是解码侧注入方式。差别体现在**无效点是否参与投影层
+BatchNorm 统计与梯度**，所以必须真实训练才能回答（推理模式下二者数学等价）。
+
+## 状态（四种状态分开记，不要混谈）
+
+| 状态 | 结论 | 证据 |
 |---|---|---|
-| `plain` | 朴素注入：不区分有效/无效点 | 基线 |
-| `valid_both` | 掩码池化 + 投影后掩码（无效点仍过投影层，再被掩掉） | **直接对照**（12 月协议 `pairs={valid_isolated: valid_both}`） |
-| `valid_isolated` | 隔离注入：无效点残差恒为 0，**完全不进入投影** | 候选 |
-| `valid_isolated_gate` | 隔离注入 + 点-图门控（`lab_point_gate`） | 变体 |
-| `valid_isolated_token` | 隔离注入 + 可学习 missing token | 变体 |
+| 1 机制代码已迁移 | ✅ | `real_model.py`：`visual_mean` / `masked_visual_max` / `validity_pool_forward` / `validity_unpool_forward` / `isolated_unpool_forward` / `install`，逐字来自 `origin/codex/redesign-202612-implementation:pointcloud_lab/validity.py` |
+| 2 mock 链路已验证 | ✅ | `smoke_train.py` / `smoke_evaluate.py`（合成批 + 模拟骨干）：两种治疗装的是不同注入函数、4+4 级覆盖。**mock 上两臂 loss 相同是数学等价，不是缺陷**（mock 的投影层是 Linear，无 BatchNorm） |
+| 3 真实训练/评测代码已实现 | ✅ | `train.py` / `evaluate.py` + `pipeline.py`（真实数据/批处理/相机条件）、`setup.py`（优化器/OneCycleLR/AMP/严格载权）、`checkpoint.py`（模型+优化器+调度器+AMP+进度+RNG） |
+| 4 服务器实际运行已验证 | ❌ **未验证** | 本机无 nuScenes 数据、无 H800、无 DITR 源码与权重 |
 
-## 这是一个真正独立的实验
+## 真实协议（逐项核对，不凭默认值猜）
 
-| 项 | 位置 |
+来源：`configs/training/research_redesign_202612.json` 的 `REDESIGN-F0-ISOLATED`
++ 基础协议 `configs/training/phase5_view_training.json`。
+
+| 项 | 值 | 来源 |
+|---|---|---|
+| epochs | 6 | stage `epochs` |
+| batch_size | 6 | 基础协议 |
+| seed | 20261101 | suite 级 seed |
+| max_lr | **0.0002** | 基础协议（历史服务器日志一致） |
+| block_lr_ratio | 0.1 | 基础协议；**实际用于优化器**：`img_enc\|block` 参数组 lr×0.1 |
+| workers / prefetch | 16 / 2 | 基础协议 |
+| camera_dropout | 0.2 | 基础协议（本治疗在有效性分支提前返回，实际不触发相机丢弃） |
+| training_condition | `random_one` | stage `training_condition` |
+| single_augmentation | true | stage |
+| 评测条件 | `clean` / `only_front` / `none` | stage `tests` |
+| 验证集 | **6019 帧** | suite `validation_frames` |
+
+配置见 `configs/f0_6ep.json`；测试 `tests/test_f0_real_experiment.py::test_real_protocol_matches_the_original_experiment`
+把这些值固定住，防止再次被"默认值"悄悄改掉。
+
+## 代码分工
+
+| 文件 | 职责 |
 |---|---|
-| 模型代码（F0 机制） | `model.py`（`install()` + 两个 forward），**不导入 `pointcloud_lab`** |
-| 对照组 | `control.py`（`valid_both`） |
-| 后端 | `backends.py`：`mock`（本机 CPU 可跑通）+ `upstream`（固定 DITR 源码，服务器） |
-| 训练配置 | `configs/f0_6ep.json`：**6 轮 / Batch 6 / seed 20261101 / lr 0.002 都是本实验自己的**，不受全局两轮协议限制 |
-| 训练入口 | `train.py`：读本目录配置 → 构建后端 → 装 F0 → 训练 → 存权重与回执 |
-| 评测入口 | `evaluate.py`：本实验 checkpoint → 16 类混淆矩阵 → mIoU/mAcc/OA + 逐类 IoU |
-| 一键脚本 | `run.sh` |
+| `real_model.py` | F0 两种治疗的真实 DITR 实现（池化掩码 + 解码注入） |
+| `pipeline.py` | 数据/批处理（`PairedDataset`/`EpochSampler`/`PairedCollator`）、相机条件（`NamedCameraReader`）、骨干前向、DINO 冻结、严格载权、有效性赋值 |
+| `setup.py` | 上游配置覆盖、优化器（含 block 参数组）、OneCycleLR、AMP、DINO 结构初始化 |
+| `checkpoint.py` | 训练检查点保存/恢复（模型+优化器+调度器+AMP+epoch/batch/attempts/updates+RNG） |
+| `train.py` | **真实训练入口** |
+| `evaluate.py` | **真实评测入口**（三种相机条件，16 类混淆矩阵） |
+| `smoke_train.py` / `smoke_evaluate.py` | 本机链路检查工具（合成批，不产科研结论） |
+| `backends.py` | 模拟骨干（供 `smoke_*` 使用） |
 
-`pointcloud_lab` **不参与本实验**：不经过全局方法注册表、不经过套件展开、不需要 `--protocol` 训练协议。
-
-## 如何运行
+## 如何运行（服务器）
 
 ```bash
-# 1) 本机链路验证（CPU、无数据、无 GPU）：训练 2 步 + 评测
+# 训练（两个治疗各跑一次；--out 不同目录）
 python experiments/invalid_visual_feature_isolation/train.py \
+  --paths configs/paths.local.json \
   --config experiments/invalid_visual_feature_isolation/configs/f0_6ep.json \
-  --backend mock --steps 2 --out runs/_f0_smoke
+  --treatment valid_isolated --gpu 0 --out runs/f0_valid_isolated
+
+python experiments/invalid_visual_feature_isolation/train.py \
+  --paths configs/paths.local.json \
+  --config experiments/invalid_visual_feature_isolation/configs/f0_6ep.json \
+  --treatment valid_both --gpu 1 --out runs/f0_valid_both
+
+# 断点续训（同一条命令加 --resume，读 <out>/model/model_resume.pth）
+python experiments/invalid_visual_feature_isolation/train.py ... --resume
+
+# 评测（三种相机条件，完整 6019 帧）
 python experiments/invalid_visual_feature_isolation/evaluate.py \
-  --checkpoint runs/_f0_smoke/checkpoint.pth --backend mock --out runs/_f0_smoke/eval
-
-# 2) 服务器真实训练（需要 paths.local.json 里的 ditr_root / data_root 与真实数据）
-python experiments/invalid_visual_feature_isolation/train.py \
+  --paths configs/paths.local.json \
   --config experiments/invalid_visual_feature_isolation/configs/f0_6ep.json \
-  --paths configs/paths.local.json --backend upstream --gpu 0 --out runs/f0_$(date +%m%d)
-
-# 3) 配对对照（同一权重、同一数据，只换处理）
-python experiments/invalid_visual_feature_isolation/train.py ... --treatment valid_both --out runs/f0_control_$(date +%m%d)
+  --checkpoint runs/f0_valid_isolated/model/model_resume.pth \
+  --treatment valid_isolated --gpu 0 --out runs/f0_valid_isolated/eval
 ```
 
-## 已有结果
+产物：`model/model_resume.pth`、`trajectory.jsonl`、`train.log`、`config.py`、
+`first_step.json`（首步数值检查）、`summary.json`、`status.json`；评测 `eval/summary.json`
+（三种条件的 mIoU/mAcc/OA/逐类 IoU 与帧数）。
 
-**尚无真实训练结果。** 事实状态：
+## 本机可验证 / 不可验证
 
-- 12 月 `research_redesign_202612.json` 里定义了 `REDESIGN-F0-ISOLATED`（6 轮、Batch 6、
-  `pairs={valid_isolated: valid_both}`），但本仓库 `records/` 内**没有该 stage 的回执**
-  （`grep REDESIGN-F0 records/` 无命中），因此不能给出任何 mIoU。
-- 本机已验证的只是**链路连通**（mock 后端）：训练 2 步 loss 2.9916 → 2.9297、34 个参数更新、
-  生成 `checkpoint.pth` 与 `receipt.json`；评测输出 mIoU/mAcc/OA 与逐类 IoU。
-  mock 的数字**不是科研结果**。
+**可验证（已做）**：模块导入、治疗安装覆盖 4+4 级、真实协议常量、真实入口代码契约
+（构造真实数据集/模型、无 `DataLoader=None`、无主动退出、评测不回落合成数据）、
+检查点往返（含优化器/调度器/进度/RNG 与协议不一致时报错）、mock 链路。
 
-## 已知性质（避免误读）
-
-- `valid_both` 与 `valid_isolated` 在**推理模式**下数值等价：掩码池化把无效簇的图像特征置零，
-  投影 `proj(0)=bias`，再被掩掉，与"残差恒 0"结果相同。两者的差别只能出现在**训练动力学**：
-  无效点是否参与投影层的 BatchNorm 统计与梯度。这正是保留这对直接对照的原因，也是必须
-  跑真实训练才能回答的原因。
-- `plain` 与两者不同（本机实测：`plain` 2.991595 vs 隔离 2.956359，固定种子只换处理）。
+**不可验证（需服务器）**：真实 nuScenes 读取与 16 类标签映射、DITR/PTv3 真实前向、
+严格权重加载、AMP 数值行为、6019 帧评测、三种相机条件下两治疗的指标差异。
 
 ## 限制
 
-- mock 后端只用于链路验证，不含真实场景、真实 DINOv2、真实 spconv 算子。
-- 上游 DITR 的 `SerializedPooling/Unpooling` 必须正好 4+4 级；换骨干要改 `install()`，
-  这是刻意保留的硬约束（不静默降级）。
-- 单行 BatchNorm 的训练态无法估方差，代码用 running stats 且不更新；该分支只在极稀疏帧触发。
-- 真实训练需要 `paths.local.json` 与 nuScenes-lidarseg 数据；本机没有，未验证。
+- 单行 BatchNorm 的训练态无法估方差：`isolated_unpool_forward` 用 running stats 前向且不更新，
+  该分支只在极稀疏帧触发。
+- 训练日志与轨迹字段沿用原实现的必要项（loss/points/attempts/updates/wall/peak GPU），
+  未迁原实现里的性能剖析与审计工具（与科研结论无关）。
+- `evaluate.py` 默认要求验证帧数为 6019；子集调试需显式 `--allow-subset`。

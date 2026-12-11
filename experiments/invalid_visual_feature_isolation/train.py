@@ -1,178 +1,244 @@
-"""F0 训练入口：读本目录配置 → 构建后端 → 装 F0 → 训练 → 存权重与回执。
+"""F0 无效视觉特征隔离 —— 真实训练入口（nuScenes + DITR + PTv3 骨干）。
 
-与 pointcloud_lab.train 的区别：
-  - 配置由**本目录**的 ``configs/*.json`` 决定（epochs/batch_size/seed/max_lr 都是本实验自己的，
-    不受全局 Batch 6 / 单种子 20261101 / 两轮的限制）；
-  - 方法就是 F0 本身，不经过任何全局方法注册表；
-  - 只有"真实依赖"：基线权重（可选 ``--init``）与本实验自己的 checkpoint。
+协议（12 月 `REDESIGN-F0-ISOLATED`，逐项核对过真实配置）：
 
-用法（本机可跑通的是 mock 后端）：
-    python experiments/invalid_visual_feature_isolation/train.py \
-        --config experiments/invalid_visual_feature_isolation/configs/f0_6ep.json \
-        --backend mock --steps 2 --out runs/_f0_smoke
+    config            configs/training/phase5_view_training.json（上游训练配置）
+    epochs            6
+    batch_size        6
+    seed              20261101
+    max_lr            0.0002      block_lr_ratio 0.1（img_enc|block 参数组 lr×0.1）
+    workers/prefetch  16 / 2
+    training_condition random_one（每帧随机一台相机可见）
+    treatments        valid_both（对照） / valid_isolated（候选）
+    evaluation        clean / only_front / none，完整验证集 6019 帧
 
-服务器真实训练：
-    python experiments/invalid_visual_feature_isolation/train.py \
-        --config experiments/invalid_visual_feature_isolation/configs/f0_6ep.json \
-        --paths configs/paths.local.json --backend upstream --gpu 0 --out runs/f0_<date>
+用法（服务器；本机没有 nuScenes/H800，只能做静态与单元检查）：
+
+    python experiments/invalid_visual_feature_isolation/train.py \\
+        --paths configs/paths.local.json --config experiments/invalid_visual_feature_isolation/configs/f0_6ep.json \\
+        --treatment valid_isolated --gpu 0 --out runs/f0_valid_isolated
+    # 续训：同一 --out 加 --resume
+
+保存：`<out>/model/model_resume.pth`（模型+优化器+调度器+AMP+进度+RNG）、
+`<out>/trajectory.jsonl`（逐段训练日志）、`<out>/train.log`、`<out>/config.py`、`<out>/status.json`。
 """
 import argparse
 import json
-import sys
+import multiprocessing as mp
+import os
 from pathlib import Path
+import random
+import sys
+import time
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
+import numpy as np
 import torch
-import torch.nn.functional as F
-
-import backends
-import model as f0
-
-TREATMENTS = (*f0.TREATMENTS, "plain")
 
 
-def read_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def write_json(path, payload):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-
-
-def synthetic_batch(config, generator):
-    """mock 后端用的合成批：形状与真实数据一致，但不含真实场景。"""
-    points = config["batch_size"] * 4
-    cameras = config.get("cameras", 6)
-    channels = config.get("mock_channels", 16)
-    data = {
-        "coord": torch.randn(points, 3, generator=generator) * 5,
-        "feat": torch.randn(points, channels, generator=generator),
-        "image": torch.randn(points, channels, generator=generator),
-        # 约 1/6 的投影落在图像外（[-1,5) 配 4×4 假特征图），掩码再随机挡掉一部分，
-        # 合成数据的"有效比例"因此接近真实的 ~60%，否则隔离与否无法区分。
-        "image_coord": torch.rand(points, cameras, 2, generator=generator) * 6 - 1,
-        "image_mask": torch.rand(points, cameras, generator=generator) > 0.55,
-        "segment": torch.randint(0, 16, (points,), generator=generator),
-        "offset": torch.tensor([points]),
-        "patch": 1,
-    }
-    data["segment"][::11] = -1          # 忽略标签，与真实数据一致
-    return data
-
-
-def mock_loader(config, seed):
-    generator = torch.Generator().manual_seed(seed)
-    while True:
-        yield synthetic_batch(config, generator)
-
-
-def trainable_snapshot(model):
-    return {name: parameter.detach().clone() for name, parameter in model.named_parameters()
-            if parameter.requires_grad}
+def parse_args():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--paths", required=True, help="paths.json（config/weight/data_root）")
+    parser.add_argument("--config", required=True, help="本实验协议 JSON")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--gpu", default="0")
+    parser.add_argument("--treatment", choices=("valid_both", "valid_isolated"))
+    parser.add_argument("--epochs", type=int)
+    parser.add_argument("--resume", action="store_true", help="从本 run 自己的 model_resume.pth 续训")
+    return parser.parse_args()
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", required=True)
-    parser.add_argument("--paths", help="paths.local.json（upstream 后端必填）")
-    parser.add_argument("--backend", choices=("mock", "upstream"), default="mock")
-    parser.add_argument("--treatment", choices=TREATMENTS)
-    parser.add_argument("--steps", type=int, help="只跑这么多步（冒烟用）；默认按 epochs × 全量")
-    parser.add_argument("--seed", type=int)
-    parser.add_argument("--gpu", default="0")
-    parser.add_argument("--init", help="初始权重（真实依赖：从这里热启动）")
-    parser.add_argument("--out", required=True)
-    args = parser.parse_args()
+    args = parse_args()
+    os.environ["CUDA_VISIBLE_DEVICES"] = str(args.gpu)
+    os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+        os.environ.setdefault(name, "1")
 
-    config = read_json(args.config)
-    treatment = args.treatment or config["treatment"]
-    seed = args.seed if args.seed is not None else config["seed"]
-    torch.manual_seed(seed)
+    import timm
+    from pointcept.engines.defaults import default_setup
+    from pointcept.models import build_model
+    from pointcept.datasets import build_dataset, point_collate_fn
+    from pointcept.utils.env import set_seed
+    from pointcept.utils.logger import get_root_logger
 
-    output = Path(args.out)
+    import checkpoint
+    import pipeline
+    import real_model
+    import setup
+
+    protocol = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    paths = json.loads(Path(args.paths).read_text(encoding="utf-8"))
+    treatment = args.treatment or protocol["treatment"]
+    if treatment not in real_model.TREATMENTS:
+        raise SystemExit(f"未知治疗：{treatment}")
+    if args.epochs:
+        protocol = dict(protocol, epochs=args.epochs)
+
+    output = Path(args.out).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    cfg = setup.build_config(paths, protocol, output)
+    cfg = default_setup(cfg)
+    set_seed(protocol["seed"])
+    logger = get_root_logger(log_file=str(output / "train.log"), file_mode="a" if args.resume else "w")
+    cfg.dump(str(output / "config.py"))
+    resume_path = output / "model/model_resume.pth"
 
-    # ---- 构建后端（mock 本机可跑；upstream 需要服务器上的固定 DITR 源码与数据）
-    if args.backend == "mock":
-        network, api = backends.build_mock(config)
-        batches = mock_loader(config, seed)
-        steps_per_epoch = config.get("mock_steps_per_epoch", 8)
-        total_steps = args.steps or steps_per_epoch * config["epochs"]
-    else:
-        if not args.paths:
-            parser.error("upstream 后端需要 --paths")
-        paths = read_json(ROOT / args.paths if not Path(args.paths).is_absolute() else args.paths)
-        network, api, cfg, dataset = backends.build_upstream(paths, config)
-        network = network.cuda(int(args.gpu)) if torch.cuda.is_available() else network
-        batches = None
-        steps_per_epoch = len(dataset) // config["batch_size"]
-        total_steps = args.steps or steps_per_epoch * config["epochs"]
+    # ---- 数据（真实 nuScenes，DITR 处理后的信息文件）
+    context = mp.get_context("spawn")
+    epoch_value = context.Value("q", 0)
+    dataset = build_dataset(cfg.data.train)
+    if not len(dataset):
+        raise SystemExit("训练集为空")
+    dataset.get_data = pipeline.NamedCameraReader(
+        dataset, dataset.get_data, protocol["training_condition"], epoch_value)
+    paired = pipeline.PairedDataset(dataset, epoch_value, protocol["seed"])
+    loader = torch.utils.data.DataLoader(
+        paired, batch_size=protocol["batch_size"], shuffle=False,
+        sampler=pipeline.EpochSampler(paired, epoch_value, protocol["seed"]),
+        num_workers=protocol["workers"], pin_memory=True,
+        drop_last=True, persistent_workers=protocol["workers"] > 0,
+        prefetch_factor=protocol["prefetch_factor"] if protocol["workers"] else None,
+        collate_fn=pipeline.PairedCollator(point_collate_fn, cfg.mix_prob, protocol["seed"]),
+        worker_init_fn=pipeline.initialize_worker)
+    if not len(loader):
+        raise SystemExit("训练集小于一个 batch")
+    logger.info("数据就绪：frames=%d workers=%d batch=%d epochs=%d condition=%s",
+                len(dataset), protocol["workers"], protocol["batch_size"],
+                protocol["epochs"], protocol["training_condition"])
 
-    if args.init:
-        state = torch.load(args.init, map_location="cpu")
-        network.load_state_dict(state.get("model", state), strict=False)
-        print(f"已从 {args.init} 热启动（strict=False，缺键=本实验新增模块）")
+    # ---- 模型与权重（严格加载 DITR 检查点）
+    with setup.checkpoint_only_dino_init(timm):
+        model = build_model(cfg.model)
+    if cfg.sync_bn:
+        model = torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)
+    pipeline.load_full_state(model, paths["weight"])
+    image_module = __import__("pointcept.models.point_transformer_v3.point_transformer_v3m1_image",
+                             fromlist=["x"])
+    real_model.install(model, image_module, treatment)
+    image_module.assign_image_feat = pipeline.ValidityAssignment(model.backbone,
+                                                                 image_module.assign_image_feat)
+    pipeline.install_forward(model.backbone, image_module, treatment)
+    pipeline.freeze_dino(model.backbone)
+    model.cuda()
 
-    if treatment != "plain":
-        f0.install(network, api, treatment)
-    else:
-        print("treatment=plain：不装 F0，作为纯基线")
+    # ---- 优化器 / 调度 / AMP（协议：OneCycleLR + img_enc|block lr×0.1）
+    total_steps = protocol["epochs"] * len(loader)
+    cfg.scheduler.total_steps = total_steps
+    optimizer = setup.build_training_optimizer(cfg, model)
+    scheduler = setup.build_training_scheduler(cfg.scheduler, optimizer)
+    scaler = torch.amp.GradScaler("cuda") if cfg.enable_amp else None
+    logger.info("优化器就绪：steps=%d max_lr=%s block_lr_ratio=%s amp=%s",
+                total_steps, protocol["max_lr"], protocol["block_lr_ratio"], cfg.enable_amp)
 
-    before = trainable_snapshot(network)
-    network.train()
-    optimizer = torch.optim.AdamW([p for p in network.parameters() if p.requires_grad],
-                                  lr=config["max_lr"])
-    losses, first_batch = [], None
-    for step in range(total_steps):
-        data = next(batches) if args.backend == "mock" else None
-        if data is None:
-            raise SystemExit("upstream 后端的批次构造需要真实数据加载器；请用服务器入口运行")
-        if first_batch is None:
-            first_batch = {key: (list(value.shape) if torch.is_tensor(value) else value)
-                           for key, value in data.items()}
-        logits = network(data)["seg_logits"]
-        targets = data["segment"]
-        valid = targets >= 0
-        loss = (F.cross_entropy(logits[valid].float(), targets[valid])
-                if valid.any() else logits.float().sum() * 0)
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
-        losses.append(float(loss.detach()))
-        if step == 0 or step + 1 == total_steps:
-            print(f"step {step + 1}/{total_steps} loss={losses[-1]:.6f}")
+    start_epoch, next_batch, attempts, updates = 0, 0, 0, 0
+    if args.resume:
+        if not resume_path.is_file():
+            raise SystemExit(f"--resume 但找不到 {resume_path}")
+        start_epoch, next_batch, attempts, updates = checkpoint.restore_training_checkpoint(
+            resume_path, model, optimizer, scheduler, scaler,
+            treatment=treatment, protocol=protocol)
+        logger.info("续训：epoch=%d next_batch=%d attempts=%d updates=%d",
+                    start_epoch, next_batch, attempts, updates)
 
-    # ---- 证明"机制真的参与计算"：统计被 F0 改变的可训练参数
-    after = trainable_snapshot(network)
-    changed = sum(1 for name, value in before.items()
-                  if name in after and not torch.equal(value, after[name]))
-    added = sorted(set(after) - set(before))
+    def save_checkpoint(epoch, batch):
+        checkpoint.save_training_checkpoint(
+            resume_path, model, optimizer, scheduler, scaler, treatment=treatment,
+            protocol=protocol, epoch=epoch, next_batch=batch, attempts=attempts, updates=updates)
 
-    torch.save({"model": network.state_dict(), "config": config, "treatment": treatment},
-               output / "checkpoint.pth")
-    receipt = {
-        "experiment": "invalid_visual_feature_isolation",
-        "treatment": treatment,
-        "backend": args.backend,
-        "config": config,
-        "seed": seed,
-        "steps": total_steps,
-        "losses": losses,
-        "loss_first": losses[0] if losses else None,
-        "loss_last": losses[-1] if losses else None,
-        "changed_parameters": changed,
-        "added_parameters": added,
-        "first_batch_shapes": first_batch,
-        "device": "cuda" if torch.cuda.is_available() and args.backend == "upstream" else "cpu",
-    }
-    write_json(output / "receipt.json", receipt)
-    print(f"完成：{total_steps} 步，loss {receipt['loss_first']:.6f} → {receipt['loss_last']:.6f}，"
-          f"变更参数 {changed} 个，新增参数 {len(added)} 个")
-    print(f"权重 {output / 'checkpoint.pth'}，回执 {output / 'receipt.json'}")
+    # ---- 训练
+    started = time.perf_counter()
+    verified = bool(args.resume and (output / "first_step.json").is_file())
+    torch.cuda.reset_peak_memory_stats()
+    with (output / "trajectory.jsonl").open("a", encoding="utf-8", buffering=1) as trajectory:
+        for epoch in range(start_epoch, protocol["epochs"]):
+            epoch_value.value = epoch
+            model.train()
+            iterator = iter(loader)
+            for batch_index, packed in enumerate(iterator):
+                if epoch == start_epoch and batch_index < next_batch:
+                    continue
+                batch = packed.tensors()
+                for key, value in batch.items():
+                    if isinstance(value, torch.Tensor):
+                        batch[key] = value.cuda(non_blocking=True)
+                optimizer.zero_grad(set_to_none=True)
+                with torch.autocast("cuda", enabled=cfg.enable_amp):
+                    result = model(batch)
+                    loss = result["loss"]
+                if not bool(torch.isfinite(loss.detach())):
+                    raise RuntimeError(f"非有限 loss：epoch={epoch} batch={batch_index}")
+                if scaler:
+                    scaler.scale(loss).backward()
+                    scaler.unscale_(optimizer)
+                else:
+                    loss.backward()
+                if cfg.clip_grad is not None:
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.clip_grad)
+                grads = [p.grad for p in model.parameters() if p.requires_grad and p.grad is not None]
+                if not grads or not all(bool(torch.isfinite(g).all()) for g in grads):
+                    raise RuntimeError("非有限梯度")
+                encoder = model.backbone.img_enc
+                if encoder.training or any(p.grad is not None for p in encoder.parameters()):
+                    raise RuntimeError("冻结的视觉编码器被训练或产生了梯度")
+
+                successful = True
+                if scaler:
+                    before_scale = scaler.get_scale()
+                    scaler.step(optimizer)
+                    scaler.update()
+                    successful = before_scale <= scaler.get_scale()
+                else:
+                    optimizer.step()
+                if successful:
+                    scheduler.step()
+                    updates += 1
+                attempts += 1
+
+                if not verified and successful:
+                    # 必要数值检查：真实前向/反向连通、确实发生了参数更新
+                    watched = [(n, p, p.detach().clone()) for n, p in model.named_parameters()
+                               if p.requires_grad and p.grad is not None and bool(p.grad.detach().ne(0).any())][:4]
+                    changed = [n for n, p, before in watched if not torch.equal(p.detach(), before)]
+                    if not changed:
+                        raise RuntimeError("首次优化器更新没有产生任何参数变化")
+                    (output / "first_step.json").write_text(json.dumps({
+                        "status": "passed", "treatment": treatment, "epoch": epoch,
+                        "batch": batch_index, "loss": float(loss.detach()),
+                        "optimizer_updates": updates, "amp": scaler is not None,
+                        "updated_parameters": changed, "points": int(len(batch["coord"])),
+                    }, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                    verified = True
+                    logger.info("首步验证通过：loss=%g 更新参数=%s", float(loss.detach()), changed)
+                    save_checkpoint(epoch, batch_index + 1)
+
+                if attempts % 20 == 0 or batch_index + 1 == len(loader):
+                    elapsed = time.perf_counter() - started
+                    trajectory.write(json.dumps({
+                        "epoch": epoch + 1, "batch": batch_index + 1, "attempts": attempts,
+                        "updates": updates, "loss": float(loss.detach()),
+                        "points": int(len(batch["coord"])), "wall_seconds": elapsed,
+                        "peak_gpu_bytes": torch.cuda.max_memory_allocated(),
+                    }, ensure_ascii=False) + "\n")
+                    logger.info("epoch %d/%d batch %d/%d attempts=%d updates=%d loss=%.6f",
+                                epoch + 1, protocol["epochs"], batch_index + 1, len(loader),
+                                attempts, updates, float(loss.detach()))
+            save_checkpoint(epoch + 1, 0)
+            logger.info("epoch %d 完成，已保存 %s", epoch + 1, resume_path)
+
+    summary = {"status": "completed", "treatment": treatment, "epochs": protocol["epochs"],
+               "attempts": attempts, "updates": updates,
+               "wall_seconds": time.perf_counter() - started,
+               "checkpoint": str(resume_path), "protocol": protocol}
+    (output / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n",
+                                        encoding="utf-8")
+    (output / "status.json").write_text(json.dumps({"status": "completed"}, ensure_ascii=False) + "\n",
+                                       encoding="utf-8")
+    logger.info("训练完成：attempts=%d updates=%d", attempts, updates)
 
 
 if __name__ == "__main__":
