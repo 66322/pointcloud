@@ -1,0 +1,22 @@
+{
+  "artifacts": {},
+  "camera_count": null,
+  "condition": null,
+  "dependencies": [],
+  "ended_at": null,
+  "exit_code": null,
+  "failure_category": "unclassified",
+  "groups": [
+    "EXP-R03-INDEPENDENT-GATE/seed_20261101"
+  ],
+  "het_model": null,
+  "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_train",
+  "kind": "train",
+  "method": "p_asym",
+  "omitted": {},
+  "phase": "EXP-R03-INDEPENDENT-GATE_seed_20261101",
+  "resources": null,
+  "run_id": "redesign_simple_20261210_024032",
+  "started_at": null,
+  "status": "blocked"
+}

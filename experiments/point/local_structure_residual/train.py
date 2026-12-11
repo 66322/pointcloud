@@ -14,9 +14,9 @@
 
 用法（服务器）：
 
-    python experiments/training/lidar_only_deployment/train.py \\
+    python experiments/point/local_structure_residual/train.py \\
         --paths configs/paths.local.json \\
-        --config experiments/training/lidar_only_deployment/configs/p1_10ep.json \\
+        --config experiments/point/local_structure_residual/configs/local_structure_10ep.json \\
         --method ptv3_redesign_lss --gpu 0 --out runs/p1_lss
     # 续训：同一 --out 加 --resume；新建运行拒绝覆盖已有目录
 """
@@ -45,6 +45,8 @@ def parse_args():
                                              "ptv3_redesign_lss"))
     parser.add_argument("--epochs", type=int)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--val-interval", type=int, default=1,
+                        help="每多少个 epoch 验证并更新 model_best.pth（默认 1）")
     return parser.parse_args()
 
 
@@ -145,18 +147,22 @@ def run(protocol, paths, output, args, method):
     from pointcept.utils.logger import get_root_logger
 
     import checkpoint
+    import evaluate as evaluation
     import pipeline
     import real_model
     import setup
 
     cfg = setup.build_config(paths, protocol, output)
     pipeline.configure_point_only(cfg.data.train)
+    pipeline.configure_point_only(cfg.data.test, test_mode=True)
+    cfg.data.test.test_cfg.aug_transform = [[]]
     cfg = default_setup(cfg)
     set_seed(protocol["seed"])
     logger = get_root_logger(log_file=str(output / "train.log"),
                              file_mode="a" if args.resume else "w")
     cfg.dump(str(output / "config.py"))
     resume_path = output / "model/model_resume.pth"
+    best_path = output / "model/model_best.pth"
 
     context = mp.get_context("spawn")
     epoch_value = context.Value("q", 0)
@@ -176,6 +182,8 @@ def run(protocol, paths, output, args, method):
                 len(dataset), loader.num_workers, loader.batch_size, protocol["epochs"],
                 not cfg.data.train.get("with_images", True))
 
+    val_dataset = build_dataset(cfg.data.test)
+    logger.info("验证集就绪：frames=%d（纯点 clean）", len(val_dataset))
     import importlib
     api = importlib.import_module("pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
     with setup.checkpoint_only_dino_init(timm):
@@ -198,6 +206,23 @@ def run(protocol, paths, output, args, method):
     scaler = torch.amp.GradScaler("cuda") if cfg.enable_amp else None
     logger.info("优化器就绪：steps=%d max_lr=%s block_lr_ratio=%s amp=%s",
                 total_steps, protocol["max_lr"], protocol["block_lr_ratio"], cfg.enable_amp)
+
+    best = {"epoch": None, "validation": None}
+
+    def validate_and_save(epoch):
+        metrics = evaluation.validation_miou(model, val_dataset, torch.device("cuda"))
+        model.train()
+        if best["validation"] is None or metrics["miou_pct"] > best["validation"]["miou_pct"]:
+            best.update(epoch=epoch + 1, validation=metrics)
+            torch.save({"state_dict": model.state_dict(), "epoch": epoch + 1,
+                        "validation": metrics,
+                        "lab": {"treatment": method, "protocol": protocol}}, best_path)
+            logger.info("新最佳权重：epoch=%d val_mIoU=%.4f -> %s", epoch + 1,
+                        metrics["miou_pct"], best_path)
+        else:
+            logger.info("epoch=%d val_mIoU=%.4f（未超过最佳 %.4f）", epoch + 1,
+                        metrics["miou_pct"], best["validation"]["miou_pct"])
+        return metrics
 
     start_epoch, next_batch, attempts, updates = 0, 0, 0, 0
     if args.resume:
@@ -286,17 +311,27 @@ def run(protocol, paths, output, args, method):
                                 attempts, updates, float(loss.detach()))
             save_checkpoint(epoch + 1, 0)
             logger.info("epoch %d 完成，已保存 %s", epoch + 1, resume_path)
+            if args.val_interval and (epoch + 1) % args.val_interval == 0:
+                validate_and_save(epoch)
 
     require_effective_updates(updates)
+    if best["validation"] is None:
+        raise RuntimeError("训练结束但没有产生任何验证结果，不能标记完成（也未删除恢复权重）")
     summary = {"status": "completed", "method": method, "epochs": protocol["epochs"],
                "attempts": attempts, "updates": updates,
                "initialization": ("random" if random_initialization
                                   else f"strict_load:{Path(paths['weight']).name}"),
                "wall_seconds": time.perf_counter() - started,
-               "checkpoint": str(resume_path), "protocol": protocol}
+               "best_epoch": best["epoch"], "best_validation": best["validation"],
+               "best_checkpoint": str(best_path), "resume_checkpoint": str(resume_path),
+               "protocol": protocol}
     (output / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n",
                                         encoding="utf-8")
-    logger.info("训练完成：attempts=%d updates=%d", attempts, updates)
+    if resume_path.is_file():
+        resume_path.unlink()
+        logger.info("已删除本次恢复权重：%s", resume_path)
+    logger.info("训练完成：attempts=%d updates=%d best_epoch=%s val_mIoU=%.4f",
+                attempts, updates, best["epoch"], best["validation"]["miou_pct"])
 
 
 if __name__ == "__main__":

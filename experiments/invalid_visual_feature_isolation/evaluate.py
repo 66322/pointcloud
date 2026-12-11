@@ -52,7 +52,7 @@ def parse_args():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--paths", required=True)
     parser.add_argument("--config", required=True)
-    parser.add_argument("--checkpoint", required=True, help="model_resume.pth（含 lab.treatment）")
+    parser.add_argument("--checkpoint", help="默认 <out>/model/model_best.pth（旧运行可显式给 model_resume.pth）")
     parser.add_argument("--treatment", choices=("valid_both", "valid_isolated"),
                         help="默认取检查点记录值；显式给出时必须与之一致")
     parser.add_argument("--conditions", nargs="+", default=None)
@@ -126,6 +126,23 @@ def frame_probabilities(model, frame, device, classes=CLASSES):
     return probabilities, labels, transformed_probabilities, transformed_labels
 
 
+def validation_miou(model, dataset, device):
+    """训练期验证（clean 条件）：逐片段累加 -> 原始点还原 -> 16 类指标。
+
+    与正式评测同一口径，只是不做相机条件与分层，用于选最佳权重。
+    """
+    model.eval()
+    matrix = np.zeros((CLASSES, CLASSES), dtype=np.int64)
+    with torch.inference_mode():
+        for index in range(len(dataset)):
+            probabilities, labels, _, _ = frame_probabilities(model, dataset[index], device)
+            predicted = probabilities.argmax(-1).cpu().numpy()
+            keep = (labels >= 0) & (labels < CLASSES)
+            matrix += np.bincount(CLASSES * labels[keep] + predicted[keep],
+                                  minlength=CLASSES * CLASSES).reshape(CLASSES, CLASSES)
+    return {"frames": len(dataset), **scores(matrix)}
+
+
 def transformed_coords(frame):
     """把各片段的坐标按 index 还原成帧级（变换点）坐标，供分层使用。"""
     coords = np.zeros((len(frame["segment"]), 3), dtype=np.float64)
@@ -186,7 +203,10 @@ def _main(args, output):
     protocol = json.loads(Path(args.config).read_text(encoding="utf-8"))
     paths = json.loads(Path(args.paths).read_text(encoding="utf-8"))
     # 外部输入路径同样在 chdir 之前解析
-    checkpoint_path = absolute_path(args.checkpoint)
+    checkpoint_path = (absolute_path(args.checkpoint) if args.checkpoint
+                       else output / "model/model_best.pth")
+    if not checkpoint_path.is_file():
+        raise SystemExit(f"找不到检查点：{checkpoint_path}（新策略评测读取 model_best.pth）")
     for key in ("config", "weight", "data_root", "ditr_root", "hf_cache", "info", "nuscenes_samples"):
         if key in paths and isinstance(paths[key], str) and paths[key]:
             paths[key] = str(Path(paths[key]).resolve())

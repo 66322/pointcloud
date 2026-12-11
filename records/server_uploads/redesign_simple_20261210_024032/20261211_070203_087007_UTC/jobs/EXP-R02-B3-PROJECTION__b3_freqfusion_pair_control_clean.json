@@ -1,0 +1,24 @@
+{
+  "artifacts": {},
+  "camera_count": null,
+  "condition": "clean",
+  "dependencies": [
+    "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_train"
+  ],
+  "ended_at": null,
+  "exit_code": null,
+  "failure_category": "unclassified",
+  "groups": [
+    "EXP-R02-B3-PROJECTION"
+  ],
+  "het_model": "b3_freqfusion_pair_control",
+  "id": "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_clean",
+  "kind": "eval",
+  "method": "b3_freqfusion_pair_control",
+  "omitted": {},
+  "phase": "EXP-R02-B3-PROJECTION_b3_freqfusion_pair_control",
+  "resources": null,
+  "run_id": "redesign_simple_20261210_024032",
+  "started_at": null,
+  "status": "blocked"
+}

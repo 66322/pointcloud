@@ -1,4 +1,4 @@
-"""P1 独立实验验收：纯点路径、等参数量对照、几何输入真的进入计算。"""
+"""P1 mock 工具验收（历史 mock 入口；真实方案在 experiments/point/local_structure_residual/）。"""
 import json
 import re
 import subprocess
@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXP = ROOT / "experiments/local_structure_residual"
-CONFIG = EXP / "configs/p1_10ep.json"
+EXP = ROOT / "experiments/training/lidar_only_deployment/mock_local_structure"
+CONFIG = EXP / "configs/p1_10ep.json"   # mock 配置（真实配置在 experiments/point/...）
 ARMS = ("ptv3_redesign_pointwise", "ptv3_redesign_lss")
 
 

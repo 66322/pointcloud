@@ -1,6 +1,6 @@
 """P1 评测入口（纯点）：本实验 checkpoint → 16 类混淆矩阵与逐类 IoU。
 
-    python experiments/local_structure_residual/evaluate.py \
+    python experiments/training/lidar_only_deployment/mock_local_structure/evaluate.py \
         --checkpoint runs/_p1_smoke/checkpoint.pth --backend mock --out runs/_p1_smoke/eval
 """
 import argparse
@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[3]   # mock 工具区：仓库根在四层之上
 sys.path.insert(0, str(ROOT / "experiments"))
 sys.path.insert(0, str(HERE))
 

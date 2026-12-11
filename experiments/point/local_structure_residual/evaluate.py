@@ -8,9 +8,9 @@ mIoU/mAcc/OA、逐类 IoU，以及距离/密度/语义边界分层指标（可�
 
 用法（服务器）：
 
-    python experiments/training/lidar_only_deployment/evaluate.py \\
+    python experiments/point/local_structure_residual/evaluate.py \\
         --paths configs/paths.local.json \\
-        --config experiments/training/lidar_only_deployment/configs/p1_10ep.json \\
+        --config experiments/point/local_structure_residual/configs/local_structure_10ep.json \\
         --checkpoint runs/p1_lss/model/model_resume.pth --gpu 0 --out runs/p1_lss/eval
 """
 import argparse
@@ -37,7 +37,7 @@ def parse_args():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--paths", required=True)
     parser.add_argument("--config", required=True)
-    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--checkpoint", help="默认 <out>/model/model_best.pth")
     parser.add_argument("--method", choices=("b9_fresh_lidar", "ptv3_redesign_pointwise",
                                              "ptv3_redesign_lss"),
                         help="默认取检查点记录；显式给出时必须与之一致")
@@ -119,6 +119,20 @@ def frame_probabilities(model, frame, device, classes=CLASSES):
     return probabilities, labels, transformed_probabilities, transformed_labels
 
 
+def validation_miou(model, dataset, device):
+    """训练期验证（纯点、clean）：片段累加 -> 原始点还原 -> 16 类指标，用于选最佳权重。"""
+    model.eval()
+    matrix = np.zeros((CLASSES, CLASSES), dtype=np.int64)
+    with torch.inference_mode():
+        for index in range(len(dataset)):
+            probabilities, labels, _, _ = frame_probabilities(model, dataset[index], device)
+            predicted = probabilities.argmax(-1).cpu().numpy()
+            keep = (labels >= 0) & (labels < CLASSES)
+            matrix += np.bincount(CLASSES * labels[keep] + predicted[keep],
+                                  minlength=CLASSES * CLASSES).reshape(CLASSES, CLASSES)
+    return {"frames": len(dataset), **scores(matrix)}
+
+
 def transformed_coords(frame):
     coords = np.zeros((len(frame["segment"]), 3), dtype=np.float64)
     for fragment in frame["fragment_list"]:
@@ -196,7 +210,10 @@ def _main(args, output):
 
     protocol = json.loads(Path(args.config).read_text(encoding="utf-8"))
     paths = json.loads(Path(args.paths).read_text(encoding="utf-8"))
-    checkpoint_path = absolute_path(args.checkpoint)
+    checkpoint_path = (absolute_path(args.checkpoint) if args.checkpoint
+                       else output / "model/model_best.pth")
+    if not checkpoint_path.is_file():
+        raise SystemExit(f"找不到检查点：{checkpoint_path}（新策略评测读取 model_best.pth）")
     for key in ("config", "weight", "data_root", "ditr_root", "hf_cache"):
         if key in paths and isinstance(paths[key], str) and paths[key]:
             paths[key] = str(Path(paths[key]).resolve())

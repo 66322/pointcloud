@@ -11,7 +11,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-CONFIG="$HERE/configs/p1_10ep.json"
+CONFIG="$HERE/configs/local_structure_10ep.json"
 MOCK_CONFIG="$HERE/configs/mock_smoke.json"
 PATHS="${PATHS:-configs/paths.local.json}"
 PY="${PYTHON:-python}"

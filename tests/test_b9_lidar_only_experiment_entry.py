@@ -8,11 +8,12 @@ from pathlib import Path
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
-EXP = ROOT / "experiments/training/lidar_only_deployment"
+EXP = ROOT / "experiments/point/local_structure_residual"          # 真实方案
+EXP_MOCK = ROOT / "experiments/training/lidar_only_deployment"      # mock 测试工具
 sys.path.insert(0, str(ROOT / "experiments"))
 sys.path.insert(0, str(EXP))
 EXPERIMENT_TAG = "p1"
-MOCK_CONFIG = EXP / "configs/mock_smoke.json"
+MOCK_CONFIG = EXP_MOCK / "configs/mock_smoke.json"
 ARMS = ("multimodal", "lidar_only", "lidar_only_point_bypass", "lidar_only_subvoxel_bypass")
 
 
@@ -31,7 +32,8 @@ def _experiment_module(name):
 
 
 def run(script, *args):
-    return subprocess.run([sys.executable, str(EXP / script), *args],
+    base = EXP_MOCK if script.startswith("smoke_") else EXP
+    return subprocess.run([sys.executable, str(base / script), *args],
                           cwd=ROOT, capture_output=True, text=True, timeout=900)
 
 
@@ -75,7 +77,7 @@ def test_evaluate_entry_reads_checkpoint(tmp_path):
 
 # ---------------------------------------------------------------- 真实代码（P1）
 def test_real_protocol_matches_the_original_experiment():
-    config = json.loads((EXP / "configs/p1_10ep.json").read_text(encoding="utf-8"))
+    config = json.loads((EXP / "configs/local_structure_10ep.json").read_text(encoding="utf-8"))
     assert config["epochs"] == 10
     assert config["batch_size"] == 6
     assert config["seed"] == 20261101

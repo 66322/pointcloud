@@ -1,0 +1,26 @@
+{
+  "artifacts": {},
+  "camera_count": null,
+  "condition": "only_front",
+  "dependencies": [
+    "EXP-R02-C33-ANCHORUP__control_train"
+  ],
+  "ended_at": null,
+  "exit_code": null,
+  "groups": [
+    "EXP-R02-C33-ANCHORUP",
+    "EXP-R02-B3-PROJECTION"
+  ],
+  "het_model": "control",
+  "id": "EXP-R02-C33-ANCHORUP__control_only_front",
+  "kind": "eval",
+  "method": "control",
+  "omitted": {
+    "output": "nonlocal or reused output; review via formal export"
+  },
+  "phase": "EXP-R02-C33-ANCHORUP_control",
+  "resources": null,
+  "run_id": "redesign_simple_20261210_024032",
+  "started_at": null,
+  "status": "reused"
+}

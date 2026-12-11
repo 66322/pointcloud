@@ -1,12 +1,12 @@
 """P1 训练入口（纯点，无图像）：读本目录配置 → 构建后端 → 装局部结构残差 → 训练。
 
     # 本机链路验证
-    python experiments/local_structure_residual/train.py \
-        --config experiments/local_structure_residual/configs/p1_10ep.json \
+    python experiments/training/lidar_only_deployment/mock_local_structure/train.py \
+        --config experiments/training/lidar_only_deployment/mock_local_structure/configs/p1_10ep.json \
         --backend mock --steps 3 --out runs/_p1_smoke
 
     # 服务器真实训练（两臂）
-    python experiments/local_structure_residual/train.py --config .../p1_10ep.json \
+    python experiments/training/lidar_only_deployment/mock_local_structure/train.py --config .../p1_10ep.json \
         --paths configs/paths.local.json --backend upstream --arm ptv3_redesign_lss --out runs/p1_lss
 """
 import argparse
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[3]   # mock 工具区：仓库根在四层之上
 sys.path.insert(0, str(ROOT / "experiments"))
 sys.path.insert(0, str(HERE))
 

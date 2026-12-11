@@ -39,6 +39,8 @@ def parse_args():
     parser.add_argument("--treatment", choices=("valid_both", "valid_isolated"))
     parser.add_argument("--epochs", type=int)
     parser.add_argument("--resume", action="store_true", help="从本 run 自己的 model_resume.pth 续训")
+    parser.add_argument("--val-interval", type=int, default=1,
+                        help="每多少个 epoch 做一次验证并更新 model_best.pth（默认 1）")
     return parser.parse_args()
 
 
@@ -161,16 +163,19 @@ def run(protocol, paths, output, args, treatment):
     from pointcept.utils.logger import get_root_logger
 
     import checkpoint
+    import evaluate as evaluation
     import pipeline
     import real_model
     import setup
 
     cfg = setup.build_config(paths, protocol, output)
+    cfg.data.test.test_cfg.aug_transform = [[]]      # 验证用恒等增强（非 TTA）
     cfg = default_setup(cfg)
     set_seed(protocol["seed"])
     logger = get_root_logger(log_file=str(output / "train.log"), file_mode="a" if args.resume else "w")
     cfg.dump(str(output / "config.py"))
     resume_path = output / "model/model_resume.pth"
+    best_path = output / "model/model_best.pth"
 
     context = mp.get_context("spawn")
     epoch_value = context.Value("q", 0)
@@ -194,6 +199,8 @@ def run(protocol, paths, output, args, treatment):
                 loader.multiprocessing_context.get_start_method()
                 if loader.multiprocessing_context else None)
 
+    val_dataset = build_dataset(cfg.data.test)
+    logger.info("验证集就绪：frames=%d（clean，恒等增强）", len(val_dataset))
     with setup.checkpoint_only_dino_init(timm):
         model = build_model(cfg.model)
     if cfg.sync_bn:
@@ -215,6 +222,24 @@ def run(protocol, paths, output, args, treatment):
     scaler = torch.amp.GradScaler("cuda") if cfg.enable_amp else None
     logger.info("优化器就绪：steps=%d max_lr=%s block_lr_ratio=%s amp=%s",
                 total_steps, protocol["max_lr"], protocol["block_lr_ratio"], cfg.enable_amp)
+
+    best = {"epoch": None, "validation": None}
+
+    def validate_and_save(epoch):
+        """按验证集 mIoU 选最佳权重：只在改进时覆盖 model_best.pth。"""
+        metrics = evaluation.validation_miou(model, val_dataset, torch.device("cuda"))
+        model.train()
+        if best["validation"] is None or metrics["miou_pct"] > best["validation"]["miou_pct"]:
+            best.update(epoch=epoch + 1, validation=metrics)
+            torch.save({"state_dict": model.state_dict(), "epoch": epoch + 1,
+                        "validation": metrics,
+                        "lab": {"treatment": treatment, "protocol": protocol}}, best_path)
+            logger.info("新最佳权重：epoch=%d val_mIoU=%.4f -> %s", epoch + 1,
+                        metrics["miou_pct"], best_path)
+        else:
+            logger.info("epoch=%d val_mIoU=%.4f（未超过最佳 %.4f）", epoch + 1,
+                        metrics["miou_pct"], best["validation"]["miou_pct"])
+        return metrics
 
     start_epoch, next_batch, attempts, updates = 0, 0, 0, 0
     if args.resume:
@@ -308,15 +333,26 @@ def run(protocol, paths, output, args, treatment):
                                 attempts, updates, float(loss.detach()))
             save_checkpoint(epoch + 1, 0)
             logger.info("epoch %d 完成，已保存 %s", epoch + 1, resume_path)
+            if args.val_interval and (epoch + 1) % args.val_interval == 0:
+                validate_and_save(epoch)
 
     require_effective_updates(updates)
+    if best["validation"] is None:
+        raise RuntimeError("训练结束但没有产生任何验证结果，不能标记完成（也未删除恢复权重）")
     summary = {"status": "completed", "treatment": treatment, "epochs": protocol["epochs"],
                "attempts": attempts, "updates": updates,
                "wall_seconds": time.perf_counter() - started,
-               "checkpoint": str(resume_path), "protocol": protocol}
+               "best_epoch": best["epoch"], "best_validation": best["validation"],
+               "best_checkpoint": str(best_path), "resume_checkpoint": str(resume_path),
+               "protocol": protocol}
     (output / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n",
                                         encoding="utf-8")
-    logger.info("训练完成：attempts=%d updates=%d", attempts, updates)
+    # 正常完成：最佳权重与记录已落盘，恢复权重不再需要（规则 §4）
+    if resume_path.is_file():
+        resume_path.unlink()
+        logger.info("已删除本次恢复权重：%s", resume_path)
+    logger.info("训练完成：attempts=%d updates=%d best_epoch=%s val_mIoU=%.4f",
+                attempts, updates, best["epoch"], best["validation"]["miou_pct"])
 
 
 if __name__ == "__main__":

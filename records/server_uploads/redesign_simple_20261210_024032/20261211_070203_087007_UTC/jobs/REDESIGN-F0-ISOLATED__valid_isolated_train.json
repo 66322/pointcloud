@@ -1,0 +1,430 @@
+{
+  "artifacts": {
+    "experiment.json": {
+      "method": "valid_isolated",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 6,
+        "gate_hidden": 32,
+        "het_training": "random_one",
+        "id": "redesign_ditr_6ep",
+        "max_lr": 0.0002,
+        "methods": [
+          "control",
+          "valid_isolated"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      }
+    },
+    "first_step.json": {
+      "amp": true,
+      "amp_scale_after": 65536.0,
+      "amp_scale_before": 65536.0,
+      "amp_skipped_steps": 0,
+      "attempt": 1,
+      "backward": true,
+      "dino_frozen_and_eval": true,
+      "finite_unscaled_gradients": true,
+      "kind": "first actual optimizer update",
+      "loss": 0.9772589802742004,
+      "optimizer_updates": 1,
+      "status": "passed",
+      "updated_parameters": [
+        "seg_head.bias",
+        "backbone.embedding.stem.norm.weight",
+        "backbone.embedding.stem.norm.bias",
+        "backbone.enc.enc0.block0.cpe.0.bias"
+      ]
+    },
+    "loader.json": {
+      "batch_size": 6,
+      "multiprocessing": "spawn",
+      "non_blocking": true,
+      "num_workers": 16,
+      "persistent_workers": true,
+      "pin_memory": true,
+      "prefetch_factor": 2,
+      "resumed": false,
+      "thread_environment": {
+        "MKL_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "threads_per_worker": 1,
+      "transport": "numpy_pipe"
+    },
+    "provenance.json": {
+      "amp": true,
+      "augmentation_seed": "sample_seed(seed, epoch, row); model CPU/CUDA RNG isolated",
+      "camera_dropout_effective_probability": null,
+      "checkpoint_loading": "strict; pretrained state first, then declared treatment; resume restores treatment",
+      "created_at": "2026-12-10T02:41:22.195336+00:00",
+      "decoded_raw_cache": null,
+      "dino_trainable_elements": 0,
+      "empty_cache_per_step": false,
+      "evaluation": "final checkpoint only, original full validation TTA, separate process",
+      "external_visual": null,
+      "gate_parameter_elements": 0,
+      "gpu_model": "NVIDIA H800",
+      "initial_checkpoint": "<project_root>/pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth",
+      "initial_weight_bytes": 1778408760,
+      "initial_weight_name": "model_best_compat.pth",
+      "lab_git": {
+        "dirty": true,
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "loader": {
+        "batch_size": 6,
+        "multiprocessing": "spawn",
+        "non_blocking": true,
+        "num_workers": 16,
+        "persistent_workers": true,
+        "pin_memory": true,
+        "prefetch_factor": 2,
+        "resumed": false,
+        "thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "threads_per_worker": 1,
+        "transport": "numpy_pipe"
+      },
+      "loader_transport": "numpy pipe; main-process pinning; no shared tensor storage",
+      "local_attention_definition": null,
+      "local_parameter_elements": 0,
+      "method": "valid_isolated",
+      "physical_gpu": "1",
+      "profile_definition": "CUDA stream intervals during attempted iterations 21 onward in this invocation",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 6,
+        "gate_hidden": 32,
+        "het_training": "random_one",
+        "id": "redesign_ditr_6ep",
+        "max_lr": 0.0002,
+        "methods": [
+          "control",
+          "valid_isolated"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      },
+      "samples_used_per_epoch": 28128,
+      "scheduler": {
+        "anneal_strategy": "cos",
+        "div_factor": 10.0,
+        "final_div_factor": 100.0,
+        "max_lr": [
+          0.0002,
+          2e-05
+        ],
+        "pct_start": 0.04,
+        "step_on": "successful_optimizer_update",
+        "total_steps": 28128,
+        "type": "OneCycleLR"
+      },
+      "source_snapshot": {
+        "created_at": "2026-12-10T02:40:43.077965+00:00",
+        "source_git": {
+          "dirty": false,
+          "sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636"
+        }
+      },
+      "steps_per_epoch": 4688,
+      "torch": "2.5.1+cu124",
+      "total_attempted_steps": 28128,
+      "train_frames_per_epoch": 28130,
+      "trainable_parameter_elements": 46685136,
+      "uniform_camera_keep_count": false,
+      "upstream_config_name": "config.py",
+      "upstream_git": {
+        "dirty": true,
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      }
+    },
+    "status.json": {
+      "ended_at": "2026-12-10T06:41:23.642078+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "amp_skipped_steps": 13,
+      "attempts": 28128,
+      "camera_dropout_forward_calls": 0,
+      "cameras_dropped": 0,
+      "checkpoint": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/jobs/REDESIGN-F0-ISOLATED__valid_isolated_train/model/model_last.pth",
+      "checkpoint_layout": "split",
+      "decoded_cache_hits_this_invocation": null,
+      "decoded_cache_requests_this_invocation": null,
+      "epochs": 6,
+      "first_step_passed": true,
+      "kind": "training_completed_pending_full_validation",
+      "method": "valid_isolated",
+      "optimizer_updates": 28115,
+      "peak_allocated_bytes": 17827462144,
+      "resume_checkpoint": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/jobs/REDESIGN-F0-ISOLATED__valid_isolated_train/model/model_resume.pth",
+      "sampled_points_this_invocation": 3699028350,
+      "samples_processed_this_invocation": 168768,
+      "wall_seconds_this_invocation": 14398.021779954433
+    }
+  },
+  "camera_count": null,
+  "condition": null,
+  "dependencies": [],
+  "ended_at": "2026-12-10T06:41:42.404295+00:00",
+  "exit_code": 0,
+  "groups": [
+    "REDESIGN-F0-ISOLATED"
+  ],
+  "het_model": null,
+  "id": "REDESIGN-F0-ISOLATED__valid_isolated_train",
+  "kind": "train",
+  "method": "valid_isolated",
+  "omitted": {},
+  "phase": "REDESIGN-F0-ISOLATED_valid_isolated",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-10T02:40:44.374270+00:00",
+        "gpu": "1",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "main_processes": 1,
+    "observed_shared_cpu_budget": 160.0,
+    "paths_file": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/paths.json",
+    "protocol_file": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/REDESIGN-F0-ISOLATED_valid_isolated_protocol.json",
+    "recorded_at": "2026-12-10T02:40:44.374183+00:00",
+    "reduction_reasons": [],
+    "requested": {
+      "prefetch_factor": {
+        "source": "protocol_default",
+        "value": 2
+      },
+      "workers": {
+        "source": "protocol_default",
+        "value": 16
+      }
+    },
+    "revision": null,
+    "settings": {
+      "batch_size": 6,
+      "decoded_train_cache": null,
+      "non_blocking": true,
+      "persistent_workers": true,
+      "pin_memory": true,
+      "prefetch_factor": 2,
+      "prefetch_factor_effective": 2,
+      "seed": 20261101,
+      "transport": "numpy",
+      "worker_threads": 1,
+      "workers": 16
+    },
+    "shared_budget": {
+      "controller_threads": 1,
+      "cores": 160.0,
+      "cpu_diagnostic_slots": 1,
+      "data_storage": {
+        "<project_root>/pointcloud_data/processed/nuScenes_DITR": {
+          "device_id": 135,
+          "free_bytes": 3896105762816,
+          "total_bytes": 10995116277760,
+          "used_bytes": 7099010514944
+        }
+      },
+      "gpu_main_threads": 2,
+      "io_pressure_avg10_pct": 0.0,
+      "memory_available_bytes": 668287205376,
+      "shm_free_bytes": 601289383936,
+      "worker_threads": 1
+    },
+    "worker_limits": {
+      "host_memory": 331,
+      "shared_cpu": 78,
+      "shared_memory_ipc": 286717
+    }
+  },
+  "run_id": "redesign_simple_20261210_024032",
+  "started_at": "2026-12-10T02:40:44.377029+00:00",
+  "status": "completed",
+  "training_tail_windows": [
+    {
+      "data_wait_seconds": 43.99502615630627,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256845.74670815846,
+      "samples_per_second": 11.718458447735259,
+      "step": 27920,
+      "updates": 27907,
+      "wall_seconds": 14295.395656958222,
+      "window_data_wait_seconds_per_step": 0.0003091737627983093,
+      "window_seconds_per_step": 0.5059602849185467
+    },
+    {
+      "data_wait_seconds": 44.00068637728691,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256849.91809255138,
+      "samples_per_second": 11.718517516098274,
+      "step": 27940,
+      "updates": 27927,
+      "wall_seconds": 14305.563802734017,
+      "window_data_wait_seconds_per_step": 0.0002830110490322113,
+      "window_seconds_per_step": 0.5084072567522526
+    },
+    {
+      "data_wait_seconds": 44.00848186016083,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256855.61814529254,
+      "samples_per_second": 11.718712076697699,
+      "step": 27960,
+      "updates": 27947,
+      "wall_seconds": 14315.566326916218,
+      "window_data_wait_seconds_per_step": 0.0003897741436958313,
+      "window_seconds_per_step": 0.5001263193786144
+    },
+    {
+      "data_wait_seconds": 44.015061005949974,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256857.44267154275,
+      "samples_per_second": 11.718839118505532,
+      "step": 27980,
+      "updates": 27967,
+      "wall_seconds": 14325.651056587696,
+      "window_data_wait_seconds_per_step": 0.0003289572894573212,
+      "window_seconds_per_step": 0.5042364113032818
+    },
+    {
+      "data_wait_seconds": 44.02213980257511,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256858.8375419356,
+      "samples_per_second": 11.718943402615517,
+      "step": 28000,
+      "updates": 27987,
+      "wall_seconds": 14335.76340700686,
+      "window_data_wait_seconds_per_step": 0.00035393983125686646,
+      "window_seconds_per_step": 0.5056178361177445
+    },
+    {
+      "data_wait_seconds": 44.02822843194008,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256859.4699066486,
+      "samples_per_second": 11.71902993479744,
+      "step": 28020,
+      "updates": 28007,
+      "wall_seconds": 14345.897308513522,
+      "window_data_wait_seconds_per_step": 0.0003044314682483673,
+      "window_seconds_per_step": 0.5066947564482689
+    },
+    {
+      "data_wait_seconds": 44.035102143883705,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256860.90519446606,
+      "samples_per_second": 11.719105757443316,
+      "step": 28040,
+      "updates": 28027,
+      "wall_seconds": 14356.044179663062,
+      "window_data_wait_seconds_per_step": 0.00034368559718132017,
+      "window_seconds_per_step": 0.5073435723781585
+    },
+    {
+      "data_wait_seconds": 44.04128071665764,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256862.67833937242,
+      "samples_per_second": 11.71923606493911,
+      "step": 28060,
+      "updates": 28047,
+      "wall_seconds": 14366.124128490686,
+      "window_data_wait_seconds_per_step": 0.0003089286386966705,
+      "window_seconds_per_step": 0.503997440636158
+    },
+    {
+      "data_wait_seconds": 44.04644729197025,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256865.30323803658,
+      "samples_per_second": 11.719470271706065,
+      "step": 28080,
+      "updates": 28067,
+      "wall_seconds": 14376.07640054822,
+      "window_data_wait_seconds_per_step": 0.00025832876563072207,
+      "window_seconds_per_step": 0.4976135782897472
+    },
+    {
+      "data_wait_seconds": 44.052785471081734,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256878.1353781091,
+      "samples_per_second": 11.71999921429893,
+      "step": 28100,
+      "updates": 28087,
+      "wall_seconds": 14385.666493415833,
+      "window_data_wait_seconds_per_step": 0.00031690895557403567,
+      "window_seconds_per_step": 0.4795046739280224
+    },
+    {
+      "data_wait_seconds": 44.05473104119301,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256941.02914529963,
+      "samples_per_second": 11.72285259623791,
+      "step": 28120,
+      "updates": 28107,
+      "wall_seconds": 14392.401389926672,
+      "window_data_wait_seconds_per_step": 9.727850556373596e-05,
+      "window_seconds_per_step": 0.33674498125910757
+    },
+    {
+      "data_wait_seconds": 44.05544836819172,
+      "epoch": 6,
+      "profile_h2d_ms_per_step": 2.560257601737976,
+      "profile_model_stream_ms_per_step": 494.54232518672944,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 256964.57485073118,
+      "samples_per_second": 11.723997024355922,
+      "step": 28128,
+      "updates": 28115,
+      "wall_seconds": 14395.090654611588,
+      "window_data_wait_seconds_per_step": 8.966587483882904e-05,
+      "window_seconds_per_step": 0.33615802600979805
+    }
+  ]
+}
