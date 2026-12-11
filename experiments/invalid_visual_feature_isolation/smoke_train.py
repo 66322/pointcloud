@@ -29,50 +29,11 @@ import torch
 import torch.nn.functional as F
 
 import backends
+from backends import (mock_loader, read_json, synthetic_batch, trainable_snapshot,
+                      write_json)
 import model as f0
 
 TREATMENTS = (*f0.TREATMENTS, "plain")
-
-
-def read_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def write_json(path, payload):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-
-
-def synthetic_batch(config, generator):
-    """mock 后端用的合成批：形状与真实数据一致，但不含真实场景。"""
-    points = config["batch_size"] * 4
-    cameras = config.get("cameras", 6)
-    channels = config.get("mock_channels", 16)
-    data = {
-        "coord": torch.randn(points, 3, generator=generator) * 5,
-        "feat": torch.randn(points, channels, generator=generator),
-        "image": torch.randn(points, channels, generator=generator),
-        # 约 1/6 的投影落在图像外（[-1,5) 配 4×4 假特征图），掩码再随机挡掉一部分，
-        # 合成数据的"有效比例"因此接近真实的 ~60%，否则隔离与否无法区分。
-        "image_coord": torch.rand(points, cameras, 2, generator=generator) * 6 - 1,
-        "image_mask": torch.rand(points, cameras, generator=generator) > 0.55,
-        "segment": torch.randint(0, 16, (points,), generator=generator),
-        "offset": torch.tensor([points]),
-        "patch": 1,
-    }
-    data["segment"][::11] = -1          # 忽略标签，与真实数据一致
-    return data
-
-
-def mock_loader(config, seed):
-    generator = torch.Generator().manual_seed(seed)
-    while True:
-        yield synthetic_batch(config, generator)
-
-
-def trainable_snapshot(model):
-    return {name: parameter.detach().clone() for name, parameter in model.named_parameters()
-            if parameter.requires_grad}
 
 
 def main():

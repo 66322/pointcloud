@@ -1,42 +1,47 @@
 #!/usr/bin/env bash
-# F0 无效视觉特征隔离 —— 一键入口
-# 用法：
-#   ./run.sh smoke                 # 本机 CPU 链路验证（无数据/无 GPU）
-#   ./run.sh train <run_id>        # 服务器真实训练（默认处理 valid_isolated）
-#   ./run.sh control <run_id>      # 服务器对照（valid_both）
-#   ./run.sh eval <run_id>         # 评测已有 checkpoint
+# F0 无效视觉特征隔离 —— 入口脚本
+#
+# 真实训练/评测（服务器；需要 nuScenes、DITR 源码与权重、GPU 0/1）
+#   训练：  ./run.sh train  <out>  <valid_isolated|valid_both>  [gpu]
+#   续训：  ./run.sh resume <out>  <valid_isolated|valid_both>  [gpu]
+#   评测：  ./run.sh eval   <out>  [gpu]        # 治疗取检查点记录值
+# 本机链路检查（合成批；只证明接线，不是科研结果）
+#   ./run.sh smoke
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 CONFIG="$HERE/configs/f0_6ep.json"
+MOCK_CONFIG="$HERE/configs/mock_smoke.json"
+PATHS="${PATHS:-configs/paths.local.json}"
 PY="${PYTHON:-python}"
 
-case "${1:-smoke}" in
-  smoke)
-    OUT="$ROOT/runs/_f0_smoke"
-    "$PY" "$HERE/train.py" --config "$CONFIG" --backend mock --steps 2 --out "$OUT"
-    "$PY" "$HERE/evaluate.py" --checkpoint "$OUT/checkpoint.pth" --backend mock --out "$OUT/eval"
-    ;;
+case "${1:-}" in
   train)
-    OUT="$ROOT/runs/${2:?需要 run_id}"
-    "$PY" "$HERE/train.py" --config "$CONFIG" --paths configs/paths.local.json \
-        --backend upstream --gpu "${GPU:-0}" --out "$OUT"
-    "$PY" "$HERE/evaluate.py" --checkpoint "$OUT/checkpoint.pth" --paths configs/paths.local.json \
-        --backend upstream --gpu "${GPU:-0}" --out "$OUT/eval"
+    "$PY" "$HERE/train.py" --paths "$PATHS" --config "$CONFIG" \
+      --treatment "${3:?需要 treatment}" --gpu "${4:-0}" --out "${2:?需要 out 目录}"
     ;;
-  control)
-    OUT="$ROOT/runs/${2:?需要 run_id}"
-    "$PY" "$HERE/train.py" --config "$CONFIG" --paths configs/paths.local.json \
-        --backend upstream --gpu "${GPU:-0}" --treatment valid_both --out "$OUT"
+  resume)
+    "$PY" "$HERE/train.py" --paths "$PATHS" --config "$CONFIG" \
+      --treatment "${3:?需要 treatment}" --gpu "${4:-0}" --out "${2:?需要 out 目录}" --resume
     ;;
   eval)
-    OUT="$ROOT/runs/${2:?需要 run_id}"
-    "$PY" "$HERE/evaluate.py" --checkpoint "$OUT/checkpoint.pth" --paths configs/paths.local.json \
-        --backend upstream --gpu "${GPU:-0}" --out "$OUT/eval"
+    "$PY" "$HERE/evaluate.py" --paths "$PATHS" --config "$CONFIG" \
+      --checkpoint "${2:?需要 out 目录}/model/model_resume.pth" --gpu "${3:-0}" \
+      --out "${2:?需要 out 目录}/eval"
+    ;;
+  smoke)
+    for treatment in valid_both valid_isolated; do
+      "$PY" "$HERE/smoke_train.py" --config "$MOCK_CONFIG" --backend mock --steps 2 \
+        --treatment "$treatment" --out "$ROOT/runs/_f0_smoke_$treatment"
+    done
+    # smoke_evaluate 从检查点读取 config/treatment（与真实 evaluate 的"以检查点为准"一致）
+    "$PY" "$HERE/smoke_evaluate.py" --backend mock \
+      --checkpoint "$ROOT/runs/_f0_smoke_valid_isolated/checkpoint.pth" \
+      --out "$ROOT/runs/_f0_smoke_eval"
     ;;
   *)
-    echo "未知子命令：$1" >&2
+    echo "用法：$0 {train|resume|eval|smoke} ..." >&2
     exit 2
     ;;
 esac

@@ -21,7 +21,7 @@ import torch.nn.functional as F
 
 import backends
 import model as f0
-from train import read_json, synthetic_batch, write_json
+from backends import read_json, synthetic_batch, write_json
 
 CLASS_NAMES = (
     "barrier", "bicycle", "bus", "car", "construction_vehicle", "motorcycle",

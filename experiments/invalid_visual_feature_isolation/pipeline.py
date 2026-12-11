@@ -170,23 +170,31 @@ def initialize_worker(worker_id):
 
 
 # ---------------------------------------------------------------- 相机条件
+# 与原版 het_coverage 一致：SEED 固定 20261101；random_one 由 (seed, epoch, 完整 token) 决定，
+# 相机名排序后选择 —— 不能改成按 token 后四位取模，那会改变每帧选中的相机。
+SEED = 20261101
+RING = ("CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_RIGHT",
+        "CAM_BACK", "CAM_BACK_LEFT", "CAM_FRONT_LEFT")
+MISSING = {
+    "none": (),
+    "only_front": ("CAM_FRONT",),
+    "front_center_50": ("CAM_FRONT",),
+}
+
+
 def selected_views(names, condition, token, epoch=None):
-    """按条件挑相机：clean 全开；only_front 只开前视；none 全关；random_one 每帧随机一台。"""
+    """按条件挑相机：clean 全开；only_front 前视；none 全关；random_one 每帧确定性随机一台。"""
     if condition == "clean":
         return tuple(names)
-    if condition == "only_front":
-        return (NUSCENES_FRONT,)
-    if condition == "none":
-        return ()
     if condition == "random_one":
-        if epoch is None:
-            raise ValueError("random_one 条件需要 epoch")
-        value = sample_seed(epoch, int.from_bytes(str(token).encode()[-4:], "little"))
-        return (names[value % len(names)],)
-    raise ValueError(f"未知相机条件：{condition}")
-
-
-NUSCENES_FRONT = "CAM_FRONT"
+        return (random.Random(f"{SEED}:{epoch}:{token}").choice(sorted(names)),) if names else ()
+    if condition == "front_center_50":
+        selected = ("CAM_FRONT",)
+    else:
+        selected = MISSING[condition]
+    if set(selected) - set(names):
+        raise ValueError(f"{token}: 该帧相机集合无法实现条件 {condition}")
+    return selected
 
 
 def center_columns(width):
@@ -201,7 +209,7 @@ def spawn_safe_reader(dataset, reader):
 
 
 class NamedCameraReader:
-    """只去掉被请求的相机证据，保留相机槽位与点顺序。"""
+    """只去掉被请求的相机证据，保留相机槽位与点顺序（原版同口径）。"""
 
     def __init__(self, dataset, reader, condition, epoch=None):
         self.dataset, self.reader, self.condition = dataset, spawn_safe_reader(dataset, reader), condition
@@ -215,7 +223,18 @@ class NamedCameraReader:
         if frame["image_mask"].shape[1] != len(names) or set(names) != set(RING):
             raise ValueError("原始 image_mask 的列必须与 nuScenes 六个具名相机一致")
         keep = np.array([name in chosen for name in names], dtype=bool)
-        return dict(frame, image_mask=frame["image_mask"] & keep)
+        result = dict(frame, image_mask=frame["image_mask"] & keep)
+        if self.condition == "front_center_50":
+            index = names.index("CAM_FRONT")
+            images = frame["image"].copy()
+            left, right = center_columns(images.shape[2])
+            x = frame["image_coord"][:, index, 0]
+            result["image_mask"][:, index] &= (x >= left) & (x < right)
+            mean = np.asarray([124, 116, 104], dtype=images.dtype)
+            images[index, :, :left] = mean
+            images[index, :, right:] = mean
+            result["image"] = images
+        return result
 
 
 # ---------------------------------------------------------------- 骨干与前向
@@ -257,15 +276,27 @@ def load_full_state(model, path):
 
 
 class ValidityAssignment:
-    """F0 的赋值策略：先按投影有效性算掩码，再交给上游赋值函数。"""
+    """F0 赋值策略（与原版 AssignmentPolicy 对 valid_* 分支完全一致）。
 
-    def __init__(self, backbone, original):
-        self.backbone, self.original = backbone, original
+    - ``valid_isolated``：用**逐点有效性掩码**替换 image_mask，并把 missing 置 None
+      （无效点拿不到任何图像特征，解码侧再由 isolated_unpool_forward 跳过投影）。
+    - ``valid_both``：保持**原赋值**（完整 image_mask + 上游 missing 嵌入），只额外记录
+      ``lab_image_valid`` 供解码侧掩掉 —— 这就是 12 月对照臂的真实行为。
+
+    两臂都设置 ``lab_image_valid``；差别只在 image_mask 与 missing，不能统一处理。
+    """
+
+    def __init__(self, original, treatment):
+        if treatment not in {"valid_both", "valid_isolated"}:
+            raise ValueError(f"未知治疗：{treatment}")
+        self.original, self.treatment = original, treatment
 
     def __call__(self, data, features, patch, missing=None):
         valid = point_validity(data, features, patch)
         data["lab_image_valid"] = valid.any(-1)
-        return self.original(dict(data, image_mask=valid), features, patch, None)
+        if self.treatment == "valid_isolated":
+            return self.original(dict(data, image_mask=valid), features, patch, None)
+        return self.original(data, features, patch, missing)
 
 
 def install_forward(backbone, image_module, treatment):
