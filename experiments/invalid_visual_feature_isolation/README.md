@@ -82,7 +82,7 @@ DITR 把六路相机的 DINOv2 特征按投影赋到点上，再在解码器跳�
 ## 如何运行
 
 ```bash
-# 训练（两组各一次，GPU 0/1）
+# 训练（两组各一次，GPU 0/1；每轮验证并把最佳权重写 model/model_best.pth）
 ./experiments/invalid_visual_feature_isolation/run.sh train runs/f0_valid_isolated valid_isolated 0
 ./experiments/invalid_visual_feature_isolation/run.sh train runs/f0_valid_both     valid_both     1
 
@@ -99,8 +99,10 @@ DITR 把六路相机的 DINOv2 特征按投影赋到点上，再在解码器跳�
 `paths.local.json` 需要：`ditr_root`、`data_root`、`config`、`weight`、`info`（scene 映射用）、
 可选 `hf_cache`、`nuscenes_samples`（默认 `data_root/v1.0-trainval/sample.json`）。
 
-产物：`model/model_resume.pth`、`trajectory.jsonl`、`train.log`、`config.py`、`first_step.json`、
-`summary.json`、`status.json`；评测 `eval/summary.json` + `eval/eval_config.py`。
+产物：`model/model_best.pth`（验证最佳权重，评测读取）、`model/model_resume.pth`（训练期覆盖式断点，
+**正常完成后自动删除**）、`metrics.jsonl`（逐轮 loss/LR/耗时/验证 mIoU/mAcc/OA/逐类）、
+`trajectory.jsonl`、`train.log`、`config.py`、`first_step.json`、`summary.json`（含 best_epoch/best_validation）、
+`status.json`；评测输出目录 `eval/summary.json` + `eval/eval_config.py`。
 
 ## 本机已验证（`tests/test_f0_fixes.py` 16 项 + `tests/test_f0_real_experiment.py` 5 项）
 

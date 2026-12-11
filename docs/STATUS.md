@@ -32,21 +32,33 @@
 
 ## 3. 12 月队列（已注册 129 项）
 
-completed 26（训练 7、评测 19，其中 reused 3）、running 2、blocked 23、pending 75。
-明细与每组数值见 `docs/EXPERIMENTS.md` §2–§3。
+completed 26（训练 7、评测 19）、running 2、blocked 23、pending 75、reused 3（训练 1、评测 2）。
+明细见 `docs/EXPERIMENTS.md` §2–§3。
 
-已完成且有指标：F0（2 组 × 3 条件）、M1（3 组 × 3 条件）、D1 point_votes（1 组 × 3 条件）。
-训练完成但**评测没有产出指标**：P1 `b9_fresh_lidar`（`summary.json` 缺失）。
-仍在运行（快照时刻）：D1 `patch_votes` 训练、P1 `pointwise` 训练。
+已完成且有指标：F0（2 组 × 3 条件）、M1（3 组 × 3 条件）、D1 point_votes（1 组 × 3 条件）、
+P1 `b9_fresh_lidar`（**73.91 / 86.54 / 94.11**；回执 completed、exit 0、6019 帧，
+`summary.json` 因 >2MB 未上传，数值由用户提供）。
+仍在运行（快照时刻）：D1 `patch_votes`、P1 `pointwise`。F2 与区域融合 28 项 pending，无结果。
+
+## 3.1 历史总账（本轮补全）
+
+`records/server_uploads/**` 共 12 个批次、464 份任务回执（2026-12-01 … 12-11）：
+completed 训练 **76** 份（唯一 job_id 72；从头训练 11、从已有权重继续 65）、
+completed 评测 **217** 份（带 mIoU 数值 212）、诊断 61、blocked 101、failed 6、reused 3。
+逐任务表 `records/analyses/all_job_receipts.csv`（含真实权重路径），
+覆盖 DITR 诊断、Phase 4 相机条件、投影偏移、R03/R04、STAGE2、自主 A/B/C、
+B1/B2/B3/B4/B7/B9/B15、L1/L2、R02 与论文复现。详见 `docs/EXPERIMENTS.md` §2、§4。
 
 ## 4. 待处理（按优先级）
 
 1. **审核下一批方案**：`docs/EXPERIMENT_PROPOSALS.md`（含"哪些历史实验不必继续、哪些补评测、
    哪些可复用权重"）。审核前不实现、不启动。
-2. **补 P1 `b9_fresh_lidar` 评测**：训练已完成、回执里没有 `summary.json`，需在服务器只读确认
-   权重路径后补一次 clean 评测（不改训练）。
-3. **F0/P1 最佳权重**：本工作区代码已改为训练期验证 + `model_best.pth` 选模，评测默认读
-   `model_best.pth`；服务器旧运行仍是旧策略（不追溯修改）。
+2. ~~补 P1 `b9_fresh_lidar` 评测~~：**已完成**（服务器回执 completed/6019 帧，指标 73.91/86.54/94.11）。
+   若将来需要完整证据，只需从服务器取回原始 `summary.json`，不重跑评测。
+3. **F0/P1 最佳权重闭环**（本轮已接通）：训练期每轮验证并原子保存 `model_best.pth`，
+   逐轮写 `metrics.jsonl`；续训从检查点恢复 best 的 epoch/成绩；正常完成后先确认最佳权重与记录
+   落盘、再删除 `model_resume.pth`；评测用 `--train-out` 读 `model_best.pth`，输出到独立 `eval/` 目录；
+   旧运行可用显式 `--checkpoint` 读 `model_resume.pth`（不自动删除历史权重）。
 4. **184→129 差额核实**：需要服务器侧恢复计划清单，命令见 `docs/EXPERIMENTS.md` §8。
 5. **PTv3 阶段性验证成绩**：历史未留存，按新规则不重训；若服务器日志仍在，只读提取。
 6. **P1 设计边界**：`b9_fresh_lidar` 随机初始化 vs 两个 redesign 组 DITR 微调，初始化不同；

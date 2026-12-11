@@ -5,16 +5,30 @@
 | 组别 | 点骨干初始化 | 局部结构残差 |
 |---|---|---|
 | `b9_fresh_lidar`（对照方法） | **随机初始化**（seed 20261101，PTv3 结构） | 无（纯 PTv3 基线） |
-| `ptv3_redesign_pointwise`（实验组 1） | 严格加载 DITR 完整权重后丢弃图像分支 | pointwise 几何编码（体素内分数坐标 + 平方和 + 常数） |
-| `ptv3_redesign_lss`（实验组 2） | 同上 | 按帧体素均值中心化的局部结构编码（位移 + log 点数 + 半径） |
+| `ptv3_redesign_pointwise`（实验组 1） | **随机初始化**（同上） | pointwise 几何编码（体素内分数坐标 + 平方和 + 常数） |
+| `ptv3_redesign_lss`（实验组 2） | **随机初始化**（同上） | 按帧体素均值中心化的局部结构编码（位移 + log 点数 + 半径） |
+
+初始化依据（原始执行版本 `9c08646`）：
+
+```python
+LSS_METHODS = ("ptv3_redesign_pointwise", "ptv3_redesign_lss")
+PURE_DETAIL_METHODS = frozenset({..., *LSS_METHODS})
+FRESH_POINT_METHODS = frozenset({..., *PURE_DETAIL_METHODS})    # 全为随机初始化
+```
+
+`pointcloud_lab/train.py` 对 `FRESH_POINT_METHODS` **不加载** DITR 权重，因此三个组别都是从头训练；
+三组之间唯一的结构差异就是是否加局部结构残差、以及 pointwise / lss 的几何口径不同。
 
 机制逐字迁移自 ``origin/codex/redesign-202612-implementation:pointcloud_lab/redesign.py``
 的 ``LocalStructureResidual`` / ``frame_index``，以及
 ``phase4_multimodal.py`` 的 ``point_only_unpool`` / ``lidar_only`` 前向与 ``model_result``。
 
-``b9_fresh_lidar`` 不加载任何预训练权重（原版 `FRESH_POINT_METHODS` 行为），这是历史"仅点云基线"
-的训练方式；对照 `ptv3_redesign_*` 是从 DITR 完整权重微调，因此**权重初始化不同**，解读时
-必须写明，不能当成单一变量的纯结构对照。
+三组**都不加载**任何预训练权重（原版 `FRESH_POINT_METHODS` 行为），这是历史"仅点云训练"方式。
+服务器回执证据：`REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train` 的 provenance 记录
+`point_initialization = {"kind": "random", "family": "ptv3", "seed": 20261101}`；
+`pointwise` / `lss` 的 provenance 在 2026-12-11 快照时尚未上传（两组仍在运行/待执行），
+按同一份代码（`9c08646`）应同为随机初始化，**待该组回执上传后确认**。
+（早期迁移误把 FRESH 缩减为只有 `b9_fresh_lidar`，本轮已按原始代码纠正。）
 """
 from types import MethodType
 
@@ -26,7 +40,7 @@ LSS = "ptv3_redesign_lss"
 FRESH = "b9_fresh_lidar"
 METHODS = (FRESH, POINTWISE, LSS)
 LSS_METHODS = (POINTWISE, LSS)
-FRESH_POINT_METHODS = (FRESH,)
+FRESH_POINT_METHODS = METHODS      # 9c08646：PURE_DETAIL_METHODS ⊂ FRESH_POINT_METHODS
 
 
 def frame_index(offsets, count):

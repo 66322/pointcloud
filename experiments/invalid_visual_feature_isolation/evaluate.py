@@ -15,7 +15,7 @@
     python experiments/invalid_visual_feature_isolation/evaluate.py \\
         --paths configs/paths.local.json \\
         --config experiments/invalid_visual_feature_isolation/configs/f0_6ep.json \\
-        --checkpoint runs/f0_valid_isolated/model/model_resume.pth \\
+        --train-out runs/f0_valid_isolated --gpu 0 --out runs/f0_valid_isolated/eval \\
         --gpu 0 --out runs/f0_valid_isolated/eval
 """
 import argparse
@@ -57,7 +57,9 @@ def parse_args():
                         help="默认取检查点记录值；显式给出时必须与之一致")
     parser.add_argument("--conditions", nargs="+", default=None)
     parser.add_argument("--gpu", choices=("0", "1"), default="0")
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--train-out",
+                        help="训练输出目录；默认检查点为 <train-out>/model/model_best.pth")
+    parser.add_argument("--out", required=True, help="评测输出目录（与训练目录分开）")
     parser.add_argument("--allow-subset", action="store_true")
     parser.add_argument("--no-scene-confusions", action="store_true")
     return parser.parse_args()
@@ -203,8 +205,12 @@ def _main(args, output):
     protocol = json.loads(Path(args.config).read_text(encoding="utf-8"))
     paths = json.loads(Path(args.paths).read_text(encoding="utf-8"))
     # 外部输入路径同样在 chdir 之前解析
-    checkpoint_path = (absolute_path(args.checkpoint) if args.checkpoint
-                       else output / "model/model_best.pth")
+    if args.checkpoint:
+        checkpoint_path = absolute_path(args.checkpoint)
+    else:
+        if not args.train_out:
+            raise SystemExit("需要 --train-out（训练目录）或显式 --checkpoint")
+        checkpoint_path = absolute_path(args.train_out) / "model/model_best.pth"
     if not checkpoint_path.is_file():
         raise SystemExit(f"找不到检查点：{checkpoint_path}（新策略评测读取 model_best.pth）")
     for key in ("config", "weight", "data_root", "ditr_root", "hf_cache", "info", "nuscenes_samples"):

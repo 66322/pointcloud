@@ -26,16 +26,19 @@ case "${1:-}" in
       --method "${3:?需要 method}" --gpu "${4:-0}" --out "${2:?需要 out 目录}" --resume
     ;;
   eval)
+    # 读取训练目录下的 model_best.pth；评测输出写到单独的 eval 目录
     "$PY" "$HERE/evaluate.py" --paths "$PATHS" --config "$CONFIG" \
-      --checkpoint "${2:?需要 out 目录}/model/model_resume.pth" --gpu "${3:-0}" \
-      --out "${2:?需要 out 目录}/eval"
+      --train-out "${2:?需要训练输出目录}" --gpu "${3:-0}" \
+      --out "${2:?需要训练输出目录}/eval"
     ;;
   smoke)
+    # mock 工具保留在历史目录；真实方案目录不含 smoke 入口
+    MOCK="$ROOT/experiments/training/lidar_only_deployment"
     for arm in lidar_only lidar_only_subvoxel_bypass; do
-      "$PY" "$HERE/smoke_train.py" --config "$MOCK_CONFIG" --backend mock --steps 2 \
-        --arm "$arm" --out "$ROOT/runs/_p1_smoke_$arm"
+      "$PY" "$MOCK/smoke_train.py" --config "$MOCK/configs/mock_smoke.json" \
+        --backend mock --steps 2 --arm "$arm" --out "$ROOT/runs/_p1_smoke_$arm"
     done
-    "$PY" "$HERE/smoke_evaluate.py" \
+    "$PY" "$MOCK/smoke_evaluate.py" \
       --checkpoint "$ROOT/runs/_p1_smoke_lidar_only/checkpoint.pth" --backend mock \
       --out "$ROOT/runs/_p1_smoke_eval"
     ;;

@@ -17,16 +17,22 @@
 
 | 组别 | 点骨干初始化 | 局部结构残差 | 角色 |
 |---|---|---|---|
-| `b9_fresh_lidar` | **随机初始化**（seed 20261101，PTv3 结构，不加载任何预训练权重） | 无 | 对照方法（历史"仅点云基线"的训练方式） |
-| `ptv3_redesign_pointwise` | 严格加载 DITR 完整权重后丢弃图像分支 | pointwise 几何编码（体素内分数坐标 + 平方和 + 常数） | 实验组 1 |
-| `ptv3_redesign_lss` | 同上 | **帧内体素中心化**的局部结构编码（位移 + log 点数 + 半径） | 实验组 2 |
+| `b9_fresh_lidar` | **随机初始化**（seed 20261101，PTv3 结构，不加载任何预训练权重） | 无 | 对照方法（纯 PTv3 基线） |
+| `ptv3_redesign_pointwise` | **随机初始化**（同上） | pointwise 几何编码（体素内分数坐标 + 平方和 + 常数） | 实验组 1 |
+| `ptv3_redesign_lss` | **随机初始化**（同上） | **帧内体素中心化**的局部结构编码（位移 + log 点数 + 半径） | 实验组 2 |
 
-**注意两处不是单一变量：**
+**初始化（已按原始执行版本 `9c08646` 纠正）**：`PURE_DETAIL_METHODS`（含 `LSS_METHODS`）属于
+`FRESH_POINT_METHODS`，`train.py` 对 FRESH 组不加载 DITR 权重 —— 因此**三组都是随机初始化从头训练**。
+组间差异只剩"是否加局部结构残差"与"pointwise / lss 几何口径"，是干净对照。
 
-1. `b9_fresh_lidar` 是**从头训练**，两个 `ptv3_redesign_*` 是**从 DITR 完整权重微调**。
-   所以"有残差 vs 基线"的差异同时包含初始化差异，不能当成纯结构效应。
-2. `ptv3_redesign_pointwise` 与 `ptv3_redesign_lss` 初始化相同、参数量相同，只有几何口径不同
-   —— 这一对是干净的局部结构对照。
+服务器证据：`b9_fresh_lidar` 的 provenance 记录 `point_initialization={"kind":"random","family":"ptv3",
+"seed":20261101}`；`pointwise` / `lss` 回执在 2026-12-11 快照时尚未上传（训练运行中/待执行），
+按同版本代码应同为随机初始化，待其回执上传后确认。
+
+**已取得的服务器结果（`b9_fresh_lidar`，10 ep，6019 帧）**：mIoU **73.91** / mAcc **86.54** / OA **94.11**。
+来源：`records/server_uploads/redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_point_only.json`
+（status=completed、exit_code=0、6019 帧；该回执的 `summary.json` 因超过 2,000,000 字节被收集脚本省略，
+指标由用户从服务器原始 summary 提供）。
 
 ## 状态（四种状态分开记）
 
@@ -75,7 +81,7 @@
 # 续训（复用原目录）
 ./experiments/point/local_structure_residual/run.sh resume runs/p1_lss ptv3_redesign_lss 0
 
-# 评测（组别取检查点记录；clean，6019 帧，含距离/密度/边界分层）
+# 评测（读 <训练目录>/model/model_best.pth；clean，6019 帧，含距离/密度/边界分层）
 ./experiments/point/local_structure_residual/run.sh eval runs/p1_lss 0
 
 # 本机链路检查
@@ -85,9 +91,10 @@
 `paths.local.json` 需要：`ditr_root`、`data_root`、`config`（用 `phase5_autonomous_training.json`
 对应的 DITR 配置）、`weight`（DITR 完整权重；`b9_fresh_lidar` 不加载它）。
 
-产物：`model/model_resume.pth`、`trajectory.jsonl`、`train.log`、`config.py`、`first_step.json`、
-`summary.json`（含 `initialization` 字段）、`status.json`；评测 `eval/summary.json` +
-`eval/eval_config.py`。
+产物：`model/model_best.pth`（验证最佳权重，评测读取）、`model/model_resume.pth`（训练期覆盖式断点，
+**正常完成后自动删除**）、`metrics.jsonl`（逐轮 loss/LR/耗时/验证指标）、`trajectory.jsonl`、`train.log`、
+`config.py`、`first_step.json`、`summary.json`（含 best_epoch / best_validation / initialization）、
+`status.json`；评测输出 `eval/summary.json` + `eval/eval_config.py`。
 
 ## 本机已验证
 

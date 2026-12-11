@@ -11,7 +11,7 @@ mIoU/mAcc/OA、逐类 IoU，以及距离/密度/语义边界分层指标（可�
     python experiments/point/local_structure_residual/evaluate.py \\
         --paths configs/paths.local.json \\
         --config experiments/point/local_structure_residual/configs/local_structure_10ep.json \\
-        --checkpoint runs/p1_lss/model/model_resume.pth --gpu 0 --out runs/p1_lss/eval
+        --train-out runs/p1_lss --gpu 0 --out runs/p1_lss/eval
 """
 import argparse
 import json
@@ -42,7 +42,9 @@ def parse_args():
                                              "ptv3_redesign_lss"),
                         help="默认取检查点记录；显式给出时必须与之一致")
     parser.add_argument("--gpu", choices=("0", "1"), default="0")
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--train-out",
+                        help="训练输出目录；默认检查点为 <train-out>/model/model_best.pth")
+    parser.add_argument("--out", required=True, help="评测输出目录（与训练目录分开）")
     parser.add_argument("--allow-subset", action="store_true")
     return parser.parse_args()
 
@@ -210,8 +212,12 @@ def _main(args, output):
 
     protocol = json.loads(Path(args.config).read_text(encoding="utf-8"))
     paths = json.loads(Path(args.paths).read_text(encoding="utf-8"))
-    checkpoint_path = (absolute_path(args.checkpoint) if args.checkpoint
-                       else output / "model/model_best.pth")
+    if args.checkpoint:
+        checkpoint_path = absolute_path(args.checkpoint)
+    else:
+        if not args.train_out:
+            raise SystemExit("需要 --train-out（训练目录）或显式 --checkpoint")
+        checkpoint_path = absolute_path(args.train_out) / "model/model_best.pth"
     if not checkpoint_path.is_file():
         raise SystemExit(f"找不到检查点：{checkpoint_path}（新策略评测读取 model_best.pth）")
     for key in ("config", "weight", "data_root", "ditr_root", "hf_cache"):

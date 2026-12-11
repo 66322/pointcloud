@@ -144,10 +144,11 @@ def test_checkpoint_roundtrip_keeps_optimizer_and_progress(tmp_path):
     restored = Tiny()
     restored_optimizer = torch.optim.SGD(restored.parameters(), lr=0.1)
     restored_scheduler = torch.optim.lr_scheduler.OneCycleLR(restored_optimizer, max_lr=0.1, total_steps=4)
-    epoch, batch, attempts, updates = f0_checkpoint.restore_training_checkpoint(
+    epoch, batch, attempts, updates, best = f0_checkpoint.restore_training_checkpoint(
         path, restored, restored_optimizer, restored_scheduler, None,
         treatment="valid_isolated", protocol=protocol)
     assert (epoch, batch, attempts, updates) == (1, 7, 9, 8)
+    assert best is None
     assert torch.equal(restored.linear.weight, model.linear.weight)
     assert restored_scheduler.last_epoch == scheduler.last_epoch
 

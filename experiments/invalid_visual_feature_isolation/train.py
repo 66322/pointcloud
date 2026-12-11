@@ -176,6 +176,7 @@ def run(protocol, paths, output, args, treatment):
     cfg.dump(str(output / "config.py"))
     resume_path = output / "model/model_resume.pth"
     best_path = output / "model/model_best.pth"
+    metrics_path = output / "metrics.jsonl"
 
     context = mp.get_context("spawn")
     epoch_value = context.Value("q", 0)
@@ -225,36 +226,49 @@ def run(protocol, paths, output, args, treatment):
 
     best = {"epoch": None, "validation": None}
 
-    def validate_and_save(epoch):
-        """按验证集 mIoU 选最佳权重：只在改进时覆盖 model_best.pth。"""
+    def validate_and_save(epoch, mean_loss, learning_rate, seconds):
+        """按验证集 mIoU 选最佳权重（原子写入），并逐轮记录训练/验证指标。"""
         metrics = evaluation.validation_miou(model, val_dataset, torch.device("cuda"))
         model.train()
-        if best["validation"] is None or metrics["miou_pct"] > best["validation"]["miou_pct"]:
+        improved = best["validation"] is None or metrics["miou_pct"] > best["validation"]["miou_pct"]
+        if improved:
             best.update(epoch=epoch + 1, validation=metrics)
-            torch.save({"state_dict": model.state_dict(), "epoch": epoch + 1,
-                        "validation": metrics,
-                        "lab": {"treatment": treatment, "protocol": protocol}}, best_path)
+            checkpoint.save_best(best_path, model, treatment=treatment, protocol=protocol,
+                                 epoch=epoch + 1, validation=metrics)
             logger.info("新最佳权重：epoch=%d val_mIoU=%.4f -> %s", epoch + 1,
                         metrics["miou_pct"], best_path)
         else:
             logger.info("epoch=%d val_mIoU=%.4f（未超过最佳 %.4f）", epoch + 1,
                         metrics["miou_pct"], best["validation"]["miou_pct"])
+        row = {"epoch": epoch + 1, "mean_train_loss": mean_loss, "learning_rate": learning_rate,
+               "epoch_seconds": seconds, "val_miou": metrics["miou_pct"],
+               "val_macc": metrics["macc_pct"], "val_oa": metrics["oa_pct"],
+               "val_frames": metrics.get("frames"), "improved": improved,
+               "best_epoch": best["epoch"], "best_val_miou": best["validation"]["miou_pct"],
+               "per_class_iou": metrics.get("per_class")}
+        with metrics_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + chr(10))
         return metrics
 
     start_epoch, next_batch, attempts, updates = 0, 0, 0, 0
     if args.resume:
         if not resume_path.is_file():
             raise SystemExit(f"--resume 但找不到 {resume_path}")
-        start_epoch, next_batch, attempts, updates = checkpoint.restore_training_checkpoint(
+        start_epoch, next_batch, attempts, updates, restored_best = checkpoint.restore_training_checkpoint(
             resume_path, model, optimizer, scheduler, scaler,
             treatment=treatment, protocol=protocol)
-        logger.info("续训：epoch=%d next_batch=%d attempts=%d updates=%d",
-                    start_epoch, next_batch, attempts, updates)
+        if restored_best:
+            best.update(**restored_best)
+        else:
+            best.update(**(checkpoint.load_best_metadata(best_path) or {}))
+        logger.info("续训：epoch=%d next_batch=%d attempts=%d updates=%d 最佳=%s",
+                    start_epoch, next_batch, attempts, updates, best["epoch"])
 
     def save_checkpoint(epoch, batch):
         checkpoint.save_training_checkpoint(
             resume_path, model, optimizer, scheduler, scaler, treatment=treatment,
-            protocol=protocol, epoch=epoch, next_batch=batch, attempts=attempts, updates=updates)
+            protocol=protocol, epoch=epoch, next_batch=batch, attempts=attempts,
+            updates=updates, best=best)
 
     started = time.perf_counter()
     verified = bool(args.resume and (output / "first_step.json").is_file())
@@ -262,6 +276,8 @@ def run(protocol, paths, output, args, treatment):
     with (output / "trajectory.jsonl").open("a", encoding="utf-8", buffering=1) as trajectory:
         for epoch in range(start_epoch, protocol["epochs"]):
             epoch_value.value = epoch
+            epoch_started = time.perf_counter()
+            loss_total, loss_steps = 0.0, 0
             model.train()
             for batch_index, packed in enumerate(iter(loader)):
                 if epoch == start_epoch and batch_index < next_batch:
@@ -301,6 +317,8 @@ def run(protocol, paths, output, args, treatment):
                 if successful:
                     updates += 1
                 attempts += 1
+                loss_total += float(loss.detach())
+                loss_steps += 1
 
                 if not verified and successful:
                     changed = [n for n, p, before in watched if not torch.equal(p.detach(), before)]
@@ -331,10 +349,14 @@ def run(protocol, paths, output, args, treatment):
                     logger.info("epoch %d/%d batch %d/%d attempts=%d updates=%d loss=%.6f",
                                 epoch + 1, protocol["epochs"], batch_index + 1, len(loader),
                                 attempts, updates, float(loss.detach()))
-            save_checkpoint(epoch + 1, 0)
-            logger.info("epoch %d 完成，已保存 %s", epoch + 1, resume_path)
+            mean_loss = loss_total / max(loss_steps, 1)
+            learning_rate = optimizer.param_groups[0]["lr"]
             if args.val_interval and (epoch + 1) % args.val_interval == 0:
-                validate_and_save(epoch)
+                validate_and_save(epoch, mean_loss, learning_rate,
+                                  time.perf_counter() - epoch_started)
+            save_checkpoint(epoch + 1, 0)
+            logger.info("epoch %d 完成：mean_loss=%.6f lr=%.6g 已保存 %s",
+                        epoch + 1, mean_loss, learning_rate, resume_path)
 
     require_effective_updates(updates)
     if best["validation"] is None:

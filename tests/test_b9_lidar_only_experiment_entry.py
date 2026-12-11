@@ -90,8 +90,9 @@ def test_real_protocol_matches_the_original_experiment():
     assert config["condition"] == "clean"
     assert config["validation_frames"] == 6019
     # 初始化必须逐组别写明（b9_fresh_lidar 是从头训练）
-    assert "随机初始化" in config["initialization"]["b9_fresh_lidar"]
-    assert "DITR" in config["initialization"]["ptv3_redesign_lss"]
+    # 三组都是随机初始化（9c08646：PURE_DETAIL_METHODS ⊂ FRESH_POINT_METHODS）
+    for group in ("b9_fresh_lidar", "ptv3_redesign_pointwise", "ptv3_redesign_lss"):
+        assert "随机初始化" in config["initialization"][group], group
 
 
 def test_real_entries_build_real_dataset_and_model():
