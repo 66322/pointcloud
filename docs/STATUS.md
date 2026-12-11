@@ -22,7 +22,7 @@
 |---|---|
 | 论文复现 | PTv3（50 轮 + 作者权重复评 + 10 TTA 终评 80.62）、DITR（作者权重复评 82.48）**已完成**；执行代码在旧分支，本工作区只有记录与路径 |
 | 有真实训练/评测代码的科研方案 | 2 个：`experiments/invalid_visual_feature_isolation/`（视觉有效性隔离）、`experiments/point/local_structure_residual/`（纯点局部结构） |
-| 有真实服务器结果、代码仍在旧分支 | M1 外观一致性、D1 视觉投票、F2 残差隔离、CORE-REGION-FUSION、R02/R03/R04/VISPROP 复用组 |
+| 有真实服务器结果、代码仍在旧分支 | M1 外观一致性、D1 视觉投票、R02/R03/R04/VISPROP 复用组；**F2 与区域融合仍 pending，无结果** |
 | 其余 `experiments/**` 目录 | mock/占位入口，**不是正式可运行实验**；不再继续按目录逐个迁移 |
 | 未迁移机制 | AnchorUp、PMM、`camera_layout`、T1、R03/R04、Visual Placebo/逐场景诊断、语义槽、子块解码、VINO、官方 PTv3 执行器（见 `docs/EXPERIMENTS.md` §5） |
 
@@ -61,8 +61,9 @@ B1/B2/B3/B4/B7/B9/B15、L1/L2、R02 与论文复现。详见 `docs/EXPERIMENTS.m
    旧运行可用显式 `--checkpoint` 读 `model_resume.pth`（不自动删除历史权重）。
 4. **184→129 差额核实**：需要服务器侧恢复计划清单，命令见 `docs/EXPERIMENTS.md` §8。
 5. **PTv3 阶段性验证成绩**：历史未留存，按新规则不重训；若服务器日志仍在，只读提取。
-6. **P1 设计边界**：`b9_fresh_lidar` 随机初始化 vs 两个 redesign 组 DITR 微调，初始化不同；
-   若要"原生 PTv3 分支改进"需新方案。
+6. **P1 初始化（已核实并更正）**：原始版本 `9c08646` 中 `PURE_DETAIL_METHODS`（含 LSS）⊂
+   `FRESH_POINT_METHODS`，三组**均为随机初始化**；服务器 provenance 已确认 `b9_fresh_lidar`
+   （kind=random），`pointwise`/`lss` 待其回执上传后确认。若要"原生 PTv3 分支改进"需另提方案。
 7. **F0 分层评测口径**：本工作区实现在变换点（身份增强）上计算分层，与原版完整原点 + 固定参考区域
    + 相机投影的分层**不完全等价**；已标注差异，未声称等价。
 

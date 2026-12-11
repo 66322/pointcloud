@@ -26,9 +26,10 @@ case "${1:-}" in
       --treatment "${3:?需要 treatment}" --gpu "${4:-0}" --out "${2:?需要 out 目录}" --resume
     ;;
   eval)
+    # 读取训练目录下的 model_best.pth；评测输出写到单独的 eval 目录
     "$PY" "$HERE/evaluate.py" --paths "$PATHS" --config "$CONFIG" \
-      --checkpoint "${2:?需要 out 目录}/model/model_resume.pth" --gpu "${3:-0}" \
-      --out "${2:?需要 out 目录}/eval"
+      --train-out "${2:?需要训练输出目录}" --gpu "${3:-0}" \
+      --out "${2:?需要训练输出目录}/eval"
     ;;
   smoke)
     for treatment in valid_both valid_isolated; do

@@ -208,39 +208,55 @@ def run(protocol, paths, output, args, method):
     real_model.install(model, api, method)
     model.cuda()
 
-    total_steps = protocol["epochs"] * len(loader)
+    plan_epochs = args.plan_epochs or protocol["epochs"]
+    total_steps = plan_epochs * len(loader)
     cfg.scheduler.total_steps = total_steps
     optimizer = setup.build_training_optimizer(cfg, model)
     scheduler = setup.build_training_scheduler(cfg.scheduler, optimizer)
     scaler = torch.amp.GradScaler("cuda") if cfg.enable_amp else None
-    logger.info("优化器就绪：steps=%d max_lr=%s block_lr_ratio=%s amp=%s",
-                total_steps, protocol["max_lr"], protocol["block_lr_ratio"], cfg.enable_amp)
+    logger.info("优化器就绪：plan_epochs=%d steps=%d max_lr=%s block_lr_ratio=%s amp=%s",
+                plan_epochs, total_steps, protocol["max_lr"], protocol["block_lr_ratio"],
+                cfg.enable_amp)
 
     best = {"epoch": None, "validation": None}
 
-    def validate_and_save(epoch, mean_loss, learning_rate, seconds):
-        """按验证集 mIoU 选最佳权重（原子写入），并逐轮记录训练/验证指标。"""
+    def validate():
+        """做一次验证并返回 (指标, 验证耗时)；是否更新最佳权重由 record_epoch 决定。"""
+        started = time.perf_counter()
         metrics = evaluation.validation_miou(model, val_dataset, torch.device("cuda"))
         model.train()
-        improved = best["validation"] is None or metrics["miou_pct"] > best["validation"]["miou_pct"]
-        if improved:
-            best.update(epoch=epoch + 1, validation=metrics)
-            checkpoint.save_best(best_path, model, treatment=method, protocol=protocol,
-                                 epoch=epoch + 1, validation=metrics)
-            logger.info("新最佳权重：epoch=%d val_mIoU=%.4f -> %s", epoch + 1,
-                        metrics["miou_pct"], best_path)
-        else:
-            logger.info("epoch=%d val_mIoU=%.4f（未超过最佳 %.4f）", epoch + 1,
-                        metrics["miou_pct"], best["validation"]["miou_pct"])
-        row = {"epoch": epoch + 1, "mean_train_loss": mean_loss, "learning_rate": learning_rate,
-               "epoch_seconds": seconds, "val_miou": metrics["miou_pct"],
-               "val_macc": metrics["macc_pct"], "val_oa": metrics["oa_pct"],
-               "val_frames": metrics.get("frames"), "improved": improved,
-               "best_epoch": best["epoch"], "best_val_miou": best["validation"]["miou_pct"],
-               "per_class_iou": metrics.get("per_class")}
+        return metrics, time.perf_counter() - started
+
+    def record_epoch(epoch, *, mean_loss, learning_rates, train_seconds,
+                     validation=None, val_seconds=None):
+        """每轮都写训练指标；只有执行了验证才写验证指标与更新最佳权重。"""
+        improved = None
+        if validation is not None:
+            improved = (best["validation"] is None
+                        or validation["miou_pct"] > best["validation"]["miou_pct"])
+            if improved:
+                best.update(epoch=epoch + 1, validation=validation)
+                checkpoint.save_best(best_path, model, treatment=method,
+                                     protocol=protocol, epoch=epoch + 1, validation=validation)
+                logger.info("新最佳权重：epoch=%d val_mIoU=%.4f -> %s", epoch + 1,
+                            validation["miou_pct"], best_path)
+            else:
+                logger.info("epoch=%d val_mIoU=%.4f（未超过最佳 %.4f）", epoch + 1,
+                            validation["miou_pct"], best["validation"]["miou_pct"])
+        row = {"epoch": epoch + 1, "mean_train_loss": mean_loss,
+               "learning_rates": learning_rates, "train_seconds": train_seconds,
+               "validated": validation is not None, "val_seconds": val_seconds,
+               "val_miou": None, "val_macc": None, "val_oa": None, "val_frames": None,
+               "per_class_iou": None, "improved": improved,
+               "best_epoch": best["epoch"],
+               "best_val_miou": None if best["validation"] is None else best["validation"]["miou_pct"]}
+        if validation is not None:
+            row.update(val_miou=validation["miou_pct"], val_macc=validation["macc_pct"],
+                       val_oa=validation["oa_pct"], val_frames=validation.get("frames"),
+                       per_class_iou=validation.get("per_class"))
         with metrics_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row, ensure_ascii=False) + chr(10))
-        return metrics
+        return improved
 
     start_epoch, next_batch, attempts, updates = 0, 0, 0, 0
     if args.resume:
@@ -248,12 +264,15 @@ def run(protocol, paths, output, args, method):
             raise SystemExit(f"--resume 但找不到 {resume_path}")
         start_epoch, next_batch, attempts, updates, restored_best = checkpoint.restore_training_checkpoint(
             resume_path, model, optimizer, scheduler, scaler, treatment=method, protocol=protocol)
-        if restored_best:
-            best.update(**restored_best)
-        else:
-            best.update(**(checkpoint.load_best_metadata(best_path) or {}))
-        logger.info("续训：epoch=%d next_batch=%d attempts=%d updates=%d 最佳=%s",
-                    start_epoch, next_batch, attempts, updates, best["epoch"])
+        on_disk = checkpoint.load_best_metadata(best_path)
+        candidates = [item for item in (restored_best, on_disk)
+                      if item and item.get("validation") and item.get("epoch") is not None]
+        if candidates:
+            best.update(**max(candidates,
+                              key=lambda item: (item["validation"]["miou_pct"], item["epoch"])))
+        logger.info("续训：epoch=%d next_batch=%d attempts=%d updates=%d 最佳=%s(%.4f)",
+                    start_epoch, next_batch, attempts, updates, best["epoch"],
+                    best["validation"]["miou_pct"] if best["validation"] else float("nan"))
 
     def save_checkpoint(epoch, batch):
         checkpoint.save_training_checkpoint(
@@ -337,17 +356,25 @@ def run(protocol, paths, output, args, method):
                                 epoch + 1, protocol["epochs"], batch_index + 1, len(loader),
                                 attempts, updates, float(loss.detach()))
             mean_loss = loss_total / max(loss_steps, 1)
-            learning_rate = optimizer.param_groups[0]["lr"]
+            learning_rates = [group["lr"] for group in optimizer.param_groups]
+            train_seconds = time.perf_counter() - epoch_started
+            validation = val_seconds = None
             if args.val_interval and (epoch + 1) % args.val_interval == 0:
-                validate_and_save(epoch, mean_loss, learning_rate,
-                                  time.perf_counter() - epoch_started)
+                validation, val_seconds = validate()
+            record_epoch(epoch, mean_loss=mean_loss, learning_rates=learning_rates,
+                         train_seconds=train_seconds, validation=validation,
+                         val_seconds=val_seconds)
             save_checkpoint(epoch + 1, 0)
-            logger.info("epoch %d 完成：mean_loss=%.6f lr=%.6g 已保存 %s",
-                        epoch + 1, mean_loss, learning_rate, resume_path)
+            logger.info("epoch %d 完成：mean_loss=%.6f lr=%s 已保存 %s",
+                        epoch + 1, mean_loss, [round(v, 8) for v in learning_rates], resume_path)
 
     require_effective_updates(updates)
     if best["validation"] is None:
         raise RuntimeError("训练结束但没有产生任何验证结果，不能标记完成（也未删除恢复权重）")
+    on_disk = checkpoint.load_best_metadata(best_path)
+    if not on_disk or on_disk.get("epoch") != best["epoch"]:
+        raise RuntimeError(f"最佳权重文件缺失或记录不一致：{best_path} -> {on_disk}；"
+                           "保留恢复权重，不标记完成")
     summary = {"status": "completed", "method": method, "epochs": protocol["epochs"],
                "attempts": attempts, "updates": updates,
                "initialization": ("random" if random_initialization

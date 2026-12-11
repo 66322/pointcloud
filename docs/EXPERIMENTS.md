@@ -14,7 +14,9 @@
 | Phase 4 队列 | 695 | 历史批量执行队列规划（大量未执行） |
 | December 恢复计划 | 184 | 用户在服务器侧统计的恢复队列；仓库无该清单文件（§7） |
 | December 实际注册队列 | 129 | `runs/redesign_simple_20261210_024032/queue.json`（§3） |
-| **历史回执中的真实执行** | **464 份回执** | 训练 76 completed / 评测 217 completed / 诊断 61 completed / blocked 101 / failed 6 / reused 3 |
+| **服务器上传回执** | **464 份** | 去重后 458 份（6 份为同一 run_id+job 的重复上传） |
+| **已知真实完成（去重）** | 训练 **72**（从头 11 / 已有权重继续 61）· 评测 **217** · 诊断 **61** | 另有 blocked 101、failed 4、reused 3 |
+| **11 月历史记录补充** | 评测 **12** · 诊断 **3** · 失败训练记录 2 组 | 来自 `records/experiments/`（README/已归档回执），非新评测 |
 
 **去重规则**：一个权重 = 一次独立训练；同权重多条件评测 = 多个评测结果；
 不同批次上传同一 job_id 只计一次；复用历史权重不算新训练。
@@ -70,53 +72,52 @@
 | 恢复批（2026-12-02/07） | `EXP-L-RECOVERY` medium/screen 若干、`valid_both`/`valid_pool` 训练失败 | 失败 4 条（legacy CSR），已记录不隐藏 |
 | 论文复现 | PTv3 作者权重与自训 10 TTA | 80.31 / **80.62** |
 
-## 3. December 队列（129 项）
+## 3. December 队列（129 项，按 progress.json 实际分组）
 
-来源 `progress.json`（2026-12-11 07:02 UTC）：train 38 / eval 91；
-completed 26（**训练 7、评测 19**）、running 2、blocked 23、pending 75、reused 3（**训练 1、评测 2**）。
+train 38 / eval 91；completed 26（**训练 7、评测 19**）、running 2、blocked 23、pending 75、reused 3（**训练 1、评测 2**）。
 
-| 组 | train | eval | 状态 |
-|---|---|---|---|
-| F0 视觉有效性隔离 | 2 | 6 | 全部 completed |
-| M1 外观一致性 | 3 | 12 | 12 completed；3 blocked（clean_shift_p4） |
-| D1 视觉投票 | 2 | 6 | point_votes 4 completed；patch_votes 训练 running，3 评测 pending |
-| P1 纯点局部结构 | 3 | 3 | b9_fresh_lidar 训练+评测 completed；pointwise running；lss 未执行 |
-| F2 残差梯度隔离 | 2 | 6 | pending（无结果） |
-| 区域融合 | 5 | 15 | pending（无结果） |
-| 历史复用（R02/R03/R04/VISPROP） | 17 | 34 | 仅 C33 `control` 3 项 reused；其余 blocked/pending |
+| 组 | train | eval | 合计 | 状态 |
+|---|---:|---:|---:|---|
+| REDESIGN-F0-ISOLATED | 2 | 6 | 8 | completed 8 |
+| REDESIGN-M1-APPEARANCE | 3 | 12 | 15 | 12 completed；3 blocked（clean_shift_p4） |
+| REDESIGN-D1-VOTES | 2 | 6 | 8 | point_votes 2+3 completed；patch_votes 1 running + 3 pending |
+| REDESIGN-P1-LOCAL-STRUCTURE | 3 | 3 | 6 | b9_fresh_lidar 1+1 completed；pointwise running；lss pending |
+| REDESIGN-F2-RESIDUAL | 2 | 6 | 8 | 全部 pending |
+| CORE-REGION-FUSION | 5 | 15 | 20 | 全部 pending |
+| 历史复用合计（R02 B3 3 / B33 4 / B34 2 / C33 6 / VISPROP 9；R03 GATE 6 / METRIC 8；R04 CALIB 8 / DECODER 9 / PIXEL 9） | 17 | 47 | 64 | C33 control reused 3；其余 blocked/pending |
+| **合计** | **38** | **91** | **129** | — |
 
-**独立训练计数（12 月批次）**：新增训练 7 次（F0 2、M1 3、D1 1、P1 1）+ 运行中 2；
-新增评测 19 次；复用历史权重 1 训 / 2 评。
+## 4. 历史总账（服务器上传 464 份 + records/experiments 回传）
 
-## 4. 历史总账（基于 464 份回执，去重后）
+### 4.1 服务器上传（12 个日期目录，3 个 run_id）
 
 | 项 | 数量 |
 |---|---|
-| 回执批次 | 12（2026-12-01 … 12-11） |
-| completed 训练回执 | 76（唯一 job_id 72；4 份是同 id 在不同批次重复登记） |
-| 其中从头训练 / 从已有权重继续 | 11 / 65（`initial_checkpoint` 为空/非空） |
-| completed 评测回执 | 217（job_id 唯一） |
-| 评测回执中带 mIoU 数值 | 212（其余 5 份 summary 被省略或格式不同，见 §7） |
+| 回执文件 | 464（去重后 458；6 份同一 run_id+job 重复上传） |
+| 唯一 completed 训练 | **72**：从头训练 **11**、从已有权重继续 **61** |
+| 唯一 completed 评测 | **217**（已全部带 mIoU：其中 4 条由 `records/experiments/continuous_r01_window/README.md` 补齐、1 条为 P1 用户实测值） |
 | completed 诊断 | 61（CPU 22 / GPU 17 / diag_eval 22） |
-| blocked / failed / reused | 101 / 6 / 3 |
-| 训练失败 | 4 条（`EXP-L-RECOVERY` 的 `valid_both` / `valid_pool` legacy CSR，两批各 2） |
-| GPU 诊断失败 | 2 条（`STAGE1-DIAG-05` legacy CSR） |
+| blocked / failed / reused | 101 / 4 / 3 |
+| 训练失败 | `EXP-L-RECOVERY__screen_valid_both_train`、`screen_valid_pool_train`（legacy CSR，两批重复上传合并为 2 个 job） |
+| GPU 诊断失败 | 2（`STAGE1-DIAG-05` legacy CSR） |
+| 断点恢复训练 | 上传回执中未见 resume 派发记录（0）；不能代表服务器上不存在恢复运行 |
 
-**覆盖的批次**（按实际执行内容）：DITR 预训练诊断；Phase 4 相机条件与丢弃；投影偏移；
-R03/R04 多条件；STAGE2 纯点；自主多模态 A/B/C；B1/B2/B3/B4/B7/B9/B15 筛选与延续；
-L1/L2 屏幕与恢复；R02（B3/B33/B34/C33/VISPROP）；论文复现（PTv3 作者/自训 TTA）；12 月 redesign。
+### 4.2 records/experiments 回传（11 月及诊断，非新评测）
 
-**权重路径**（回执 `summary.json.checkpoint` 直接给出，不是推测）：
+| 批次 | 内容 | 结果 |
+|---|---|---|
+| `finetune_stage1_20261101_r02` | 同预算微调 4 组（compat 权重初始化、2 ep、batch 6、lr 0.0002、block 0.1、seed 20261101） | control 82.20 / gate 82.21 / mean 82.47 / camera_dropout 82.04（仅回传 mIoU；mAcc/OA 缺失） |
+| `multi_route_20261101_r01` | 计划 50 节点；复用 finetune_stage1 的四组（**不重复计数**），新增 9 组两轮 + 6 组十轮 + 27 次验证 | 新增 clean：center_select 82.46、center_weighted 82.42、bilinear 82.36、local_attention 82.21、valid_mask 82.06、local_average 81.86；2 组训练失败；缺相机仅 4/9 回传；十轮与 4px 偏移未回传 |
+| `view_assignment_fullval_20261101_r02` | 不训练，原权重+6019 帧+原 TTA 的视图赋值对照 | mean 82.64 / mAcc 90.06；first 82.55 / 89.94（基线 82.48） |
+| `coverage_overlap_range_pilot100_20261101` | 100 帧固定参考分区诊断 | 固定 16 类 mIoU 84.40 / OA 94.71；分组 camera_0 55.65、camera_ge2 79.89、range_0_20 87.25、20_40 75.18、ge40 43.45 |
+| `het_d1_semanticstf_val_20261201` | SemanticSTF 250 帧单前视几何覆盖（CPU） | 7.91% / 8.80% / 9.62%（全点 / 原生有效 / 九共同类） |
+| `het_p2_sk_native_frame08_20261201` | KITTI 08 首帧读取与投影核对（CPU） | 左前视覆盖 16.18% / 15.04% |
 
-```
-<project_root>/pointcloud/runs/<run_id>/jobs/<job_id>/model/model_last.pth
-<project_root>/pointcloud/runs/<run_id>/jobs/<job_id>/model/model_resume.pth
-```
+### 4.3 证据缺口
 
-例如 `EXP-R02-B33-PTV3__b9_fresh_lidar_train` →
-`<project_root>/pointcloud/runs/continuous_r01/continuous_r01_window/jobs/EXP-R02-B33-PTV3__b9_fresh_lidar_train/model/model_last.pth`。
-`<project_root>` = 服务器项目根（`paths_file` 中的 `/home/jovyan/zzx/pointcloud` 同级）。
-逐任务权重路径见 `records/analyses/all_job_receipts.csv` 的 `weight_path` 列。
+- `finetune_stage1` 的 mAcc/OA/逐类未回传；`multi_route` 的缺相机 4/9、十轮、4px 偏移未回传。
+- `coverage_overlap_range_pilot100` 的 README 未含结论段落（覆盖定义=视锥，非物理可见）。
+- 训练日志的逐轮 loss/LR：历史批次未上传，仅 12 月新代码开始写 `metrics.jsonl`。
 
 ## 5. 仅有设计 / 尚未迁移
 
@@ -157,9 +158,9 @@ FRESH_POINT_METHODS = frozenset({..., *PURE_DETAIL_METHODS})   # train.py 对 FR
 - **184 → 129**：仓库无 184 项清单，无法逐条对齐。可核对的结构事实：12 月 suite 8 个 stage 中
   3 个完全未注册（M0-Placebo、I1-Subpatch、P1-Semantic-Slots），历史复用组只注册 64/更多。
   需服务器只读导出恢复计划后回传（命令见 §8）。
-- **5 份评测回执无 mIoU 数值**：其中 `REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_point_only`
-  的 `summary.json` 因 >2,000,000 字节被收集脚本省略（回执 `omitted` 字段写明），指标由用户提供；
-  其余 4 份需逐份核对（`records/analyses/all_job_receipts.csv` 中 `miou` 为空的行）。
+- **5 份评测回执原缺 mIoU 已补齐**（`metric_source` 列注明来源）：4 条来自
+  `records/experiments/continuous_r01_window/README.md`（62.99/63.25/62.89/63.04），
+  1 条为 P1 `b9_fresh_lidar` 用户实测（73.91/86.54/94.11）；原始回执未修改。
 - **PTv3 阶段成绩**：尚未取得历史日志证据，不宣称服务器上一定不存在。
 - **P1 `pointwise`/`lss` 初始化**：待回执 provenance 确认。
 
