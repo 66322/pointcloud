@@ -54,7 +54,7 @@ DITR 把六路相机的 DINOv2 特征按投影赋到点上，再在解码器跳�
 | DataLoader | 独立 `Generator(seed+503)` + `multiprocessing_context=spawn` + `persistent_workers`/`prefetch_factor` |
 | 运行目录 | 新运行 `mkdir(exist_ok=False)`，拒绝覆盖；只有 `--resume` 复用原目录 |
 | 评测治疗 | 默认取检查点 `lab.treatment`；显式 `--treatment` 与之不一致直接报错 |
-| 状态记录 | `status.json` = running / completed / failed；GPU 只允许物理 0/1 |
+| 状态记录 | 训练与评测都写 `status.json` = running / completed / failed；GPU 只允许物理 0/1 |
 | propagation strata | F0 治疗不产生 `lab_*_support` 标记，`summary.json` 如实写 `not_emitted_by_treatment`（不伪造） |
 
 ## 代码分工

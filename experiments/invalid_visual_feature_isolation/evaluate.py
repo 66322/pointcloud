@@ -128,6 +128,18 @@ def resolve_treatment(state, override=None):
 
 
 def main():
+    try:
+        _main()
+    except BaseException as error:
+        out = Path(parse_args().out).resolve()
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "status.json").write_text(json.dumps(
+            {"status": "failed", "error": f"{type(error).__name__}: {error}"},
+            ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        raise
+
+
+def _main():
     args = parse_args()
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
@@ -146,6 +158,9 @@ def main():
 
     output = Path(args.out).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    status_path = output / "status.json"
+    status_path.write_text(json.dumps({"status": "running", "gpu": args.gpu},
+                                      ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     # 治疗以检查点为准，避免误评
     state = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
