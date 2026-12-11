@@ -1,0 +1,24 @@
+{
+  "artifacts": {},
+  "camera_count": null,
+  "condition": "clean",
+  "dependencies": [
+    "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train"
+  ],
+  "ended_at": null,
+  "exit_code": null,
+  "failure_category": "unclassified",
+  "groups": [
+    "EXP-R03-METRIC-OFFSET/seed_20261101"
+  ],
+  "het_model": null,
+  "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_clean",
+  "kind": "eval",
+  "method": "p_offset",
+  "omitted": {},
+  "phase": "EXP-R03-METRIC-OFFSET_seed_20261101",
+  "resources": null,
+  "run_id": "redesign_simple_20261210_024032",
+  "started_at": null,
+  "status": "blocked"
+}

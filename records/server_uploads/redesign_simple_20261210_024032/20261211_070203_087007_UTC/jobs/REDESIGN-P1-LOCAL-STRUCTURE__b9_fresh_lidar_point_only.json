@@ -1,0 +1,215 @@
+{
+  "artifacts": {
+    "model_audit.json": {
+      "cuda_visible_devices": "0",
+      "dino_initialization": "architecture_only_then_full_strict_checkpoint",
+      "dino_parameter_elements": 0,
+      "dino_trainable_elements": 0,
+      "dino_training_flag": false,
+      "load_state_dict_strict": true,
+      "model_state_dict_entries": 488,
+      "parameters": 46159312,
+      "test_aug_count": 1
+    },
+    "provenance.json": {
+      "counterfactual": null,
+      "counterfactual_train_ids": null,
+      "created_at": "2026-12-11T04:32:37.688838+00:00",
+      "dense_prediction_cache": false,
+      "evaluation_condition": {
+        "het_condition": "point_only",
+        "image_mask_at": "raw_frame_before_TTA",
+        "point_order": "original",
+        "reference_conditions": [
+          "clean",
+          "only_front",
+          "only_back",
+          "random_one",
+          "triple_a",
+          "triple_b",
+          "none",
+          "front_center_50",
+          "front_three"
+        ],
+        "selection_seed": 20261101
+      },
+      "execution": {
+        "cache_match": "exact torch.equal; no hashes",
+        "cpu_thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "dataloader_processes": 0,
+        "frame_image_cache": false,
+        "latency_scope": "inference_and_reference_geometry",
+        "model_rgb_input": false,
+        "prefetch_frames": 1,
+        "raw_io_threads": 2,
+        "rgb_headers_for_fixed_reference_metrics": true,
+        "transform_order_and_rng": "original sequential"
+      },
+      "experiment": {
+        "assignment": "official",
+        "description": "Unmodified upstream assignment, fresh cache, saved author TTA.",
+        "id": "default_assignment",
+        "seed": 20261101
+      },
+      "feature_audit_no_vision": null,
+      "gpu_model": "NVIDIA H800",
+      "injection_stages": "all",
+      "instance_strata": true,
+      "kind": "trained_checkpoint_full_validation",
+      "lab_git": {
+        "dirty": true,
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "ordered_frame_count": 6019,
+      "ordered_frame_sha256": "3a644c180dd403118e5a9dd2f354da6a074bf0e9ad609b26a71232db01f7d161",
+      "ordered_memory": null,
+      "original_point_pred_cache": false,
+      "paths": {
+        "anchorup_commit": "8e899109dab1d6f09577b9c81923a34eac4633f2",
+        "anchorup_repo": "<project_root>/pointcloud/workspace/third_party/anchorup",
+        "anchorup_weight": "<project_root>/pointcloud/workspace/resources/r03_r04/anchorup-bilinear-d128-25k.pth",
+        "baseline_log": "<project_root>/pointcloud_repro/DITR/_logs/eval_val_full.log",
+        "baseline_predictions": "<project_root>/pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+        "concerto_origin_weight": "<project_root>/pointcloud/workspace/resources/pointcept/pretrained/concerto_base_origin.pth",
+        "config": "<project_root>/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+        "data_root": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+        "dinov2_commit": "7764ea0f912e53c92e82eb78a2a1631e92725fc8",
+        "dinov2_repo": "<project_root>/pointcloud/workspace/third_party/dinov2",
+        "dinov2_vitg14_reg_weight": "<project_root>/pointcloud/workspace/resources/pretrained/dinov2_vitg14_reg4_pretrain.pth",
+        "dinov3_commit": "6876159a11b4df116f30f667f8c9888617df0751",
+        "dinov3_repo": "<project_root>/pointcloud/workspace/third_party/dinov3",
+        "ditr_root": "<project_root>/DITR_diagnostics_f66d1da",
+        "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "freqfusion_commit": "3fb0c70637a3c194fb74294d3ce4681958b26241",
+        "freqfusion_repo": "<project_root>/pointcloud/workspace/third_party/freqfusion",
+        "hf_cache": "<project_root>/pointcloud_repro/DITR/_weights/hf_cache",
+        "info": "<project_root>/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+        "litept_author_weight": "<project_root>/pointcloud/workspace/resources/litept/reference/nuscenes_litept_s_best.pth",
+        "litept_commit": "436d04801c8151faebe66a1b2d368a9711e7e6aa",
+        "litept_repo": "<project_root>/pointcloud/workspace/third_party/litept",
+        "pointcept_ptv3_commit": "4e277e6802eb3a6299fd71f707394d918b96f5fc",
+        "pointcept_ptv3_repo": "<project_root>/pointcloud/workspace/third_party/official_ptv3",
+        "sonata_small_weight": "<project_root>/pointcloud/workspace/resources/pointcept/pretrained/sonata_small.pth",
+        "utonia_tiny_weight": "<project_root>/pointcloud/workspace/resources/pointcept/pretrained/utonia_tiny.pth",
+        "weight": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train/model/model_last.pth"
+      },
+      "physical_gpu_requested": "0",
+      "propagation_strata": true,
+      "single_augmentation": true,
+      "source_snapshot": {
+        "created_at": "2026-12-10T02:40:43.077965+00:00",
+        "source_git": {
+          "dirty": false,
+          "sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636"
+        }
+      },
+      "torch": "2.5.1+cu124",
+      "training_experiment": {
+        "method": "b9_fresh_lidar",
+        "protocol": {
+          "batch_size": 6,
+          "block_lr_ratio": 0.1,
+          "camera_dropout": 0.2,
+          "epochs": 10,
+          "gate_hidden": 32,
+          "id": "redesign_point_10ep",
+          "max_lr": 0.002,
+          "methods": [
+            "control",
+            "b9_fresh_lidar"
+          ],
+          "prefetch_factor": 2,
+          "profile_steps": 20,
+          "seed": 20261101,
+          "workers": 16
+        }
+      },
+      "upstream_git": {
+        "dirty": true,
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      },
+      "weight_bytes": 184853142
+    },
+    "runtime.json": {
+      "image_cache": null,
+      "loader": {
+        "blocking_data_wait_seconds": 0.3201386481523514,
+        "completed_frames": 6019,
+        "wall_seconds": 3113.0660944133997,
+        "wall_seconds_per_frame": 0.5172065283956471
+      },
+      "peak_allocated_bytes": 443606016,
+      "wall_seconds": 3127.2485470175743
+    },
+    "status.json": {
+      "ended_at": "2026-12-11T05:24:51.964337+00:00",
+      "status": "completed"
+    }
+  },
+  "camera_count": null,
+  "condition": "point_only",
+  "dependencies": [
+    "REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train"
+  ],
+  "ended_at": "2026-12-11T05:25:05.580748+00:00",
+  "exit_code": 0,
+  "groups": [
+    "REDESIGN-P1-LOCAL-STRUCTURE"
+  ],
+  "het_model": "b9_fresh_lidar",
+  "id": "REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_point_only",
+  "kind": "eval",
+  "method": "b9_fresh_lidar",
+  "omitted": {
+    "summary.json": "over 2000000 bytes; review separately"
+  },
+  "phase": "REDESIGN-P1-LOCAL-STRUCTURE_b9_fresh_lidar",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-11T04:32:17.516855+00:00",
+        "gpu": "0",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "main_processes": 1,
+    "observed_shared_cpu_budget": 160.0,
+    "paths_file": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/paths.json",
+    "protocol_file": null,
+    "recorded_at": "2026-12-11T04:32:17.516758+00:00",
+    "reduction_reasons": [],
+    "requested": {},
+    "revision": null,
+    "settings": {
+      "io_workers": 2,
+      "prefetch_frames": 1
+    },
+    "shared_budget": {
+      "controller_threads": 1,
+      "cores": 160.0,
+      "cpu_diagnostic_slots": 1,
+      "data_storage": {
+        "<project_root>/pointcloud_data/processed/nuScenes_DITR": {
+          "device_id": 135,
+          "free_bytes": 3896105762816,
+          "total_bytes": 10995116277760,
+          "used_bytes": 7099010514944
+        }
+      },
+      "gpu_main_threads": 2,
+      "io_pressure_avg10_pct": 0.0,
+      "memory_available_bytes": 668287205376,
+      "shm_free_bytes": 601289383936,
+      "worker_threads": 1
+    },
+    "worker_limits": {}
+  },
+  "run_id": "redesign_simple_20261210_024032",
+  "started_at": "2026-12-11T04:32:17.520441+00:00",
+  "status": "completed"
+}

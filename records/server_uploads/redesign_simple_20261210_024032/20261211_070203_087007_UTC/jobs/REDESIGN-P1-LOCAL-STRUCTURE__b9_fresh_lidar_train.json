@@ -1,0 +1,590 @@
+{
+  "artifacts": {
+    "experiment.json": {
+      "method": "b9_fresh_lidar",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 10,
+        "gate_hidden": 32,
+        "id": "redesign_point_10ep",
+        "max_lr": 0.002,
+        "methods": [
+          "control",
+          "b9_fresh_lidar"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      }
+    },
+    "first_step.json": {
+      "amp": true,
+      "amp_scale_after": 32768.0,
+      "amp_scale_before": 32768.0,
+      "amp_skipped_steps": 1,
+      "attempt": 2,
+      "backward": true,
+      "dino_frozen_and_eval": true,
+      "finite_unscaled_gradients": true,
+      "kind": "first actual optimizer update",
+      "loss": 3.985661506652832,
+      "optimizer_updates": 1,
+      "status": "passed",
+      "updated_parameters": [
+        "seg_head.bias",
+        "backbone.embedding.stem.norm.weight",
+        "backbone.embedding.stem.norm.bias",
+        "backbone.enc.enc0.block0.cpe.0.bias"
+      ]
+    },
+    "loader.json": {
+      "batch_size": 6,
+      "multiprocessing": "spawn",
+      "non_blocking": true,
+      "num_workers": 16,
+      "persistent_workers": true,
+      "pin_memory": true,
+      "prefetch_factor": 2,
+      "resumed": false,
+      "thread_environment": {
+        "MKL_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "threads_per_worker": 1,
+      "transport": "numpy_pipe"
+    },
+    "point_source.json": {
+      "inputs": {
+        "config_sha256": "2f642d2fd5bedea3e5123f70d3b87a2ae4fa996e06527c1a2fbf4a42c0bd19fe",
+        "data_root": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+        "dataset": "nuscenes_lidarseg",
+        "point_features": [
+          "x",
+          "y",
+          "z",
+          "intensity_div_255"
+        ],
+        "train_info_sha256": "f3178437395d8853b9071d86cb83fc8a2eb069dc66b40ab159b0b164cd4a4b8b",
+        "upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "val_info_sha256": "f74483c13c89eb23e7a7186a088c66ecb40663ac446bf912abd69e8e8fa0b0e3"
+      },
+      "steps_per_epoch": 4688,
+      "train_frames": 28130,
+      "weight_bytes": 184853142,
+      "weight_sha256": "5738216eb600fb074a56fc2be3c1c550a2e027f52fdadc9b8b0e7026d47e0cea"
+    },
+    "provenance.json": {
+      "amp": true,
+      "augmentation_seed": "sample_seed(seed, epoch, row); model CPU/CUDA RNG isolated",
+      "camera_dropout_effective_probability": null,
+      "checkpoint_loading": "strict; pretrained state first, then declared treatment; resume restores treatment",
+      "created_at": "2026-12-11T01:25:25.352362+00:00",
+      "decoded_raw_cache": null,
+      "diagnostic_upstream": {
+        "frozen_root": "<project_root>/DITR_diagnostics_f66d1da",
+        "inputs": {
+          "config": {
+            "bytes": 6878,
+            "device": 135,
+            "inode": 1104506202167,
+            "mtime_ns": 1793462700880677862,
+            "path": "<project_root>/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+            "sha256": "2f642d2fd5bedea3e5123f70d3b87a2ae4fa996e06527c1a2fbf4a42c0bd19fe"
+          },
+          "hf_cache": "<project_root>/pointcloud_repro/DITR/_weights/hf_cache",
+          "weight": {
+            "bytes": 1778408760,
+            "device": 135,
+            "inode": 1104506202300,
+            "mtime_ns": 1793512036689128200,
+            "path": "<project_root>/pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth"
+          }
+        },
+        "known_artifact_count": 1,
+        "known_artifact_paths": [
+          "hub/version.txt"
+        ],
+        "loaded_pointcept_files": {
+          "pointcept": "pointcept/__init__.py",
+          "pointcept.datasets": "pointcept/datasets/__init__.py",
+          "pointcept.datasets.arkitscenes": "pointcept/datasets/arkitscenes.py",
+          "pointcept.datasets.builder": "pointcept/datasets/builder.py",
+          "pointcept.datasets.dataloader": "pointcept/datasets/dataloader.py",
+          "pointcept.datasets.defaults": "pointcept/datasets/defaults.py",
+          "pointcept.datasets.modelnet": "pointcept/datasets/modelnet.py",
+          "pointcept.datasets.nuscenes": "pointcept/datasets/nuscenes.py",
+          "pointcept.datasets.preprocessing.scannet.meta_data.scannet200_constants": "pointcept/datasets/preprocessing/scannet/meta_data/scannet200_constants.py",
+          "pointcept.datasets.s3dis": "pointcept/datasets/s3dis.py",
+          "pointcept.datasets.scannet": "pointcept/datasets/scannet.py",
+          "pointcept.datasets.scannet_pair": "pointcept/datasets/scannet_pair.py",
+          "pointcept.datasets.scannetpp": "pointcept/datasets/scannetpp.py",
+          "pointcept.datasets.semantic_kitti": "pointcept/datasets/semantic_kitti.py",
+          "pointcept.datasets.shapenet_part": "pointcept/datasets/shapenet_part.py",
+          "pointcept.datasets.structure3d": "pointcept/datasets/structure3d.py",
+          "pointcept.datasets.transform": "pointcept/datasets/transform.py",
+          "pointcept.datasets.utils": "pointcept/datasets/utils.py",
+          "pointcept.datasets.waymo": "pointcept/datasets/waymo.py",
+          "pointcept.engines": "pointcept/engines/__init__.py",
+          "pointcept.engines.defaults": "pointcept/engines/defaults.py",
+          "pointcept.models": "pointcept/models/__init__.py",
+          "pointcept.models.builder": "pointcept/models/builder.py",
+          "pointcept.models.context_aware_classifier": "pointcept/models/context_aware_classifier/__init__.py",
+          "pointcept.models.context_aware_classifier.context_aware_classifier_v1m1_base": "pointcept/models/context_aware_classifier/context_aware_classifier_v1m1_base.py",
+          "pointcept.models.default": "pointcept/models/default.py",
+          "pointcept.models.losses": "pointcept/models/losses/__init__.py",
+          "pointcept.models.losses.builder": "pointcept/models/losses/builder.py",
+          "pointcept.models.losses.lovasz": "pointcept/models/losses/lovasz.py",
+          "pointcept.models.losses.misc": "pointcept/models/losses/misc.py",
+          "pointcept.models.masked_scene_contrast": "pointcept/models/masked_scene_contrast/__init__.py",
+          "pointcept.models.masked_scene_contrast.masked_scene_contrast_v1m1_base": "pointcept/models/masked_scene_contrast/masked_scene_contrast_v1m1_base.py",
+          "pointcept.models.masked_scene_contrast.masked_scene_contrast_v1m2_csc": "pointcept/models/masked_scene_contrast/masked_scene_contrast_v1m2_csc.py",
+          "pointcept.models.modules": "pointcept/models/modules.py",
+          "pointcept.models.oacnns": "pointcept/models/oacnns/__init__.py",
+          "pointcept.models.oacnns.oacnns_v1m1_base": "pointcept/models/oacnns/oacnns_v1m1_base.py",
+          "pointcept.models.octformer": "pointcept/models/octformer/__init__.py",
+          "pointcept.models.octformer.octformer_v1m1_base": "pointcept/models/octformer/octformer_v1m1_base.py",
+          "pointcept.models.point_group": "pointcept/models/point_group/__init__.py",
+          "pointcept.models.point_group.point_group_v1m1_base": "pointcept/models/point_group/point_group_v1m1_base.py",
+          "pointcept.models.point_prompt_training": "pointcept/models/point_prompt_training/__init__.py",
+          "pointcept.models.point_prompt_training.point_prompt_training_v1m1_language_guided": "pointcept/models/point_prompt_training/point_prompt_training_v1m1_language_guided.py",
+          "pointcept.models.point_prompt_training.point_prompt_training_v1m2_decoupled": "pointcept/models/point_prompt_training/point_prompt_training_v1m2_decoupled.py",
+          "pointcept.models.point_prompt_training.prompt_driven_normalization": "pointcept/models/point_prompt_training/prompt_driven_normalization.py",
+          "pointcept.models.point_transformer": "pointcept/models/point_transformer/__init__.py",
+          "pointcept.models.point_transformer.point_transformer_cls": "pointcept/models/point_transformer/point_transformer_cls.py",
+          "pointcept.models.point_transformer.point_transformer_partseg": "pointcept/models/point_transformer/point_transformer_partseg.py",
+          "pointcept.models.point_transformer.point_transformer_seg": "pointcept/models/point_transformer/point_transformer_seg.py",
+          "pointcept.models.point_transformer.utils": "pointcept/models/point_transformer/utils.py",
+          "pointcept.models.point_transformer_v2": "pointcept/models/point_transformer_v2/__init__.py",
+          "pointcept.models.point_transformer_v2.point_transformer_v2m1_origin": "pointcept/models/point_transformer_v2/point_transformer_v2m1_origin.py",
+          "pointcept.models.point_transformer_v2.point_transformer_v2m2_base": "pointcept/models/point_transformer_v2/point_transformer_v2m2_base.py",
+          "pointcept.models.point_transformer_v2.point_transformer_v2m3_pdnorm": "pointcept/models/point_transformer_v2/point_transformer_v2m3_pdnorm.py",
+          "pointcept.models.point_transformer_v3": "pointcept/models/point_transformer_v3/__init__.py",
+          "pointcept.models.point_transformer_v3.dinov2": "pointcept/models/point_transformer_v3/dinov2.py",
+          "pointcept.models.point_transformer_v3.point_transformer_v3m1_base": "pointcept/models/point_transformer_v3/point_transformer_v3m1_base.py",
+          "pointcept.models.point_transformer_v3.point_transformer_v3m1_image": "pointcept/models/point_transformer_v3/point_transformer_v3m1_image.py",
+          "pointcept.models.point_transformer_v3.utils": "pointcept/models/point_transformer_v3/utils.py",
+          "pointcept.models.sparse_unet": "pointcept/models/sparse_unet/__init__.py",
+          "pointcept.models.sparse_unet.mink_unet": "pointcept/models/sparse_unet/mink_unet.py",
+          "pointcept.models.sparse_unet.spconv_unet_v1m1_base": "pointcept/models/sparse_unet/spconv_unet_v1m1_base.py",
+          "pointcept.models.sparse_unet.spconv_unet_v1m1_distill": "pointcept/models/sparse_unet/spconv_unet_v1m1_distill.py",
+          "pointcept.models.sparse_unet.spconv_unet_v1m2_bn_momentum": "pointcept/models/sparse_unet/spconv_unet_v1m2_bn_momentum.py",
+          "pointcept.models.sparse_unet.spconv_unet_v1m3_pdnorm": "pointcept/models/sparse_unet/spconv_unet_v1m3_pdnorm.py",
+          "pointcept.models.spvcnn": "pointcept/models/spvcnn/__init__.py",
+          "pointcept.models.spvcnn.ts_spvcnn": "pointcept/models/spvcnn/ts_spvcnn.py",
+          "pointcept.models.stratified_transformer": "pointcept/models/stratified_transformer/__init__.py",
+          "pointcept.models.stratified_transformer.stratified_transformer_v1m1_origin": "pointcept/models/stratified_transformer/stratified_transformer_v1m1_origin.py",
+          "pointcept.models.stratified_transformer.stratified_transformer_v1m2_refine": "pointcept/models/stratified_transformer/stratified_transformer_v1m2_refine.py",
+          "pointcept.models.utils": "pointcept/models/utils/__init__.py",
+          "pointcept.models.utils.checkpoint": "pointcept/models/utils/checkpoint.py",
+          "pointcept.models.utils.misc": "pointcept/models/utils/misc.py",
+          "pointcept.models.utils.serialization": "pointcept/models/utils/serialization/__init__.py",
+          "pointcept.models.utils.serialization.default": "pointcept/models/utils/serialization/default.py",
+          "pointcept.models.utils.serialization.hilbert": "pointcept/models/utils/serialization/hilbert.py",
+          "pointcept.models.utils.serialization.z_order": "pointcept/models/utils/serialization/z_order.py",
+          "pointcept.models.utils.structure": "pointcept/models/utils/structure.py",
+          "pointcept.utils": "pointcept/utils/__init__.py",
+          "pointcept.utils.cache": "pointcept/utils/cache.py",
+          "pointcept.utils.comm": "pointcept/utils/comm.py",
+          "pointcept.utils.config": "pointcept/utils/config.py",
+          "pointcept.utils.env": "pointcept/utils/env.py",
+          "pointcept.utils.logger": "pointcept/utils/logger.py",
+          "pointcept.utils.misc": "pointcept/utils/misc.py",
+          "pointcept.utils.optimizer": "pointcept/utils/optimizer.py",
+          "pointcept.utils.path": "pointcept/utils/path.py",
+          "pointcept.utils.registry": "pointcept/utils/registry.py",
+          "pointcept.utils.scheduler": "pointcept/utils/scheduler.py"
+        },
+        "loaded_pointcept_namespaces": {
+          "pointcept.datasets.preprocessing": "pointcept/datasets/preprocessing",
+          "pointcept.datasets.preprocessing.scannet": "pointcept/datasets/preprocessing/scannet",
+          "pointcept.datasets.preprocessing.scannet.meta_data": "pointcept/datasets/preprocessing/scannet/meta_data"
+        },
+        "pointcept_entry": "pointcept/__init__.py",
+        "root": "<project_root>/DITR_diagnostics_f66d1da",
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "tracked_clean": true
+      },
+      "dino_trainable_elements": 0,
+      "empty_cache_per_step": false,
+      "evaluation": "final checkpoint only, original full validation TTA, separate process",
+      "external_visual": null,
+      "gate_parameter_elements": 0,
+      "gpu_model": "NVIDIA H800",
+      "initial_checkpoint": null,
+      "initial_weight_bytes": null,
+      "initial_weight_name": null,
+      "lab_git": {
+        "dirty": true,
+        "sha": "c0cdabe220466301a8effdd7be0302807bae2983"
+      },
+      "loader": {
+        "batch_size": 6,
+        "multiprocessing": "spawn",
+        "non_blocking": true,
+        "num_workers": 16,
+        "persistent_workers": true,
+        "pin_memory": true,
+        "prefetch_factor": 2,
+        "resumed": false,
+        "thread_environment": {
+          "MKL_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1"
+        },
+        "threads_per_worker": 1,
+        "transport": "numpy_pipe"
+      },
+      "loader_transport": "numpy pipe; main-process pinning; no shared tensor storage",
+      "local_attention_definition": null,
+      "local_parameter_elements": 0,
+      "method": "b9_fresh_lidar",
+      "physical_gpu": "0",
+      "point_initialization": {
+        "family": "ptv3",
+        "kind": "random",
+        "seed": 20261101
+      },
+      "point_inputs": {
+        "config_sha256": "2f642d2fd5bedea3e5123f70d3b87a2ae4fa996e06527c1a2fbf4a42c0bd19fe",
+        "data_root": "<project_root>/pointcloud_data/processed/nuScenes_DITR",
+        "dataset": "nuscenes_lidarseg",
+        "point_features": [
+          "x",
+          "y",
+          "z",
+          "intensity_div_255"
+        ],
+        "train_info_sha256": "f3178437395d8853b9071d86cb83fc8a2eb069dc66b40ab159b0b164cd4a4b8b",
+        "upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+        "val_info_sha256": "f74483c13c89eb23e7a7186a088c66ecb40663ac446bf912abd69e8e8fa0b0e3"
+      },
+      "profile_definition": "CUDA stream intervals during attempted iterations 21 onward in this invocation",
+      "protocol": {
+        "batch_size": 6,
+        "block_lr_ratio": 0.1,
+        "camera_dropout": 0.2,
+        "epochs": 10,
+        "gate_hidden": 32,
+        "id": "redesign_point_10ep",
+        "max_lr": 0.002,
+        "methods": [
+          "control",
+          "b9_fresh_lidar"
+        ],
+        "prefetch_factor": 2,
+        "profile_steps": 20,
+        "seed": 20261101,
+        "workers": 16
+      },
+      "samples_used_per_epoch": 28128,
+      "scheduler": {
+        "anneal_strategy": "cos",
+        "div_factor": 10.0,
+        "final_div_factor": 100.0,
+        "max_lr": [
+          0.002,
+          0.0002
+        ],
+        "pct_start": 0.04,
+        "step_on": "successful_optimizer_update",
+        "total_steps": 46880,
+        "type": "OneCycleLR"
+      },
+      "source_snapshot": {
+        "created_at": "2026-12-10T02:40:43.077965+00:00",
+        "source_git": {
+          "dirty": false,
+          "sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636"
+        }
+      },
+      "steps_per_epoch": 4688,
+      "torch": "2.5.1+cu124",
+      "total_attempted_steps": 46880,
+      "train_frames_per_epoch": 28130,
+      "trainable_parameter_elements": 46159312,
+      "uniform_camera_keep_count": false,
+      "upstream_config_name": "config.py",
+      "upstream_git": {
+        "dirty": false,
+        "sha": "f66d1dadb82e97ded7750567a043e4783305b01c"
+      }
+    },
+    "status.json": {
+      "ended_at": "2026-12-11T04:31:58.266305+00:00",
+      "status": "completed"
+    },
+    "summary.json": {
+      "amp_skipped_steps": 19,
+      "attempts": 46880,
+      "camera_dropout_forward_calls": 0,
+      "cameras_dropped": 0,
+      "checkpoint": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train/model/model_last.pth",
+      "checkpoint_layout": "split",
+      "decoded_cache_hits_this_invocation": null,
+      "decoded_cache_requests_this_invocation": null,
+      "epochs": 10,
+      "first_step_passed": true,
+      "kind": "training_completed_pending_full_validation",
+      "method": "b9_fresh_lidar",
+      "optimizer_updates": 46861,
+      "peak_allocated_bytes": 14346956800,
+      "resume_checkpoint": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train/model/model_resume.pth",
+      "sampled_points_this_invocation": 6165007132,
+      "samples_processed_this_invocation": 281280,
+      "wall_seconds_this_invocation": 11192.527459904552
+    }
+  },
+  "camera_count": null,
+  "condition": null,
+  "dependencies": [],
+  "ended_at": "2026-12-11T04:32:17.280940+00:00",
+  "exit_code": 0,
+  "groups": [
+    "REDESIGN-P1-LOCAL-STRUCTURE"
+  ],
+  "het_model": null,
+  "id": "REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train",
+  "kind": "train",
+  "method": "b9_fresh_lidar",
+  "omitted": {},
+  "phase": "REDESIGN-P1-LOCAL-STRUCTURE_b9_fresh_lidar",
+  "resources": {
+    "dispatches": [
+      {
+        "at": "2026-12-11T01:24:51.836834+00:00",
+        "gpu": "0",
+        "resume_checkpoint": false,
+        "source": "first_dispatch"
+      }
+    ],
+    "main_processes": 1,
+    "observed_shared_cpu_budget": 160.0,
+    "paths_file": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/paths.json",
+    "protocol_file": "<project_root>/pointcloud/runs/redesign_simple_20261210_024032/REDESIGN-P1-LOCAL-STRUCTURE_b9_fresh_lidar_protocol.json",
+    "recorded_at": "2026-12-11T01:24:51.836792+00:00",
+    "reduction_reasons": [],
+    "requested": {
+      "prefetch_factor": {
+        "source": "protocol_default",
+        "value": 2
+      },
+      "workers": {
+        "source": "protocol_default",
+        "value": 16
+      }
+    },
+    "revision": null,
+    "settings": {
+      "batch_size": 6,
+      "non_blocking": true,
+      "persistent_workers": true,
+      "pin_memory": true,
+      "prefetch_factor": 2,
+      "prefetch_factor_effective": 2,
+      "seed": 20261101,
+      "transport": "numpy",
+      "worker_threads": 1,
+      "workers": 16
+    },
+    "shared_budget": {
+      "controller_threads": 1,
+      "cores": 160.0,
+      "cpu_diagnostic_slots": 1,
+      "data_storage": {
+        "<project_root>/pointcloud_data/processed/nuScenes_DITR": {
+          "device_id": 135,
+          "free_bytes": 3896105762816,
+          "total_bytes": 10995116277760,
+          "used_bytes": 7099010514944
+        }
+      },
+      "gpu_main_threads": 2,
+      "io_pressure_avg10_pct": 0.0,
+      "memory_available_bytes": 668287205376,
+      "shm_free_bytes": 601289383936,
+      "worker_threads": 1
+    },
+    "worker_limits": {
+      "host_memory": 331,
+      "shared_cpu": 78,
+      "shared_memory_ipc": 286717
+    }
+  },
+  "run_id": "redesign_simple_20261210_024032",
+  "started_at": "2026-12-11T01:24:51.838736+00:00",
+  "status": "completed",
+  "training_tail_windows": [
+    {
+      "data_wait_seconds": 15.393241539597511,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550802.9165257057,
+      "samples_per_second": 25.130253006811454,
+      "step": 46660,
+      "updates": 46641,
+      "wall_seconds": 11140.357398077846,
+      "window_data_wait_seconds_per_step": 0.0002713151276111603,
+      "window_seconds_per_step": 0.2351908951997757
+    },
+    {
+      "data_wait_seconds": 15.39828696846962,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550813.0576075764,
+      "samples_per_second": 25.13059808437242,
+      "step": 46680,
+      "updates": 46661,
+      "wall_seconds": 11144.979481175542,
+      "window_data_wait_seconds_per_step": 0.000252271443605423,
+      "window_seconds_per_step": 0.2311042442917824
+    },
+    {
+      "data_wait_seconds": 15.403698399662971,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550779.990706881,
+      "samples_per_second": 25.12905352479939,
+      "step": 46700,
+      "updates": 46681,
+      "wall_seconds": 11150.439857333899,
+      "window_data_wait_seconds_per_step": 0.0002705715596675873,
+      "window_seconds_per_step": 0.2730187438428402
+    },
+    {
+      "data_wait_seconds": 15.410574495792389,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550786.3907375799,
+      "samples_per_second": 25.12950243190838,
+      "step": 46720,
+      "updates": 46701,
+      "wall_seconds": 11155.01593235135,
+      "window_data_wait_seconds_per_step": 0.00034380480647087095,
+      "window_seconds_per_step": 0.22880399152636527
+    },
+    {
+      "data_wait_seconds": 15.416897729039192,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550793.5126650003,
+      "samples_per_second": 25.12972011125674,
+      "step": 46740,
+      "updates": 46721,
+      "wall_seconds": 11159.694527372718,
+      "window_data_wait_seconds_per_step": 0.0003161616623401642,
+      "window_seconds_per_step": 0.23392948135733604
+    },
+    {
+      "data_wait_seconds": 15.423391655087471,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550804.160186524,
+      "samples_per_second": 25.1302493840141,
+      "step": 46760,
+      "updates": 46741,
+      "wall_seconds": 11164.234612748027,
+      "window_data_wait_seconds_per_step": 0.00032469630241394043,
+      "window_seconds_per_step": 0.2270043447613716
+    },
+    {
+      "data_wait_seconds": 15.42849214375019,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550814.5961687296,
+      "samples_per_second": 25.130884437823656,
+      "step": 46780,
+      "updates": 46761,
+      "wall_seconds": 11168.727495223284,
+      "window_data_wait_seconds_per_step": 0.00025502443313598635,
+      "window_seconds_per_step": 0.22464404553174971
+    },
+    {
+      "data_wait_seconds": 15.433753937482834,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550822.3582080855,
+      "samples_per_second": 25.131376008278025,
+      "step": 46800,
+      "updates": 46781,
+      "wall_seconds": 11173.283942252398,
+      "window_data_wait_seconds_per_step": 0.0002630896866321564,
+      "window_seconds_per_step": 0.22782242968678473
+    },
+    {
+      "data_wait_seconds": 15.439061269164085,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550830.4120098653,
+      "samples_per_second": 25.13182403373125,
+      "step": 46820,
+      "updates": 46801,
+      "wall_seconds": 11177.859578475356,
+      "window_data_wait_seconds_per_step": 0.0002653665840625763,
+      "window_seconds_per_step": 0.2287817269563675
+    },
+    {
+      "data_wait_seconds": 15.444308757781982,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550838.6043940692,
+      "samples_per_second": 25.13223380636812,
+      "step": 46840,
+      "updates": 46821,
+      "wall_seconds": 11182.452071920037,
+      "window_data_wait_seconds_per_step": 0.0002623744308948517,
+      "window_seconds_per_step": 0.22962594032287598
+    },
+    {
+      "data_wait_seconds": 15.447853147983551,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550850.2247010956,
+      "samples_per_second": 25.13268728756326,
+      "step": 46860,
+      "updates": 46841,
+      "wall_seconds": 11187.02496008575,
+      "window_data_wait_seconds_per_step": 0.00017721951007843018,
+      "window_seconds_per_step": 0.228643199801445
+    },
+    {
+      "data_wait_seconds": 15.44987291097641,
+      "epoch": 10,
+      "profile_h2d_ms_per_step": 0.26745279878377914,
+      "profile_model_stream_ms_per_step": 233.19821519851683,
+      "profiled_steps": 20,
+      "sampled_points_per_second": 550862.6741686846,
+      "samples_per_second": 25.133247970777468,
+      "step": 46880,
+      "updates": 46861,
+      "wall_seconds": 11191.549947187304,
+      "window_data_wait_seconds_per_step": 0.00010098814964294433,
+      "window_seconds_per_step": 0.22625019922852516
+    }
+  ]
+}

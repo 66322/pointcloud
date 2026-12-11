@@ -1,0 +1,24 @@
+{
+  "artifacts": {},
+  "camera_count": null,
+  "condition": "point_only",
+  "dependencies": [
+    "EXP-R02-B33-PTV3__ptv3_b33_relative_train"
+  ],
+  "ended_at": null,
+  "exit_code": null,
+  "failure_category": "unclassified",
+  "groups": [
+    "EXP-R02-B33-PTV3"
+  ],
+  "het_model": "ptv3_b33_relative",
+  "id": "EXP-R02-B33-PTV3__ptv3_b33_relative_point_only",
+  "kind": "eval",
+  "method": "ptv3_b33_relative",
+  "omitted": {},
+  "phase": "EXP-R02-B33-PTV3_ptv3_b33_relative",
+  "resources": null,
+  "run_id": "redesign_simple_20261210_024032",
+  "started_at": null,
+  "status": "blocked"
+}

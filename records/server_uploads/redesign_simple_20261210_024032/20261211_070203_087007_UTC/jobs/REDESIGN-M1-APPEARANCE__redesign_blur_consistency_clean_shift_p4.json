@@ -1,0 +1,28 @@
+{
+  "artifacts": {},
+  "camera_count": null,
+  "condition": "clean_shift_p4",
+  "dependencies": [
+    "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_train",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur"
+  ],
+  "ended_at": null,
+  "exit_code": null,
+  "failure_category": "unclassified",
+  "groups": [
+    "REDESIGN-M1-APPEARANCE"
+  ],
+  "het_model": "redesign_blur_consistency",
+  "id": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean_shift_p4",
+  "kind": "eval",
+  "method": "redesign_blur_consistency",
+  "omitted": {},
+  "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_consistency",
+  "resources": null,
+  "run_id": "redesign_simple_20261210_024032",
+  "started_at": null,
+  "status": "blocked"
+}
