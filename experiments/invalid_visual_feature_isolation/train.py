@@ -84,6 +84,18 @@ def apply_optimizer_step(scaler, optimizer, scheduler):
     return successful, before_scale, after_scale
 
 
+def check_finite_loss(loss, where):
+    """每步都检查 loss 有限（标量判断，代价可忽略；全模型梯度扫描仍只在首步做）。"""
+    if not bool(torch.isfinite(loss.detach())):
+        raise RuntimeError(f"非有限 loss：{where}")
+
+
+def require_effective_updates(updates):
+    """训练结束时至少要发生过一次有效参数更新，否则不能标记完成。"""
+    if updates <= 0:
+        raise RuntimeError("训练结束但没有任何有效参数更新（全部被 AMP 跳过），不能标记为完成")
+
+
 def build_train_loader(protocol, *, dataset, sampler, context, collate_fn, worker_init_fn):
     """与原版 build_train_loader 一致：独立 Generator、spawn context、持久 worker。"""
     kwargs = dict(dataset=dataset, sampler=sampler, collate_fn=collate_fn,
@@ -111,14 +123,15 @@ def main():
             paths[key] = str(Path(paths[key]).resolve())
     if "ditr_root" not in paths:
         raise SystemExit("paths 缺少 ditr_root（DITR 源码目录）")
+    # 先解析输出路径（相对路径以调用者的当前目录为准），再切换工作目录，
+    # 否则 --out 会被解析到 DITR 源码目录里。
+    output = prepare_output(args.out, args.resume)
     if paths.get("hf_cache"):
         os.environ.setdefault("HF_HOME", paths["hf_cache"])
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
     sys.path.insert(0, paths["ditr_root"])
     os.chdir(paths["ditr_root"])
-
-    output = prepare_output(args.out, args.resume)
 
     treatment = args.treatment or protocol["treatment"]
     if args.epochs:
@@ -236,6 +249,7 @@ def run(protocol, paths, output, args, treatment):
                 with torch.autocast("cuda", enabled=cfg.enable_amp):
                     result = model(batch)
                     loss = result["loss"]
+                check_finite_loss(loss, f"epoch={epoch} batch={batch_index}")
                 if scaler:
                     scaler.scale(loss).backward()
                     scaler.unscale_(optimizer)
@@ -295,6 +309,7 @@ def run(protocol, paths, output, args, treatment):
             save_checkpoint(epoch + 1, 0)
             logger.info("epoch %d 完成，已保存 %s", epoch + 1, resume_path)
 
+    require_effective_updates(updates)
     summary = {"status": "completed", "treatment": treatment, "epochs": protocol["epochs"],
                "attempts": attempts, "updates": updates,
                "wall_seconds": time.perf_counter() - started,

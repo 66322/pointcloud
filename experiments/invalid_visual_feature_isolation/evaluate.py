@@ -1,12 +1,14 @@
-"""F0 无效视觉特征隔离 —— 真实评测入口（DITR 测试片段 + 原始点级指标）。
+"""F0 无效视觉特征隔离 —— 真实评测入口（DITR 测试片段 + 原始点级指标 + 几何分层）。
 
-关键点（与原版 `calibration.original_point_scores` 同口径）：
+口径（对齐原版 `calibration.original_point_scores` / `het_coverage.Coverage`）：
 
-- DITR 的测试帧带 ``fragment_list``；必须**逐片段**前向，用片段里的 ``index`` 把概率累加回帧。
-- 概率按总质量归一化，覆盖不全即报错（不能静默跳过点）。
-- 若帧带 ``origin_segment`` / ``inverse``，指标必须**还原到原始点**再计算。
-- 评测条件 ``clean`` / ``only_front`` / ``none``；完整验证集 6019 帧；scene confusions 按协议输出。
-- 治疗默认取检查点里记录的治疗，避免用同一参数结构但不同计算方式的权重误评。
+- 测试帧带 ``fragment_list``：逐片段前向，用片段 ``index`` 把概率累加回帧，按总质量归一化。
+- 带 ``origin_segment``/``inverse`` 时指标必须还原到**原始点**再计算。
+- 标签只允许 0..15 与 -1/255，异常类别直接报错（不静默丢弃）。
+- 分层评测：可见/盲区、相机数、距离、密度、语义边界（定义见 ``strata.py``）。
+  F0 管线没有逐点相机深度，depth_jump 与传播前后对照不实现（输出中注明）。
+- scene confusions：帧名是 lidar_token，需经 info 文件映射 lidar_token→sample_token→scene_token。
+- 评测组别默认取检查点记录值，避免用同一参数结构但不同计算方式的权重误评。
 
 用法（服务器）：
 
@@ -19,6 +21,7 @@
 import argparse
 import json
 import os
+import pickle
 from pathlib import Path
 import sys
 
@@ -28,11 +31,20 @@ sys.path.insert(0, str(HERE))
 import numpy as np
 import torch
 
+import strata
+
 CLASS_NAMES = ("barrier", "bicycle", "bus", "car", "construction_vehicle", "motorcycle",
                "pedestrian", "traffic_cone", "trailer", "truck", "driveable_surface",
                "other_flat", "sidewalk", "terrain", "manmade", "vegetation")
 CLASSES = 16
-IGNORE = 255
+
+_STATUS_DIR = None       # main() 里在 chdir 之前解析好的绝对输出目录
+
+
+def absolute_path(path):
+    """相对路径以**调用者当前目录**为准解析；必须在 os.chdir(ditr_root) 之前调用。"""
+    path = Path(path).expanduser()
+    return (path if path.is_absolute() else Path.cwd() / path).resolve()
 
 
 def parse_args():
@@ -42,13 +54,23 @@ def parse_args():
     parser.add_argument("--config", required=True)
     parser.add_argument("--checkpoint", required=True, help="model_resume.pth（含 lab.treatment）")
     parser.add_argument("--treatment", choices=("valid_both", "valid_isolated"),
-                        help="默认取检查点记录的治疗；显式给出时必须与之一致")
+                        help="默认取检查点记录值；显式给出时必须与之一致")
     parser.add_argument("--conditions", nargs="+", default=None)
     parser.add_argument("--gpu", choices=("0", "1"), default="0")
     parser.add_argument("--out", required=True)
     parser.add_argument("--allow-subset", action="store_true")
     parser.add_argument("--no-scene-confusions", action="store_true")
     return parser.parse_args()
+
+
+def resolve_treatment(state, override=None):
+    """评测组别以检查点记录为准；显式 override 必须与之一致。"""
+    recorded = (state.get("lab") or {}).get("treatment")
+    if recorded not in {"valid_both", "valid_isolated"}:
+        raise SystemExit("检查点未记录有效组别（lab.treatment），无法判断该用哪种计算方式")
+    if override and override != recorded:
+        raise SystemExit(f"--treatment {override} 与检查点记录的 {recorded} 不一致")
+    return recorded
 
 
 def scores(matrix):
@@ -68,7 +90,10 @@ def scores(matrix):
 
 
 def frame_probabilities(model, frame, device, classes=CLASSES):
-    """逐片段前向 -> 概率累加回帧 -> 还原原始点（原版 original_point_scores 口径）。"""
+    """逐片段前向 -> 概率累加回帧 -> 还原原始点。
+
+    返回 ``(概率, 标签, 变换点概率, 变换点标签)``；后两项供几何分层使用。
+    """
     from pointcept.datasets.utils import collate_fn
 
     labels = frame["segment"]
@@ -86,6 +111,8 @@ def frame_probabilities(model, frame, device, classes=CLASSES):
     if not bool(masses.gt(0).all()):
         raise ValueError(f"存在未被片段覆盖的点：{frame.get('name')}")
     probabilities = probabilities / masses
+    transformed_probabilities = probabilities
+    transformed_labels = strata.check_labels(np.asarray(labels).reshape(-1))
     if "origin_segment" in frame:
         labels = frame["origin_segment"]
         inverse = np.asarray(frame["inverse"])
@@ -93,90 +120,99 @@ def frame_probabilities(model, frame, device, classes=CLASSES):
                 or (inverse < 0).any() or (inverse >= len(probabilities)).any()):
             raise ValueError(f"原始点 inverse 映射非法：{frame.get('name')}")
         probabilities = probabilities[inverse]
-    return probabilities, np.asarray(labels, dtype=np.int64).reshape(-1)
+    labels = strata.check_labels(np.asarray(labels).reshape(-1))
+    if len(labels) != len(probabilities):
+        raise ValueError(f"原始点标签与概率数量不一致：{frame.get('name')}")
+    return probabilities, labels, transformed_probabilities, transformed_labels
 
 
-def accumulate(matrix, probabilities, labels):
-    predicted = probabilities.argmax(-1).cpu().numpy()
-    valid = (labels >= 0) & (labels < CLASSES) & (labels != IGNORE)
-    matrix += np.bincount(CLASSES * labels[valid] + predicted[valid],
-                          minlength=CLASSES * CLASSES).reshape(CLASSES, CLASSES)
-    return matrix
+def transformed_coords(frame):
+    """把各片段的坐标按 index 还原成帧级（变换点）坐标，供分层使用。"""
+    coords = np.zeros((len(frame["segment"]), 3), dtype=np.float64)
+    for fragment in frame["fragment_list"]:
+        index = np.asarray(fragment["index"], dtype=np.int64).reshape(-1)
+        coords[index] = np.asarray(fragment["coord"], dtype=np.float64).reshape(-1, 3)
+    return coords
 
 
-def scene_lookup(paths, infos_tokens):
-    """nuScenes token -> scene_token（用于 scene confusions）。"""
-    source = paths.get("nuscenes_samples")
-    if not source:
-        source = str(Path(paths["data_root"]) / "v1.0-trainval/sample.json")
-    rows = json.loads(Path(source).read_text(encoding="utf-8"))
-    scenes = {row["token"]: row["scene_token"] for row in rows}
-    missing = [token for token in infos_tokens if token not in scenes]
-    if missing:
-        raise ValueError(f"scene confusions 缺少 {len(missing)} 个样本的 scene 映射")
-    return scenes
-
-
-def resolve_treatment(state, override=None):
-    """评测治疗以检查点记录为准；显式 override 必须与之一致（防止用不同计算方式的权重误评）。"""
-    recorded = (state.get("lab") or {}).get("treatment")
-    if recorded not in {"valid_both", "valid_isolated"}:
-        raise SystemExit("检查点未记录有效治疗（lab.treatment），无法判断该用哪种计算方式")
-    if override and override != recorded:
-        raise SystemExit(f"--treatment {override} 与检查点记录的 {recorded} 不一致")
-    return recorded
+def frame_scene_map(paths, frame_names):
+    """lidar_token -> scene_token：经 info 文件取 sample_token，再由 sample.json 取 scene_token。"""
+    with Path(paths["info"]).open("rb") as stream:
+        infos = pickle.load(stream)
+    rows = infos.values() if isinstance(infos, dict) else infos
+    lidar_to_sample = {str(row["lidar_token"]): str(row["token"]) for row in rows}
+    source = paths.get("nuscenes_samples") or str(
+        Path(paths["data_root"]) / "v1.0-trainval/sample.json")
+    samples = json.loads(Path(source).read_text(encoding="utf-8"))
+    sample_to_scene = {str(row["token"]): str(row["scene_token"]) for row in samples}
+    mapping = {}
+    for name in frame_names:
+        name = str(name)
+        sample = lidar_to_sample.get(name)
+        if sample is None:
+            raise ValueError(f"info 文件里找不到该 lidar_token：{name}")
+        scene = sample_to_scene.get(sample)
+        if scene is None:
+            raise ValueError(f"sample.json 里找不到 sample_token：{sample}")
+        mapping[name] = scene
+    return mapping
 
 
 def main():
+    global _STATUS_DIR
+    args = parse_args()
+    # 输出目录在 chdir 之前解析成绝对路径；异常状态也写同一个目录
+    _STATUS_DIR = absolute_path(args.out)
+    _STATUS_DIR.mkdir(parents=True, exist_ok=True)
+    status_path = _STATUS_DIR / "status.json"
+    status_path.write_text(json.dumps({"status": "running", "gpu": args.gpu},
+                                      ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     try:
-        _main()
+        treatment = _main(args, _STATUS_DIR)
     except BaseException as error:
-        out = Path(parse_args().out).resolve()
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "status.json").write_text(json.dumps(
+        status_path.write_text(json.dumps(
             {"status": "failed", "error": f"{type(error).__name__}: {error}"},
             ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         raise
+    status_path.write_text(json.dumps({"status": "completed", "treatment": treatment},
+                                      ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def _main():
-    args = parse_args()
+def _main(args, output):
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ.setdefault(name, "1")
 
     protocol = json.loads(Path(args.config).read_text(encoding="utf-8"))
     paths = json.loads(Path(args.paths).read_text(encoding="utf-8"))
-    for key in ("config", "weight", "data_root", "ditr_root", "hf_cache"):
+    # 外部输入路径同样在 chdir 之前解析
+    checkpoint_path = absolute_path(args.checkpoint)
+    for key in ("config", "weight", "data_root", "ditr_root", "hf_cache", "info", "nuscenes_samples"):
         if key in paths and isinstance(paths[key], str) and paths[key]:
             paths[key] = str(Path(paths[key]).resolve())
+
+    state = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    treatment = resolve_treatment(state, args.treatment)
+    conditions = args.conditions or protocol["tests"]
+
     if paths.get("hf_cache"):
         os.environ.setdefault("HF_HOME", paths["hf_cache"])
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     sys.path.insert(0, paths["ditr_root"])
     os.chdir(paths["ditr_root"])
 
-    output = Path(args.out).resolve()
-    output.mkdir(parents=True, exist_ok=True)
-    status_path = output / "status.json"
-    status_path.write_text(json.dumps({"status": "running", "gpu": args.gpu},
-                                      ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-
-    # 治疗以检查点为准，避免误评
-    state = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
-    treatment = resolve_treatment(state, args.treatment)
-    conditions = args.conditions or protocol["tests"]
-
     import timm
-    from pointcept.engines.defaults import default_config_parser
+    from pointcept.engines.defaults import default_config_parser, default_setup
     from pointcept.models import build_model
     from pointcept.datasets import build_dataset
+    from pointcept.utils.env import set_seed
 
     import pipeline
     import real_model
     import setup
 
-    overrides = {"weight": paths["weight"], "resume": False, "seed": protocol["seed"],
+    overrides = {"save_path": str(output), "weight": paths["weight"], "resume": False,
+                 "seed": protocol["seed"],
                  "epoch": protocol["epochs"], "wandb_project": None, "evaluate": True,
                  "model.backbone.dinov2_frozen": False}
     cfg = default_config_parser(paths["config"], overrides)
@@ -184,6 +220,9 @@ def _main():
         cfg.data[split].data_root = paths["data_root"]
     cfg.data.test.test_cfg.aug_transform = [[]]        # 单次恒等增强（非 TTA）
     cfg.hooks = []
+    cfg = default_setup(cfg)                           # 与原版评测一致：建 logger 等
+    set_seed(protocol["seed"])                         # 评测随机种子与协议一致
+    cfg.dump(str(output / "eval_config.py"))           # 留档实际生效的评测配置
 
     dataset = build_dataset(cfg.data.test)
     frames = len(dataset)
@@ -206,45 +245,55 @@ def _main():
     model.to(device).eval()
 
     use_scenes = protocol.get("scene_confusions", False) and not args.no_scene_confusions
-    scenes = scene_lookup(paths, [str(frame["name"]) for frame in dataset.data_list]) if use_scenes else {}
+    scenes = frame_scene_map(paths, [str(frame["name"]) for frame in dataset.data_list]) if use_scenes else {}
 
-    report = {"treatment": treatment, "checkpoint": str(args.checkpoint), "frames": frames,
+    report = {"treatment": treatment, "checkpoint": str(checkpoint_path), "frames": frames,
               "protocol": protocol, "conditions": {},
-              "propagation_strata": "not_emitted_by_treatment",
-              "point_level": "fragment_index_accumulation_then_origin_inverse"}
+              "point_level": "fragment_index_accumulation_then_origin_inverse",
+              "strata": "visible/invisible, cam_0/1/multi, dist_0_15/15_35/35_plus, "
+                        "density_sparse/medium/dense, boundary/interior",
+              "strata_not_implemented": ["depth_jump", "pre/post-propagation comparison"]}
     for condition in conditions:
         dataset.get_data = pipeline.NamedCameraReader(dataset, raw_reader, condition)
         matrix = np.zeros((CLASSES, CLASSES), dtype=np.int64)
-        scene_matrices, strata_points = {}, {"direct": 0, "propagated": 0}
+        strata_matrices, scene_matrices = {}, {}
         with torch.inference_mode():
             for index in range(frames):
                 frame = dataset[index]
-                probabilities, labels = frame_probabilities(model, frame, device)
-                matrix = accumulate(matrix, probabilities, labels)
+                probabilities, labels, transformed, transformed_labels = frame_probabilities(
+                    model, frame, device)
+                predicted = probabilities.argmax(-1).cpu().numpy()
+                matrix += np.bincount(CLASSES * labels[(labels >= 0) & (labels < CLASSES)]
+                                      + predicted[(labels >= 0) & (labels < CLASSES)],
+                                      minlength=CLASSES * CLASSES).reshape(CLASSES, CLASSES)
+                masks = strata.compute_strata(transformed_coords(frame),
+                                              np.asarray(frame["image_mask"], dtype=bool),
+                                              transformed_labels)
+                strata.accumulate(strata_matrices, masks,
+                                  transformed.argmax(-1).cpu().numpy(), transformed_labels)
                 if use_scenes:
                     scene = scenes[str(frame["name"])]
-                    scene_matrices.setdefault(scene, np.zeros((CLASSES, CLASSES), dtype=np.int64))
-                    scene_matrices[scene] = accumulate(scene_matrices[scene], probabilities, labels)
-                if "lab_direct_support" in frame:
-                    strata_points["direct"] += int(np.asarray(frame["lab_direct_support"]).sum())
-                    strata_points["propagated"] += int(np.asarray(frame["lab_propagated_support"]).sum())
+                    scene_matrix = scene_matrices.setdefault(
+                        scene, np.zeros((CLASSES, CLASSES), dtype=np.int64))
+                    keep = (labels >= 0) & (labels < CLASSES)
+                    scene_matrix += np.bincount(CLASSES * labels[keep] + predicted[keep],
+                                                minlength=CLASSES * CLASSES).reshape(CLASSES, CLASSES)
         entry = {"frames": frames, **scores(matrix)}
+        entry["strata"] = {name: scores(matrix_) for name, matrix_ in sorted(strata_matrices.items())}
         if scene_matrices:
             entry["scenes"] = len(scene_matrices)
             entry["scene_confusions"] = {scene: matrix_.ravel().tolist()
                                          for scene, matrix_ in sorted(scene_matrices.items())}
-        if strata_points["direct"] or strata_points["propagated"]:
-            entry["propagation_strata"] = strata_points
-            report["propagation_strata"] = "emitted"
         report["conditions"][condition] = entry
+        blind = entry["strata"].get("invisible", {}).get("miou_pct")
         print(f"[{treatment}/{condition}] frames={frames} mIoU={entry['miou_pct']:.2f} "
-              f"mAcc={entry['macc_pct']:.2f} OA={entry['oa_pct']:.2f}")
+              f"mAcc={entry['macc_pct']:.2f} OA={entry['oa_pct']:.2f} "
+              f"invisible_mIoU={blind if blind is None else round(blind, 2)}")
 
     (output / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n",
                                         encoding="utf-8")
-    (output / "status.json").write_text(json.dumps({"status": "completed", "treatment": treatment},
-                                                   ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"已写入 {output / 'summary.json'}")
+    return treatment
 
 
 if __name__ == "__main__":

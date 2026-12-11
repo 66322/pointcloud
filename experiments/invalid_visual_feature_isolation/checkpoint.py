@@ -34,7 +34,7 @@ def restore_training_checkpoint(path, model, optimizer, scheduler, scaler, *,
     state = torch.load(path, map_location="cpu", weights_only=False)
     saved = {key.removeprefix("module."): value for key, value in state["state_dict"].items()}
     if state["lab"] != {"treatment": treatment, "protocol": protocol}:
-        raise ValueError("检查点要求完全相同的治疗与训练协议")
+        raise ValueError("检查点要求完全相同的实验组与训练协议")
     if (state["scaler"] is None) != (scaler is None):
         raise ValueError("检查点的 AMP 状态与当前协议不一致")
     model.load_state_dict(saved, strict=True)

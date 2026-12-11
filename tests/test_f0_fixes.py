@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
 
@@ -159,7 +160,8 @@ def test_fragment_probabilities_accumulate_and_restore_original_points(monkeypat
         return {"index": fragment["index"].long(), "logits": fragment["logits"]}
 
     _inject_pointcept_collate(monkeypatch, collate)
-    probabilities, labels = f0_eval.frame_probabilities(_FragmentModel(), frame, "cpu", classes=2)
+    probabilities, labels, transformed, transformed_labels = f0_eval.frame_probabilities(
+        _FragmentModel(), frame, "cpu", classes=2)
 
     assert labels.tolist() == [3, 7]
     assert probabilities.shape == (2, 2)          # 原始点级
@@ -288,3 +290,100 @@ def test_random_one_matches_original_algorithm():
     assert pipeline.selected_views(names, "clean", "t", 0) == names
     assert pipeline.selected_views(names, "none", "t", 0) == ()
     assert pipeline.selected_views(names, "only_front", "t", 0) == ("CAM_FRONT",)
+
+
+# ---------------------------------------------------------------- 8. 路径解析必须在 chdir 之前
+def test_relative_paths_resolve_against_caller_directory(tmp_path, monkeypatch):
+    """--out / --checkpoint 等相对路径必须在切换 cwd 之前解析，否则会跑进 DITR 源码目录。"""
+    import evaluate as f0_eval
+    import train as f0_train
+
+    caller = tmp_path / "caller"
+    caller.mkdir()
+    monkeypatch.chdir(caller)
+    assert f0_eval.absolute_path("runs/eval") == (caller / "runs/eval").resolve()
+    assert f0_eval.absolute_path("ckpt.pth") == (caller / "ckpt.pth").resolve()
+    # prepare_output 同样以调用者目录为准（创建目录也在 chdir 之前完成）
+    output = f0_train.prepare_output("runs/train", resume=False)
+    assert output == (caller / "runs/train").resolve()
+    monkeypatch.chdir(tmp_path)                     # 模拟随后切到 DITR 源码目录
+    assert f0_eval.absolute_path(str(output)) == output   # 绝对路径不受影响
+
+
+# ---------------------------------------------------------------- 9. lidar->sample->scene 映射
+def test_scene_mapping_goes_through_sample_token(tmp_path, monkeypatch):
+    """帧名是 lidar_token，不能直接查 sample.json；必须经 info 文件换成 sample_token。"""
+    import pickle
+    import evaluate as f0_eval
+
+    infos = {
+        "key_a": {"lidar_token": "lidar_a", "token": "sample_a"},
+        "key_b": {"lidar_token": "lidar_b", "token": "sample_b"},
+    }
+    info_path = tmp_path / "infos.pkl"
+    info_path.write_bytes(pickle.dumps(infos))
+    samples = [{"token": "sample_a", "scene_token": "scene_1"},
+               {"token": "sample_b", "scene_token": "scene_2"}]
+    samples_path = tmp_path / "sample.json"
+    samples_path.write_text(json.dumps(samples), encoding="utf-8")
+
+    paths = {"info": str(info_path), "nuscenes_samples": str(samples_path)}
+    mapping = f0_eval.frame_scene_map(paths, ["lidar_a", "lidar_b"])
+    assert mapping == {"lidar_a": "scene_1", "lidar_b": "scene_2"}
+    with pytest.raises(ValueError, match="找不到该 lidar_token"):
+        f0_eval.frame_scene_map(paths, ["sample_a"])     # 直接用 sample token 必须失败
+
+
+# ---------------------------------------------------------------- 10. 标签范围与分层
+def test_label_range_is_checked_not_silently_dropped():
+    import strata
+
+    strata.check_labels(np.array([0, 15, -1, 255]))        # 合法
+    with pytest.raises(ValueError, match="超出合法范围"):
+        strata.check_labels(np.array([0, 16]))
+    with pytest.raises(ValueError, match="超出合法范围"):
+        strata.check_labels(np.array([-2, 3]))
+
+
+def test_strata_masks_match_original_definitions():
+    """可见/盲区、相机数、距离、密度、语义边界，按原版定义计算。"""
+    import strata
+
+    xyz = np.array([[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [20.0, 0.0, 0.0], [40.0, 0.0, 0.0]])
+    valid = np.array([[True, True], [True, False], [False, False], [False, False]])
+    label = np.array([1, 1, 2, 2])
+
+    masks = strata.compute_strata(xyz, valid, label)
+    assert masks["visible"].tolist() == [True, True, False, False]
+    assert masks["invisible"].tolist() == [False, False, True, True]
+    assert masks["cam_multi"].tolist() == [True, False, False, False]
+    assert masks["cam_1"].tolist() == [False, True, False, False]
+    assert masks["dist_0_15"].tolist() == [True, True, False, False]
+    assert masks["dist_15_35"].tolist() == [False, False, True, False]
+    assert masks["dist_35_plus"].tolist() == [False, False, False, True]
+    # 每个点各自一个 1m 体素 -> 全部 sparse；标签在一个体素内不变 -> 无边界
+    assert masks["density_sparse"].all()
+    assert not masks["boundary"].any()
+    assert masks["interior"].all()
+
+    # 两个点落进同一体素且类别不同 -> 边界
+    close = np.array([[0.0, 0.0, 0.0], [0.1, 0.0, 0.0]])
+    boundary = strata.compute_strata(close, valid[:2], np.array([1, 2]))
+    assert boundary["boundary"].tolist() == [True, True]
+
+
+# ---------------------------------------------------------------- 11. 训练结束的有效更新检查
+def test_training_without_any_update_cannot_be_marked_completed():
+    import train as f0_train
+
+    with pytest.raises(RuntimeError, match="没有任何有效参数更新"):
+        f0_train.require_effective_updates(0)
+    f0_train.require_effective_updates(1)            # 有更新则正常通过
+
+
+def test_non_finite_loss_is_rejected_every_step():
+    import train as f0_train
+
+    f0_train.check_finite_loss(torch.tensor(1.5), "epoch=0 batch=0")
+    with pytest.raises(RuntimeError, match="非有限 loss"):
+        f0_train.check_finite_loss(torch.tensor(float("nan")), "epoch=0 batch=1")

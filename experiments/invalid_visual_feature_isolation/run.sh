@@ -4,7 +4,7 @@
 # 真实训练/评测（服务器；需要 nuScenes、DITR 源码与权重、GPU 0/1）
 #   训练：  ./run.sh train  <out>  <valid_isolated|valid_both>  [gpu]
 #   续训：  ./run.sh resume <out>  <valid_isolated|valid_both>  [gpu]
-#   评测：  ./run.sh eval   <out>  [gpu]        # 治疗取检查点记录值
+#   评测：  ./run.sh eval   <out>  [gpu]        # 组别取检查点记录值
 # 本机链路检查（合成批；只证明接线，不是科研结果）
 #   ./run.sh smoke
 set -euo pipefail

@@ -288,7 +288,7 @@ class ValidityAssignment:
 
     def __init__(self, original, treatment):
         if treatment not in {"valid_both", "valid_isolated"}:
-            raise ValueError(f"未知治疗：{treatment}")
+            raise ValueError(f"未知组别：{treatment}")
         self.original, self.treatment = original, treatment
 
     def __call__(self, data, features, patch, missing=None):

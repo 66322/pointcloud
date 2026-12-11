@@ -1,6 +1,6 @@
-"""F0 无效视觉特征隔离 —— 真实 DITR 接口下的治疗实现。
+"""F0 无效视觉特征隔离 —— 真实 DITR 接口下的两种组别实现。
 
-两种治疗（12 月 `REDESIGN-F0-ISOLATED` 的配对）：
+两种组别（12 月 `REDESIGN-F0-ISOLATED` 的配对）：
 
 - ``valid_both``（对照）：池化时对图像特征做**有效性掩码池化**，注入前在投影之后再掩掉无效点。
 - ``valid_isolated``（候选）：同样的掩码池化，但注入时**无效点完全不进投影层**（残差恒为 0）。
@@ -10,7 +10,7 @@
 逐字迁移自 ``origin/codex/redesign-202612-implementation:pointcloud_lab/validity.py``
 （2026-12-10）中的 ``visual_mean`` / ``masked_visual_max`` / ``validity_pool_forward`` /
 ``validity_unpool_forward`` / ``isolated_unpool_forward`` / ``install_visual_pool``。
-本文件只保留 F0 需要的两种治疗；目标检测/路由/投票等与 F0 无关的分支未迁。
+本文件只保留 F0 需要的两种组别；目标检测/路由/投票等与 F0 无关的分支未迁。
 """
 from types import MethodType
 
@@ -108,9 +108,9 @@ def isolated_unpool_forward(self, point):
 
 
 def install(model, image_module, treatment):
-    """把 F0 治疗装到真实 DITR 骨干上（4 级池化 / 4 级反池化）。"""
+    """把 F0 组别装到真实 DITR 骨干上（4 级池化 / 4 级反池化）。"""
     if treatment not in TREATMENTS:
-        raise ValueError(f"未知治疗：{treatment}（可选 {TREATMENTS}）")
+        raise ValueError(f"未知组别：{treatment}（可选 {TREATMENTS}）")
     pools = unpools = 0
     for layer in model.backbone.modules():
         if isinstance(layer, image_module.SerializedPooling):
