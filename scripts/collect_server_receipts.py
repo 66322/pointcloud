@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 TERMINAL = {"completed", "reused", "failed", "blocked"}
@@ -90,8 +91,8 @@ def scrub(value):
     return value
 
 
-def encode(value):
-    return json.dumps(scrub(value), ensure_ascii=False, indent=2, sort_keys=True,
+def encode(value, *, compact=False):
+    return json.dumps(scrub(value), ensure_ascii=False, indent=None if compact else 2, sort_keys=True,
                       allow_nan=False) + "\n"
 
 
@@ -106,21 +107,109 @@ def inside_regular(path, base):
             and not path.is_symlink())
 
 
-def read_artifact(path, base):
+def read_artifact(path, base, *, research=False):
     if not inside_regular(path, base):
         return None, "missing or unsafe path"
-    if path.stat().st_size > MAX_BYTES:
+    large = path.stat().st_size > MAX_BYTES
+    if large and not (research and path.name in {"summary.json", "scene_confusions.json"}):
         return None, f"over {MAX_BYTES} bytes; review separately"
     try:
         if path.suffix == ".json":
             value = read_json(path)
+            if large and path.name == "summary.json":
+                # P1 repeats the same point predictions for many hypothetical camera layouts.
+                value = {k: v for k, v in value.items() if k in {
+                    "frames", "condition", "miou_pct", "miou_present_pct", "macc_pct", "oa_pct",
+                    "class_iou_pct", "class_precision_pct", "per_class", "confusion", "labelled_points",
+                    "groups", "coverage_definition", "reference_conditions", "actual_image_coverage_pct",
+                    "selected_camera_frames", "point_head_comparison", "pre_post_propagation",
+                    "fusion_diagnostics", "projection_displacement", "visual_route_coarse_to_fine",
+                    "visual_queries", "dino_encoder_calls", "scene_evidence", "scene_evidence_scope",
+                    "instance_strata_unavailable"}}
+                refs = value.get("reference_conditions", {})
+                if refs:
+                    value["reference_conditions"] = {k: refs[k] for k in ("clean", "only_front") if k in refs}
+                value["receipt_subset"] = "aggregates only; point reference views limited to clean and only_front"
         else:
             with path.open(encoding="utf-8-sig", newline="") as stream:
                 value = list(csv.DictReader(stream))
-        encode(value)
+        encode(value, compact=research)
         return value, None
     except (OSError, ValueError, csv.Error):
         return None, "invalid or unreadable structured artifact"
+
+
+def training_samples(path):
+    """Keep actual logged samples, not interpolated learning rates or epoch means."""
+    fields = ("epoch", "step", "updates", "loss", "lr", "learning_rate", "lrs",
+              "val_miou", "val_miou_pct", "amp_skipped_steps", "wall_seconds",
+              "data_wait_seconds", "samples_per_second", "peak_allocated_bytes",
+              "distillation_loss", "shared_head_gradient_cosine", "mechanism")
+    rows, skipped = [], 0
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            try:
+                row = json.loads(line, parse_constant=lambda _: None)
+            except ValueError:
+                skipped += 1
+                continue
+            if not isinstance(row, dict) or "step" not in row:
+                skipped += 1
+                continue
+            rows.append({k: row[k] for k in fields if k in row})
+    columns = [k for k in fields if any(k in r for r in rows)]
+    return {"columns": columns, "rows": [[r.get(k) for k in columns] for r in rows],
+            "skipped_lines": skipped}
+
+
+def block_record(job, status, states):
+    """Keep the scheduler explanation, including a conditional skip and its actual threshold."""
+    reason = next((d[k] for d in (job, status) for k in
+                   ("error", "blocked_reason", "reason", "message") if d.get(k)), None)
+    if reason:
+        # Never publish a command line, traceback, account, credential or a host path.
+        reason = scrub((str(reason).strip().splitlines() or [""])[-1])
+        if SECRET.search(reason) or re.search(r"(?i)\b(token|key|bearer|ssh|curl|env)\b|@|://", reason):
+            reason = "[redacted]"
+        reason = re.sub(r"(?<!\w)(?:[A-Za-z]:)?[/\\]\S+", "<path>", reason)[:500]
+    return {"id": job["id"], "kind": job["kind"], "status": job["status"],
+            "reason": reason, "category": failure_reason(reason),
+            "dependencies": {k: states.get(k) for k in job.get("dependencies", [])},
+            "scene_gate": job.get("scene_gate"), "scene_gate_evidence": job.get("scene_gate_evidence")}
+
+
+def add_research_details(run, job, output, item, counts):
+    artifacts = item["artifacts"]
+    summary = artifacts.get("summary.json") or {}
+    if job["kind"] == "train":
+        # Run-level plans and actual training metadata are deliberately separate.
+        phase = job.get("phase")
+        if phase and re.fullmatch(r"[\w.-]+", phase):
+            plan, error = read_artifact(run / (phase + "_protocol.json"), run)
+            if not error:
+                item["planned_protocol"] = plan
+        if job["status"] == "completed":
+            actual = any((artifacts.get(name) or {}).get("protocol")
+                         for name in ("experiment.json", "provenance.json"))
+            counts["train_with_protocol"] += int(actual)
+            path = output / "trajectory.jsonl"
+            if not inside_regular(path, run):
+                item["omitted"]["trajectory.jsonl"] = "not available"
+                return
+            try:
+                curve = training_samples(path)
+            except OSError:
+                item["omitted"]["trajectory.jsonl"] = "unreadable"
+                return
+            item["training_samples"] = curve
+            counts["train_with_samples"] += int(bool(curve["rows"]))
+            counts["logged_steps"] += len(curve["rows"])
+            counts["skipped_lines"] += curve["skipped_lines"]
+    elif job["kind"] == "eval" and job["status"] == "completed":
+        classes = summary.get("class_iou_pct") or summary.get("per_class") or {}
+        counts["eval_with_miou"] += int(summary.get("miou_pct") is not None)
+        counts["eval_with_16_classes"] += int(len(classes) == 16)
+        counts["eval_with_scene_confusions"] += int("scene_confusions.json" in artifacts)
 
 
 def training_windows(path, base):
@@ -168,7 +257,7 @@ def device_observation():
         return {"unavailable": "GPU 0/1 query failed"}
 
 
-def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20):
+def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20, research=False):
     run = Path(run).resolve(strict=True)
     inbox = Path(inbox).resolve(strict=True)
     if inbox.is_relative_to(run) or run.is_relative_to(inbox):
@@ -207,6 +296,10 @@ def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20)
     dest.mkdir(parents=True, exist_ok=False)
     (dest / "jobs").mkdir()
     evidence = {}
+    research_counts = Counter()
+    states = {j["id"]: j["status"] for j in jobs}
+    blocked = []
+    allowed = ALLOWED | {"scene_confusions.json"} if research else ALLOWED
     live_windows = {}
     live_batch_sizes = {}
     devices = device_observation() if gpu else None
@@ -216,6 +309,8 @@ def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20)
             continue
         key = job["id"]
         output = Path(job.get("output") or run / "jobs" / key)
+        if research and job["status"] != "reused" and (run / "jobs" / key).is_dir():
+            output = run / "jobs" / key
         local = output.is_absolute() and output == run / "jobs" / key and output.resolve() == output
         windows = training_windows(output / "trajectory.jsonl", run) if local and job["kind"] == "train" else []
         if job["status"] == "running":
@@ -237,20 +332,24 @@ def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20)
             for base in (output, *(output / name for name in SUBDIRS)):
                 if not base.is_dir() or base.resolve() != base:
                     continue
-                for name in sorted(ALLOWED):
+                for name in sorted(allowed):
                     path = base / name
                     if not path.exists():
                         continue
                     rel = path.relative_to(output).as_posix()
-                    value, error = read_artifact(path, output)
+                    value, error = read_artifact(path, output, research=research)
                     if error:
                         item["omitted"][rel] = error
                     else:
                         item["artifacts"][rel] = value
+            if research:
+                add_research_details(run, job, output, item, research_counts)
+        if research and job["status"] == "blocked":
+            blocked.append(block_record(job, item["artifacts"].get("status.json") or {}, states))
         filename = key + ".json"
-        content = encode(item)
+        content = encode(item, compact=research)
         prior = previous.get(filename)
-        if prior is not None and encode(read_json(prior)) == content:
+        if prior is not None and encode(read_json(prior), compact=research) == content:
             evidence[key] = prior.relative_to(inbox).as_posix()
         else:
             out = dest / "jobs" / filename
@@ -298,6 +397,13 @@ def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20)
         **({"disk_snapshot": storage} if storage is not None else {}),
         "note": "Lightweight server observation, not a formal full-run export. Review before publishing.",
     }
+    if research:
+        (dest / "blocked.json").write_text(encode(blocked), encoding="utf-8")
+        research_counts.update(blocked=len(blocked),
+                               blocked_with_reason=sum(bool(b["reason"]) and b["reason"] != "[redacted]" for b in blocked))
+        progress["research_counts"] = dict(research_counts)
+        print("Queue:", counts, "Research evidence:", dict(research_counts), file=sys.stderr)
+        print("Blocked:", dict(Counter(b["reason"] for b in blocked)), file=sys.stderr)
     (dest / "progress.json").write_text(encode(progress), encoding="utf-8")
     dest.rename(final)
     return final
@@ -306,6 +412,8 @@ def collect(run, inbox, now=None, *, gpu=False, disk=False, disk_warning_gib=20)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, type=Path)
+    parser.add_argument("--research", action="store_true",
+                        help="Collect sampled training curves, evaluation breakdowns and blocked reasons")
     parser.add_argument("--gpu-observation", action="store_true", help="One device-only sample for physical GPUs 0 and 1")
     parser.add_argument("--disk-snapshot", action="store_true", help="Opt in to a read-only artifact tree walk")
     parser.add_argument("--disk-warning-gib", type=float, default=20)
@@ -313,10 +421,8 @@ def main():
     if not math.isfinite(args.disk_warning_gib) or args.disk_warning_gib < 0:
         parser.error("Disk warning threshold must be finite and nonnegative")
     if args.disk_snapshot:
-        import sys
-
         sys.path.insert(0, str(ROOT))
-    dest = collect(args.run, ROOT / "records/server_uploads", gpu=args.gpu_observation,
+    dest = collect(args.run, ROOT / "records/server_uploads", research=args.research, gpu=args.gpu_observation,
                    disk=args.disk_snapshot, disk_warning_gib=args.disk_warning_gib)
     # stdout is exactly one repo-relative path, for shell command substitution.
     print(dest.relative_to(ROOT).as_posix())

@@ -31,15 +31,18 @@
 
 这份研究记录在 [codex20261213](https://github.com/66322/pointcloud/tree/codex20261213)。先查远端 `main` 的[原始回执](https://github.com/66322/pointcloud/tree/main/records/server_uploads)，再查本分支[按批次保存的补充](../records/experiments/README.md)和[逐项对照](../records/analyses/redesign_20261213_reported.csv)。本次[终端记录](../records/experiments/redesign_simple_20261210_024032/20261213_terminal.txt)去掉了用户、主机和命令行路径，保留只读查询、状态计数和数值。它没有提供实际观察时间，未代建服务器快照。
 
-**若以后需要补充原件**　先查 GitHub 是否已有更新。仍缺时，可从服务器上本分支的独立同步目录调用[仓库已有的收集脚本](../scripts/collect_server_receipts.py)。以下示例假定原项目目录 `pointcloud` 和同步目录相邻。它只读取既有结果并在同步目录生成轻量回执，不调用 GPU、不改训练目录、不自动推送。
+**补充本批服务器原件**　从 `codex20261213` 分支的独立同步副本读取相邻原项目的运行目录。以下[采集命令](../scripts/collect_server_receipts.py)只用 CPU 和 Python 标准库，写入同步副本的 `records/server_uploads/<run_id>/<UTC 时间>/`，不写原运行目录。
 
 ```bash
-dest=$(python scripts/collect_server_receipts.py --run ../pointcloud/runs/redesign_simple_20261210_024032) &&
+dest=$(python scripts/collect_server_receipts.py --research --run ../pointcloud/runs/redesign_simple_20261210_024032) &&
 git status --short -- "$dest" &&
 du -sh "$dest"
 ```
 
-只同步本次新增的、经查看不含凭据或机器私有信息的记录。数据、权重与逐点预测留在服务器。脚本会略过超过 2,000,000 字节的单文件，阻塞项只保留归类等有限字段。缺项先找已有小型统计或脱敏摘录，不需要重训。收到原件后按 `run_id + job_id` 核对，同一任务保留来源，不重复计数。
+- `progress.json` 的 `research_counts` 汇总实际收到的配置、轨迹、逐类评测及阻塞原因数量。`terminal_evidence` 按任务定位原件，未变化的回执可引用之前的时间目录。只将本次生成的目录推到 `codex20261213`。
+- `blocked.json` 单列阻塞说明、依赖状态、原条件和已有的按场景判断结果。原因取队列或任务状态的脱敏摘录，未提供时留空。查看是否有未通过阈值、历史复用缺证或依赖未完成等情况，区分实际运行异常。
+- `jobs/` 中的 `planned_protocol` 来自批次配置，实际训练看 `experiment.json` 和 `provenance.json`。`training_samples` 保存 `trajectory.jsonl` 中已记录的轮次、步数、损失及可用的学习率等字段。旧版通常每 20 步采样。没有记录的学习率或验证成绩不反推，采样损失均值不视为全轮均值。
+- 评测保留已有的逐类 IoU、混淆矩阵、分组、同权重点头对比、投影行数、耗时和场景混淆矩阵。大于 2 MB 的汇总只提取统计字段，纯点参考视角保留六路与仅前视。数据、权重、逐点预测和整份训练日志留在服务器。收到新回执后按 `run_id + job_id` 对照，不重复累计。
 
 ## 仍缺的历史证据
 
