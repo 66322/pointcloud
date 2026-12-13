@@ -12,7 +12,7 @@
 
 | 目录 | 已归档的证据 |
 |---|---|
-| [redesign_simple_20261210_024032](redesign_simple_20261210_024032/20261213_terminal.txt) | 12 月 13 日收到的终端查询与输出，去除主机与用户提示符，保留状态计数和 73 条 mIoU。[逐项对照](../analyses/redesign_20261213_reported.csv)另列。实际结束时间和新增任务完整回执待补 |
+| [redesign_simple_20261210_024032](redesign_simple_20261210_024032/20261213_terminal.txt) | 12 月 13 日收到的终端查询与输出，去除主机与用户提示符，保留状态计数和 73 条 mIoU。[逐项对照](../analyses/redesign_20261213_reported.csv)另列。已收到[原始进度及 129 项索引](../server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/progress.json) |
 | [continuous_r01_window](continuous_r01_window/README.md) | 2026-12-05：27/58完成，官方PTv3、四个纯点模型、Autonomy A及数值诊断；逐类和分析 |
 | [phase4_full_20261130_r01](phase4_full_20261130_r01/README.md) | 2026-12-05：163/695完成，23训91评49诊断；L1/L2、缺图、偏移、层级、时序与风险 |
 | [het_d1_semanticstf_val_20261201](het_d1_semanticstf_val_20261201/README.md) | 本地 CPU 实测 250 帧原图几何覆盖，按天气、原始标签和九共同类分层 |

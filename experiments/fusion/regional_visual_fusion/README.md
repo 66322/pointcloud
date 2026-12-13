@@ -2,7 +2,7 @@
 
 ## 先区分两个版本
 
-**旧服务器实验已回传五组共 15 个 mIoU。** [结果与逐步对照](../../../docs/RESEARCH_PLAN.md#redesign-fusion)和[原始分数](../../../records/analyses/redesign_20261213_reported.csv)按 `CORE-REGION-FUSION` 查询。旧批按早期队列的 `9c08646` 解释，尚缺新增任务完整回执。本目录是四组合成数据原型，未在服务器验证。
+**旧服务器实验已回传五组共 15 个 mIoU。** [结果与逐步对照](../../../docs/RESEARCH_PLAN.md#redesign-fusion)和[原始分数](../../../records/analyses/redesign_20261213_reported.csv)按 `CORE-REGION-FUSION` 查询。旧批[实跑回执](../../../docs/RESEARCH_PLAN.md#evidence-1213)指向 `9c08646` 执行快照，实际工作区差异未附。本目录是四组合成数据原型，未在服务器验证。
 
 | 差异 | 旧队列登记的服务器实现 | 本目录合成原型 |
 |---|---|---|

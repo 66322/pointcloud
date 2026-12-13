@@ -2,13 +2,13 @@
 
 ## 2026 年 12 月 13 日 · 接手先读
 
-**当前仅讨论研究设计。** 用户要求先审实验目的与对照，再讨论实现。现有[四分支研究稿](FOUR_BRANCH_RESEARCH.md)探索点云主导、图像辅助的可能性。新方案、候选参数和两卡安排均未获准实施。可用算力和时间不改变这个状态。
+**当前交付为[实跑复盘](RESEARCH_PLAN.md#evidence-1213)和[下一批实验设计](EXPERIMENT_PROPOSALS.md)。** 用户计划审核后由 DeepSeek 写具体代码。没有授权实施新实验、改动训练代码或排队。四个分支的其他备选见[研究讨论稿](FOUR_BRANCH_RESEARCH.md)。
 
 | 要继续的工作 | 对照从哪里取 | 当前边界 |
 |---|---|---|
 | 复现论文或沿论文做改进 | [复现总表](REPRODUCTION.md)及各论文原配置 | 复用 PTv3 的完整训练。DITR 现有成绩来自作者权重。独立训练待审 |
-| 续做某组历史实验 | [实验总表](EXPERIMENTS.md)中的同组参照和对应回执 | P1、F0、M1 只沿各自条件比较。12 月 13 日回传补齐了区域融合、解码路由等分数，新增成绩仍缺完整回执 |
-| 比较新结构 | [研究稿第 25 节](FOUR_BRANCH_RESEARCH.md)列出不同问题的参照 | 先说明相对哪一组改变什么。缺少来源的设置保持待定，不能直接排任务 |
+| 续做某组历史实验 | [实验总表](EXPERIMENTS.md)中的同组参照和对应回执 | 12 月 13 日服务器补件已对应全部 129 项。P1、F0、M1 等按各组初始化和训练条件比较 |
+| 比较新结构 | [待审实验设计](EXPERIMENT_PROPOSALS.md)列出实际参照与候选设置 | 先确认比较关系、训练和评测预算，有改动先写明原因再请用户决定 |
 
 **本次纠正**　撤回旧讨论稿按编号自拟的种子、默认独立短周期、默认多种子复测和相应的未核实预算。PTv3 第 10 轮指标、最佳权重继续训练 10 轮、独立 10 轮三种情形分开。学习率计划总轮数与实际结束轮次分别记。
 
@@ -16,27 +16,26 @@
 
 ## 服务器记录范围
 
-2026 年 12 月 13 日复查 GitHub [main 的服务器回执](https://github.com/66322/pointcloud/tree/5e0092fdf52940ffcc8e6f259947505d29c5ddf2/records)，最近归档仍为 12 月 11 日 15:02（北京时间）。本地重构基于 `deepseek/refactor` 的 `a4a3a11`。12 月 12、13 日用户两次回传同一队列的终端摘要。日期表示收到记录的时间，服务器当前状态未知。
+先查 [main 的服务器回执](https://github.com/66322/pointcloud/tree/5e0092fdf52940ffcc8e6f259947505d29c5ddf2/records)，其最近归档为 12 月 11 日 15:02（北京时间）。再查本分支 12 月 13 日 22:06 的[原始进度与回执索引](../records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/progress.json)，用户已用提交 [55339d4](https://github.com/66322/pointcloud/commit/55339d462db591d3aaa3e14c749a7c14729fb07c) 上传。进度仅代表采集时的旧队列。
 
 ## 已核实的历史进展
 
-- [历史总表](EXPERIMENTS.md) 汇总 464 份服务器任务回执，按 run_id 和 job_id 去重后 458 项。已完成 72 次训练、217 次评测、61 次诊断，另有 101 项阻塞、4 项失败、3 项复用。11 月补充 17 次评测。合计 234 条评测，218 项有逐类数据，均可在[明细](../records/analyses/four_branch_evidence_20261212.csv)筛选 overall。错误标签映射涉及的离线诊断已从汇总中撤回，原始记录保留。
+- [历史总表](EXPERIMENTS.md)汇总 [574 份任务回执](../records/analyses/all_job_receipts.csv)。按批次和任务去重后有 535 项，完成 95 次训练、271 次评测、61 次诊断，另有 101 项阻塞、4 项失败、3 项复用。11 月另补 17 次评测，合计 288 条。查[原 234 项](../records/analyses/four_branch_evidence_20261212.csv)和[本批 73 项](../records/analyses/redesign_20261213_evaluations.csv)，19 条重合。错误标签映射涉及的离线诊断已撤回，原始记录保留。
 - PTv3 已完成自训和十 TTA 终评，普通验证最佳 78.17、终评 80.62。DITR 作者权重复评 82.48，尚未独立训练。权重位置见[复现记录](../reproduction/ptv3/README.md#自训权重定位)。
-- [12 月 13 日终端摘要](../records/analyses/redesign_20261213_reported.csv)中 129 项完成 103、阻塞 23、复用 3，无运行或等待任务。73 条评测中 47 条与上次逐项一致，新增 26 条。与历史 234 条按批次和任务去重后共 288 条，其中 54 条仅有终端补充。阻塞清单及原因未随本次回传，见[实验总表第 3 节](EXPERIMENTS.md)。无需重启队列。
-- P1 逐点残差 74.281，高于中心化 74.223。D1 按图像块计票正常六路 +0.060、仅前视 −0.055、无图 −0.448。F2 联合组 79.772 / 74.926 / 74.121，在三项上均高于隔离组。七个同名旧任务按批次分列。
-- 区域融合给逐点图像语义加局部细节，六路 +0.772、仅前视 −2.702、无图 −3.624 个百分点。旧版 `point` 仍用图像，和当前[同名原型](../experiments/fusion/regional_visual_fusion/)计算不同。解码路由的支持度策略超过仅最细层，但对四层注入为 −0.239 / +0.085（六路 / 仅前视）。[研究记录第 20–22 节](RESEARCH_PLAN.md)保留直接对照、负结果与证据限制。
+- 用户回传的 73 项成绩与服务器上传全部一致。129 项中完成 30 次训练与 73 次评测，阻塞 23 项，复用 3 项。7 项沿用旧训练未获确认，牵连 13 项评测，另 3 项 M1 偏移评测未达原定条件。[逐项原因](EXPERIMENTS.md)已核对。无需重启队列。
+- [按场景配对复算](../records/analyses/redesign_20261213_comparisons.csv)显示，P1 逐点残差增加 0.375，去掉一个高影响场景后变为 −0.159。F0 隔离组合在六路提高 0.506。M1 模糊增强在模糊下增加 0.911，一致性的额外抗模糊收益尚不明确。差值单位为 mIoU 百分点。
+- 在前视条件下，F2 联合组开图后净改对 127,255 点。区域融合加本点细节后比仅语义组在前视锥内 +1.222，锥外 −3.554。支持度路由投影行数减少 86.31%，六路计时基本不变。结论及局限见[第 23 节](RESEARCH_PLAN.md#evidence-1213)。
 - 重构版 [F0](../experiments/invalid_visual_feature_isolation/) 和 [P1](../experiments/point/local_structure_residual/) 有数据入口，尚无该版本的 H800 训练验证。本分支以 `deepseek/refactor` 的 `a4a3a11` 为起点，只同步研究记录与说明。其他本地分支的代码修复不在本次同步范围。
 
 ## GitHub 轻量记录同步
 
-这份研究记录在 [codex20261213](https://github.com/66322/pointcloud/tree/codex20261213)。先查远端 `main` 的[原始回执](https://github.com/66322/pointcloud/tree/main/records/server_uploads)，再查本分支[按批次保存的补充](../records/experiments/README.md)和[逐项对照](../records/analyses/redesign_20261213_reported.csv)。本次[终端记录](../records/experiments/redesign_simple_20261210_024032/20261213_terminal.txt)去掉了用户、主机和命令行路径，保留只读查询、状态计数和数值。它没有提供实际观察时间，未代建服务器快照。
+服务器记录同步到 [codex20261213](https://github.com/66322/pointcloud/tree/codex20261213)。[终端记录](../records/experiments/redesign_simple_20261210_024032/20261213_terminal.txt)和[当时的对照](../records/analyses/redesign_20261213_reported.csv)保留供追溯。实际来源、时间和训练设置以服务器原件为准。
 
-**补充本批服务器原件**　从 `codex20261213` 分支的独立同步副本读取相邻原项目的运行目录。以下[采集命令](../scripts/collect_server_receipts.py)只用 CPU 和 Python 标准库，写入同步副本的 `records/server_uploads/<run_id>/<UTC 时间>/`，不写原运行目录。
+**本批已经上传，无需重新采集。** 下列为后续同类采集的示例。从独立同步副本读取相邻项目的目标运行目录。[采集脚本](../scripts/collect_server_receipts.py)只用 CPU 和 Python 标准库，写入同步副本的 `records/server_uploads/<run_id>/<UTC 时间>/`，不写原运行目录。
 
 ```bash
 dest=$(python scripts/collect_server_receipts.py --research --run ../pointcloud/runs/redesign_simple_20261210_024032) &&
-git status --short -- "$dest" &&
-du -sh "$dest"
+git status --short -- "$dest"
 ```
 
 - `progress.json` 的 `research_counts` 汇总实际收到的配置、轨迹、逐类评测及阻塞原因数量。`terminal_evidence` 按任务定位原件，未变化的回执可引用之前的时间目录。只将本次生成的目录推到 `codex20261213`。
@@ -46,5 +45,5 @@ du -sh "$dest"
 
 ## 仍缺的历史证据
 
-- PTv3 若有原训练日志再补第 2、6、10、20 轮和最佳轮。新回传没有逐类、实际配置、帧序及权重来源。有完整回执时优先复核新增组的实跑版本、训练设置、选模与同权重关系，以及七条跨批同名结果。无需重训补表。
+- 若能找到 PTv3 自训原日志，补第 2、6、10、20 轮和最佳轮。12 月短训缺逐轮验证和实测 LR。旧运行环境有未提交改动，差异文件未附。28 项评测没有场景矩阵。均不为补表重训。
 - [固定点集的相机覆盖对照](../records/analyses/camera_coverage_effects_20261213.csv)是旧回执复算。六路外分数变化的具体原因还需分离，不能直接归因于某个模块。

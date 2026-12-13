@@ -9,7 +9,7 @@
 | 无效视觉行是否影响注入 | [F0](invalid_visual_feature_isolation/) 的 `train.py`、`evaluate.py` | 接入外部 DITR、nuScenes 和历史 F0 权重。重构版未在 H800 验证 |
 | 逐点与局部中心化残差 | [P1](point/local_structure_residual/) 的 `train.py`、`evaluate.py` | 接入外部点骨干、nuScenes 和历史 P1 权重。重构版未在 H800 验证 |
 
-旧服务器回执来自对应批次的执行代码。用 [234 项评测](../records/analyses/four_branch_evidence_20261212.csv) 中的“执行快照或官方版本”和“回执”定位，再查 [12 月 13 日回传](../records/analyses/redesign_20261213_reported.csv)。同名原型不保证数据、损失或权重格式相同。例如旧版[区域融合](fusion/regional_visual_fusion/)的 `point` 使用图像语义与局部细节，当前原型改用了点特征作为上下文。
+旧服务器回执来自对应批次的执行代码。用 [234 项评测](../records/analyses/four_branch_evidence_20261212.csv) 中的“执行快照或官方版本”和“回执”定位，再查 [12 月 13 日上传的 73 项](../records/analyses/redesign_20261213_evaluations.csv)和[实跑复盘](../docs/RESEARCH_PLAN.md#evidence-1213)。同名原型不保证数据、损失或权重格式相同。例如旧版[区域融合](fusion/regional_visual_fusion/)的 `point` 使用图像语义与局部细节，当前原型改用了点特征作为上下文。
 
 ## 研究方向和现有原型
 

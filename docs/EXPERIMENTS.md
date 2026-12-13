@@ -1,12 +1,12 @@
 # EXPERIMENTS — 科研实验总表
 
 > 唯一实验总表：负责导航与汇总；细节在方案 README 与原始回执。
-> 数据来源为 GitHub [main 的 5e0092f](https://github.com/66322/pointcloud/tree/5e0092fdf52940ffcc8e6f259947505d29c5ddf2/records)，含 `records/server_uploads/**` 全部 464 份任务回执（12 个批次，2026-12-01 … 12-11），
+> [main 旧归档](https://github.com/66322/pointcloud/tree/5e0092fdf52940ffcc8e6f259947505d29c5ddf2/records)与[本分支 12 月 13 日服务器提交](https://github.com/66322/pointcloud/commit/55339d462db591d3aaa3e14c749a7c14729fb07c)合并统计，
 > 机器汇总见 `records/analyses/all_job_receipts.csv`（逐任务）与
-> `records/analyses/redesign_202612_queue_inventory.json`（12 月批次）。
-> main 最新归档是 12 月 11 日 15:02（北京时间）。另有 12 月 12 日、[13 日的同队列终端回传](../records/analyses/redesign_20261213_reported.csv)。两次回传累计补入 54 条评测，与归档去重后共 288 条，详见 §3。
+> [本批最终进度](../records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/progress.json)。原 `redesign_202612_queue_inventory.json` 为早期记录。
+> 截至 2026 年 12 月 13 日 22:06（北京时间），含 574 份任务文件，按批次和 ID 去重为 535 项。加上 11 月补充共 288 条评测，273 条有逐类数据。详见[场景与逐点复盘](RESEARCH_PLAN.md#evidence-1213)。
 
-[历史结果与代码差异](RESEARCH_PLAN.md) · [前次归档的 234 项评测明细](../records/analyses/four_branch_evidence_20261212.csv)。筛选 `分组=overall` 查看每项成绩。历史分析第 10–22 节复盘实际执行版本、支持范围、负结果和下一步。分组行不可加总为实验数。
+[历史结果与代码差异](RESEARCH_PLAN.md) · [前次归档的 234 项评测明细](../records/analyses/four_branch_evidence_20261212.csv)。筛选 `分组=overall` 查看每项成绩。历史分析第 10–23 节复盘实际执行版本、支持范围、负结果和下一步。分组行不可加总为实验数。
 
 ## 0. 统计口径（不能相加）
 
@@ -16,9 +16,9 @@
 | Phase 4 队列 | 695 | 历史批量执行队列规划（大量未执行） |
 | December 恢复计划 | 184 | 用户在服务器侧统计的恢复队列；仓库无该清单文件（§7） |
 | December 实际注册队列 | 129 | `runs/redesign_simple_20261210_024032/queue.json`（§3） |
-| **服务器上传回执** | **464 份** | 去重后 458 份（6 份为同一 run_id+job 的重复上传） |
-| **已知真实完成（去重）** | 训练 **72**（从头 11 / 已有权重继续 61）· 评测 **217** · 诊断 **61** | 另有 blocked 101、failed 4、reused 3 |
-| **12 月 12、13 日补充** | 评测 **54** | 用户回传 73 项，同批已归档 19 项。217 + 17 + 54 = 288 条，新增只计已见的评测 |
+| **服务器上传回执** | **574 份** | 535 个不同批次与任务组合，39 份属于重复或更新 |
+| **已知真实完成（去重）** | 训练 **95**（点骨干随机 24 / 已有权重继续 71）· 评测 **271** · 诊断 **61** | 另有 blocked 101、failed 4、reused 3 |
+| **本批新增** | 训练 23，评测 54 | 相对 12 月 11 日归档，已计入上一行。终端回传的 73 项与服务器逐项相符，271 + 17 = 288 |
 | **额外归档** | 11 月评测 **17** · 已撤回 1 份标签诊断 · 失败训练记录 2 组 | 另有 12 月两项跨库 CPU 几何检查，均不与上方重复。既有 DITR 82.48 单列 |
 
 **去重规则**：一个权重 = 一次独立训练；同权重多条件评测 = 多个评测结果；
@@ -60,18 +60,18 @@
 
 ### 2.1 12 月 redesign 方案（含 12 月 13 日用户回传）
 
-| 方案 | 目的 | 方法 | 对照 | 设置 | 初始化 | 结果（默认 clean / only_front / none，计划 6019 帧，新增回传未给帧数。M1 第三列为 blur，P1 为纯点） |
+| 方案 | 目的 | 方法 | 对照 | 设置 | 初始化 | 结果（默认 clean / only_front / none，实跑 6019 帧，一组评测变换。M1 第三列为 blur，P1 为纯点） |
 |---|---|---|---|---|---|---|
 | 视觉有效性隔离 `experiments/invalid_visual_feature_isolation/` | 无效投影点的视觉特征是否污染融合 | 均用有效池化，比较赋值与投影行处理 | `valid_both` | 6 ep、batch 6、seed 20261101、**lr 0.0002**、block 0.1、`random_one` | DITR 完整权重 | 对照 81.108/74.044/72.469；实验 **81.613/74.171/72.789**（+0.51/+0.13/+0.32 pp） |
-| 外观一致性 `experiments/appearance_consistency_under_blur/`（结果保留在回执） | 图像退化下保持外观一致 | 干净训练 / 模糊暴露 / 暴露加一致性 | 增强对原图，一致性对 exposed | 6 ep、batch 6、seed 20261101、**lr 0.0002** | DITR 完整权重 | exposed 82.477/52.039/79.869(blur)；clean 82.650/48.895/78.959；consistency **82.801/52.106/80.114**；`clean_shift_p4` 3 项未启动。模糊增量 +0.245 低于配置 +0.3，阻塞原因未完整归档 |
+| 外观一致性 `experiments/appearance_consistency_under_blur/`（结果保留在回执） | 图像退化下保持外观一致 | 干净训练 / 模糊暴露 / 暴露加一致性 | 增强对原图，一致性对 exposed | 6 ep、batch 6、seed 20261101、**lr 0.0002** | DITR 完整权重 | exposed 82.477/52.039/79.869(blur)；clean 82.650/48.895/78.959；consistency **82.801/52.106/80.114**；`clean_shift_p4` 3 项未启动。模糊增量 +0.245 低于配置 +0.3，未达到后续评测门槛，见 §3.1 |
 | 视觉投票 `experiments/visual_vote_aggregation/` | 同一块多点重复投票是否有害 | 逐点 / 按帧、相机、块去重 | point_votes | 10 ep、batch 6、lr 0.0002 | DITR 完整权重 | point_votes 82.511/48.436/36.656，patch_votes 82.571/48.381/36.208。正常收益小，缺图下降 |
-| 纯点局部结构 `experiments/point/local_structure_residual/` | 局部中心化有无额外收益 | 逐点 / 帧内体素中心化残差 | 原始及等容量逐点 | 10 ep、batch 6、seed 20261101、lr 0.002 | 按 9c08646 均随机，新增组待 provenance | 原始 73.906、逐点 74.281、中心化 74.223。中心化比逐点低 0.058 |
-| 残差梯度隔离 `experiments/residual_head_gradient_isolation/` | 视觉残差的梯度是否应传回点特征 | 联合 / 隔离 | joint | 10 ep、batch 6、lr 0.002、随机单路 | 点骨干随机、DINOv2-L 预训练（代码推定） | joint 79.772/74.926/74.121，isolated 79.499/74.785/74.062。暂保留联合训练 |
-| 区域融合 [旧版与原型区别](../experiments/fusion/regional_visual_fusion/) | 邻域视觉上下文是否比逐点图像特征更好 | 语义、细节、均值、亲和度、辅助监督 | 逐步与前一项比 | 计划 2 ep、batch 6、lr 0.002 | 点骨干随机、DINOv2-L 预训练（代码推定） | 语义 74.876/56.012/52.782，加细节 75.648/53.310/49.158。均值与亲和度均未超过加细节组。五组 15 项见[历史分析第 22 节](RESEARCH_PLAN.md) |
+| 纯点局部结构 `experiments/point/local_structure_residual/` | 局部中心化有无额外收益 | 逐点 / 帧内体素中心化残差 | 原始及等容量逐点 | 10 ep、batch 6、seed 20261101、lr 0.002 | 实跑均为 PTv3 随机初始化 | 原始 73.906、逐点 74.281、中心化 74.223。中心化比逐点低 0.058 |
+| 残差梯度隔离 `experiments/residual_head_gradient_isolation/` | 视觉残差的梯度是否应传回点特征 | 联合 / 隔离 | joint | 10 ep、batch 6、lr 0.002、随机单路 | 点骨干随机、DINOv2-L 预训练（实跑） | joint 79.772/74.926/74.121，isolated 79.499/74.785/74.062。暂保留联合训练 |
+| 区域融合 [旧版与原型区别](../experiments/fusion/regional_visual_fusion/) | 邻域视觉上下文是否比逐点图像特征更好 | 语义、细节、均值、亲和度、辅助监督 | 逐步与前一项比 | 实跑 2 ep、batch 6、lr 0.002 | 点骨干随机、DINOv2-L 预训练（实跑） | 语义 74.876/56.012/52.782，加细节 75.648/53.310/49.158。均值与亲和度均未超过加细节组。五组 15 项见[历史分析第 22 节](RESEARCH_PLAN.md) |
 
-`b9_fresh_lidar` 结果来源：`records/server_uploads/redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_point_only.json`
-（status=completed、exit_code=0、6019 帧；`summary.json` 因 >2,000,000 字节被收集脚本省略，
-数值 73.91/86.54/94.11 由用户从服务器原始 summary 提供）。
+P1 原始组大摘要在 12 月 11 日曾被略过，[12 月 13 日回执](../records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_point_only.json)已取得原始分数、16 类 IoU、固定分组及场景混淆矩阵。
+
+
 
 ### 2.2 历史已完成方案（Phase 4 / L1 / L2 / R02 / STAGE2）
 
@@ -88,9 +88,11 @@
 | 恢复批（2026-12-02/07） | `EXP-L-RECOVERY` medium/screen 若干、`valid_both`/`valid_pool` 训练失败 | 失败 4 条（两条诊断涉及 legacy CSR，另两条训练的根因待查），已记录不隐藏 |
 | 论文复现 | PTv3 作者权重与自训 10 TTA | 80.31 / **80.62** |
 
-## 3. 12 月队列的三次快照
+## 3. 12 月队列的终端与服务器证据
 
-### 3.1　12 月 13 日用户回传
+### 3.1　12 月 13 日回传与服务器上传
+
+**以[服务器目录](../records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/)为准。** 22:06（北京时间）采集 110 个新建或内容更新的任务文件，另 19 项引用本批旧文件。新增 23 次训练与 54 条评测，另 33 份替换旧摘要计数。所有 129 项有对应来源。按[训练曲线](../records/analyses/redesign_20261213_epochs.csv)、[73 项评测](../records/analyses/redesign_20261213_evaluations.csv)、[配对差值](../records/analyses/redesign_20261213_comparisons.csv)查看。
 
 [73 项评测明细](../records/analyses/redesign_20261213_reported.csv)逐行保留原始 mIoU、同条件参照、差值和原队列登记的训练依赖。[终端记录](../records/experiments/redesign_simple_20261210_024032/20261213_terminal.txt)中的查询读取 `runs/redesign_simple_20261210_024032/queue.json`，只打印任务计数、运行项和已完成评测的 `summary.json` 中的 `miou_pct`。回传日期不代表实际结束日期。
 
@@ -100,17 +102,27 @@
 | 12 月 12 日终端 | 68 | 2 | 33 | 23 | 3 | 47 |
 | 12 月 13 日终端 | 103 | 0 | 0 | 23 | 3 | 73 |
 
-**怎样计数**　上次的 47 条原值全部相同。新增 26 条中，协方差 2 条、像素细化 3 条、解码路由 6 条、区域融合 15 条。按批次和任务名去重，234 + 73 − 19 = 288 条评测。73 条在旧队列中对应 30 个不同训练依赖。若任务与依赖未变，103 项完成可拆为 30 项训练和 73 项评测。终端未列出每项训练，计算中不把 103 当作独立实验数。该队列没有运行项，不能推断两张卡空闲。
+**怎样计数**　上次的 47 条原值全部相同。新增 26 条中，协方差 2 条、像素细化 3 条、解码路由 6 条、区域融合 15 条。按批次和任务名去重，234 + 73 − 19 = 288 条评测。73 条在旧队列中对应 30 个不同训练依赖。后补文件确认 103 项完成包含 30 项训练和 73 项评测。该队列没有运行项，不能推断两张卡空闲。
 
-**23 项阻塞怎样理解**　12 月 11 日有 7 项训练阻塞，分别为 B33 两组、C33 网格、B3 配对对照、R03 的 `p_asym` 和 `p_offset`、R04 的 `p_center`。另有 13 项依赖这些训练的评测和 3 项 M1 四像素偏移评测阻塞。12 月 13 日仍缺这 16 项分数，阻塞总数相同，但没有打印阻塞 ID 和原因。不能据此认定 23 次运行失败。也不能从其他批次借分填入缺失对照。
+**23 项阻塞的来源**　[逐项原因与依赖](../records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/blocked.json)已核对。没有任务标为 failed。
 
-**怎样使用新增结果**　[历史分析第 21–22 节](RESEARCH_PLAN.md)列出直接参照和旧代码。新增 54 项没有完整回执，暂按同一批早期登记的 `9c08646` 解读。不能据终端分数确认实际种子、轮次、权重、类分布、资源消耗或重构代码的可用性。
+| 数量 | 队列原因 | 对应任务及影响 |
+|---:|---|---|
+| 7 | `Historical parent lacks verified reuse` | B33 绝对与相对编码、C33 网格、B3 配对对照、R03 的 `p_asym` 和 `p_offset`、R04 的 `p_center`。要求沿用历史训练，调度器未确认可复用 |
+| 13 | `A required training/validation job failed` | 上述 7 项分别关联 1、1、2、2、2、3、2 项评测。[依赖检查](https://github.com/66322/pointcloud/blob/9c08646c5c7102ab59e3ab9d1aca6c65ea59a636/pointcloud_lab/campaign.py#L110-L114)把上游失败与阻塞合并处理，[写入同一句提示](https://github.com/66322/pointcloud/blob/9c08646c5c7102ab59e3ab9d1aca6c65ea59a636/pointcloud_lab/campaign.py#L541-L543)。没有证据说明这 13 项实际启动后报错 |
+| 3 | `Conditional follow-up deferred by registered paired thresholds` | M1 的三项 4 像素偏移评测。[原配置](https://github.com/66322/pointcloud/blob/9c08646c5c7102ab59e3ab9d1aca6c65ea59a636/configs/training/research_redesign_202612.json#L29-L35)要求一致性对仅增强的正常差值至少 −0.5、模糊差值至少 +0.3。实测 +0.3236、+0.2453，后一项低于要求 0.0547 个百分点 |
+
+**先查复用的实际障碍。** [旧调度器](https://github.com/66322/pointcloud/blob/9c08646c5c7102ab59e3ab9d1aca6c65ea59a636/pointcloud_lab/core_pool.py#L130-L135)把以上历史训练指定为必须复用。[自动匹配](https://github.com/66322/pointcloud/blob/9c08646c5c7102ab59e3ab9d1aca6c65ea59a636/pointcloud_lab/phase4_campaign.py#L663-L697)检查投入预算和输入，还会比对[多份运行代码](https://github.com/66322/pointcloud/blob/9c08646c5c7102ab59e3ab9d1aca6c65ea59a636/pointcloud_lab/phase4_campaign.py#L560-L592)。旧批与当前的执行提交不同，不能只凭阻塞提示认定权重已丢失或训练有误。
+
+按方法名称检索，7 项训练在旧批次中都有完成记录。前四项在 `continuous_r01_window`，后三项在 `phase4_full_20261130_r01` 的 L2。按方法与条件检索，13 项关联评测有 11 项历史候选，尚未找到 `p_offset` 与 `p_center` 的仅前视结果。核对方法实现、初始化、权重、视角与评测口径后再判定复用范围。仅凭同名不能补齐本批对照，暂不安排补跑。
+
+**怎样使用新增结果**　[历史分析第 23 节](RESEARCH_PLAN.md#evidence-1213)列出训练来源、选模、配对区间和证据局限。无逐轮验证 mIoU 或逐步实测学习率。不能据旧批次证明重构版已可用。
 
 ### 3.2　12 月 12 日用户回传（历史快照）
 
 `redesign_simple_20261210_024032` 共 129 个任务，完成 68、运行 2、等待 33、阻塞 23、复用 3。47 项已完成评测有分数。19 项与上一快照重合，其中 18 项完全相符，P1 基线由 73.91 补到 73.906029。其余 28 项是本批新增成绩。按旧队列依赖可对应 21 项训练，与总数相符，但终端没有逐项列出这些训练。不得按 68 次训练或 68 个独立实验计数。
 
-[回传明细](../records/analyses/redesign_20261212_reported.csv)按用户终端输出转录，含 47 项评测及 2 项运行中任务。训练依赖、方法和条件按此前同一队列的 ID 对应。与 234 项历史明细合读时，按 run_id 和任务名去重共 262 条评测记录，不重复累加 19 项。新增记录只有 mIoU，未把它们写成 main 正式回执。§2.1 中新增方法的训练设置按旧队列和 `9c08646` 执行稿推定。
+[回传明细](../records/analyses/redesign_20261212_reported.csv)按用户终端输出转录，含 47 项评测及 2 项运行中任务。训练依赖、方法和条件按此前同一队列的 ID 对应。与 234 项历史明细合读时，按 run_id 和任务名去重共 262 条评测记录，不重复累加 19 项。新增记录只有 mIoU，未把它们写成 main 正式回执。此处记录 12 日当时的证据，13 日已用训练文件复核。
 
 | 新增评测 | 数量 | 正常 / 横移 0.20 m / 仅前视，另有标注除外 |
 |---|---:|---|
@@ -139,9 +151,9 @@ train 38 / eval 91；completed 26（**训练 7、评测 19**）、running 2、bl
 | 历史复用合计（R02 B3 3 / B33 4 / B34 2 / C33 6 / VISPROP 9；R03 GATE 6 / METRIC 8；R04 CALIB 8 / DECODER 9 / PIXEL 9） | 17 | 47 | 64 | C33 control reused 3；其余 blocked/pending |
 | **合计** | **38** | **91** | **129** | — |
 
-## 4. 历史总账（服务器上传 464 份 + records/experiments 回传）
+## 4. 历史总账（服务器上传 574 份 + records/experiments 回传）
 
-### 4.1 服务器上传（12 个含任务回执的日期目录，3 个 run_id）
+### 4.1 服务器上传（13 个含任务回执的日期目录，3 个 run_id）
 
 按各 run 最后一次 progress.json 统计，另有两次只上传进度的快照。下列数值包含尚未生成终态回执的任务。不同批次之间存在同名任务，882 个节点不能当作独立实验数。
 
@@ -149,15 +161,15 @@ train 38 / eval 91；completed 26（**训练 7、评测 19**）、running 2、bl
 |---|---:|---:|---:|---:|---:|---:|---:|
 | continuous_r01_window | 56 | 2 | 0 | 0 | 0 | 0 | 58 |
 | phase4_full_20261130_r01 | 268 | 2 | 78 | 0 | 347 | 0 | 695 |
-| redesign_simple_20261210_024032 | 26 | 0 | 23 | 2 | 75 | 3 | 129 |
+| redesign_simple_20261210_024032 | 103 | 0 | 23 | 0 | 0 | 3 | 129 |
 
-以下为去重后的任务回执。72 条完成训练均有历史权重路径，71 条为旧末轮，1 条为官方自训最佳，尚待服务器核对实存。
+以下为去重后的任务回执。95 条完成训练均有历史权重路径，94 条末轮和 1 条官方自训最佳。路径不代表服务器目前仍保留权重。
 
 | 项 | 数量 |
 |---|---|
-| 回执文件 | 464（去重后 458；6 份同一 run_id+job 重复上传） |
-| 唯一 completed 训练 | **72**：从头训练 **11**、从已有权重继续 **61** |
-| 唯一 completed 评测 | **217**（已全部带 mIoU：其中 4 条由 [原逐类补件](../records/analyses/continuous_r01_window_metrics_20261205_070649_791366_UTC.json)及 README 补齐、1 条为 P1 用户实测值） |
+| 回执文件 | 574（去重后 535。39 份为同一 run_id 和任务的其他版本） |
+| 唯一 completed 训练 | **95**，点骨干随机 **24**，沿用已有权重 **71**。随机点骨干可同时加载预训练视觉编码器 |
+| 唯一 completed 评测 | **271**，全部有 mIoU。4 条由[早期逐类补件](../records/analyses/continuous_r01_window_metrics_20261205_070649_791366_UTC.json)及 README 补齐，P1 已用本次大摘要统计 |
 | completed 诊断 | 61（CPU 22 / GPU 17 / diag_eval 22） |
 | blocked / failed / reused | 101 / 4 / 3 |
 | 训练失败 | `EXP-L-RECOVERY__screen_valid_both_train`、`screen_valid_pool_train`（两批重复上传合并为 2 个 job，根因未查实） |
@@ -181,7 +193,7 @@ train 38 / eval 91；completed 26（**训练 7、评测 19**）、running 2、bl
 
 - `finetune_stage1` 的 mAcc/OA/逐类未回传；`multi_route` 的缺相机 4/9、十轮、4px 偏移未回传。
 - [映射更正](../records/analyses/diagnostic_mapping_correction_20261101.md) 同时撤回 100 帧与全量离线重算的语义结果。原始标签 20 应忽略，旧程序将其计入 motorcycle。作者流程 82.48 仍有效。
-- 训练日志的逐轮 loss/LR：历史批次未上传，仅 12 月新代码开始写 `metrics.jsonl`。
+- 12 月 13 日已补 30 次训练的[损失采样](../records/analyses/redesign_20261213_epochs.csv)。逐步实测 LR、逐轮验证未附，不能用调度参数或末轮成绩回填。
 
 ## 5. 仅有设计 / 尚未迁移
 
@@ -213,11 +225,11 @@ FRESH_POINT_METHODS = frozenset({..., *PURE_DETAIL_METHODS})   # train.py 对 FR
 → **P1 三组都是随机初始化**。早期迁移误把 FRESH 缩成只有 `b9_fresh_lidar`，导致另外两组被写成
 "DITR 权重微调"，已在代码、配置、README、本表与提案中纠正。
 服务器证据：`b9_fresh_lidar` provenance 为 `{"kind":"random","family":"ptv3","seed":20261101}`；
-`pointwise`/`lss` 已于 12 月 12 日收到 mIoU。实际初始化与帧序仍待正式回执确认。
+`pointwise` 和 `lss` 训练来源均确认点骨干为随机初始化，三组评测帧序和场景点集一致。
 
 **该更正不需要新增实验。** 原始对逐点新增了残差头和坐标信息，逐点对中心化才是等容量的比较。
 
-`9c08646` 的 `phase4_methods.py` 将 F2 和区域融合编入 `AUTONOMOUS_FUSED` 及 `FRESH_POINT_METHODS`。`train.py` 分别记录随机点骨干和预训练视觉编码器。两组均未收到实跑权重来源，不能按完整 DITR 微调解释。
+`9c08646` 的 `phase4_methods.py` 将 F2 和区域融合编入 `AUTONOMOUS_FUSED` 及 `FRESH_POINT_METHODS`。`train.py` 分别记录随机点骨干和预训练视觉编码器。两组实跑均确认点骨干随机初始化、视觉编码器载入 DINOv2-L，不能按完整 DITR 微调解释。
 
 ## 7. 口径差额与缺失证据
 
@@ -226,7 +238,7 @@ FRESH_POINT_METHODS = frozenset({..., *PURE_DETAIL_METHODS})   # train.py 对 FR
   需服务器只读导出恢复计划后回传。
 - **5 份评测回执原缺 mIoU 已补齐**（`metric_source` 列注明来源）：4 条来自
   `records/experiments/continuous_r01_window/README.md`（62.99/63.25/62.89/63.04），
-  1 条为 P1 `b9_fresh_lidar` 用户实测（73.91/86.54/94.11）；原始回执未修改。
+  1 条为 P1 `b9_fresh_lidar` 早期用户实测，现已有服务器逐类和场景原件。
 - **PTv3 阶段成绩**：尚未取得历史日志证据，不宣称服务器上一定不存在。
 - **P1 `pointwise`/`lss` 初始化**：待回执 provenance 确认。
 
@@ -275,4 +287,4 @@ FRESH_POINT_METHODS = frozenset({..., *PURE_DETAIL_METHODS})   # train.py 对 FR
 
 ## 11. 待审核方案
 
-见[四分支研究讨论稿](FOUR_BRANCH_RESEARCH.md)。[早期分析](RESEARCH_PLAN.md)供核对历史依据。[条件对照明细](../records/analyses/paired_condition_effects_20261212.csv)取自已有 48 份回执，分别列出正常与扰动下的绝对分、方法增量和两次增量之差。144 行包含重复分组和方向均值，不增加已有实验数。新方案未审核前不实现、不启动。
+执行设计见[下一批实验方案](EXPERIMENT_PROPOSALS.md)，扩展方向见[四分支研究讨论稿](FOUR_BRANCH_RESEARCH.md)。[早期分析](RESEARCH_PLAN.md)供核对历史依据。[条件对照明细](../records/analyses/paired_condition_effects_20261212.csv)取自已有 48 份回执，分别列出正常与扰动下的绝对分、方法增量和两次增量之差。144 行包含重复分组和方向均值，不增加已有实验数。新方案未审核前不实现、不启动。
