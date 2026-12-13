@@ -1,0 +1,2731 @@
+{
+  "by_kind": {
+    "eval": {
+      "blocked": 16,
+      "completed": 73,
+      "reused": 2
+    },
+    "train": {
+      "blocked": 7,
+      "completed": 30,
+      "reused": 1
+    }
+  },
+  "device_observation": null,
+  "frozen_selection": {
+    "groups": [],
+    "method": null,
+    "pending": {
+      "EXP-B-POINT-FM": {
+        "b8_concerto_pretrained": "Pointcept PTv3 requires Torch >= 2.10 (active: 2.5.1) and matching DITR extensions",
+        "b8_concerto_random": "Pointcept PTv3 requires Torch >= 2.10 (active: 2.5.1) and matching DITR extensions",
+        "b8_sonata_small_pretrained": "Pointcept PTv3 requires Torch >= 2.10 (active: 2.5.1) and matching DITR extensions",
+        "b8_sonata_small_random": "Pointcept PTv3 requires Torch >= 2.10 (active: 2.5.1) and matching DITR extensions",
+        "b8_utonia_tiny_pretrained": "Pointcept PTv3 requires Torch >= 2.10 (active: 2.5.1) and matching DITR extensions",
+        "b8_utonia_tiny_random": "Pointcept PTv3 requires Torch >= 2.10 (active: 2.5.1) and matching DITR extensions"
+      },
+      "EXP-R02-C36-PMM": {
+        "autonomy_c_pmm": "缺少本地资源 autonomy_c0_pt_run",
+        "autonomy_c_pmm_zero": "缺少本地资源 autonomy_c0_pt_run"
+      },
+      "EXP-R02-HET-VISPROP": {
+        "stf_val": "SemanticSTF 验证名单或根目录未配置"
+      }
+    }
+  },
+  "jobs": [
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-10T06:38:41.977431+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-F0-ISOLATED"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-F0-ISOLATED__valid_both_train",
+      "kind": "train",
+      "method": "valid_both",
+      "phase": "REDESIGN-F0-ISOLATED_valid_both",
+      "shift_x": null,
+      "started_at": "2026-12-10T02:40:44.145071+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "REDESIGN-F0-ISOLATED__valid_both_train"
+      ],
+      "ended_at": "2026-12-10T07:37:45.972676+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-F0-ISOLATED"
+      ],
+      "het_model": "valid_both",
+      "id": "REDESIGN-F0-ISOLATED__valid_both_clean",
+      "kind": "eval",
+      "method": "valid_both",
+      "phase": "REDESIGN-F0-ISOLATED_valid_both",
+      "shift_x": null,
+      "started_at": "2026-12-10T06:38:42.224138+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "REDESIGN-F0-ISOLATED__valid_both_train"
+      ],
+      "ended_at": "2026-12-10T07:37:00.661332+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-F0-ISOLATED"
+      ],
+      "het_model": "valid_both",
+      "id": "REDESIGN-F0-ISOLATED__valid_both_only_front",
+      "kind": "eval",
+      "method": "valid_both",
+      "phase": "REDESIGN-F0-ISOLATED_valid_both",
+      "shift_x": null,
+      "started_at": "2026-12-10T06:41:42.719268+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "REDESIGN-F0-ISOLATED__valid_both_train"
+      ],
+      "ended_at": "2026-12-10T08:32:19.170513+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-F0-ISOLATED"
+      ],
+      "het_model": "valid_both",
+      "id": "REDESIGN-F0-ISOLATED__valid_both_none",
+      "kind": "eval",
+      "method": "valid_both",
+      "phase": "REDESIGN-F0-ISOLATED_valid_both",
+      "shift_x": null,
+      "started_at": "2026-12-10T07:37:00.901794+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-10T06:41:42.404295+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-F0-ISOLATED"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-F0-ISOLATED__valid_isolated_train",
+      "kind": "train",
+      "method": "valid_isolated",
+      "phase": "REDESIGN-F0-ISOLATED_valid_isolated",
+      "shift_x": null,
+      "started_at": "2026-12-10T02:40:44.377029+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "REDESIGN-F0-ISOLATED__valid_isolated_train"
+      ],
+      "ended_at": "2026-12-10T08:37:19.680350+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-F0-ISOLATED"
+      ],
+      "het_model": "valid_isolated",
+      "id": "REDESIGN-F0-ISOLATED__valid_isolated_clean",
+      "kind": "eval",
+      "method": "valid_isolated",
+      "phase": "REDESIGN-F0-ISOLATED_valid_isolated",
+      "shift_x": null,
+      "started_at": "2026-12-10T07:37:46.214372+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "REDESIGN-F0-ISOLATED__valid_isolated_train"
+      ],
+      "ended_at": "2026-12-10T09:30:07.925529+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-F0-ISOLATED"
+      ],
+      "het_model": "valid_isolated",
+      "id": "REDESIGN-F0-ISOLATED__valid_isolated_only_front",
+      "kind": "eval",
+      "method": "valid_isolated",
+      "phase": "REDESIGN-F0-ISOLATED_valid_isolated",
+      "shift_x": null,
+      "started_at": "2026-12-10T08:32:19.398360+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "REDESIGN-F0-ISOLATED__valid_isolated_train"
+      ],
+      "ended_at": "2026-12-10T09:36:08.518341+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-F0-ISOLATED"
+      ],
+      "het_model": "valid_isolated",
+      "id": "REDESIGN-F0-ISOLATED__valid_isolated_none",
+      "kind": "eval",
+      "method": "valid_isolated",
+      "phase": "REDESIGN-F0-ISOLATED_valid_isolated",
+      "shift_x": null,
+      "started_at": "2026-12-10T08:37:19.925465+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-10T13:37:06.581806+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_clean_train",
+      "kind": "train",
+      "method": "redesign_blur_clean",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_clean",
+      "shift_x": null,
+      "started_at": "2026-12-10T09:30:08.183605+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_clean_train"
+      ],
+      "ended_at": "2026-12-10T14:33:55.367765+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_clean",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_clean_clean",
+      "kind": "eval",
+      "method": "redesign_blur_clean",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_clean",
+      "shift_x": null,
+      "started_at": "2026-12-10T13:37:06.828594+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "redesign_blur",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_clean_train"
+      ],
+      "ended_at": "2026-12-10T14:45:41.322173+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_clean",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_clean_redesign_blur",
+      "kind": "eval",
+      "method": "redesign_blur_clean",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_clean",
+      "shift_x": null,
+      "started_at": "2026-12-10T13:46:07.666117+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_clean_train"
+      ],
+      "ended_at": "2026-12-10T15:29:29.156537+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_clean",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_clean_only_front",
+      "kind": "eval",
+      "method": "redesign_blur_clean",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_clean",
+      "shift_x": null,
+      "started_at": "2026-12-10T14:33:55.673705+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean_shift_p4",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_clean_train",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_clean",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_clean_clean_shift_p4",
+      "kind": "eval",
+      "method": "redesign_blur_clean",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_clean",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-10T13:46:07.361079+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_train",
+      "kind": "train",
+      "method": "redesign_blur_exposed",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_exposed",
+      "shift_x": null,
+      "started_at": "2026-12-10T09:36:08.807000+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_train"
+      ],
+      "ended_at": "2026-12-10T15:44:15.303331+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_exposed",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean",
+      "kind": "eval",
+      "method": "redesign_blur_exposed",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_exposed",
+      "shift_x": null,
+      "started_at": "2026-12-10T14:45:41.775321+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "redesign_blur",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_train"
+      ],
+      "ended_at": "2026-12-10T16:25:32.786236+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_exposed",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur",
+      "kind": "eval",
+      "method": "redesign_blur_exposed",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_exposed",
+      "shift_x": null,
+      "started_at": "2026-12-10T15:29:29.429923+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_train"
+      ],
+      "ended_at": "2026-12-10T16:42:18.992871+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_exposed",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_only_front",
+      "kind": "eval",
+      "method": "redesign_blur_exposed",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_exposed",
+      "shift_x": null,
+      "started_at": "2026-12-10T15:44:15.598635+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean_shift_p4",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_train",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_exposed",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean_shift_p4",
+      "kind": "eval",
+      "method": "redesign_blur_exposed",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_exposed",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-10T20:49:03.131527+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_train",
+      "kind": "train",
+      "method": "redesign_blur_consistency",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_consistency",
+      "shift_x": null,
+      "started_at": "2026-12-10T16:25:33.048824+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_train"
+      ],
+      "ended_at": "2026-12-10T21:46:06.395042+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_consistency",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+      "kind": "eval",
+      "method": "redesign_blur_consistency",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_consistency",
+      "shift_x": null,
+      "started_at": "2026-12-10T20:49:03.373029+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "redesign_blur",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_train"
+      ],
+      "ended_at": "2026-12-10T22:42:24.867900+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_consistency",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur",
+      "kind": "eval",
+      "method": "redesign_blur_consistency",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_consistency",
+      "shift_x": null,
+      "started_at": "2026-12-10T21:46:06.636446+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_train"
+      ],
+      "ended_at": "2026-12-10T23:37:30.041621+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_consistency",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_only_front",
+      "kind": "eval",
+      "method": "redesign_blur_consistency",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_consistency",
+      "shift_x": null,
+      "started_at": "2026-12-10T22:42:26.634841+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean_shift_p4",
+      "dependencies": [
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_train",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur",
+        "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "REDESIGN-M1-APPEARANCE"
+      ],
+      "het_model": "redesign_blur_consistency",
+      "id": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean_shift_p4",
+      "kind": "eval",
+      "method": "redesign_blur_consistency",
+      "phase": "REDESIGN-M1-APPEARANCE_redesign_blur_consistency",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-10T23:32:14.474078+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-D1-VOTES"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-D1-VOTES__redesign_point_votes_train",
+      "kind": "train",
+      "method": "redesign_point_votes",
+      "phase": "REDESIGN-D1-VOTES_redesign_point_votes",
+      "shift_x": null,
+      "started_at": "2026-12-10T16:42:19.252803+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "REDESIGN-D1-VOTES__redesign_point_votes_train"
+      ],
+      "ended_at": "2026-12-11T00:29:18.148250+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-D1-VOTES"
+      ],
+      "het_model": "redesign_point_votes",
+      "id": "REDESIGN-D1-VOTES__redesign_point_votes_clean",
+      "kind": "eval",
+      "method": "redesign_point_votes",
+      "phase": "REDESIGN-D1-VOTES_redesign_point_votes",
+      "shift_x": null,
+      "started_at": "2026-12-10T23:32:14.709969+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "REDESIGN-D1-VOTES__redesign_point_votes_train"
+      ],
+      "ended_at": "2026-12-11T00:37:03.849558+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-D1-VOTES"
+      ],
+      "het_model": "redesign_point_votes",
+      "id": "REDESIGN-D1-VOTES__redesign_point_votes_only_front",
+      "kind": "eval",
+      "method": "redesign_point_votes",
+      "phase": "REDESIGN-D1-VOTES_redesign_point_votes",
+      "shift_x": null,
+      "started_at": "2026-12-10T23:37:30.369331+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "REDESIGN-D1-VOTES__redesign_point_votes_train"
+      ],
+      "ended_at": "2026-12-11T01:24:51.553682+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-D1-VOTES"
+      ],
+      "het_model": "redesign_point_votes",
+      "id": "REDESIGN-D1-VOTES__redesign_point_votes_none",
+      "kind": "eval",
+      "method": "redesign_point_votes",
+      "phase": "REDESIGN-D1-VOTES_redesign_point_votes",
+      "shift_x": null,
+      "started_at": "2026-12-11T00:29:18.384373+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-11T07:18:42.331882+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-D1-VOTES"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-D1-VOTES__redesign_patch_votes_train",
+      "kind": "train",
+      "method": "redesign_patch_votes",
+      "phase": "REDESIGN-D1-VOTES_redesign_patch_votes",
+      "shift_x": null,
+      "started_at": "2026-12-11T00:37:04.101919+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "REDESIGN-D1-VOTES__redesign_patch_votes_train"
+      ],
+      "ended_at": "2026-12-11T08:16:00.863165+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-D1-VOTES"
+      ],
+      "het_model": "redesign_patch_votes",
+      "id": "REDESIGN-D1-VOTES__redesign_patch_votes_clean",
+      "kind": "eval",
+      "method": "redesign_patch_votes",
+      "phase": "REDESIGN-D1-VOTES_redesign_patch_votes",
+      "shift_x": null,
+      "started_at": "2026-12-11T07:18:42.600096+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "REDESIGN-D1-VOTES__redesign_patch_votes_train"
+      ],
+      "ended_at": "2026-12-11T09:11:34.370075+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-D1-VOTES"
+      ],
+      "het_model": "redesign_patch_votes",
+      "id": "REDESIGN-D1-VOTES__redesign_patch_votes_only_front",
+      "kind": "eval",
+      "method": "redesign_patch_votes",
+      "phase": "REDESIGN-D1-VOTES_redesign_patch_votes",
+      "shift_x": null,
+      "started_at": "2026-12-11T08:16:01.100271+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "REDESIGN-D1-VOTES__redesign_patch_votes_train"
+      ],
+      "ended_at": "2026-12-11T09:30:35.704601+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-D1-VOTES"
+      ],
+      "het_model": "redesign_patch_votes",
+      "id": "REDESIGN-D1-VOTES__redesign_patch_votes_none",
+      "kind": "eval",
+      "method": "redesign_patch_votes",
+      "phase": "REDESIGN-D1-VOTES_redesign_patch_votes",
+      "shift_x": null,
+      "started_at": "2026-12-11T08:32:47.282554+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-11T04:32:17.280940+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-P1-LOCAL-STRUCTURE"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train",
+      "kind": "train",
+      "method": "b9_fresh_lidar",
+      "phase": "REDESIGN-P1-LOCAL-STRUCTURE_b9_fresh_lidar",
+      "shift_x": null,
+      "started_at": "2026-12-11T01:24:51.838736+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "point_only",
+      "dependencies": [
+        "REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train"
+      ],
+      "ended_at": "2026-12-11T05:25:05.580748+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-P1-LOCAL-STRUCTURE"
+      ],
+      "het_model": "b9_fresh_lidar",
+      "id": "REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_point_only",
+      "kind": "eval",
+      "method": "b9_fresh_lidar",
+      "phase": "REDESIGN-P1-LOCAL-STRUCTURE_b9_fresh_lidar",
+      "shift_x": null,
+      "started_at": "2026-12-11T04:32:17.520441+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-11T08:32:47.044444+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-P1-LOCAL-STRUCTURE"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_pointwise_train",
+      "kind": "train",
+      "method": "ptv3_redesign_pointwise",
+      "phase": "REDESIGN-P1-LOCAL-STRUCTURE_ptv3_redesign_pointwise",
+      "shift_x": null,
+      "started_at": "2026-12-11T05:25:05.884661+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "point_only",
+      "dependencies": [
+        "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_pointwise_train"
+      ],
+      "ended_at": "2026-12-11T10:00:37.593358+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-P1-LOCAL-STRUCTURE"
+      ],
+      "het_model": "ptv3_redesign_pointwise",
+      "id": "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_pointwise_point_only",
+      "kind": "eval",
+      "method": "ptv3_redesign_pointwise",
+      "phase": "REDESIGN-P1-LOCAL-STRUCTURE_ptv3_redesign_pointwise",
+      "shift_x": null,
+      "started_at": "2026-12-11T09:11:34.652528+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-11T12:40:46.705504+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-P1-LOCAL-STRUCTURE"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_lss_train",
+      "kind": "train",
+      "method": "ptv3_redesign_lss",
+      "phase": "REDESIGN-P1-LOCAL-STRUCTURE_ptv3_redesign_lss",
+      "shift_x": null,
+      "started_at": "2026-12-11T09:30:35.943512+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "point_only",
+      "dependencies": [
+        "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_lss_train"
+      ],
+      "ended_at": "2026-12-11T13:32:19.836182+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-P1-LOCAL-STRUCTURE"
+      ],
+      "het_model": "ptv3_redesign_lss",
+      "id": "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_lss_point_only",
+      "kind": "eval",
+      "method": "ptv3_redesign_lss",
+      "phase": "REDESIGN-P1-LOCAL-STRUCTURE_ptv3_redesign_lss",
+      "shift_x": null,
+      "started_at": "2026-12-11T12:40:47.003937+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-11T15:58:28.020411+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-F2-RESIDUAL"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_train",
+      "kind": "train",
+      "method": "autonomy_redesign_residual_joint",
+      "phase": "REDESIGN-F2-RESIDUAL_autonomy_redesign_residual_joint",
+      "shift_x": null,
+      "started_at": "2026-12-11T10:00:37.851480+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_train"
+      ],
+      "ended_at": "2026-12-11T17:33:48.640430+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-F2-RESIDUAL"
+      ],
+      "het_model": "autonomy_redesign_residual_joint",
+      "id": "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_clean",
+      "kind": "eval",
+      "method": "autonomy_redesign_residual_joint",
+      "phase": "REDESIGN-F2-RESIDUAL_autonomy_redesign_residual_joint",
+      "shift_x": null,
+      "started_at": "2026-12-11T15:58:28.317380+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_train"
+      ],
+      "ended_at": "2026-12-11T18:29:37.161784+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-F2-RESIDUAL"
+      ],
+      "het_model": "autonomy_redesign_residual_joint",
+      "id": "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_only_front",
+      "kind": "eval",
+      "method": "autonomy_redesign_residual_joint",
+      "phase": "REDESIGN-F2-RESIDUAL_autonomy_redesign_residual_joint",
+      "shift_x": null,
+      "started_at": "2026-12-11T17:33:48.902844+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_train"
+      ],
+      "ended_at": "2026-12-11T19:23:10.463985+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-F2-RESIDUAL"
+      ],
+      "het_model": "autonomy_redesign_residual_joint",
+      "id": "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_none",
+      "kind": "eval",
+      "method": "autonomy_redesign_residual_joint",
+      "phase": "REDESIGN-F2-RESIDUAL_autonomy_redesign_residual_joint",
+      "shift_x": null,
+      "started_at": "2026-12-11T18:29:37.382396+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-11T19:34:56.432817+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-F2-RESIDUAL"
+      ],
+      "het_model": null,
+      "id": "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_train",
+      "kind": "train",
+      "method": "autonomy_redesign_residual_isolated",
+      "phase": "REDESIGN-F2-RESIDUAL_autonomy_redesign_residual_isolated",
+      "shift_x": null,
+      "started_at": "2026-12-11T13:32:20.106533+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_train"
+      ],
+      "ended_at": "2026-12-11T21:09:48.869758+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-F2-RESIDUAL"
+      ],
+      "het_model": "autonomy_redesign_residual_isolated",
+      "id": "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_clean",
+      "kind": "eval",
+      "method": "autonomy_redesign_residual_isolated",
+      "phase": "REDESIGN-F2-RESIDUAL_autonomy_redesign_residual_isolated",
+      "shift_x": null,
+      "started_at": "2026-12-11T19:34:56.677749+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_train"
+      ],
+      "ended_at": "2026-12-11T21:24:34.987645+00:00",
+      "gpu": "1",
+      "groups": [
+        "REDESIGN-F2-RESIDUAL"
+      ],
+      "het_model": "autonomy_redesign_residual_isolated",
+      "id": "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_only_front",
+      "kind": "eval",
+      "method": "autonomy_redesign_residual_isolated",
+      "phase": "REDESIGN-F2-RESIDUAL_autonomy_redesign_residual_isolated",
+      "shift_x": null,
+      "started_at": "2026-12-11T20:29:14.887520+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_train"
+      ],
+      "ended_at": "2026-12-11T22:06:37.774858+00:00",
+      "gpu": "0",
+      "groups": [
+        "REDESIGN-F2-RESIDUAL"
+      ],
+      "het_model": "autonomy_redesign_residual_isolated",
+      "id": "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_none",
+      "kind": "eval",
+      "method": "autonomy_redesign_residual_isolated",
+      "phase": "REDESIGN-F2-RESIDUAL_autonomy_redesign_residual_isolated",
+      "shift_x": null,
+      "started_at": "2026-12-11T21:09:49.111542+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-11T20:29:14.661986+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R02-B34-PTV3"
+      ],
+      "het_model": null,
+      "id": "EXP-R02-B34-PTV3__ptv3_b34_boundary_train",
+      "kind": "train",
+      "method": "ptv3_b34_boundary",
+      "phase": "EXP-R02-B34-PTV3_ptv3_b34_boundary",
+      "shift_x": null,
+      "started_at": "2026-12-11T19:23:10.743950+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "point_only",
+      "dependencies": [
+        "EXP-R02-B34-PTV3__ptv3_b34_boundary_train"
+      ],
+      "ended_at": "2026-12-11T22:12:53.400450+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R02-B34-PTV3"
+      ],
+      "het_model": "ptv3_b34_boundary",
+      "id": "EXP-R02-B34-PTV3__ptv3_b34_boundary_point_only",
+      "kind": "eval",
+      "method": "ptv3_b34_boundary",
+      "phase": "EXP-R02-B34-PTV3_ptv3_b34_boundary",
+      "shift_x": null,
+      "started_at": "2026-12-11T21:24:35.292034+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-B33-PTV3"
+      ],
+      "het_model": null,
+      "id": "EXP-R02-B33-PTV3__ptv3_b33_absolute_train",
+      "kind": "train",
+      "method": "ptv3_b33_absolute",
+      "phase": "EXP-R02-B33-PTV3_ptv3_b33_absolute",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "point_only",
+      "dependencies": [
+        "EXP-R02-B33-PTV3__ptv3_b33_absolute_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-B33-PTV3"
+      ],
+      "het_model": "ptv3_b33_absolute",
+      "id": "EXP-R02-B33-PTV3__ptv3_b33_absolute_point_only",
+      "kind": "eval",
+      "method": "ptv3_b33_absolute",
+      "phase": "EXP-R02-B33-PTV3_ptv3_b33_absolute",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-B33-PTV3"
+      ],
+      "het_model": null,
+      "id": "EXP-R02-B33-PTV3__ptv3_b33_relative_train",
+      "kind": "train",
+      "method": "ptv3_b33_relative",
+      "phase": "EXP-R02-B33-PTV3_ptv3_b33_relative",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "point_only",
+      "dependencies": [
+        "EXP-R02-B33-PTV3__ptv3_b33_relative_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-B33-PTV3"
+      ],
+      "het_model": "ptv3_b33_relative",
+      "id": "EXP-R02-B33-PTV3__ptv3_b33_relative_point_only",
+      "kind": "eval",
+      "method": "ptv3_b33_relative",
+      "phase": "EXP-R02-B33-PTV3_ptv3_b33_relative",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-C33-ANCHORUP",
+        "EXP-R02-B3-PROJECTION"
+      ],
+      "het_model": null,
+      "id": "EXP-R02-C33-ANCHORUP__control_train",
+      "kind": "train",
+      "method": "control",
+      "phase": "EXP-R02-C33-ANCHORUP_control",
+      "shift_x": null,
+      "started_at": null,
+      "status": "reused"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R02-C33-ANCHORUP__control_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-C33-ANCHORUP",
+        "EXP-R02-B3-PROJECTION"
+      ],
+      "het_model": "control",
+      "id": "EXP-R02-C33-ANCHORUP__control_clean",
+      "kind": "eval",
+      "method": "control",
+      "phase": "EXP-R02-C33-ANCHORUP_control",
+      "shift_x": null,
+      "started_at": null,
+      "status": "reused"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R02-C33-ANCHORUP__control_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-C33-ANCHORUP",
+        "EXP-R02-B3-PROJECTION"
+      ],
+      "het_model": "control",
+      "id": "EXP-R02-C33-ANCHORUP__control_only_front",
+      "kind": "eval",
+      "method": "control",
+      "phase": "EXP-R02-C33-ANCHORUP_control",
+      "shift_x": null,
+      "started_at": null,
+      "status": "reused"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-C33-ANCHORUP"
+      ],
+      "het_model": null,
+      "id": "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train",
+      "kind": "train",
+      "method": "b1_grid_2x_linear",
+      "phase": "EXP-R02-C33-ANCHORUP_b1_grid_2x_linear",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-C33-ANCHORUP"
+      ],
+      "het_model": "b1_grid_2x_linear",
+      "id": "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_clean",
+      "kind": "eval",
+      "method": "b1_grid_2x_linear",
+      "phase": "EXP-R02-C33-ANCHORUP_b1_grid_2x_linear",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-C33-ANCHORUP"
+      ],
+      "het_model": "b1_grid_2x_linear",
+      "id": "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_only_front",
+      "kind": "eval",
+      "method": "b1_grid_2x_linear",
+      "phase": "EXP-R02-C33-ANCHORUP_b1_grid_2x_linear",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-B3-PROJECTION"
+      ],
+      "het_model": null,
+      "id": "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_train",
+      "kind": "train",
+      "method": "b3_freqfusion_pair_control",
+      "phase": "EXP-R02-B3-PROJECTION_b3_freqfusion_pair_control",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-B3-PROJECTION"
+      ],
+      "het_model": "b3_freqfusion_pair_control",
+      "id": "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_clean",
+      "kind": "eval",
+      "method": "b3_freqfusion_pair_control",
+      "phase": "EXP-R02-B3-PROJECTION_b3_freqfusion_pair_control",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R02-B3-PROJECTION"
+      ],
+      "het_model": "b3_freqfusion_pair_control",
+      "id": "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_only_front",
+      "kind": "eval",
+      "method": "b3_freqfusion_pair_control",
+      "phase": "EXP-R02-B3-PROJECTION_b3_freqfusion_pair_control",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-11T23:23:27.643705+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R02-HET-VISPROP"
+      ],
+      "het_model": null,
+      "id": "EXP-R02-HET-VISPROP__autonomy_c_prop_off_train",
+      "kind": "train",
+      "method": "autonomy_c_prop_off",
+      "phase": "EXP-R02-HET-VISPROP_autonomy_c_prop_off",
+      "shift_x": null,
+      "started_at": "2026-12-11T22:06:38.030278+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R02-HET-VISPROP__autonomy_c_prop_off_train"
+      ],
+      "ended_at": "2026-12-12T00:24:16.647445+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R02-HET-VISPROP"
+      ],
+      "het_model": "autonomy_c_prop_off",
+      "id": "EXP-R02-HET-VISPROP__autonomy_c_prop_off_only_front",
+      "kind": "eval",
+      "method": "autonomy_c_prop_off",
+      "phase": "EXP-R02-HET-VISPROP_autonomy_c_prop_off",
+      "shift_x": null,
+      "started_at": "2026-12-11T23:23:27.938881+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "EXP-R02-HET-VISPROP__autonomy_c_prop_off_train"
+      ],
+      "ended_at": "2026-12-12T00:46:48.189515+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R02-HET-VISPROP"
+      ],
+      "het_model": "autonomy_c_prop_off",
+      "id": "EXP-R02-HET-VISPROP__autonomy_c_prop_off_none",
+      "kind": "eval",
+      "method": "autonomy_c_prop_off",
+      "phase": "EXP-R02-HET-VISPROP_autonomy_c_prop_off",
+      "shift_x": null,
+      "started_at": "2026-12-11T23:49:59.728516+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-11T23:49:59.425440+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R02-HET-VISPROP"
+      ],
+      "het_model": null,
+      "id": "EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_train",
+      "kind": "train",
+      "method": "autonomy_c_prop_fixed",
+      "phase": "EXP-R02-HET-VISPROP_autonomy_c_prop_fixed",
+      "shift_x": null,
+      "started_at": "2026-12-11T22:12:53.637093+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_train"
+      ],
+      "ended_at": "2026-12-12T01:38:51.416733+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R02-HET-VISPROP"
+      ],
+      "het_model": "autonomy_c_prop_fixed",
+      "id": "EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_only_front",
+      "kind": "eval",
+      "method": "autonomy_c_prop_fixed",
+      "phase": "EXP-R02-HET-VISPROP_autonomy_c_prop_fixed",
+      "shift_x": null,
+      "started_at": "2026-12-12T00:24:16.898567+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_train"
+      ],
+      "ended_at": "2026-12-12T01:42:51.997295+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R02-HET-VISPROP"
+      ],
+      "het_model": "autonomy_c_prop_fixed",
+      "id": "EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_none",
+      "kind": "eval",
+      "method": "autonomy_c_prop_fixed",
+      "phase": "EXP-R02-HET-VISPROP_autonomy_c_prop_fixed",
+      "shift_x": null,
+      "started_at": "2026-12-12T00:46:48.444002+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T03:17:42.682135+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R02-HET-VISPROP"
+      ],
+      "het_model": null,
+      "id": "EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_train",
+      "kind": "train",
+      "method": "autonomy_c_prop_reliable",
+      "phase": "EXP-R02-HET-VISPROP_autonomy_c_prop_reliable",
+      "shift_x": null,
+      "started_at": "2026-12-12T01:38:51.734942+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_train"
+      ],
+      "ended_at": "2026-12-12T04:35:03.151635+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R02-HET-VISPROP"
+      ],
+      "het_model": "autonomy_c_prop_reliable",
+      "id": "EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_only_front",
+      "kind": "eval",
+      "method": "autonomy_c_prop_reliable",
+      "phase": "EXP-R02-HET-VISPROP_autonomy_c_prop_reliable",
+      "shift_x": null,
+      "started_at": "2026-12-12T03:17:42.981680+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_train"
+      ],
+      "ended_at": "2026-12-12T04:32:17.686296+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R02-HET-VISPROP"
+      ],
+      "het_model": "autonomy_c_prop_reliable",
+      "id": "EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_none",
+      "kind": "eval",
+      "method": "autonomy_c_prop_reliable",
+      "phase": "EXP-R02-HET-VISPROP_autonomy_c_prop_reliable",
+      "shift_x": null,
+      "started_at": "2026-12-12T03:34:59.254052+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T03:34:58.968823+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R03-INDEPENDENT-GATE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_train",
+      "kind": "train",
+      "method": "p_asym_independent",
+      "phase": "EXP-R03-INDEPENDENT-GATE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T01:42:52.515118+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_train"
+      ],
+      "ended_at": "2026-12-12T05:38:51.885636+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R03-INDEPENDENT-GATE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_clean",
+      "kind": "eval",
+      "method": "p_asym_independent",
+      "phase": "EXP-R03-INDEPENDENT-GATE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T04:32:18.001703+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_train"
+      ],
+      "ended_at": "2026-12-12T05:32:36.259983+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R03-INDEPENDENT-GATE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_only_front",
+      "kind": "eval",
+      "method": "p_asym_independent",
+      "phase": "EXP-R03-INDEPENDENT-GATE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T04:35:03.386469+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R03-INDEPENDENT-GATE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_train",
+      "kind": "train",
+      "method": "p_asym",
+      "phase": "EXP-R03-INDEPENDENT-GATE_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R03-INDEPENDENT-GATE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_clean",
+      "kind": "eval",
+      "method": "p_asym",
+      "phase": "EXP-R03-INDEPENDENT-GATE_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R03-INDEPENDENT-GATE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_only_front",
+      "kind": "eval",
+      "method": "p_asym",
+      "phase": "EXP-R03-INDEPENDENT-GATE_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T07:06:56.938475+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R03-METRIC-OFFSET/seed_20261101",
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_train",
+      "kind": "train",
+      "method": "p_offset_metric",
+      "phase": "EXP-R03-METRIC-OFFSET_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T05:32:36.521843+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_train"
+      ],
+      "ended_at": "2026-12-12T08:14:01.018590+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R03-METRIC-OFFSET/seed_20261101",
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_clean",
+      "kind": "eval",
+      "method": "p_offset_metric",
+      "phase": "EXP-R03-METRIC-OFFSET_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T07:06:57.234111+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "tx_020",
+      "dependencies": [
+        "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_train"
+      ],
+      "ended_at": "2026-12-12T08:20:16.666099+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R03-METRIC-OFFSET/seed_20261101",
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_tx_020",
+      "kind": "eval",
+      "method": "p_offset_metric",
+      "phase": "EXP-R03-METRIC-OFFSET_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T07:15:13.059207+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_train"
+      ],
+      "ended_at": "2026-12-12T09:10:04.754471+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R03-METRIC-OFFSET/seed_20261101",
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_only_front",
+      "kind": "eval",
+      "method": "p_offset_metric",
+      "phase": "EXP-R03-METRIC-OFFSET_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T08:14:01.330167+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R03-METRIC-OFFSET/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train",
+      "kind": "train",
+      "method": "p_offset",
+      "phase": "EXP-R03-METRIC-OFFSET_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R03-METRIC-OFFSET/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_clean",
+      "kind": "eval",
+      "method": "p_offset",
+      "phase": "EXP-R03-METRIC-OFFSET_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "tx_020",
+      "dependencies": [
+        "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R03-METRIC-OFFSET/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_tx_020",
+      "kind": "eval",
+      "method": "p_offset",
+      "phase": "EXP-R03-METRIC-OFFSET_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R03-METRIC-OFFSET/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_only_front",
+      "kind": "eval",
+      "method": "p_offset",
+      "phase": "EXP-R03-METRIC-OFFSET_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T07:15:12.742363+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_train",
+      "kind": "train",
+      "method": "p_offset_cov_constant",
+      "phase": "EXP-R04-CALIBRATION-COVARIANCE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T05:38:52.208963+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_train"
+      ],
+      "ended_at": "2026-12-12T09:23:21.082229+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_clean",
+      "kind": "eval",
+      "method": "p_offset_cov_constant",
+      "phase": "EXP-R04-CALIBRATION-COVARIANCE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T08:20:16.987181+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "tx_020",
+      "dependencies": [
+        "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_train"
+      ],
+      "ended_at": "2026-12-12T10:21:39.653371+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_tx_020",
+      "kind": "eval",
+      "method": "p_offset_cov_constant",
+      "phase": "EXP-R04-CALIBRATION-COVARIANCE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T09:10:05.020195+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_train"
+      ],
+      "ended_at": "2026-12-12T10:19:24.163167+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_only_front",
+      "kind": "eval",
+      "method": "p_offset_cov_constant",
+      "phase": "EXP-R04-CALIBRATION-COVARIANCE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T09:23:21.322007+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T11:54:14.950758+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_train",
+      "kind": "train",
+      "method": "p_offset_cov_geometry",
+      "phase": "EXP-R04-CALIBRATION-COVARIANCE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T10:19:24.518184+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_train"
+      ],
+      "ended_at": "2026-12-12T12:57:48.849355+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_clean",
+      "kind": "eval",
+      "method": "p_offset_cov_geometry",
+      "phase": "EXP-R04-CALIBRATION-COVARIANCE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T11:54:15.179759+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "tx_020",
+      "dependencies": [
+        "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_train"
+      ],
+      "ended_at": "2026-12-12T14:03:53.139946+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_tx_020",
+      "kind": "eval",
+      "method": "p_offset_cov_geometry",
+      "phase": "EXP-R04-CALIBRATION-COVARIANCE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T12:55:33.708967+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_train"
+      ],
+      "ended_at": "2026-12-12T13:51:22.132718+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-CALIBRATION-COVARIANCE/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_only_front",
+      "kind": "eval",
+      "method": "p_offset_cov_geometry",
+      "phase": "EXP-R04-CALIBRATION-COVARIANCE_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T12:57:49.183854+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T11:50:29.441113+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-PIXEL-DETAIL/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_train",
+      "kind": "train",
+      "method": "p_detail_uniform",
+      "phase": "EXP-R04-PIXEL-DETAIL_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T10:21:39.879246+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_train"
+      ],
+      "ended_at": "2026-12-12T12:55:33.477366+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-PIXEL-DETAIL/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_clean",
+      "kind": "eval",
+      "method": "p_detail_uniform",
+      "phase": "EXP-R04-PIXEL-DETAIL_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T11:50:29.710204+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_train"
+      ],
+      "ended_at": "2026-12-12T14:44:10.548079+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-PIXEL-DETAIL/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_only_front",
+      "kind": "eval",
+      "method": "p_detail_uniform",
+      "phase": "EXP-R04-PIXEL-DETAIL_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T13:51:22.450656+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R04-PIXEL-DETAIL/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_train",
+      "kind": "train",
+      "method": "p_center",
+      "phase": "EXP-R04-PIXEL-DETAIL_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R04-PIXEL-DETAIL/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_clean",
+      "kind": "eval",
+      "method": "p_center",
+      "phase": "EXP-R04-PIXEL-DETAIL_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_train"
+      ],
+      "ended_at": null,
+      "gpu": null,
+      "groups": [
+        "EXP-R04-PIXEL-DETAIL/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_only_front",
+      "kind": "eval",
+      "method": "p_center",
+      "phase": "EXP-R04-PIXEL-DETAIL_seed_20261101",
+      "shift_x": null,
+      "started_at": null,
+      "status": "blocked"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T15:33:58.438661+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-PIXEL-DETAIL/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_train",
+      "kind": "train",
+      "method": "p_detail_geometry",
+      "phase": "EXP-R04-PIXEL-DETAIL_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T14:03:53.423993+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_train"
+      ],
+      "ended_at": "2026-12-12T16:38:32.517360+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-PIXEL-DETAIL/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_clean",
+      "kind": "eval",
+      "method": "p_detail_geometry",
+      "phase": "EXP-R04-PIXEL-DETAIL_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T15:33:58.692519+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_train"
+      ],
+      "ended_at": "2026-12-12T17:01:03.986527+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-PIXEL-DETAIL/seed_20261101"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_only_front",
+      "kind": "eval",
+      "method": "p_detail_geometry",
+      "phase": "EXP-R04-PIXEL-DETAIL_seed_20261101",
+      "shift_x": null,
+      "started_at": "2026-12-12T16:06:45.754019+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T16:06:45.496010+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-DECODER-ROUTE"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-DECODER-ROUTE__b25_route_dense_train",
+      "kind": "train",
+      "method": "b25_route_dense",
+      "phase": "EXP-R04-DECODER-ROUTE_b25_route_dense",
+      "shift_x": null,
+      "started_at": "2026-12-12T14:44:10.867293+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R04-DECODER-ROUTE__b25_route_dense_train"
+      ],
+      "ended_at": "2026-12-12T17:38:06.366882+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-DECODER-ROUTE"
+      ],
+      "het_model": "b25_route_dense",
+      "id": "EXP-R04-DECODER-ROUTE__b25_route_dense_clean",
+      "kind": "eval",
+      "method": "b25_route_dense",
+      "phase": "EXP-R04-DECODER-ROUTE_b25_route_dense",
+      "shift_x": null,
+      "started_at": "2026-12-12T16:38:32.823081+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R04-DECODER-ROUTE__b25_route_dense_train"
+      ],
+      "ended_at": "2026-12-12T17:57:52.792864+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-DECODER-ROUTE"
+      ],
+      "het_model": "b25_route_dense",
+      "id": "EXP-R04-DECODER-ROUTE__b25_route_dense_only_front",
+      "kind": "eval",
+      "method": "b25_route_dense",
+      "phase": "EXP-R04-DECODER-ROUTE_b25_route_dense",
+      "shift_x": null,
+      "started_at": "2026-12-12T17:01:04.296574+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T19:00:26.272236+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-DECODER-ROUTE"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-DECODER-ROUTE__b25_route_fixed_train",
+      "kind": "train",
+      "method": "b25_route_fixed",
+      "phase": "EXP-R04-DECODER-ROUTE_b25_route_fixed",
+      "shift_x": null,
+      "started_at": "2026-12-12T17:38:06.611169+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R04-DECODER-ROUTE__b25_route_fixed_train"
+      ],
+      "ended_at": "2026-12-12T19:59:45.060980+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-DECODER-ROUTE"
+      ],
+      "het_model": "b25_route_fixed",
+      "id": "EXP-R04-DECODER-ROUTE__b25_route_fixed_clean",
+      "kind": "eval",
+      "method": "b25_route_fixed",
+      "phase": "EXP-R04-DECODER-ROUTE_b25_route_fixed",
+      "shift_x": null,
+      "started_at": "2026-12-12T19:00:26.516316+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R04-DECODER-ROUTE__b25_route_fixed_train"
+      ],
+      "ended_at": "2026-12-12T20:18:16.366312+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-DECODER-ROUTE"
+      ],
+      "het_model": "b25_route_fixed",
+      "id": "EXP-R04-DECODER-ROUTE__b25_route_fixed_only_front",
+      "kind": "eval",
+      "method": "b25_route_fixed",
+      "phase": "EXP-R04-DECODER-ROUTE_b25_route_fixed",
+      "shift_x": null,
+      "started_at": "2026-12-12T19:21:12.974017+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T19:21:12.736638+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-DECODER-ROUTE"
+      ],
+      "het_model": null,
+      "id": "EXP-R04-DECODER-ROUTE__b25_route_support_train",
+      "kind": "train",
+      "method": "b25_route_support",
+      "phase": "EXP-R04-DECODER-ROUTE_b25_route_support",
+      "shift_x": null,
+      "started_at": "2026-12-12T17:57:53.046392+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "EXP-R04-DECODER-ROUTE__b25_route_support_train"
+      ],
+      "ended_at": "2026-12-12T20:59:18.835839+00:00",
+      "gpu": "0",
+      "groups": [
+        "EXP-R04-DECODER-ROUTE"
+      ],
+      "het_model": "b25_route_support",
+      "id": "EXP-R04-DECODER-ROUTE__b25_route_support_clean",
+      "kind": "eval",
+      "method": "b25_route_support",
+      "phase": "EXP-R04-DECODER-ROUTE_b25_route_support",
+      "shift_x": null,
+      "started_at": "2026-12-12T19:59:45.333766+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "EXP-R04-DECODER-ROUTE__b25_route_support_train"
+      ],
+      "ended_at": "2026-12-12T21:15:34.944150+00:00",
+      "gpu": "1",
+      "groups": [
+        "EXP-R04-DECODER-ROUTE"
+      ],
+      "het_model": "b25_route_support",
+      "id": "EXP-R04-DECODER-ROUTE__b25_route_support_only_front",
+      "kind": "eval",
+      "method": "b25_route_support",
+      "phase": "EXP-R04-DECODER-ROUTE_b25_route_support",
+      "shift_x": null,
+      "started_at": "2026-12-12T20:18:16.631299+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T22:19:38.615870+00:00",
+      "gpu": "0",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": null,
+      "id": "CORE-REGION-FUSION__autonomy_region_semantic_train",
+      "kind": "train",
+      "method": "autonomy_region_semantic",
+      "phase": "CORE-REGION-FUSION_autonomy_region_semantic",
+      "shift_x": null,
+      "started_at": "2026-12-12T20:59:19.082145+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_semantic_train"
+      ],
+      "ended_at": "2026-12-12T23:55:14.732920+00:00",
+      "gpu": "0",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_semantic",
+      "id": "CORE-REGION-FUSION__autonomy_region_semantic_clean",
+      "kind": "eval",
+      "method": "autonomy_region_semantic",
+      "phase": "CORE-REGION-FUSION_autonomy_region_semantic",
+      "shift_x": null,
+      "started_at": "2026-12-12T22:19:38.948622+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_semantic_train"
+      ],
+      "ended_at": "2026-12-12T23:34:58.367211+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_semantic",
+      "id": "CORE-REGION-FUSION__autonomy_region_semantic_only_front",
+      "kind": "eval",
+      "method": "autonomy_region_semantic",
+      "phase": "CORE-REGION-FUSION_autonomy_region_semantic",
+      "shift_x": null,
+      "started_at": "2026-12-12T22:36:55.220248+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_semantic_train"
+      ],
+      "ended_at": "2026-12-13T00:29:31.819080+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_semantic",
+      "id": "CORE-REGION-FUSION__autonomy_region_semantic_none",
+      "kind": "eval",
+      "method": "autonomy_region_semantic",
+      "phase": "CORE-REGION-FUSION_autonomy_region_semantic",
+      "shift_x": null,
+      "started_at": "2026-12-12T23:34:58.610665+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-12T22:36:54.952035+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": null,
+      "id": "CORE-REGION-FUSION__autonomy_region_point_train",
+      "kind": "train",
+      "method": "autonomy_region_point",
+      "phase": "CORE-REGION-FUSION_autonomy_region_point",
+      "shift_x": null,
+      "started_at": "2026-12-12T21:15:35.233880+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_point_train"
+      ],
+      "ended_at": "2026-12-13T01:31:05.790497+00:00",
+      "gpu": "0",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_point",
+      "id": "CORE-REGION-FUSION__autonomy_region_point_clean",
+      "kind": "eval",
+      "method": "autonomy_region_point",
+      "phase": "CORE-REGION-FUSION_autonomy_region_point",
+      "shift_x": null,
+      "started_at": "2026-12-12T23:55:14.973549+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_point_train"
+      ],
+      "ended_at": "2026-12-13T01:27:05.280732+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_point",
+      "id": "CORE-REGION-FUSION__autonomy_region_point_only_front",
+      "kind": "eval",
+      "method": "autonomy_region_point",
+      "phase": "CORE-REGION-FUSION_autonomy_region_point",
+      "shift_x": null,
+      "started_at": "2026-12-13T00:29:32.109154+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_point_train"
+      ],
+      "ended_at": "2026-12-13T02:22:23.852573+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_point",
+      "id": "CORE-REGION-FUSION__autonomy_region_point_none",
+      "kind": "eval",
+      "method": "autonomy_region_point",
+      "phase": "CORE-REGION-FUSION_autonomy_region_point",
+      "shift_x": null,
+      "started_at": "2026-12-13T01:27:05.540811+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-13T02:53:40.765283+00:00",
+      "gpu": "0",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": null,
+      "id": "CORE-REGION-FUSION__autonomy_region_mean_train",
+      "kind": "train",
+      "method": "autonomy_region_mean",
+      "phase": "CORE-REGION-FUSION_autonomy_region_mean",
+      "shift_x": null,
+      "started_at": "2026-12-13T01:31:06.099035+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_mean_train"
+      ],
+      "ended_at": "2026-12-13T04:32:31.463882+00:00",
+      "gpu": "0",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_mean",
+      "id": "CORE-REGION-FUSION__autonomy_region_mean_clean",
+      "kind": "eval",
+      "method": "autonomy_region_mean",
+      "phase": "CORE-REGION-FUSION_autonomy_region_mean",
+      "shift_x": null,
+      "started_at": "2026-12-13T02:53:41.122064+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_mean_train"
+      ],
+      "ended_at": "2026-12-13T04:44:47.436318+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_mean",
+      "id": "CORE-REGION-FUSION__autonomy_region_mean_only_front",
+      "kind": "eval",
+      "method": "autonomy_region_mean",
+      "phase": "CORE-REGION-FUSION_autonomy_region_mean",
+      "shift_x": null,
+      "started_at": "2026-12-13T03:44:59.084347+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_mean_train"
+      ],
+      "ended_at": "2026-12-13T05:28:20.079945+00:00",
+      "gpu": "0",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_mean",
+      "id": "CORE-REGION-FUSION__autonomy_region_mean_none",
+      "kind": "eval",
+      "method": "autonomy_region_mean",
+      "phase": "CORE-REGION-FUSION_autonomy_region_mean",
+      "shift_x": null,
+      "started_at": "2026-12-13T04:32:31.752051+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-13T03:44:58.815187+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": null,
+      "id": "CORE-REGION-FUSION__autonomy_region_affinity_train",
+      "kind": "train",
+      "method": "autonomy_region_affinity",
+      "phase": "CORE-REGION-FUSION_autonomy_region_affinity",
+      "shift_x": null,
+      "started_at": "2026-12-13T02:22:24.087405+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_affinity_train"
+      ],
+      "ended_at": "2026-12-13T06:22:38.129668+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_affinity",
+      "id": "CORE-REGION-FUSION__autonomy_region_affinity_clean",
+      "kind": "eval",
+      "method": "autonomy_region_affinity",
+      "phase": "CORE-REGION-FUSION_autonomy_region_affinity",
+      "shift_x": null,
+      "started_at": "2026-12-13T04:44:47.686245+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_affinity_train"
+      ],
+      "ended_at": "2026-12-13T06:28:38.716523+00:00",
+      "gpu": "0",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_affinity",
+      "id": "CORE-REGION-FUSION__autonomy_region_affinity_only_front",
+      "kind": "eval",
+      "method": "autonomy_region_affinity",
+      "phase": "CORE-REGION-FUSION_autonomy_region_affinity",
+      "shift_x": null,
+      "started_at": "2026-12-13T05:28:20.359123+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_affinity_train"
+      ],
+      "ended_at": "2026-12-13T07:20:26.750566+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_affinity",
+      "id": "CORE-REGION-FUSION__autonomy_region_affinity_none",
+      "kind": "eval",
+      "method": "autonomy_region_affinity",
+      "phase": "CORE-REGION-FUSION_autonomy_region_affinity",
+      "shift_x": null,
+      "started_at": "2026-12-13T06:22:38.376755+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": null,
+      "dependencies": [],
+      "ended_at": "2026-12-13T07:51:43.304839+00:00",
+      "gpu": "0",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": null,
+      "id": "CORE-REGION-FUSION__autonomy_region_affinity_aux_train",
+      "kind": "train",
+      "method": "autonomy_region_affinity_aux",
+      "phase": "CORE-REGION-FUSION_autonomy_region_affinity_aux",
+      "shift_x": null,
+      "started_at": "2026-12-13T06:28:39.001519+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "clean",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_affinity_aux_train"
+      ],
+      "ended_at": "2026-12-13T09:31:04.474745+00:00",
+      "gpu": "0",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_affinity_aux",
+      "id": "CORE-REGION-FUSION__autonomy_region_affinity_aux_clean",
+      "kind": "eval",
+      "method": "autonomy_region_affinity_aux",
+      "phase": "CORE-REGION-FUSION_autonomy_region_affinity_aux",
+      "shift_x": null,
+      "started_at": "2026-12-13T07:51:43.602759+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "only_front",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_affinity_aux_train"
+      ],
+      "ended_at": "2026-12-13T08:51:02.181411+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_affinity_aux",
+      "id": "CORE-REGION-FUSION__autonomy_region_affinity_aux_only_front",
+      "kind": "eval",
+      "method": "autonomy_region_affinity_aux",
+      "phase": "CORE-REGION-FUSION_autonomy_region_affinity_aux",
+      "shift_x": null,
+      "started_at": "2026-12-13T07:51:43.879143+00:00",
+      "status": "completed"
+    },
+    {
+      "camera_count": null,
+      "condition": "none",
+      "dependencies": [
+        "CORE-REGION-FUSION__autonomy_region_affinity_aux_train"
+      ],
+      "ended_at": "2026-12-13T09:45:20.305086+00:00",
+      "gpu": "1",
+      "groups": [
+        "CORE-REGION-FUSION"
+      ],
+      "het_model": "autonomy_region_affinity_aux",
+      "id": "CORE-REGION-FUSION__autonomy_region_affinity_aux_none",
+      "kind": "eval",
+      "method": "autonomy_region_affinity_aux",
+      "phase": "CORE-REGION-FUSION_autonomy_region_affinity_aux",
+      "shift_x": null,
+      "started_at": "2026-12-13T08:51:02.437578+00:00",
+      "status": "completed"
+    }
+  ],
+  "new_or_changed_terminal_receipts": 110,
+  "note": "Lightweight server observation, not a formal full-run export. Review before publishing.",
+  "observed_at": "2026-12-13T14:06:02.220858+00:00",
+  "queue_unchanged_during_read": true,
+  "queue_updated_at": "2026-12-13T09:45:20.346860+00:00",
+  "recorded_reuse": [
+    "EXP-R02-C33-ANCHORUP__control_train",
+    "EXP-R02-C33-ANCHORUP__control_clean",
+    "EXP-R02-C33-ANCHORUP__control_only_front"
+  ],
+  "research_counts": {
+    "blocked": 23,
+    "blocked_with_reason": 23,
+    "eval_with_16_classes": 73,
+    "eval_with_miou": 73,
+    "eval_with_scene_confusions": 45,
+    "logged_steps": 31915,
+    "skipped_lines": 0,
+    "train_with_protocol": 30,
+    "train_with_samples": 30
+  },
+  "run_id": "redesign_simple_20261210_024032",
+  "running_training_batch_sizes": {},
+  "running_training_windows": {},
+  "schema": "server_receipt_v2",
+  "source_snapshot": {
+    "created_at": "2026-12-10T02:40:43.077965+00:00",
+    "source_git": {
+      "dirty": false,
+      "sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636"
+    }
+  },
+  "source_snapshot_missing_reason": null,
+  "status_counts": {
+    "blocked": 23,
+    "completed": 103,
+    "reused": 3
+  },
+  "terminal_evidence": {
+    "CORE-REGION-FUSION__autonomy_region_affinity_aux_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_affinity_aux_clean.json",
+    "CORE-REGION-FUSION__autonomy_region_affinity_aux_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_affinity_aux_none.json",
+    "CORE-REGION-FUSION__autonomy_region_affinity_aux_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_affinity_aux_only_front.json",
+    "CORE-REGION-FUSION__autonomy_region_affinity_aux_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_affinity_aux_train.json",
+    "CORE-REGION-FUSION__autonomy_region_affinity_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_affinity_clean.json",
+    "CORE-REGION-FUSION__autonomy_region_affinity_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_affinity_none.json",
+    "CORE-REGION-FUSION__autonomy_region_affinity_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_affinity_only_front.json",
+    "CORE-REGION-FUSION__autonomy_region_affinity_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_affinity_train.json",
+    "CORE-REGION-FUSION__autonomy_region_mean_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_mean_clean.json",
+    "CORE-REGION-FUSION__autonomy_region_mean_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_mean_none.json",
+    "CORE-REGION-FUSION__autonomy_region_mean_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_mean_only_front.json",
+    "CORE-REGION-FUSION__autonomy_region_mean_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_mean_train.json",
+    "CORE-REGION-FUSION__autonomy_region_point_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_point_clean.json",
+    "CORE-REGION-FUSION__autonomy_region_point_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_point_none.json",
+    "CORE-REGION-FUSION__autonomy_region_point_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_point_only_front.json",
+    "CORE-REGION-FUSION__autonomy_region_point_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_point_train.json",
+    "CORE-REGION-FUSION__autonomy_region_semantic_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_semantic_clean.json",
+    "CORE-REGION-FUSION__autonomy_region_semantic_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_semantic_none.json",
+    "CORE-REGION-FUSION__autonomy_region_semantic_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_semantic_only_front.json",
+    "CORE-REGION-FUSION__autonomy_region_semantic_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/CORE-REGION-FUSION__autonomy_region_semantic_train.json",
+    "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_clean": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_clean.json",
+    "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_only_front": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_only_front.json",
+    "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_train.json",
+    "EXP-R02-B33-PTV3__ptv3_b33_absolute_point_only": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R02-B33-PTV3__ptv3_b33_absolute_point_only.json",
+    "EXP-R02-B33-PTV3__ptv3_b33_absolute_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-B33-PTV3__ptv3_b33_absolute_train.json",
+    "EXP-R02-B33-PTV3__ptv3_b33_relative_point_only": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R02-B33-PTV3__ptv3_b33_relative_point_only.json",
+    "EXP-R02-B33-PTV3__ptv3_b33_relative_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-B33-PTV3__ptv3_b33_relative_train.json",
+    "EXP-R02-B34-PTV3__ptv3_b34_boundary_point_only": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-B34-PTV3__ptv3_b34_boundary_point_only.json",
+    "EXP-R02-B34-PTV3__ptv3_b34_boundary_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-B34-PTV3__ptv3_b34_boundary_train.json",
+    "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_clean": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_clean.json",
+    "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_only_front": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_only_front.json",
+    "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train.json",
+    "EXP-R02-C33-ANCHORUP__control_clean": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R02-C33-ANCHORUP__control_clean.json",
+    "EXP-R02-C33-ANCHORUP__control_only_front": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R02-C33-ANCHORUP__control_only_front.json",
+    "EXP-R02-C33-ANCHORUP__control_train": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R02-C33-ANCHORUP__control_train.json",
+    "EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_none.json",
+    "EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_only_front.json",
+    "EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_train.json",
+    "EXP-R02-HET-VISPROP__autonomy_c_prop_off_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-HET-VISPROP__autonomy_c_prop_off_none.json",
+    "EXP-R02-HET-VISPROP__autonomy_c_prop_off_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-HET-VISPROP__autonomy_c_prop_off_only_front.json",
+    "EXP-R02-HET-VISPROP__autonomy_c_prop_off_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-HET-VISPROP__autonomy_c_prop_off_train.json",
+    "EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_none.json",
+    "EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_only_front.json",
+    "EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_train.json",
+    "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_clean": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_clean.json",
+    "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_clean.json",
+    "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_only_front.json",
+    "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_train.json",
+    "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_only_front": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_only_front.json",
+    "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_train.json",
+    "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_clean": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_clean.json",
+    "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_clean.json",
+    "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_only_front.json",
+    "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_train.json",
+    "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_tx_020": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_tx_020.json",
+    "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_only_front": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_only_front.json",
+    "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train.json",
+    "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_tx_020": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_tx_020.json",
+    "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_clean.json",
+    "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_only_front.json",
+    "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_train.json",
+    "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_tx_020": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_tx_020.json",
+    "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_clean.json",
+    "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_only_front.json",
+    "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_train.json",
+    "EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_tx_020": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_tx_020.json",
+    "EXP-R04-DECODER-ROUTE__b25_route_dense_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-DECODER-ROUTE__b25_route_dense_clean.json",
+    "EXP-R04-DECODER-ROUTE__b25_route_dense_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-DECODER-ROUTE__b25_route_dense_only_front.json",
+    "EXP-R04-DECODER-ROUTE__b25_route_dense_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-DECODER-ROUTE__b25_route_dense_train.json",
+    "EXP-R04-DECODER-ROUTE__b25_route_fixed_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-DECODER-ROUTE__b25_route_fixed_clean.json",
+    "EXP-R04-DECODER-ROUTE__b25_route_fixed_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-DECODER-ROUTE__b25_route_fixed_only_front.json",
+    "EXP-R04-DECODER-ROUTE__b25_route_fixed_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-DECODER-ROUTE__b25_route_fixed_train.json",
+    "EXP-R04-DECODER-ROUTE__b25_route_support_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-DECODER-ROUTE__b25_route_support_clean.json",
+    "EXP-R04-DECODER-ROUTE__b25_route_support_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-DECODER-ROUTE__b25_route_support_only_front.json",
+    "EXP-R04-DECODER-ROUTE__b25_route_support_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-DECODER-ROUTE__b25_route_support_train.json",
+    "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_clean": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_clean.json",
+    "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_only_front": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_only_front.json",
+    "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_train.json",
+    "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_clean.json",
+    "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_only_front.json",
+    "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_train.json",
+    "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_clean.json",
+    "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_only_front.json",
+    "EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_train.json",
+    "REDESIGN-D1-VOTES__redesign_patch_votes_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-D1-VOTES__redesign_patch_votes_clean.json",
+    "REDESIGN-D1-VOTES__redesign_patch_votes_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-D1-VOTES__redesign_patch_votes_none.json",
+    "REDESIGN-D1-VOTES__redesign_patch_votes_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-D1-VOTES__redesign_patch_votes_only_front.json",
+    "REDESIGN-D1-VOTES__redesign_patch_votes_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-D1-VOTES__redesign_patch_votes_train.json",
+    "REDESIGN-D1-VOTES__redesign_point_votes_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-D1-VOTES__redesign_point_votes_clean.json",
+    "REDESIGN-D1-VOTES__redesign_point_votes_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-D1-VOTES__redesign_point_votes_none.json",
+    "REDESIGN-D1-VOTES__redesign_point_votes_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-D1-VOTES__redesign_point_votes_only_front.json",
+    "REDESIGN-D1-VOTES__redesign_point_votes_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-D1-VOTES__redesign_point_votes_train.json",
+    "REDESIGN-F0-ISOLATED__valid_both_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F0-ISOLATED__valid_both_clean.json",
+    "REDESIGN-F0-ISOLATED__valid_both_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F0-ISOLATED__valid_both_none.json",
+    "REDESIGN-F0-ISOLATED__valid_both_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F0-ISOLATED__valid_both_only_front.json",
+    "REDESIGN-F0-ISOLATED__valid_both_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F0-ISOLATED__valid_both_train.json",
+    "REDESIGN-F0-ISOLATED__valid_isolated_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F0-ISOLATED__valid_isolated_clean.json",
+    "REDESIGN-F0-ISOLATED__valid_isolated_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F0-ISOLATED__valid_isolated_none.json",
+    "REDESIGN-F0-ISOLATED__valid_isolated_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F0-ISOLATED__valid_isolated_only_front.json",
+    "REDESIGN-F0-ISOLATED__valid_isolated_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F0-ISOLATED__valid_isolated_train.json",
+    "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_clean.json",
+    "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_none.json",
+    "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_only_front.json",
+    "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_train.json",
+    "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_clean.json",
+    "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_none": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_none.json",
+    "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_only_front.json",
+    "REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_train.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_clean_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_clean_clean.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_clean_clean_shift_p4": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_clean_clean_shift_p4.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_clean_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_clean_only_front.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_clean_redesign_blur": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_clean_redesign_blur.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_clean_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_clean_train.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean_shift_p4": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean_shift_p4.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_consistency_only_front.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_consistency_train.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean_shift_p4": "redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean_shift_p4.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_only_front": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_exposed_only_front.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur.json",
+    "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-M1-APPEARANCE__redesign_blur_exposed_train.json",
+    "REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_point_only": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_point_only.json",
+    "REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train.json",
+    "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_lss_point_only": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_lss_point_only.json",
+    "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_lss_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_lss_train.json",
+    "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_pointwise_point_only": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_pointwise_point_only.json",
+    "REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_pointwise_train": "redesign_simple_20261210_024032/20261213_140602_220858_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_pointwise_train.json"
+  },
+  "total_jobs": 129
+}
