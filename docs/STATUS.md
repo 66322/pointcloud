@@ -1,6 +1,6 @@
 # 当前决定与项目进度
 
-## 2026 年 12 月 13 日 · 接手先读
+## 2026 年 12 月 14 日 · 接手先读
 
 **当前交付为[实跑复盘](RESEARCH_PLAN.md#evidence-1213)和[下一批实验设计](EXPERIMENT_PROPOSALS.md)。** 用户计划审核后由 DeepSeek 写具体代码。没有授权实施新实验、改动训练代码或排队。四个分支的其他备选见[研究讨论稿](FOUR_BRANCH_RESEARCH.md)。
 

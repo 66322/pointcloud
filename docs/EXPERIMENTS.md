@@ -183,7 +183,7 @@ train 38 / eval 91；completed 26（**训练 7、评测 19**）、running 2、bl
 | `finetune_stage1_20261101_r02` | 同预算微调 4 组（compat 权重初始化、2 ep、batch 6、lr 0.0002、block 0.1、seed 20261101） | control 82.20 / gate 82.21 / mean 82.47 / camera_dropout 82.04（仅回传 mIoU；mAcc/OA 缺失） |
 | `multi_route_20261101_r01` | 计划 50 节点；复用 finetune_stage1 的四组（**不重复计数**），新增 9 组两轮 + 6 组十轮 + 27 次验证 | 新增 clean：center_select 82.46、center_weighted 82.42、bilinear 82.36、local_attention 82.21、valid_mask 82.06、local_average 81.86、whole_camera_dropout 82.41。2 组训练失败。缺相机 4/9 回传，原对照三路/一路/零路 60.79/49.20/36.80，逐路丢弃三路 73.13；十轮与 4px 偏移未回传 |
 | `view_assignment_fullval_20261101_r02` | 不训练，原权重+6019 帧+原 TTA 的视图赋值对照 | mean 82.64 / mAcc 90.06；first 82.55 / 89.94（基线 82.48） |
-| `coverage_overlap_range_pilot100_20261101` | 100 帧固定参考分区诊断 | **已撤回**。仅保留与标签无关的几何点数，视锥覆盖不等于物理可见。
+| `coverage_overlap_range_pilot100_20261101` | 100 帧固定参考分区诊断 | **已撤回**。仅保留与标签无关的几何点数，视锥覆盖不等于物理可见。 |
 | `het_d1_semanticstf_val_20261201` | SemanticSTF 250 帧单前视几何覆盖（CPU） | 7.91% / 8.80% / 9.62%（全点 / 原生有效 / 九共同类） |
 | `het_p2_sk_native_frame08_20261201` | KITTI 08 首帧读取与投影核对（CPU） | 左前视覆盖 16.18% / 15.04% |
 
