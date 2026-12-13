@@ -1,17 +1,18 @@
 # 实验轻量证据与回执
 
-完整服务器输出留在runs/；这里按run_id保存可随Git同步的小型依据。两台电脑接手先读[交接记录](../../docs/HANDOFF.md)和[实验总表](../../docs/EXPERIMENT_MASTER.md)。
+完整服务器输出留在runs/；这里按run_id保存可随Git同步的小型依据。两台电脑接手先读[交接记录](../../docs/STATUS.md)和[实验总表](../../docs/EXPERIMENTS.md)。
 
 ## 服务器直接上传入口
 
-新服务器轻量回执先放 [server_uploads](../server_uploads/README.md)，按 run_id 与观察时间追加。本目录保留正式实验记录与分析摘要，引用已上传证据，不重复复制原件。接手时同时检查收件箱新内容。
+本分支的同步范围及采集方式见[当前状态](../../docs/STATUS.md#github-轻量记录同步)。新服务器轻量回执先放 [server_uploads](../server_uploads/README.md)，按 run_id 与观察时间追加。本目录保留正式实验记录与分析摘要，引用已上传证据，不重复复制原件。接手时同时检查收件箱新内容。
 
 ## 当前结果入口
 
-优先从[按研究问题组织的实验总表](../../docs/EXPERIMENT_MASTER.md)查看目的、结果和分析；本页按批次查证据。Phase4及连续窗口已收到正式回执。普通队列与开题原型的导出方式见[运行手册](../../docs/PROPOSAL_RUNBOOK.md)。原 14 模型矩阵的历史本地验证见[开发记录](../analyses/proposal_validation_20261126.md)。
+优先从[按研究问题组织的实验总表](../../docs/EXPERIMENTS.md)查看目的、结果和分析；本页按批次查证据。Phase4及连续窗口已收到正式回执。普通队列与开题原型的导出方式见[运行手册](../../docs/PROPOSAL_RUNBOOK.md)。原 14 模型矩阵的历史本地验证见[开发记录](../analyses/proposal_validation_20261126.md)。
 
 | 目录 | 已归档的证据 |
 |---|---|
+| [redesign_simple_20261210_024032](redesign_simple_20261210_024032/20261213_terminal.txt) | 12 月 13 日收到的终端查询与输出，去除主机与用户提示符，保留状态计数和 73 条 mIoU。[逐项对照](../analyses/redesign_20261213_reported.csv)另列。实际结束时间和新增任务完整回执待补 |
 | [continuous_r01_window](continuous_r01_window/README.md) | 2026-12-05：27/58完成，官方PTv3、四个纯点模型、Autonomy A及数值诊断；逐类和分析 |
 | [phase4_full_20261130_r01](phase4_full_20261130_r01/README.md) | 2026-12-05：163/695完成，23训91评49诊断；L1/L2、缺图、偏移、层级、时序与风险 |
 | [het_d1_semanticstf_val_20261201](het_d1_semanticstf_val_20261201/README.md) | 本地 CPU 实测 250 帧原图几何覆盖，按天气、原始标签和九共同类分层 |

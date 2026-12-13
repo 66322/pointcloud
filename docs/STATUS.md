@@ -1,75 +1,47 @@
-# STATUS — 当前项目状态
+# 当前决定与项目进度
 
-> 只写"现在是什么状态、接下来做什么"。历史进度留在 Git 提交与 `records/`，本文件不追加历史段落。
-> 最近核对：2026-12-11，服务器回执 `records/server_uploads/redesign_simple_20261210_024032/20261211_070203_087007_UTC/`。
+## 2026 年 12 月 13 日 · 接手先读
 
-## 1. 当前有效文档（日常只看这几份）
+**当前仅讨论研究设计。** 用户要求先审实验目的与对照，再讨论实现。现有[四分支研究稿](FOUR_BRANCH_RESEARCH.md)探索点云主导、图像辅助的可能性。新方案、候选参数和两卡安排均未获准实施。可用算力和时间不改变这个状态。
 
-| 文件 | 用途 |
-|---|---|
-| `AGENTS.md` | 长期科研与 AI 行为规范（方案先审核、权重策略、目录与最小实现） |
-| `docs/EXPERIMENTS.md` | 唯一实验总表：复现、12 月方案、129 队列状态、口径与差额、权重索引 |
-| `docs/STATUS.md`（本文件） | 当前状态与待办 |
-| `docs/EXPERIMENT_PROPOSALS.md` | 下一批待审核科研方案 |
-| 各方案 `README.md` | 具体目的、设置、代码、结果、限制 |
-| `reproduction/{ptv3,ditr}/README.md` | 论文复现的版本、协议、结果与缺口 |
+| 要继续的工作 | 对照从哪里取 | 当前边界 |
+|---|---|---|
+| 复现论文或沿论文做改进 | [复现总表](REPRODUCTION.md)及各论文原配置 | 复用 PTv3 的完整训练。DITR 现有成绩来自作者权重。独立训练待审 |
+| 续做某组历史实验 | [实验总表](EXPERIMENTS.md)中的同组参照和对应回执 | P1、F0、M1 只沿各自条件比较。12 月 13 日回传补齐了区域融合、解码路由等分数，新增成绩仍缺完整回执 |
+| 比较新结构 | [研究稿第 25 节](FOUR_BRANCH_RESEARCH.md)列出不同问题的参照 | 先说明相对哪一组改变什么。缺少来源的设置保持待定，不能直接排任务 |
 
-其余文档（`HANDOFF`/`EXPERIMENT_MATRIX`/`PROPOSAL_RUNBOOK` 等历史规划）只在追溯时查阅，不作为当前指令。
+**本次纠正**　撤回旧讨论稿按编号自拟的种子、默认独立短周期、默认多种子复测和相应的未核实预算。PTv3 第 10 轮指标、最佳权重继续训练 10 轮、独立 10 轮三种情形分开。学习率计划总轮数与实际结束轮次分别记。
 
-## 2. 代码现状
+**决定来源**　12 月 9 日开始的项目讨论中，用户要求复用完整基线的阶段记录、作者复现按论文设置、内部比较按研究问题设计。12 月 13 日再次明确，后续 AI 不能自行更换对照。后续决定在这里更新，具体结果只回填原实验记录。
 
-| 类别 | 状态 |
-|---|---|
-| 论文复现 | PTv3（50 轮 + 作者权重复评 + 10 TTA 终评 80.62）、DITR（作者权重复评 82.48）**已完成**；执行代码在旧分支，本工作区只有记录与路径 |
-| 有真实训练/评测代码的科研方案 | 2 个：`experiments/invalid_visual_feature_isolation/`（视觉有效性隔离）、`experiments/point/local_structure_residual/`（纯点局部结构） |
-| 有真实服务器结果、代码仍在旧分支 | M1 外观一致性、D1 视觉投票、R02/R03/R04/VISPROP 复用组；**F2 与区域融合仍 pending，无结果** |
-| 其余 `experiments/**` 目录 | mock/占位入口，**不是正式可运行实验**；不再继续按目录逐个迁移 |
-| 未迁移机制 | AnchorUp、PMM、`camera_layout`、T1、R03/R04、Visual Placebo/逐场景诊断、语义槽、子块解码、VINO、官方 PTv3 执行器（见 `docs/EXPERIMENTS.md` §5） |
+## 服务器记录范围
 
-**四种状态口径**（用于一切 README / 汇报）：①机制代码已迁移 ②mock 链路已验证
-③真实训练/评测代码已实现 ④服务器实际运行已验证。目前只有"视觉有效性隔离"与"纯点局部结构"
-达到 ③（前者 ④ 的训练+评测回执已产出，但本工作区代码与服务器旧快照不是同一份，因此不宣称 ④）。
+2026 年 12 月 13 日复查 GitHub [main 的服务器回执](https://github.com/66322/pointcloud/tree/5e0092fdf52940ffcc8e6f259947505d29c5ddf2/records)，最近归档仍为 12 月 11 日 15:02（北京时间）。本地重构基于 `deepseek/refactor` 的 `a4a3a11`。12 月 12、13 日用户两次回传同一队列的终端摘要。日期表示收到记录的时间，服务器当前状态未知。
 
-## 3. 12 月队列（已注册 129 项）
+## 已核实的历史进展
 
-completed 26（训练 7、评测 19）、running 2、blocked 23、pending 75、reused 3（训练 1、评测 2）。
-明细见 `docs/EXPERIMENTS.md` §2–§3。
+- [历史总表](EXPERIMENTS.md) 汇总 464 份服务器任务回执，按 run_id 和 job_id 去重后 458 项。已完成 72 次训练、217 次评测、61 次诊断，另有 101 项阻塞、4 项失败、3 项复用。11 月补充 17 次评测。合计 234 条评测，218 项有逐类数据，均可在[明细](../records/analyses/four_branch_evidence_20261212.csv)筛选 overall。错误标签映射涉及的离线诊断已从汇总中撤回，原始记录保留。
+- PTv3 已完成自训和十 TTA 终评，普通验证最佳 78.17、终评 80.62。DITR 作者权重复评 82.48，尚未独立训练。权重位置见[复现记录](../reproduction/ptv3/README.md#自训权重定位)。
+- [12 月 13 日终端摘要](../records/analyses/redesign_20261213_reported.csv)中 129 项完成 103、阻塞 23、复用 3，无运行或等待任务。73 条评测中 47 条与上次逐项一致，新增 26 条。与历史 234 条按批次和任务去重后共 288 条，其中 54 条仅有终端补充。阻塞清单及原因未随本次回传，见[实验总表第 3 节](EXPERIMENTS.md)。无需重启队列。
+- P1 逐点残差 74.281，高于中心化 74.223。D1 按图像块计票正常六路 +0.060、仅前视 −0.055、无图 −0.448。F2 联合组 79.772 / 74.926 / 74.121，在三项上均高于隔离组。七个同名旧任务按批次分列。
+- 区域融合给逐点图像语义加局部细节，六路 +0.772、仅前视 −2.702、无图 −3.624 个百分点。旧版 `point` 仍用图像，和当前[同名原型](../experiments/fusion/regional_visual_fusion/)计算不同。解码路由的支持度策略超过仅最细层，但对四层注入为 −0.239 / +0.085（六路 / 仅前视）。[研究记录第 20–22 节](RESEARCH_PLAN.md)保留直接对照、负结果与证据限制。
+- 重构版 [F0](../experiments/invalid_visual_feature_isolation/) 和 [P1](../experiments/point/local_structure_residual/) 有数据入口，尚无该版本的 H800 训练验证。本分支以 `deepseek/refactor` 的 `a4a3a11` 为起点，只同步研究记录与说明。其他本地分支的代码修复不在本次同步范围。
 
-已完成且有指标：F0（2 组 × 3 条件）、M1（3 组 × 3 条件）、D1 point_votes（1 组 × 3 条件）、
-P1 `b9_fresh_lidar`（**73.91 / 86.54 / 94.11**；回执 completed、exit 0、6019 帧，
-`summary.json` 因 >2MB 未上传，数值由用户提供）。
-仍在运行（快照时刻）：D1 `patch_votes`、P1 `pointwise`。F2 与区域融合 28 项 pending，无结果。
+## GitHub 轻量记录同步
 
-## 3.1 历史总账（本轮补全）
+这份研究记录在 [codex20261213](https://github.com/66322/pointcloud/tree/codex20261213)。先查远端 `main` 的[原始回执](https://github.com/66322/pointcloud/tree/main/records/server_uploads)，再查本分支[按批次保存的补充](../records/experiments/README.md)和[逐项对照](../records/analyses/redesign_20261213_reported.csv)。本次[终端记录](../records/experiments/redesign_simple_20261210_024032/20261213_terminal.txt)去掉了用户、主机和命令行路径，保留只读查询、状态计数和数值。它没有提供实际观察时间，未代建服务器快照。
 
-`records/server_uploads/**` 共 12 个批次、464 份任务回执（2026-12-01 … 12-11）：
-completed 训练 **76** 份（唯一 job_id 72；从头训练 11、从已有权重继续 65）、
-completed 评测 **217** 份（带 mIoU 数值 212）、诊断 61、blocked 101、failed 6、reused 3。
-逐任务表 `records/analyses/all_job_receipts.csv`（含真实权重路径），
-覆盖 DITR 诊断、Phase 4 相机条件、投影偏移、R03/R04、STAGE2、自主 A/B/C、
-B1/B2/B3/B4/B7/B9/B15、L1/L2、R02 与论文复现。详见 `docs/EXPERIMENTS.md` §2、§4。
+**若以后需要补充原件**　先查 GitHub 是否已有更新。仍缺时，可从服务器上本分支的独立同步目录调用[仓库已有的收集脚本](../scripts/collect_server_receipts.py)。以下示例假定原项目目录 `pointcloud` 和同步目录相邻。它只读取既有结果并在同步目录生成轻量回执，不调用 GPU、不改训练目录、不自动推送。
 
-## 4. 待处理（按优先级）
+```bash
+dest=$(python scripts/collect_server_receipts.py --run ../pointcloud/runs/redesign_simple_20261210_024032) &&
+git status --short -- "$dest" &&
+du -sh "$dest"
+```
 
-1. **审核下一批方案**：`docs/EXPERIMENT_PROPOSALS.md`（含"哪些历史实验不必继续、哪些补评测、
-   哪些可复用权重"）。审核前不实现、不启动。
-2. ~~补 P1 `b9_fresh_lidar` 评测~~：**已完成**（服务器回执 completed/6019 帧，指标 73.91/86.54/94.11）。
-   若将来需要完整证据，只需从服务器取回原始 `summary.json`，不重跑评测。
-3. **F0/P1 最佳权重闭环**（本轮已接通）：训练期每轮验证并原子保存 `model_best.pth`，
-   逐轮写 `metrics.jsonl`；续训从检查点恢复 best 的 epoch/成绩；正常完成后先确认最佳权重与记录
-   落盘、再删除 `model_resume.pth`；评测用 `--train-out` 读 `model_best.pth`，输出到独立 `eval/` 目录；
-   旧运行可用显式 `--checkpoint` 读 `model_resume.pth`（不自动删除历史权重）。
-4. **184→129 差额核实**：需要服务器侧恢复计划清单，命令见 `docs/EXPERIMENTS.md` §8。
-5. **PTv3 阶段性验证成绩**：历史未留存，按新规则不重训；若服务器日志仍在，只读提取。
-6. **P1 初始化（已核实并更正）**：原始版本 `9c08646` 中 `PURE_DETAIL_METHODS`（含 LSS）⊂
-   `FRESH_POINT_METHODS`，三组**均为随机初始化**；服务器 provenance 已确认 `b9_fresh_lidar`
-   （kind=random），`pointwise`/`lss` 待其回执上传后确认。若要"原生 PTv3 分支改进"需另提方案。
-7. **F0 分层评测口径**：本工作区实现在变换点（身份增强）上计算分层，与原版完整原点 + 固定参考区域
-   + 相机投影的分层**不完全等价**；已标注差异，未声称等价。
+只同步本次新增的、经查看不含凭据或机器私有信息的记录。数据、权重与逐点预测留在服务器。脚本会略过超过 2,000,000 字节的单文件，阻塞项只保留归类等有限字段。缺项先找已有小型统计或脱敏摘录，不需要重训。收到原件后按 `run_id + job_id` 核对，同一任务保留来源，不重复计数。
 
-## 5. 不做什么
+## 仍缺的历史证据
 
-- 不继续把 18 个 mock 目录逐个迁成真实实现；只按审核通过的方案从真实代码出发。
-- 不为实验管理开发平台、审批系统、SHA/资格校验、批量守卫。
-- 不覆盖服务器历史权重与回执，不合并 `main`，不擅自动服务器训练。
-- 不为了补齐历史表格重新训练已完成实验。
+- PTv3 若有原训练日志再补第 2、6、10、20 轮和最佳轮。新回传没有逐类、实际配置、帧序及权重来源。有完整回执时优先复核新增组的实跑版本、训练设置、选模与同权重关系，以及七条跨批同名结果。无需重训补表。
+- [固定点集的相机覆盖对照](../records/analyses/camera_coverage_effects_20261213.csv)是旧回执复算。六路外分数变化的具体原因还需分离，不能直接归因于某个模块。
