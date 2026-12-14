@@ -47,6 +47,8 @@ def parse_args():
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--val-interval", type=int, default=1,
                         help="每多少个 epoch 验证并更新 model_best.pth（默认 1）")
+    parser.add_argument("--plan-epochs", type=int,
+                        help="学习率计划长度（默认=实际训练 epochs；允许 50 轮计划只跑前 10 轮）")
     return parser.parse_args()
 
 
