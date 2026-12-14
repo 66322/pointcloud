@@ -1,6 +1,6 @@
 # EXPERIMENTS — 科研实验总表
 
-> 唯一实验总表：负责导航与汇总；细节在方案 README 与原始回执。
+> [按批次去重的 288 项评测](../records/analyses/evaluation_evidence_20261214.csv) · [训练长度与作者曲线](RESEARCH_PLAN.md#full-evidence) · [四支完整训练设计](EXPERIMENT_PROPOSALS.md)。本表只计项目实跑。
 > [main 旧归档](https://github.com/66322/pointcloud/tree/5e0092fdf52940ffcc8e6f259947505d29c5ddf2/records)与[本分支 12 月 13 日服务器提交](https://github.com/66322/pointcloud/commit/55339d462db591d3aaa3e14c749a7c14729fb07c)合并统计，
 > 机器汇总见 `records/analyses/all_job_receipts.csv`（逐任务）与
 > [本批最终进度](../records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/progress.json)。原 `redesign_202612_queue_inventory.json` 为早期记录。
@@ -34,7 +34,7 @@
 | 初始化 | 随机 | 作者权重 `model_best_compat.pth` |
 | 评测 | 官方 10 TTA（五尺度×原/翻） | 作者配置全验证 |
 | 结果 | 作者权重复评 **80.31**；自训训练期普通验证 **78.17**；自训最佳权重 10 TTA **80.62**（mAcc 86.63 / OA 94.73） | 作者权重复评 **82.48**（mAcc 90.03 / OA 94.63） |
-| 差值 | 自训 10 TTA 比作者权重复评 **+0.31 pp**，比论文 80.30 **+0.32 pp** | **−0.62 pp 未解释**（开放问题） |
+| 差值 | 自训 10 TTA 比作者权重复评 **+0.31 pp**，比论文验证 80.40 高 0.22，比作者模型库 80.30 高 0.32 个百分点 | **−0.62 pp 未解释**（开放问题） |
 | 状态 | 已完成（十 TTA 回执已存在） | 已完成（权重复评） |
 | 记录 | `reproduction/ptv3/README.md`；回执 `continuous_r01_window/20261206_073559_253797_UTC/jobs/PTV3-OFFICIAL-NUSCENES__scratch.json` | `reproduction/ditr/README.md`；`records/experiments/view_assignment_fullval_20261101_r02/` |
 | 权重 | 作者 `e2774d2f…`；自训 `48a47d12…`；[自训实际路径及终评对应关系](../reproduction/ptv3/README.md#自训权重定位) | `model_best_compat.pth`（约 1.7 GB） |

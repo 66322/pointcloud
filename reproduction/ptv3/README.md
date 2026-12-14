@@ -1,6 +1,6 @@
 # PTv3 复现（Pointcept / PointTransformerV3）
 
-PointTransformerV3 官方 nuScenes 单帧语义分割（纯点 XYZI、16 类 mIoU）。作者公布 **80.3%**（4 GPU、全局 batch 12、50 轮、无额外数据、十组 TTA）。
+PointTransformerV3 官方 nuScenes 单帧语义分割（纯点 XYZI、16 类 mIoU）。[论文表 22](https://arxiv.org/html/2312.10035v2)验证 80.4、测试 82.7。[作者模型库](https://github.com/Pointcept/Pointcept/blob/72a799353c568c29a3365c02a15129ebe7fe637a/README.md)验证 **80.3%**（4 GPU、全局 batch 12、50 轮、无额外数据、十组 TTA）。
 
 ## 固定版本
 
@@ -30,13 +30,13 @@ PointTransformerV3 官方 nuScenes 单帧语义分割（纯点 XYZI、16 类 mIo
 
 | 项 | 数字 | 证据 |
 |---|---|---|
-| 作者公布 | 80.3% | 论文 / HF `Pointcept/PointTransformerV3` |
+| 作者公布 | 论文验证 80.4%，模型库 80.3% | [作者训练日志](https://huggingface.co/Pointcept/PointTransformerV3/blob/5e25cfaf759289b03db1f90f143b3dc5172929d3/nuscenes-semseg-pt-v3m1-0-base/train.log)第 48 轮普通验证 78.31，十组终评 80.32。与项目自训记录分列 |
 | 作者权重 + 十 TTA 复评 | **80.31%** | 2026-12-05 稳定回执 |
 | 自训 50 轮 | 117,155 有效更新 | 训练回执 |
 | 自训训练期最佳普通验证 | **78.17%** | 用户日志 |
 | **自训最佳权重 + 官方十 TTA 终评** | **80.62%** mIoU / 86.63% mAcc / 94.73% OA | `records/server_uploads/continuous_r01_window/20261206_073559_253797_UTC/jobs/PTV3-OFFICIAL-NUSCENES__scratch.json`（6019 帧，tta=10，completed，2026-12-05 10:02 UTC） |
 
-**结论：自训终评 80.62% ≥ 作者权重复评 80.31% ≥ 作者公布 80.3%**（同数据、同十 TTA 协议，可直接比较；+0.32 pp）。
+**自训十组终评 80.62%。** 比同项目作者权重复评 80.31 高 0.31 个百分点，比论文验证 80.4 高 0.22，比模型库 80.3 高 0.32。作者完整曲线见[来源比较](../../docs/RESEARCH_PLAN.md#full-evidence)。
 逐类 IoU 见回执 `summary.json.per_class`。
 
 ### 自训权重定位
