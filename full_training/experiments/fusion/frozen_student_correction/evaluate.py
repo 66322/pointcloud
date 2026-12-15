@@ -324,8 +324,6 @@ def main():
 
 
 def _main(args, output):
-    if args.student == "t3":
-        raise SystemExit("T3 学生未就绪：本分支只实现 --student t0；T3 需先产出最佳权重并另行确认。")
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ.setdefault(name, "1")
@@ -417,8 +415,8 @@ def _main(args, output):
     if image_parameters == 0:
         raise SystemExit("模型没有冻结图像编码器参数，V 头无法取块向量")
     installed = frozen.load_point_state(model, weight,
-                                        sha256=protocol["students"][args.student]
-                                        .get("weight_sha256"))
+                                        sha256=protocol["students"][args.student].get("weight_sha256"),
+                                        expected_treatment="t3" if args.student == "t3" else None)
     frozen.install_point_path(model, api)
     frozen.freeze(model)
     installed["image_encoder_parameters"] = image_parameters

@@ -15,7 +15,7 @@
   见 docs/PTV3_OFFICIAL_PARITY_AUDIT.md），但**加载时逐键严格校验**；键名、形状或非点分支多出
   参数一律报错退出，不回退到别的权重、不改用 mock。
 
-T3 学生本文件不加载：T3 权重未就绪时 ``paths.student_weight`` 直接报错退出。
+T3 学生使用对齐视觉关系实验产出的原生纯点检查点。加载时同时核对组别和模型参数。
 """
 import hashlib
 from types import MethodType
@@ -63,7 +63,7 @@ def is_point_parameter(name):
     return name.startswith(("backbone.", "seg_head.")) and not is_image_parameter(name)
 
 
-def load_point_state(model, weight, sha256=None):
+def load_point_state(model, weight, sha256=None, *, expected_treatment=None):
     """把纯点学生权重加载到 DITR 点算子壳；逐键校验，不符即报错。"""
     if sha256:
         digest = sha256_of(weight)
@@ -73,6 +73,10 @@ def load_point_state(model, weight, sha256=None):
         checkpoint = torch.load(weight, map_location="cpu", weights_only=True)
     except Exception:
         checkpoint = torch.load(weight, map_location="cpu", weights_only=False)
+    if expected_treatment is not None:
+        treatment = (checkpoint.get("lab") or {}).get("treatment") if isinstance(checkpoint, dict) else None
+        if treatment != expected_treatment:
+            raise ValueError(f"学生权重组别不匹配：预期 {expected_treatment}，实际 {treatment!r}（{weight}）")
     state = _extract_state(checkpoint)
     target = model.state_dict()
     expected = {name: tuple(tensor.shape) for name, tensor in target.items()
@@ -159,7 +163,7 @@ def image_encoder_probe(model):
             "note": "用于核对 DINOv2-L/14 是否真的加载了预训练权重（随机初始化时数值不同）"}
 
 
-def build_student(cfg, api, weight, *, sha256=None, feature_dims=64, classes=16):
+def build_student(cfg, api, weight, *, sha256=None, expected_treatment=None, feature_dims=64, classes=16):
     """构造 DITR 壳 → 严格加载纯点学生 → 纯点前向 → 冻结。"""
     from pointcept.models import build_model
 
@@ -169,7 +173,7 @@ def build_student(cfg, api, weight, *, sha256=None, feature_dims=64, classes=16)
                            if is_image_parameter(name))
     if image_parameters == 0:
         raise ValueError("模型没有可用的冻结图像编码器权重（img_enc 为空），V 头无法取块向量")
-    installed = load_point_state(model, weight, sha256=sha256)
+    installed = load_point_state(model, weight, sha256=sha256, expected_treatment=expected_treatment)
     install_point_path(model, api)
     freeze(model)
     installed["image_encoder_parameters"] = image_parameters

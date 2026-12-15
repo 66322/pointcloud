@@ -28,12 +28,26 @@ python scripts/launch_batch.py plan --batch "$batch" --paths "$paths"
 
 若服务器已有 `configs/paths.local.json`，创建 `server_paths.json` 时优先复用那份路径。补入的资源路径使用绝对路径。已有同协议训练时用 `--skip` 保留历史产物。
 
-`plan` 显示每项卡数、缺少的资源键和产物依赖。带 `--include` 时可按名称选择，支持如 `'D0*'` 的通配符。默认调度所有可运行项。核对两张物理卡空闲后执行以下命令，可在服务器 tmux 会话中保持运行。
+`plan` 显示每项卡数、缺少的资源键和产物依赖。带 `--include` 时可按名称选择，支持如 `'D0*'` 的通配符。默认调度所有可运行项。核对两张物理卡空闲后用 `nohup` 启动。
 
 ```bash
 nvidia-smi
-python -u scripts/launch_batch.py run --batch "$batch" --paths "$paths" --gpus 0 1
+mkdir -p "$batch"
+nohup python -u scripts/launch_batch.py run --batch "$batch" --paths "$paths" --gpus 0 1 \
+  >> "$batch/nohup.log" 2>&1 </dev/null &
+printf 'queue PID=%s\n' "$!"
 ```
+
+公开资源在现有 `download_dinov2g` 会话中另开一个窗口。下载程序使用 CPU，写到项目的 `external/` 和 `data/`，把可用资源填入 `server_paths.json`。窗口内的命令可重复执行，使用已有的已核对文件。若需要 SemanticSTF，保留 `--semanticstf`，会下载作者公开的约 7 GB 压缩包，仅解出本实验所需验证集及标定。安装环境、预处理、需账号的下载由各作者入口处理。[SemanticSTF 下载页](https://huggingface.co/datasets/AR-X/SemanticSTF/blob/main/SemanticSTF.zip)
+
+```bash
+server_python=$(command -v python)
+asset_log="$project/runs/full_training/assets_download.log"
+tmux new-window -d -t download_dinov2g: -n pointcloud_assets -c "$PWD" \
+  "CUDA_VISIBLE_DEVICES='' '$server_python' -u scripts/prepare_batch_assets.py --project '$project' --paths '$paths' --semanticstf 2>&1 | tee -a '$asset_log'; exec bash"
+```
+
+OpenDataLab 的 nuScenes-C 可按 Robo3D 的数据准备页在该会话中下载。SemanticKITTI 的点云、标定和标签可从官网入口取得。RangeViM 的原始 TinyViM 预训练文件若仍不可访问，作者发布的整网权重可通过仓库模型库取得，继续保持两种权重用途独立。[Robo3D nuScenes-C](https://github.com/worldbench/Robo3D/blob/main/docs/DATA_PREPARE.md#nuscenes-c)、[SemanticKITTI 下载](https://semantic-kitti.org/dataset.html#download)、[RangeViM 模型库](https://github.com/winprn/rangevim)
 
 只启动已做过真实训练探测的两条基线时，在同一启动命令后附 `--include D0 D0-eval F0-masked_max_valid_rows F0-masked_max_valid_rows-eval`。D0 和 F0 各占一张卡并按正式 50 轮开始。作者 DINOv2 正式缓存已由服务器返回 `DINO ready 1024`。同一批次的后续 `run` 会沿用已完成记录。运行日志在 `<批次>/job_records/<任务>/batch.log`，实验配置、逐轮指标、权重和评测在对应实验目录。当前批次运行时，另一个终端可执行 `status` 查看结果。
 

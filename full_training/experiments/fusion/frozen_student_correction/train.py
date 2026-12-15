@@ -210,10 +210,8 @@ def main():
     args = parse_args()
     if not args.fit_pca and not args.head:
         raise SystemExit("训练模式需要 --head p 或 --head v")
-    if args.student == "t3":
-        raise SystemExit("T3 学生未就绪：本分支只实现 --student t0。"
-                         "T3 需先产出最佳权重（docs/EXPERIMENT_PROPOSALS.md §3），"
-                         "并把 paths.local.json 的 t3_weight 指向它，另行确认后再开。")
+    if args.fit_pca and args.student != "t0":
+        raise SystemExit("共享 PCA 使用 --student t0，T3 与 T0 使用同一冻结图像编码器")
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ.setdefault(name, "1")
@@ -405,6 +403,7 @@ def run_training(protocol, loaded, output, args, weight, pca_path):
     student, installed = frozen.build_student(
         cfg, api, weight,
         sha256=protocol["students"][args.student].get("weight_sha256"),
+        expected_treatment="t3" if args.student == "t3" else None,
         feature_dims=int(protocol["feature_dims"]), classes=int(protocol["classes"]))
     device = torch.device("cuda")
     student.to(device)

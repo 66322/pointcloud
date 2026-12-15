@@ -145,14 +145,16 @@ def make_jobs(batch, paths):
     config = ("--config", f"experiments/{correction}/configs/correction_50ep.json")
     pca = batch / "frozen-pca"
     pca_path = str(pca / "dino_pca_1024_64.npz")
-    add("frozen-pca", experiment(correction, "train", "--fit-pca", "--gpu", GPU, "--out", str(pca), *config))
+    frozen_files = (*point_files, "config", "hf_cache", "t0_weight")
+    add("frozen-pca", experiment(correction, "train", "--fit-pca", "--gpu", GPU, "--out", str(pca), *config),
+        requires=frozen_files)
     for student in ("t0", "t3"):
         source = () if student == "t0" else ("rgb-teacher_relation-t3",)
         arms = tuple(f"frozen-{student}/{head}" for head in ("p", "v"))
         for head, name in zip(("p", "v"), arms):
             add(name, experiment(correction, "train", "--student", student, "--head", head,
                                  "--gpu", GPU, "--pca", pca_path, "--out", str(batch / name), *config),
-                after=source + (("frozen-pca",) if head == "v" else ()), requires=("t0_weight",))
+                after=(*source, "frozen-pca"), requires=frozen_files)
         add(f"frozen-{student}-eval", experiment(correction, "evaluate", "--student", student,
                                                  "--student-out", str(batch / f"frozen-{student}"),
                                                  "--pca", pca_path, "--gpu", GPU, "--out",

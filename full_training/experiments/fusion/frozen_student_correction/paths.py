@@ -57,8 +57,7 @@ def student_weight(paths, student):
     elif student == "t3":
         saved = paths.get("t3_weight")
         if not saved:
-            raise SystemExit("T3 学生未就绪：paths 里没有 t3_weight。"
-                             "该行实验需要 T3 对齐视觉学生的最佳权重，当前只支持 --student t0。")
+            raise SystemExit("T3 学生未就绪：t3_weight 需要指向 T3 对齐视觉学生的最佳权重。")
         weight = absolute(saved)
     else:
         raise SystemExit(f"未知学生：{student}（可选 t0 / t3）")
