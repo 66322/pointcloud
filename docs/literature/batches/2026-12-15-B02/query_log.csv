@@ -1,0 +1,34 @@
+query_id,platform,query_string,filters,time_window,page_or_cursor,visible_count,reported_total,status,error,retrieved_at,unit,notes
+q_cvpr2026_toc,CVF Open Access,GET https://openaccess.thecvf.com/CVPR2026?day=all,Day1-3 全量,2026,1/1,4042,4042,OK,NA,2026-12-15,U1,单页 12.1MB，解析出 4042 条题名
+q_cvpr26_pc,OpenAlex,"filter=title_and_abstract.search:""point cloud""","source:S4210176548, publication_year:2026",2026,p1 (200/页),114,114,OK,NA,2026-12-15,U1,T 路
+q_cvpr26_lidar,OpenAlex,filter=title_and_abstract.search:lidar,"source:S4210176548, publication_year:2026",2026,p1,50,50,OK,NA,2026-12-15,U1,T 路
+q_cvpr26_mmseg,OpenAlex,filter=title_and_abstract.search:multimodal AND segmentation,"source:S4210176548, publication_year:2026",2026,p1,24,24,OK,NA,2026-12-15,U1,T 路
+q_cvpr26_3dscene,OpenAlex,"filter=title_and_abstract.search:(occupancy OR ""scene completion"" OR ""3D segmentation"")","source:S4210176548, publication_year:2026",2026,p1,27,27,OK,NA,2026-12-15,U1,括号 OR 可能被弱化，已由目录枚举补扫
+q_cvpr26_robust,OpenAlex,"filter=title_and_abstract.search:(""missing modality"" OR misalignment OR ""negative transfer"" OR ""modality imbalance"")","source:S4210176548, publication_year:2026",2026,p1,90,90,OK,NA,2026-12-15,U1,S 路
+q_jprs2026_toc,OpenAlex,filter=publication_year:2026,source:S173339282 (ISSN 0924-2716),2026,p1-p3 (200/页),540,540,OK,NA,2026-12-15,U2,全量枚举，含摘要倒排索引
+q_inffus2026_toc,OpenAlex,filter=publication_year:2026,source:S7560371 (ISSN 1566-2535),2026,p1-p5 (200/页),834,834,OK,NA,2026-12-15,U3,全量枚举，含摘要倒排索引
+q_open26_pcseg,OpenAlex,"filter=title_and_abstract.search:""point cloud"" AND ""semantic segmentation""","不限渠道, publication_year:2026",2026,p1,100,990,OK,NA,2026-12-15,U4,单次 100 条浏览上限；其余 890 条待续扫
+q_open26_fusion,OpenAlex,"filter=title_and_abstract.search:(""LiDAR-camera"" OR ""image-assisted"" OR ""2D-3D fusion"" OR ""camera-LiDAR"") AND segmentation","不限渠道, publication_year:2026",2026,p1,100,128,OK,NA,2026-12-15,U4,NA
+q_open26_missing,OpenAlex,"filter=title_and_abstract.search:(""missing modality"" OR ""incomplete multimodal"") AND segmentation","不限渠道, publication_year:2026",2026,p1,100,159,OK,NA,2026-12-15,U4,NA
+q_open26_align,OpenAlex,"filter=title_and_abstract.search:(misalignment OR ""modality reliability"" OR ""negative transfer"" OR ""cross-modal correspondence"") AND (""point cloud"" OR segmentation)","不限渠道, publication_year:2026",2026,p1,100,847,OK,NA,2026-12-15,U4,总集大、相关度被稀释
+q_open26_backbone,OpenAlex,"filter=title_and_abstract.search:(""point transformer"" OR ""point cloud foundation model"" OR ""dense visual feature"" OR ""feature upsampling"") AND (""point cloud"" OR ""3D"")","不限渠道, publication_year:2026",2026,p1,100,233,OK,NA,2026-12-15,U4,NA
+q_open26_freq,OpenAlex,"filter=title_and_abstract.search:(frequency OR wavelet OR spectral) AND (""point cloud"" OR ""LiDAR"") AND segmentation","不限渠道, publication_year:2026",2026,p1,100,200,OK,NA,2026-12-15,U4,NA
+q_arxiv26_pcseg,arXiv,"search_query=all:""point cloud"" AND all:""semantic segmentation""",sortBy=submittedDate,2026,"start=0, max=60",60,NA,OK,NA,2026-12-15,U4,60 条均为 2026 年
+q_arxiv26_fusion,arXiv,"search_query=all:""LiDAR-camera fusion"" OR all:""image-assisted point cloud""",sortBy=submittedDate,2026,"start=0, max=60",4,NA,OK,NA,2026-12-15,U4,OR 被弱化，仅 4 条为 2026
+q_arxiv26_missing,arXiv,"search_query=all:""missing modality"" AND all:""segmentation""",sortBy=submittedDate,2026,"start=0, max=60",37,NA,OK,NA,2026-12-15,U4,37 条为 2026
+q_crossref_jprs_sweep,Crossref,GET /journals/0924-2716/works?rows=1000,"from-pub-date:2026-01-01,until:2026-12-31",2026,cursor=*,498,498,OK,NA,2026-12-15,U2,Crossref 无 Elsevier 摘要（with_abstract=0）
+q_crossref_inffus_sweep,Crossref,GET /journals/1566-2535/works?rows=1000,"from-pub-date:2026-01-01,until:2026-12-31",2026,cursor=*,1000,1023,OK,NA,2026-12-15,U3,仅取第一页 1000 条，余 23 条待续
+q_crossref_verify,Crossref,filter=doi:…（14 个 DOI 一次批量）,"select=DOI,title,container-title,issued",2026,1 页,14,14,OK,NA,2026-12-15,U4,14/14 命中，用于 M1→M2
+q_cvpr26_cvf_abstract,CVF Open Access,GET <4 篇 CVPR 论文页>,抽取摘要 div#abstract,2026,4 页,4,NA,OK,NA,2026-12-15,U1,VIAFormer/RobustSeg/NeuroSeg-DINOv3/3D sans 3D Scans
+q_probe_openalex_sources,OpenAlex,GET /sources?search=<期刊/会议名>,per-page=5,NA,3 次,3,NA,OK,NA,2026-12-15,META,解析源 ID
+q_probe_crossref,Crossref,GET /journals/<ISSN>/works?rows=1,from-pub-date:2026-01-01,2026,2 次,2,1023,OK,NA,2026-12-15,META,确认总量
+q_probe_arxiv,arXiv,"search_query=all:""point cloud"" AND all:""semantic segmentation""",max_results=3,NA,1 次,3,NA,OK,NA,2026-12-15,META,连通性测试
+q_probe_cvf,CVF Open Access,GET https://openaccess.thecvf.com/CVPR2026,NA,2026,1 页,1,NA,OK,NA,2026-12-15,META,确认 CVPR 2026 目录存在
+q_probe_s2,Semantic Scholar,GET /graph/v1/paper/search?query=point cloud semantic segmentation,limit=3,NA,1 次,0,NA,FAIL,HTTP 429,2026-12-15,META,限流，本批未作为第二索引
+q_probe_dblp,DBLP,GET /search/publ/api?q=point cloud segmentation&format=json,h=3,NA,1 次,0,NA,FAIL,JSONDecodeError（返回非 JSON）,2026-12-15,META,降级为不使用 DBLP
+q_recon_counts,OpenAlex,"filter=primary_location.source.id:<id>,publication_year:<y>（8 个计数式）",per-page=1,2025/2026,8 次,8,NA,OK,NA,2026-12-15,META,CVPR 3840/2753、CVPRW 741/968、JPRS 407/540、INFFUS 1019/834
+q_test_pipe_or,OpenAlex,"filter=title.search:""a""|""b"" 与 title.search:splatting|gaussian",publication_year:2026,2026,2 次,2,14134,OK,NA,2026-12-15,META,确认 pipe-OR 不支持精确标题批量，改为主题检索
+q_b02_sample_gate,CVF Open Access,GET <20 篇分层抽样论文页>,M 层 10 + NONE 层 10（seed=20261215）,2026,20 页,20,NA,OK,NA,2026-12-15,U1,全部取到摘要，用于估计门控漏检
+q_b02_recover_cvpr,CVF Open Access（B01 缓存）,对已下载目录做 T 路重扫,无新网络请求,2026,本地缓存,0,4042,OK,NA,2026-12-15,U1,补录题名来自 B01 已落盘目录，非新请求
+q_b02_recover_jprs,OpenAlex（B01 缓存）,对已下载枚举做 T 路重扫,无新网络请求,2026,本地缓存,0,540,OK,NA,2026-12-15,U2,同上
+q_b02_recover_inffus,OpenAlex（B01 缓存）,对已下载枚举做 T 路重扫,无新网络请求,2026,本地缓存,0,834,OK,NA,2026-12-15,U3,同上

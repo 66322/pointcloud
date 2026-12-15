@@ -1,0 +1,16 @@
+# staged_index — 2026-12-15-B03 暂存正式发表记录
+
+本批新纳入正式发表论文（P-FORMAL），已按三分支完成全文精读（L3/L4）或常规阅读（L2/L1/L0），待用户审核合并至 `INDEX.md`。
+
+<!-- RECORDS:START -->
+| ID | 标题 | 第一作者 | 正式年份 | 渠道 | DOI | 正式链接 | arXiv ID | 类别 | 方向 | P | M | L | C | 代码链接 | 核验日期 | 备注 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| TMP-2026-12-15-B03-0001 | NAF: Zero-Shot Feature Upsampling via Neighborhood Attention Filtering | Loick Chambon | 2026 | CVPR | NA | https://arxiv.org/abs/2511.18452 | 2511.18452 | B1 | R01 | P-FORMAL | M1 | L3 | C1 | https://github.com/valeoai/NAF | 2026-12-15 | CVPR 2026 pp.26604-26613(经AnchorUp Ref[2]核验); Apache-2.0 123★; 精读卡 cards/TMP-2026-12-15-B03-0001.md |
+| TMP-2026-12-15-B03-0002 | UPLiFT: Efficient Pixel-Dense Feature Upsampling with Local Attenders | Matthew Walmer | 2026 | CVPR | NA | https://arxiv.org/abs/2601.17950 | 2601.17950 | B1 | R01 | P-FORMAL | M1 | L3 | C1 | https://github.com/mwalmer-umd/UPLiFT | 2026-12-15 | CVPR 2026 pp.41288-41298(经AnchorUp Ref[27]核验); MIT 92★; 精读卡 cards/TMP-2026-12-15-B03-0002.md |
+| TMP-2026-12-15-B03-0004 | IAL: Image-Assisted LiDAR Panoptic Segmentation | IMPL-Lab | 2025 | ICML | NA | https://github.com/IMPL-Lab/IAL | NA | A2 | R03,R04,R05 | P-FORMAL | M2 | L4 | C1 | https://github.com/IMPL-Lab/IAL | 2026-12-15 | ICML 2025正式发表(17页含Supp); 32★无License; 精读卡 cards/TMP-2026-12-15-B03-0004.md |
+| TMP-2026-12-15-B03-0005 | PanDA: Unsupervised Domain Adaptation for Multimodal 3D Panoptic Segmentation in Autonomous Driving | Yining Pan | 2026 | CVPR | NA | https://arxiv.org/abs/2604.19379 | 2604.19379 | A2 | R05,R06,R07 | P-FORMAL | M1 | L3 | C0 | NA | 2026-12-15 | CVPR 2026正式发表(经B01目录核验); 精读卡 cards/TMP-2026-12-15-B03-0005.md |
+| TMP-2026-12-15-B03-0006 | DeepAlign: Mitigating Modality Conflict through Modality-Specific Alignment | Shuo Li | 2026 | CVPR | NA | https://openaccess.thecvf.com/content/CVPR2026/papers/Li_DeepAlign_Mitigating_Modality_Conflict_through_Modality-Specific_Alignment_CVPR_2026_paper.pdf | NA | B1 | R03,R05 | P-FORMAL | M2 | L3 | C0 | NA | 2026-12-15 | CVPR 2026 pp.7847-7858; 2D跨领域借鉴非3D基线; 精读卡 cards/TMP-2026-12-15-B03-0006.md |
+| TMP-2026-12-15-B03-0007 | AnyUp: Universal Feature Upsampling | Thomas Wimmer | 2026 | ICLR | NA | https://arxiv.org/abs/2510.12764 | 2510.12764 | B1 | R01 | P-FORMAL | M1 | L2 | C1 | https://github.com/wimmerth/anyup | 2026-12-15 | ICLR 2026正式发表(经INSID3/AnchorUp核验); 598★ CC-BY-4.0; 阅读卡 cards/TMP-2026-12-15-B03-0007.md |
+| TMP-2026-12-15-B03-0010 | Dynamic-DINO: Fine-Grained Mixture of Experts Tuning for Real-time Open-Vocabulary Object Detection | Yehao Lu | 2025 | ICCV | NA | https://openaccess.thecvf.com/content/ICCV2025/html/Lu_Dynamic-DINO_Fine-Grained_Mixture_of_Experts_Tuning_for_Real-time_Open-Vocabulary_Object_ICCV_2025_paper.html | NA | B1 | R01,R08 | P-FORMAL | M1 | L1 | C0 | NA | 2026-12-15 | ICCV2025 分层抽样M层发现:DINO细粒度MoE微调,摘要核验具图像分支机制参考 |
+| TMP-2026-12-15-B03-0011 | LoftUp: Learning a Coordinate-Based Feature Upsampler for Vision Foundation Models | Haiwen Huang | 2025 | ICCV | NA | https://openaccess.thecvf.com/content/ICCV2025/html/Huang_LoftUp_Learning_a_Coordinate-Based_Feature_Upsampler_for_Vision_Foundation_Models_ICCV_2025_paper.html | NA | U | R01 | P-FORMAL | M1 | L0 | C0 | NA | 2026-12-15 | ICCV2025 坐标式VFM上采样器(AnyUp Table 5揭露其流形畸变4.27，重要负面对照) |
+<!-- RECORDS:END -->
