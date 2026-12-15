@@ -52,7 +52,7 @@ cmd_prepare() {
               --official-root "$REPO" --out "$WORK/provenance.json")
   [ -n "$DATA" ] && args+=(--data-root "$DATA")
   [ -n "$WEIGHTS" ] && args+=(--weights-dir "$WEIGHTS" --hash-weights)
-  [ -n "$PATHS" ] && args+=(--paths "$PATHS")
+  [ -z "${1:-}" ] || args+=(--weight-role "$1" --strict)
   "${args[@]}"
 }
 
@@ -63,7 +63,7 @@ cmd_train() {
   [ -n "$WEIGHTS" ] || die "需要 WEIGHTS_DIR（stage1/stage2 权重）"
   local weight="$WEIGHTS/vino_outdoor_$role.pth"
   [ -f "$weight" ] || die "缺权重：$weight"
-  cmd_prepare
+  cmd_prepare "$role"
   local run="$WORK/$stage"
   mkdir -p "$run/logs"
   "$PYTHON" - "$HERE" "$REPO" "$run/logs/train.log" "$PYTHON" -u tools/train.py \

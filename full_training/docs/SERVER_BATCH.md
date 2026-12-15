@@ -52,4 +52,4 @@ python -u scripts/launch_batch.py run --batch "$batch" --paths "$paths" --gpus 0
 | Utonia | `POINTCEPT_ROOT`、`UTONIA_WEIGHT`，作者仓库 `data/nuscenes` 指向正确预处理，或通过 `UTONIA_DATA` 显式传入 |
 | VINO | `VINO_REPO`、`VINO_DATA`、`VINO_WEIGHTS_DIR`。核对 Stage 1 和 Stage 2 权重版本 |
 
-缺资源和依赖失败会在各任务记录里标明。其他任务继续运行。修好后用同一批次重试此前缺资源的任务。若训练已产生恢复权重，复用该实验独立入口的 `resume` 命令，把该次训练继续跑完。已有同协议结果通过 `--skip` 略过对应训练与重复评测。
+队列在分配 GPU 之前检查资源配置和文件是否存在。缺资源的任务记为 `blocked`，在 `batch_status.json` 的 `missing` 字段记录具体文件或配置键。依赖它的评测也记为 `blocked`，调度继续从剩余任务中选能运行的实验。VINO 的两个阶段分别按自己的权重判断。补齐资源后用同一批次再次 `run`，此前缺资源的任务重新检查，已完成的任务继续复用。若训练已产生恢复权重，复用该实验独立入口的 `resume` 命令，把该次训练继续跑完。已有同协议结果通过 `--skip` 略过对应训练与重复评测。

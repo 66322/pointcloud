@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -190,7 +191,9 @@ def make_jobs(batch, paths):
     r03 = "R03_pointcnnpp"
     for stage in ("pretrain", "ft-self", "ft-author", "eval-author", "eval-selftrain"):
         after = {"ft-self": ("R03-pretrain",), "eval-selftrain": ("R03-ft-self",)}.get(stage, ())
-        author(r03, "R03-" + stage, stage, cards=2, after=after, needs=("R03_POINTELLIGENCE_DIR", "R03_NUSCENES_PROCESSED", "R03_PYTHON"))
+        weights = ("R03_WEIGHTS_DIR",) if stage in ("ft-author", "eval-author") else ()
+        author(r03, "R03-" + stage, stage, cards=2, after=after,
+               needs=("R03_POINTELLIGENCE_DIR", "R03_NUSCENES_PROCESSED", "R03_PYTHON") + weights)
     r04 = "R04_vavit"
     author(r04, "R04-train", "train", cards=2, env={"R04_LAUNCH_FLAG": "--multiprocessing-distributed"}, needs=("R04_VAVIT_DIR", "NUSCENES_RAW"))
     author(r04, "R04-eval-author", "eval-author", needs=("R04_VAVIT_DIR", "NUSCENES_RAW", "R04_AUTHOR_RUN_DIR"))
@@ -233,15 +236,81 @@ def write_status(job, status, **fields):
     working.replace(target)
 
 
+DIRECTORIES = {
+    "ditr_root", "data_root", "hf_cache", "raw_root", "anyup_repo",
+    "semantickitti_root", "semanticstf_root", "LITEPT_REPO", "LITEPT_DATA",
+    "VOLT_REPO", "VOLT_DATA", "R03_POINTELLIGENCE_DIR", "R03_NUSCENES_PROCESSED",
+    "R03_WEIGHTS_DIR", "R04_VAVIT_DIR", "R04_AUTHOR_RUN_DIR", "NUSCENES_RAW",
+    "RANGEVIM_REPO", "GEOID_REPO", "NUSCENES_C", "POINTCEPT_ROOT", "VINO_REPO",
+    "VINO_DATA", "VINO_WEIGHTS_DIR",
+}
+
+
+def configured_value(resources, key):
+    return resources.get(key) or os.environ.get(key)
+
+
+def resource_issue(resources, key):
+    value = configured_value(resources, key)
+    if not value:
+        return f"{key}: missing setting"
+    if key == "anyup_commit":
+        return None
+    if key.endswith("_PYTHON"):
+        return None if shutil.which(value) else f"{key}: interpreter unavailable ({value})"
+    path = ROOT / Path(value).expanduser()
+    available = path.is_dir() if key in DIRECTORIES else path.is_file()
+    return None if available else f"{key}: missing {'directory' if key in DIRECTORIES else 'file'} ({path})"
+
+
+def missing_resources(job, resources):
+    missing = [issue for key in job.requires if (issue := resource_issue(resources, key))]
+    if missing:
+        return missing
+
+    requirements = []
+    if job.name == "R03-ft-author":
+        requirements.append(("R03_WEIGHTS_DIR", "msc_model_last.pth"))
+    if job.name == "R03-eval-author":
+        requirements.append(("R03_WEIGHTS_DIR", "finetune_model_best.pth"))
+    if job.name == "R04-eval-author":
+        requirements += [("R04_AUTHOR_RUN_DIR", f"ckpt_{kind}.pth") for kind in ("last", "best")]
+    if job.name.startswith("R08-"):
+        stage = "stage1" if job.name.startswith("R08-s1_") else "stage2"
+        requirements.append(("VINO_WEIGHTS_DIR", f"vino_outdoor_{stage}.pth"))
+    for prefix, data_key in (("R01-", "LITEPT_DATA"), ("R02-", "VOLT_DATA"), ("R08-", "VINO_DATA")):
+        if job.name.startswith(prefix):
+            splits = ("val",) if job.name.endswith("-eval") else ("train", "val")
+            requirements += [(data_key, f"info/nuscenes_infos_10sweeps_{split}.pkl") for split in splits]
+    if job.name.startswith("R07-"):
+        root = configured_value(resources, "UTONIA_DATA")
+        if root:
+            requirements += [("UTONIA_DATA", f"info/nuscenes_infos_10sweeps_{split}.pkl") for split in ("train", "val")]
+        else:
+            requirements += [("POINTCEPT_ROOT", f"data/nuscenes/info/nuscenes_infos_10sweeps_{split}.pkl")
+                             for split in ("train", "val")]
+    for key, file in requirements:
+        path = ROOT / Path(configured_value(resources, key)).expanduser() / file
+        if not path.is_file():
+            missing.append(f"{key}: missing file ({path})")
+    return missing
+
+
 def dispatch(jobs, paths, gpus, resources, history):
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 
     def execute(job, devices):
         selected = ",".join(devices)
         effective_paths = paths
-        if job.name.startswith("frozen-t3"):
+        if job.name.startswith("frozen-") and configured_value(resources, "t3_weight") and resource_issue(resources, "t3_weight"):
+            job.output.mkdir(parents=True, exist_ok=True)
             keys = json.loads(paths.read_text(encoding="utf-8"))
-            if not keys.get("t3_weight"):
+            keys.pop("t3_weight", None)
+            effective_paths = job.output / "paths.effective.json"
+            effective_paths.write_text(json.dumps(keys, indent=2), encoding="utf-8")
+        if job.name.startswith("frozen-t3"):
+            keys = json.loads(effective_paths.read_text(encoding="utf-8"))
+            if resource_issue(resources, "t3_weight"):
                 trained = job.output.parents[2] if "/" in job.name else job.output.parents[1]
                 keys["t3_weight"] = str(trained / "rgb-teacher_relation-t3/model/model_best.pth")
             job.output.mkdir(parents=True, exist_ok=True)
@@ -283,6 +352,9 @@ def dispatch(jobs, paths, gpus, resources, history):
 
     remaining = {job.name: job for job in jobs}
     finished = history.copy()
+    for name in remaining:
+        if finished.get(name) == "blocked":
+            finished[name] = "pending"
     free = list(gpus)
     running = {}
     with ThreadPoolExecutor(max_workers=len(gpus) + 1) as pool:
@@ -291,8 +363,9 @@ def dispatch(jobs, paths, gpus, resources, history):
                 if finished.get(name) in {"completed", "failed", "running"}:
                     remaining.pop(name)
                     continue
-                missing = [key for key in job.requires if not resources.get(key) and not os.environ.get(key)]
-                after = tuple(key for key in job.after if key != "rgb-teacher_relation-t3" or not resources.get("t3_weight"))
+                missing = missing_resources(job, resources)
+                after = tuple(key for key in job.after
+                              if key != "rgb-teacher_relation-t3" or resource_issue(resources, "t3_weight"))
                 blockers = [key for key in after if finished.get(key) in {"failed", "blocked"}]
                 if missing or blockers or job.cards > len(gpus):
                     write_status(job, "blocked", missing=missing, dependencies=blockers, cards=job.cards)
@@ -306,6 +379,7 @@ def dispatch(jobs, paths, gpus, resources, history):
                     continue
                 devices = free[:job.cards]
                 del free[:job.cards]
+                finished[name] = "running"
                 running[pool.submit(execute, job, devices)] = (job, devices)
                 remaining.pop(name)
             if not running:
@@ -351,7 +425,7 @@ def main():
     if args.mode in ("plan", "status"):
         for job in selected:
             state = read_status(job)
-            missing = [key for key in job.requires if not resources.get(key) and not os.environ.get(key)]
+            missing = missing_resources(job, resources)
             print(job.name, f"GPU={job.cards}", state.get("status", "pending"),
                   "missing=" + ",".join(missing) if missing else "",
                   "after=" + ",".join(job.after) if job.after else "", state.get("error", ""))

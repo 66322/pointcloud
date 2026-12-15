@@ -221,11 +221,13 @@ def check_configs(root, proto):
     return out, bad
 
 
-def check_weights(weights_dir, proto, do_hash):
+def check_weights(weights_dir, proto, do_hash, role=None):
     if not weights_dir:
         return {"status": "not_checked", "reason": "未提供 --weights-dir"}, []
     out, bad = {}, []
     for item in proto["weights"]:
+        if role and item["role"] != role:
+            continue
         path = Path(weights_dir) / item["file"]
         record = {"role": item["role"], "path": str(path),
                   "expected_bytes": item["bytes"], "expected_sha256": item["sha256"]}
@@ -291,6 +293,7 @@ def main(argv=None):
     parser.add_argument("--official-root", help="官方 VINO 检出目录")
     parser.add_argument("--data-root", help="data/nuscenes 目录（含 info/ 与 raw/）")
     parser.add_argument("--weights-dir", help="vino_outdoor_stage{1,2}.pth 所在目录")
+    parser.add_argument("--weight-role", choices=("stage1", "stage2"), help="单个下游阶段使用的初始化权重")
     parser.add_argument("--hash-weights", action="store_true", help="额外计算权重 SHA-256")
     parser.add_argument("--out", help="provenance.json 输出路径")
     parser.add_argument("--strict", action="store_true", help="任一阻塞/不匹配即非零退出")
@@ -315,7 +318,7 @@ def main(argv=None):
                                 "expected_commit": proto["official"]["commit"]}
         failures.append("未提供 --official-root，官方 commit/配置未核对")
 
-    sections["weights"], bad = check_weights(args.weights_dir, proto, args.hash_weights)
+    sections["weights"], bad = check_weights(args.weights_dir, proto, args.hash_weights, args.weight_role)
     failures += bad
     sections["data"], bad = check_data(args.data_root, proto)
     failures += bad
