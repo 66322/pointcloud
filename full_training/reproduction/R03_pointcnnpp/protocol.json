@@ -339,7 +339,7 @@
    "cwd": "${R03_BUILD_DIR}",
    "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
    "log": "logs/R03_eval_author_plain.log",
-   "command": "python tools/test.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.test.data_root=${R03_NUSCENES_PROCESSED} data.test.test_cfg.aug_transform=[[{'type':'RandomScale','scale':[1,1]}]] save_path=${R03_EVAL_AUTHOR_PLAIN_DIR} weight=${R03_WEIGHTS_DIR}/finetune_model_best.pth",
+   "command": "python tools/test.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.test.data_root=${R03_NUSCENES_PROCESSED} data.test.test_cfg.aug_transform=[[]] save_path=${R03_EVAL_AUTHOR_PLAIN_DIR} weight=${R03_WEIGHTS_DIR}/finetune_model_best.pth",
    "outputs": ["${R03_EVAL_AUTHOR_PLAIN_DIR}/test.log"],
    "verified_command": false,
    "verified_note": "入口为官方 tools/test.py；aug_transform 覆盖依赖 DictAction 解析（代码已读，未实跑）；首次运行若报解析错误需改用手工复制的本地配置文件并登记。"
@@ -358,7 +358,7 @@
    "cwd": "${R03_BUILD_DIR}",
    "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
    "log": "logs/R03_eval_selftrain_plain.log",
-   "command": "python tools/test.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.test.data_root=${R03_NUSCENES_PROCESSED} data.test.test_cfg.aug_transform=[[{'type':'RandomScale','scale':[1,1]}]] save_path=${R03_EVAL_SELFTRAIN_PLAIN_DIR} weight=${R03_FT_SELF_DIR}/model/model_best.pth",
+   "command": "python tools/test.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.test.data_root=${R03_NUSCENES_PROCESSED} data.test.test_cfg.aug_transform=[[]] save_path=${R03_EVAL_SELFTRAIN_PLAIN_DIR} weight=${R03_FT_SELF_DIR}/model/model_best.pth",
    "outputs": ["${R03_EVAL_SELFTRAIN_PLAIN_DIR}/test.log"],
    "verified_command": false
   }

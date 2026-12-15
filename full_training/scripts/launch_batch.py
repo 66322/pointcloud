@@ -30,6 +30,9 @@ class Job:
 
 def make_jobs(batch, paths):
     jobs = []
+    point_files = ("ditr_root", "data_root")
+    ditr_files = point_files + ("config", "hf_cache", "info")
+    rgb_files = ("data_root", "train_info", "hf_cache")
 
     def add(name, *commands, cards=1, after=(), requires=(), env=None):
         jobs.append(Job(name, tuple(commands), batch / "job_records" / name, cards, tuple(after),
@@ -46,7 +49,7 @@ def make_jobs(batch, paths):
         out = str(batch / name)
         extra = (argument, method) if method else ()
         add(name, experiment(f"point/{package}", "train", "--out", out, "--gpu", GPU, *extra),
-            requires=("raw_root",) if package == "occupancy_aux" and method == "history" else ())
+            requires=point_files + (("raw_root",) if package == "occupancy_aux" and method == "history" else ()))
         if package == "_ptv3_base":
             evaluate = ("bash", "scripts/run_ptv3_base.sh", "eval", out, GPU)
         else:
@@ -84,7 +87,8 @@ def make_jobs(batch, paths):
         package = f"fusion/{package}"
         out = str(batch / name)
         train = experiment(package, "train", "--out", out, *options)
-        add(name, (PYTHON, "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=1", *train[1:]))
+        add(name, (PYTHON, "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=1", *train[1:]),
+            requires=ditr_files)
         add(name + "-eval", *(experiment(package, "evaluate", "--out", out + "/eval",
                                          "--weight", out + "/model/model_best.pth", "--gpu", GPU,
                                          "--condition", condition, "--tta", "10" if name == "D0" else "1", *options)
@@ -113,7 +117,8 @@ def make_jobs(batch, paths):
             out = str(batch / name)
             config = ("--config", "experiments/image/teacher_relation/configs/teacher_50ep.json") if package == "teacher_relation" else ()
             options = (selector, method) if method else ()
-            add(name, experiment(f"image/{package}", "train", "--out", out, "--gpu", GPU, *config, *options))
+            add(name, experiment(f"image/{package}", "train", "--out", out, "--gpu", GPU, *config, *options),
+                requires=point_files + ("config", "ptv3_config", "hf_cache") if package == "teacher_relation" else rgb_files)
             if package in ("_rgb_base", "rgb_depth_aux", "rgb_feature_variants", "teacher_relation"):
                 weight_arg = "--checkpoint" if package == "teacher_relation" else "--weight"
                 add(name + "-eval", experiment(f"image/{package}", "evaluate", "--out", out + "/eval",
@@ -132,7 +137,7 @@ def make_jobs(batch, paths):
     for method in ("local", "coords"):
         name = f"matching-{method}"
         out = str(batch / name)
-        add(name, wrapper("alignment/learned_matching", "train", method, GPU, out))
+        add(name, wrapper("alignment/learned_matching", "train", method, GPU, out), requires=rgb_files)
         add(name + "-eval", wrapper("alignment/learned_matching", "eval", method, GPU, out), after=(name,))
 
     correction = "fusion/frozen_student_correction"
@@ -192,6 +197,8 @@ def make_jobs(batch, paths):
     author(r04, "R04-eval-selftrain", "eval-selftrain", after=("R04-train",), needs=("R04_VAVIT_DIR", "NUSCENES_RAW"))
     author("R05_rangevim", "R05-train", "train", cards=2, env={"NPROC": "2", "GPU_LIST": "{devices}"}, needs=("RANGEVIM_REPO", "NUSCENES_RAW", "TINYVIM_WEIGHT", "R05_PYTHON"))
     author("R05_rangevim", "R05-author-eval", "eval", env={"EVAL_GPU": GPU}, needs=("RANGEVIM_REPO", "NUSCENES_RAW", "RANGEVIM_AUTHOR_WEIGHT", "R05_PYTHON"))
+    author("R05_rangevim", "R05-selftrain-eval", "eval-selftrain", after=("R05-train",),
+           env={"OUT": str(batch / "R05-train"), "EVAL_GPU": GPU}, needs=("RANGEVIM_REPO", "NUSCENES_RAW", "R05_PYTHON"))
     author("R06_geoid", "R06-source", "train-source", needs=("GEOID_REPO", "NUSCENES_RAW", "GEOID_SOURCE_CONFIG", "R06_PYTHON"))
     author("R06_geoid", "R06-adapt", "train-adapt", after=("R06-source",), needs=("GEOID_REPO", "NUSCENES_C", "GEOID_ADAPT_CONFIG", "R06_PYTHON"))
     for inputs in ("", "_nocolor", "_nonormal"):
@@ -249,13 +256,15 @@ def dispatch(jobs, paths, gpus, resources, history):
             "R02": {"NUSCENES_DATA": "VOLT_DATA", "TEACHER_WEIGHT": "VOLT_TEACHER_WEIGHT", "AUTHOR_WEIGHT": "VOLT_AUTHOR_WEIGHT"},
             "R03": {"PYTHON": "R03_PYTHON"},
             "R05": {"REPO": "RANGEVIM_REPO", "DATA_ROOT": "NUSCENES_RAW", "PRETRAINED": "TINYVIM_WEIGHT",
-                    "CKPT": "RANGEVIM_AUTHOR_WEIGHT", "PYTHON": "R05_PYTHON"},
+                    "PYTHON": "R05_PYTHON"},
             "R06": {"PYTHON": "R06_PYTHON", "NUSCENES_DATA": "NUSCENES_RAW"},
             "R08": {"NUSCENES_DATA": "VINO_DATA", "WEIGHTS_DIR": "VINO_WEIGHTS_DIR"},
         }
         for target, source in prefixes.get(job.name.split("-", 1)[0], {}).items():
             if effective.get(source):
                 effective[target] = effective[source]
+        if job.name == "R05-author-eval":
+            effective["CKPT"] = effective["RANGEVIM_AUTHOR_WEIGHT"]
         write_status(job, "running", gpus=devices, commands=commands)
         print(f"[start] {job.name} GPU={selected or 'CPU'}", flush=True)
         with (job.output / "batch.log").open("a", encoding="utf-8") as log:
@@ -299,9 +308,6 @@ def dispatch(jobs, paths, gpus, resources, history):
                 del free[:job.cards]
                 running[pool.submit(execute, job, devices)] = (job, devices)
                 remaining.pop(name)
-                # Give a two-card job all cards when it reaches the head of the ready list.
-                if not free:
-                    break
             if not running:
                 for job in remaining.values():
                     write_status(job, "blocked", dependencies=[key for key in job.after if finished.get(key) != "completed"])
@@ -334,6 +340,10 @@ def main():
         info = Path(settings["data_root"]) / "info/nuscenes_infos_10sweeps_train.pkl"
         if info.is_file():
             settings["train_info"] = str(info)
+    if settings.get("ditr_root") and not settings.get("ptv3_config"):
+        config = Path(settings["ditr_root"]) / "configs/nuscenes/semseg-pt-v3m1-0-base.py"
+        if config.is_file():
+            settings["ptv3_config"] = str(config)
     resources = {key: value for key, value in settings.items() if isinstance(value, str) and value}
     jobs = make_jobs(batch, paths)
     selected = [job for job in jobs if any(fnmatch(job.name, pattern) for pattern in args.include)

@@ -122,8 +122,11 @@ case "$STAGE" in
     ( cd "$REPO" && CUDA_VISIBLE_DEVICES="$GPU_LIST" "${CMD[@]}" ) 2>&1 | tee "$OUT/logs/train.log"
     ;;
 
-  eval)
+  eval|eval-selftrain)
     [ -d "$REPO" ] || die "官方仓库不存在：$REPO"
+    if [ "$STAGE" = eval-selftrain ] && [ -z "$CKPT" ]; then
+      CKPT="$RUN_DIR/checkpoint/best_miou_model.pth"
+    fi
     [ -n "$CKPT" ] || die "缺 CKPT=<best_miou_model.pth 路径>（作者权重或自训 best）"
     [ -f "$CKPT" ] || die "checkpoint 不存在：$CKPT"
     CFG="$(emit_config 12)"

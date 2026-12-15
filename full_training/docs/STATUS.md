@@ -20,6 +20,8 @@
 
 ## 当前任务数与可分析记录
 
+DeepSeek 实现已同步到 `codex20261213` 的 `full_training/`，保留 12 月 15 日已核实的训练和续训修复。服务器返回 `DINO ready 1024`，正式 DINOv2 缓存已核实。两卡运行方式和所需资源见[服务器批次](SERVER_BATCH.md)。
+
 每个实验的研究问题、直接对照、是否可做正式评测以及首轮要核查的项目，见[各实验要回答的问题与上机方式](EXPERIMENT_EXECUTION_GUIDE.md)。
 
 **代码清单以 `deepseek/full-training@e0406ca` 为准。** `experiments/` 有 24 个方案目录，包括 3 个共享底座、18 个其他带训练入口的方案和 3 个纯评测方案。按共享对照复用计数，四支有 **47 个训练位置，另有 2 个依赖 T3 权重的位置**。复现有 **15 个默认训练阶段，展开 Utonia 的可选输入后为 21 个**。因此代码口径下四支和复现合计 **68 个训练位置**，T3 两头与 GeoID 测试时适应另行登记。该数用于科研清点，实际上机范围按资源、完整运行证据及已确认的对照决定。 [DeepSeek 完整目录与提交](https://github.com/66322/pointcloud/tree/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training)

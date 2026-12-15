@@ -6,11 +6,11 @@
 project=/home/jovyan/zzx/pointcloud
 checkout="$project/runs/checkouts/full-training"
 mkdir -p "$project/runs/checkouts" "$project/runs/full_training" "$project/runs/tmp"
-git -C "$project" fetch origin codex20261213
+git -C "$project" fetch origin refs/heads/codex20261213:refs/remotes/origin/codex20261213
 if [ ! -e "$checkout/.git" ]; then
-  git -C "$project" worktree add --detach "$checkout" FETCH_HEAD
+  git -C "$project" worktree add --detach "$checkout" origin/codex20261213
 else
-  git -C "$checkout" merge --ff-only FETCH_HEAD
+  git -C "$checkout" merge --ff-only origin/codex20261213
 fi
 cd "$checkout/full_training"
 git log -1 --oneline
@@ -25,6 +25,8 @@ export HF_HOME=/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache
 export HF_HUB_CACHE="$HF_HOME/hub" HF_HUB_OFFLINE=1
 python scripts/launch_batch.py plan --batch "$batch" --paths "$paths"
 ```
+
+若服务器已有 `configs/paths.local.json`，创建 `server_paths.json` 时优先复用那份路径。补入的资源路径使用绝对路径。已有同协议训练时用 `--skip` 保留历史产物。
 
 `plan` 显示每项卡数、缺少的资源键和产物依赖。带 `--include` 时可按名称选择，支持如 `'D0*'` 的通配符。默认调度所有可运行项。核对两张物理卡空闲后执行以下命令，可在服务器 tmux 会话中保持运行。
 

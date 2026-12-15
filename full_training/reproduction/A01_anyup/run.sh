@@ -10,7 +10,7 @@ OUT_ROOT="${OUT_ROOT:-$HERE/runs}"
 case "${1:-}" in
   prepare)
     shift
-    exec "$PY" "$HERE/prepare.py" --paths "$PATHS" "$@"
+    exec "$PY" "$HERE/prepare.py" --paths "$PATHS" --out "$OUT_ROOT/prepare" "$@"
     ;;
   eval)
     condition="${2:-clean}"

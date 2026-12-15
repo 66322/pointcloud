@@ -65,6 +65,7 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--paths", default=str(REPO / "configs" / "paths.local.json"),
                         help="paths.local.json（默认 仓库/configs/paths.local.json）")
+    parser.add_argument("--out", type=Path, required=True, help="核对结果的服务器目录")
     parser.add_argument("--dry-run", action="store_true",
                         help="只核对不设门槛：缺件记为 verified=false 并退出 0")
     args = parser.parse_args()
@@ -121,9 +122,9 @@ def main():
     # ---- DITR：上游 checkout、378×672 配置、固定 checkpoint
     checks.append(path_check(raw, "ditr_root", required=True, kind="dir"))
     checks.append(path_check(raw, "config", required=True, kind="file"))
-    checks.append(path_check(raw, "weight", required=True, kind="file"))
-    if raw.get("weight") and Path(absolute(raw["weight"])).is_file():
-        weight_path = absolute(raw["weight"])
+    checks.append(path_check(raw, "l2_control_weight", required=True, kind="file"))
+    if raw.get("l2_control_weight") and Path(absolute(raw["l2_control_weight"])).is_file():
+        weight_path = absolute(raw["l2_control_weight"])
         checks.append(check("ditr_weight_sha256", False, True,
                             f"{weight_path} sha256={sha256_file(weight_path)}"
                             "（记录值；A01 要求五方案共用此 checkpoint，路径/SHA 需写入运行记录）"))
@@ -176,7 +177,9 @@ def main():
         print(f"[{mark}] {item['name']}: {item['detail']}")
     print(f"[prepare] ready={summary['ready']} failed_required={len(failed_required)}/{len(checks)}")
 
-    record(HERE,
+    output = args.out.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    record(output,
            a01_prepare={
                "summary": summary,
                "checks": checks,
@@ -190,7 +193,7 @@ def main():
                "paths_file": str(paths_file),
                "note": "本次只读核对；未下载权重、未 clone 仓库、未建模型、未训练",
            })
-    write_json(HERE / "prepare_report.json",
+    write_json(output / "prepare_report.json",
                {"summary": summary, "checks": checks, "protocol": str(protocol_file)})
 
     if args.dry_run:

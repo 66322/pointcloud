@@ -25,6 +25,7 @@ from pointcloud_lab.diagnostics_suite import compute_strata_masks
 from pointcloud_lab.image_branch import load_anyup
 from pointcloud_lab.model_init import checkpoint_only_dino_init
 from pointcloud_lab.proposal_data import camera_geometry
+from prepare import ANYUP_PIN, ANYUP_WEIGHT_SHA
 
 
 BASE = large.experiment_paths.BASELINE_HW
@@ -112,6 +113,9 @@ def evaluate(args, output, weight):
     root = args.paths.parent
     for key in ("anyup_repo", "anyup_paper_weight"):
         resources[key] = str((root / resources[key]).resolve()) if not Path(resources[key]).is_absolute() else resources[key]
+    anyup_sha = sha256_file(resources["anyup_paper_weight"])
+    if resources["anyup_commit"] != ANYUP_PIN or anyup_sha != ANYUP_WEIGHT_SHA:
+        raise ValueError("AnyUp requires the pinned author checkout and released paper weights")
     upsampler = load_anyup(resources).to(device)
     blur = None
     if args.condition == "blur":
@@ -228,7 +232,7 @@ def evaluate(args, output, weight):
     write_json(output / "summary.json", {
         "experiment": "A01", "condition": args.condition, "frames": frames, "subset": frames != full_frames,
         "seed": protocol["seed"], "weight": str(weight), "weight_sha256": sha256_file(weight),
-        "anyup_commit": resources["anyup_commit"], "anyup_weight_sha256": sha256_file(resources["anyup_paper_weight"]),
+        "anyup_commit": resources["anyup_commit"], "anyup_weight_sha256": anyup_sha,
         "target_grid": large.experiment_paths.TARGET_GRID, "transitions_anyup_vs_bilinear_common":
         {name: {**v, "net_fixed": v["fixed"] - v["broken"]} for name, v in transitions.items()},
         "scores": {scheme: {name: {**summarize(matrix), "confusion": matrix.tolist()} for name, matrix in strata.items()}
