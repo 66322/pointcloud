@@ -16,6 +16,55 @@
 
 **决定来源**　12 月 9 日用户要求复用已有基线、按作者设置复现，12 月 13 日明确 AI 不得自行更换对照，12 月 14 日明确全程训练与四支独立。后续决定更新在此，实际结果填回原记录。
 
+<a id="current-runs"></a>
+
+## 当前任务数与可分析记录
+
+### 新增基线队列
+
+以 DeepSeek 提交 `e0406ca` 的队列为准。**8 篇核心基线共 15 个训练阶段，另有 A01 的 5 个纯评测方案。** 先查 GitHub `main@5e0092f`，再查 `codex20261213@b35b7f1` 的服务器记录，未核到本批 15 阶段的完训回执。服务器可能还有未同步结果，已有 `litept_repro` 优先盘点。 [DeepSeek 队列和各包入口](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/docs/NEW_BASELINE_QUEUE.md)
+
+| 编号 | 需要训练的阶段 | 数量 | 复用或前置资源 |
+|---|---|---:|---|
+| R01 LitePT-S | 从零训练 50 轮 | 1 | 先查旧 LitePT 的作者权重复评、完整训练和配置。普通验证与精测各按实际设置复用 |
+| R02 Volt-S | 单数据集带教师训练 50 轮 | 1 | 作者 UNet 教师权重和带 panoptic 的数据。教师权重已发布，用于训练学生 |
+| R03 PointCNN++ | MSC 预训练 5 轮；从自训和作者 MSC 各微调 50 轮 | 3 | 作者下游权重可独立复评。需独立编译环境、MSC 数据以及与实际批量匹配的梯度累积设置 |
+| R04 VaViT-B | 自训 45 轮 | 1 | 作者 last/best 先按官方入口复评，确认每卡批量含义 |
+| R05 RangeViM | 自训 120 轮 | 1 | 作者公开 nuScenes 权重。需具备 Mamba CUDA 算子环境 |
+| R06 GeoID | clean 源模型训练 400,000 步 | 1 | 需 MinkowskiEngine 环境。nuScenes-C 的固定权重与测试时更新按数据可用情况补评 |
+| R07 Utonia | 线性头、冻结编码器训解码器、全量微调，各 50 轮 | 3 | 依赖官方预训练权重和有图像字段的预处理。`nocolor` 变体按另审范围计算 |
+| R08 VINO | Stage 1 / Stage 2 各跑线性头及完整微调 | 4 | 核对两个发布权重及原配置 `epoch/eval_epoch` 的实际运行语义 |
+| A01 AnyUp | 原生、双线性、AnyUp、真高分辨率、放大 RGB 后编码 | 0 | 5 个评测方案。固定 DITR 权重、网格适配和共同有效点集入口仍待落实 |
+| **核心训练合计** | | **15** | R09 HilDA、R10 LOSC 和 H01–H08 是条件项 |
+
+作者权重复评、训练内验证和自训后的原论文终评随各作者协议执行。保留同权重、同数据、同设置的已有记录，作者训练内已完成的同口径终评可直接复用。按距离、可见性或场景的项目诊断安排在产出相应权重后。
+
+### 原四支完整训练和复用项
+
+| 现有完整训练代码范围 | 对照位置数 | 展开 |
+|---|---:|---|
+| 点云 | 20 | E、U 各 1，原点头 2，扫描邻域 4，整束增强 2，类别平衡 2，占据辅助 2，EMA 1，纯点整网及其消融 5 |
+| 图像及训练期教师 | 4 | RGB 稀疏监督底座 1，T1/T2/T3 学生 3 |
+| 融合 | 8 | D0 1，F0 四组 4，独立点头 F 1，冻结 T0 的纯点与图像修正头 2 |
+| 跨模态对应 | 0 | 已实现的几何标定、可见性等入口用于评测。学习式对应仍在方案和开发阶段 |
+| **四支已有方案的训练位置合计** | **32** | 实际开哪些组合及先后按已审方案决定 |
+
+上面按现有 F0 文档的四个独立入口计数。若同协议真实记录能证实 F0 `original` 与 D0 可共用，两个位置可共用一次训练。冻结 T3 的两头在 T3 权重就绪后另定。跨库迁移与大图补评复用固定权重，也有各自的评测入口。PTv3 P0 已完成 50 轮，复用普通验证最佳 **78.17** 和十 TTA **80.62**。D0、F0 已做各三次更新和两帧验证的 H800 跑通检查，正式完整训练仍待确认。更早登记的 RangeRet、JPT、D-DITR、Pixio 等属于[扩展候选](BASELINE_REPRODUCTIONS_2026.md)。
+
+### 指标与原件在哪里
+
+| 记录 | 路径或文件名 | 可用于 |
+|---|---|---|
+| 历史整批回执 | [12 月 13 日采集索引](../../records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/progress.json)、同目录 `jobs/` 与 [`blocked.json`](../../records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/blocked.json) | 30 次训练协议与 31,915 条采样，73 次评测及逐类 IoU，其中 45 次有逐场景混淆，23 项有阻塞原因 |
+| 历史分析表 | [逐轮抽样损失](../../records/analyses/redesign_20261213_epochs.csv)、[全量评测与逐类](../../records/analyses/redesign_20261213_evaluations.csv)、[配对场景分析](../../records/analyses/redesign_20261213_comparisons.csv) | 找对照、训练趋势、类别和距离差值、固定视野诊断。旧损失是抽样统计，部分逐轮验证和实测学习率缺失 |
+| 四支新运行 | `config.py` 或实际配置、`epochs.csv` 或 `metrics.jsonl`、`trajectory.jsonl`、`summary.json`、`status.json`、`eval/<条件>/summary.json`。支持的入口另有 `scene_confusion.npz` 或 `scenes/epoch_*.npz` | 逐轮真实损失及学习率、验证 mIoU/mAcc/OA、逐类 TP/FP/FN、最佳轮次和权重、耗时和显存。场景矩阵用于配对区间与高影响场景定位 |
+| 新基线运行 | 各包的 `protocol.json`、`provenance.json`、作者原始 `train.log` / `console.log` 与独立评测日志，逐轮 `metrics.csv` | 锁定提交、实际配置、输入、初始化、批量/梯度累积、原协议终评。需用实际日志校对逐轮数据和终评类型 |
+| 论文数据 | [作者结果、逐类 IoU 与腐蚀分项](BASELINE_PAPER_EVIDENCE_2026.md) | 查论文来源、作者权重、评测条件和能回答的科研问题 |
+
+**新基线记录有两处已知需要修正。** R01 的采集器对部分行从行首匹配，作者日志带时间戳时会漏掉逐轮记录。R08 当前解析的是每轮第一条匹配的损失，把它当轮均值会误导分析。保留原日志，修正后从原件重采即可。各包的公共诊断字段还要核对真实产物。正式回传只取配置和轻量指标，作者权重、训练权重和大型原始结果留在服务器。 [R01 采集代码](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/reproduction/R01_litept/collect.py)、[R08 采集代码](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/reproduction/R08_vino/collect.py)
+
+新任务的训练、临时解压、代码检出和回执工作副本归入[服务器目录](../README.md#服务器目录)。先按现有路径运行和定位历史原件，整理旧目录时按任务引用逐个处理。
+
 ## 12 月 15 日 · 全量实验代码开发（DeepSeek）
 
 **授权边界**　开发与单卡适配。用户要求复用已有 `codex20261213` 分支，新增内容只放在 `full_training/`。由用户手动在服务器实测，不启动正式训练、不排队、不删历史权重。按 [EXPERIMENT_PROPOSALS.md](EXPERIMENT_PROPOSALS.md) 已给出目的/算法/对照/协议的方案实现；仅提出研究角度的留在 FOUR_BRANCH_RESEARCH.md 作候选。
@@ -98,10 +147,11 @@
 
 服务器记录同步到 [codex20261213](https://github.com/66322/pointcloud/tree/codex20261213)。[终端记录](../../records/experiments/redesign_simple_20261210_024032/20261213_terminal.txt)和[当时的对照](../../records/analyses/redesign_20261213_reported.csv)保留供追溯。实际来源、时间和训练设置以服务器原件为准。
 
-**本批已经上传，无需重新采集。** 下列为后续同类采集的示例。从独立同步副本读取相邻项目的目标运行目录。[采集脚本](../../scripts/collect_server_receipts.py)只用 CPU 和 Python 标准库，写入同步副本的 `records/server_uploads/<run_id>/<UTC 时间>/`，不写原运行目录。
+**本批已经上传。** 下列为后续同类采集的示例。在 `pointcloud/runs/sync/` 内的同步副本用目标运行的绝对路径。[采集脚本](../../scripts/collect_server_receipts.py)只用 CPU 和 Python 标准库，读取带 `queue.json` 的旧批量队列，写入同步副本的 `records/server_uploads/<run_id>/<UTC 时间>/`。R01–R08 各自从作者日志采集，上传时选择该次运行的轻量指标和实际配置。
 
 ```bash
-dest=$(python scripts/collect_server_receipts.py --research --run ../pointcloud/runs/redesign_simple_20261210_024032) &&
+run=/home/jovyan/zzx/pointcloud/runs/redesign_simple_20261210_024032
+dest=$(python scripts/collect_server_receipts.py --research --run "$run") &&
 git status --short -- "$dest"
 ```
 

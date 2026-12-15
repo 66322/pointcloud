@@ -9,7 +9,8 @@
 #   ./scripts/run_ditr_d0.sh self-check
 #
 # 环境变量：PATHS（默认 configs/paths.local.json）、PYTHON、NPROC（默认 1）、
-#           MASTER_PORT（默认 29531）、GPU_EVAL（默认 0）、TTA（默认 10）
+#           MASTER_PORT（默认 29531）、GPU_EVAL（默认 0）、TTA（默认 10）、
+#           RUNS_DIR（实测输出父目录，默认本目录下的 runs/）
 #
 # 注意：
 #   * 默认单卡 12，显式 NPROC=2 时双卡各 6；同一组按同一布局训练。
@@ -27,6 +28,7 @@ NPROC="${NPROC:-1}"
 MASTER_PORT="${MASTER_PORT:-29531}"
 GPU_EVAL="${GPU_EVAL:-0}"
 TTA="${TTA:-10}"
+RUNS_DIR="${RUNS_DIR:-$ROOT/runs}"
 
 cd "$ROOT"
 
@@ -44,8 +46,8 @@ case "${1:-}" in
   probe-pair)
     BS="${2:-12}"
     probe_paths
-    mkdir -p runs
-    WORK="$(mktemp -d "$ROOT/runs/ditr_pair.XXXXXXXX")"
+    mkdir -p -- "$RUNS_DIR"
+    WORK="$(mktemp -d "$RUNS_DIR/ditr_pair.XXXXXXXX")"
     echo "本次实测 $WORK，路径配置 $PATHS，每卡 $BS 帧"
     export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
     probe_one() {
@@ -78,8 +80,8 @@ case "${1:-}" in
     BS="${3:-12}"
     case "$GPU" in 0|1) ;; *) echo "只选择一张空闲卡 0 或 1" >&2; exit 2;; esac
     probe_paths
-    mkdir -p runs
-    WORK="$(mktemp -d "$ROOT/runs/ditr_probe.XXXXXXXX")"
+    mkdir -p -- "$RUNS_DIR"
+    WORK="$(mktemp -d "$RUNS_DIR/ditr_probe.XXXXXXXX")"
     echo "输出 $WORK，路径配置 $PATHS，GPU $GPU，每批 $BS 帧"
     CUDA_VISIBLE_DEVICES="$GPU" "$PY" -m torch.distributed.run --standalone --nproc_per_node=1 \
       "$EXP/train.py" --paths "$PATHS" --config "$CONFIG" --out "$WORK/result" \
