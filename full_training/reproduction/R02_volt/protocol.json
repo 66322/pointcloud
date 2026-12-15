@@ -1,0 +1,411 @@
+{
+ "id": "R02",
+ "paper": {
+  "title": "Volume Transformer: Revisiting Vanilla Transformers for 3D Scene Understanding",
+  "venue": "ECCV 2026 (Long Oral)",
+  "arxiv": "https://arxiv.org/abs/2604.19609",
+  "project_page": "http://vision.rwth-aachen.de/Volt"
+ },
+ "repo": "https://github.com/YilmazKadir/Volt",
+ "commit": "8dcd608a4d9e75e17005b85c65f8517f2cf9be50",
+ "commit_checked": "2026-12-15 运行 `git ls-remote https://github.com/YilmazKadir/Volt HEAD` 得到 8dcd608a4d9e75e17005b85c65f8517f2cf9be50。仓库无既有 Volt 资产，本包为首次登记。许可 MIT。",
+ "license": "MIT (https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/LICENSE)",
+ "config_path": "configs/nuscenes/semseg-volt-distill.py",
+ "config_sha256": "0c3e961d3cc9fc471d8bf40304a9fbdc1af787c45d1512bf5d689193892ab31d",
+ "config_sha256_note": "本次按 LF 归一化从固定 commit 下载后计算（6542 字节，与 jsDelivr 文件树大小一致）。",
+ "default_runtime_path": "configs/_base_/default_runtime.py",
+ "entry_commands": {
+  "author_train": "sh scripts/train.sh -g 4 -d nuscenes -c semseg-volt-distill -n semseg-volt-distill",
+  "author_eval": "sh scripts/test.sh -g 4 -d nuscenes -c semseg-volt-distill -n semseg-volt-distill -w model_best",
+  "train": "sh scripts/train.sh -g 2 -d nuscenes -c semseg-volt-distill -n semseg-volt-distill",
+  "eval_selftrain": "export PYTHONPATH=./; python -u tools/test.py --config-file configs/nuscenes/semseg-volt-distill.py --num-gpus 1 --options save_path=<实验目录> weight=<官方检出>/exp/nuscenes/<实验名>/model/model_best.pth"
+ },
+ "entry_sources": {
+  "author_train": "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/README.md (Train: NuScenes 行)",
+  "author_eval": "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/scripts/test.sh（-w 默认 model_best，读 exp/<dataset>/<name>/model/<weight>.pth）",
+  "train_script": "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/scripts/train.sh",
+  "test_tool": "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/tools/test.py"
+ },
+ "protocol": {
+  "model": {
+   "author": "DefaultSegmentorV2 + Volt 骨干，Volt-S：in_channels=4，embed_dim=384，depth=12，num_heads=6，mlp_ratio=4，qk_norm=True，drop_path=0.3，stride=5，kernel_size=5，increase_drop_path=True，up_mlp_dim=128，init_values=None；backbone_out_channels=128，num_classes=16；输入 0.05 m 体素 ⇒ 单 Token 覆盖约 5×0.05=0.25 m 立方体积。README 未给出 Volt-S 参数量。",
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/README.md"
+   ]
+  },
+  "epochs": {
+   "author": 50,
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py (epoch = 50, eval_epoch = 50)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/train.py (self.max_epoch = cfg.eval_epoch)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/defaults.py (data.train.loop = epoch // eval_epoch；assert epoch % eval_epoch == 0)"
+   ],
+   "note": "max_epoch=eval_epoch=50 且 loop=1 ⇒ 50 轮、每轮遍历训练集一次。"
+  },
+  "validation_cadence": {
+   "author": "每轮训练后都验证（evaluate=True，SemSegEvaluator.after_epoch 每轮调用 eval()）；使用 EMA 权重做验证",
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/hooks/evaluator.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/_base_/default_runtime.py"
+   ]
+  },
+  "batch": {
+   "author": {
+    "global": 16,
+    "per_gpu_on_author_4gpu": 4,
+    "gradient_accumulation_steps": 1,
+    "num_worker_total": 24
+   },
+   "project": {
+    "gpus": 2,
+    "per_gpu": 8,
+    "global": 16,
+    "gradient_accumulation_steps": 1,
+    "num_worker_per_gpu": 12,
+    "note": "两卡保持全局 batch 16 ⇒ 每卡 8；DDP rank 数 2≠作者 4，BN/每步样本切分与 4 卡不同，登记为硬件适配差异。"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py (batch_size = 16；num_worker = 24)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/defaults.py (batch_size_per_gpu = batch_size // world_size；num_worker_per_gpu = num_worker // world_size；assert batch_size % world_size == 0)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/_base_/default_runtime.py (gradient_accumulation_steps = 1)"
+   ]
+  },
+  "updates": {
+   "author": "官方未公布总更新数；从真实日志每行 [iter/max_iter] 读出",
+   "project_expected": {
+    "train_frames": 28130,
+    "updates_per_epoch": 1758,
+    "total_updates": 87900,
+    "basis": "drop_last=True；2 卡各 14065 帧、每卡 batch 8 ⇒ floor(14065/8)=1758；作者 4 卡（7033/卡、batch 4）同得 1758。梯度累积为 1，EMA 每次优化步更新一次。"
+   },
+   "verified_expected": false,
+   "note": "28130 训练帧来自计划文件与项目统计，未由官方文件确认；实际以服务器 info pkl 计数与日志 max_iter 为准。"
+  },
+  "optimizer": {
+   "author": {
+    "type": "AdamW",
+    "lr": 0.002,
+    "weight_decay": 0.05,
+    "param_dicts": null
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py"
+   ],
+   "note": "无分层学习率；param_dicts 为默认 None。"
+  },
+  "scheduler": {
+   "author": {
+    "type": "OneCycleLR",
+    "max_lr": 0.002,
+    "pct_start": 0.04,
+    "anneal_strategy": "cos",
+    "div_factor": 10.0,
+    "final_div_factor": 100.0,
+    "total_steps": "len(train_loader) * eval_epoch // gradient_accumulation_steps"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py (max_lr=optimizer['lr'])",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/train.py (build_scheduler)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/utils/scheduler.py"
+   ]
+  },
+  "loss": {
+   "author": {
+    "supervised": "CrossEntropyLoss(loss_weight=1.0, label_smoothing=0.1, ignore_index=-1) + LovaszLoss(mode='multiclass', loss_weight=1.0, ignore_index=-1)",
+    "distillation": "教师目标 = 教师帧级 seg_logits 的 argmax（硬标签）；蒸馏分支为独立 distill_heads 线性头；distill_loss = 同一 criteria（CE label_smoothing=0.1 + Lovasz）(distill_logits, teacher_labels)；总 loss = 0.5*监督损失 + 0.5*蒸馏损失；教师前向在 torch.no_grad 下、参数冻结、eval 模式；蒸馏分支仅在训练前向存在，评测/测试只用 seg_heads。",
+    "logged": "官方 forward 训练时只返回总 loss（无分项），日志只有 loss 一项；蒸馏损失不能从官方日志单独读出。"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/models/default.py (DefaultSegmentorV2.forward 中 teacher/distill 分支；DefaultTeacherWrapper)"
+   ],
+   "note": "本包不改写损失实现，保持作者代码原样。专项要求的「蒸馏损失逐项」属于后续独立诊断（需在不改官方文件的前提下另建前向钩子），本包只登记该缺口。"
+  },
+  "teacher": {
+   "author": {
+    "type": "DefaultSegmentor + SpUNet-v1m1",
+    "in_channels": 4,
+    "num_classes": 16,
+    "channels": [
+     32,
+     64,
+     128,
+     256,
+     256,
+     128,
+     96,
+     96
+    ],
+    "layers": [
+     2,
+     3,
+     4,
+     6,
+     2,
+     2,
+     2,
+     2
+    ],
+    "teacher_weights": "weights/teacher_weights/nuscenes_unet_teacher.pth（相对官方仓库根，硬编码在配置中）",
+    "loading": "torch.load(..., map_location='cpu')，取 ckpt['state_dict'] 并去掉 'module.' 前缀，strict=True 加载进教师；教师 .cuda()、requires_grad_(False)、eval()"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/models/default.py (DefaultTeacherWrapper)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/README.md (Download UNet teacher weights from HuggingFace)"
+   ],
+   "note": "教师权重必须放在官方检出内 weights/teacher_weights/ 下（配置写的是相对路径）；也可用 -options 覆盖，但本包保持官方默认路径，不复制/改写。"
+  },
+  "ema": {
+   "author": {
+    "use_ema": true,
+    "ema_decay": 0.999,
+    "update": "每次成功 optimizer.step 后更新 EMA 参数与 buffer（AMP 跳步时不更新）",
+    "eval_uses": "验证与 PreciseEvaluator 都使用 EMA 权重；model_best.pth 同时保存 state_dict 与 ema_state_dict"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py (use_ema = True)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/_base_/default_runtime.py (ema_decay = 0.999)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/train.py (update_ema)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/hooks/misc.py (PreciseEvaluator 取 ema_state_dict)"
+   ]
+  },
+  "augmentation": {
+   "author": {
+    "mix_prob": 0.85,
+    "train_transforms_in_order": [
+     "RandomRotate(angle=[-1,1], axis='z', center=[0,0,0], p=0.5)",
+     "RandomRotate(angle=[-1/64, 1/64], axis='x', p=0.5)",
+     "RandomRotate(angle=[-1/64, 1/64], axis='y', p=0.5)",
+     "PointClipDistance(max_dist=70.0, z_min=-4.0, z_max=2.0)",
+     "RandomScale(scale=[0.9,1.1])",
+     "RandomFlip(p=0.5)",
+     "RandomJitter(sigma=0.005, clip=0.02)",
+     "GridSample(grid_size=0.05, hash_type='fnv', mode='train', return_grid_coord=True)",
+     "SphereCrop(sample_rate=0.6, mode='random')",
+     "ToTensor",
+     "Collect(keys=('coord','grid_coord','segment'), feat_keys=('coord','strength'))"
+    ],
+    "feature_channels": "coord(x,y,z) + strength，共 4 通道；strength = 原始强度 / 255",
+    "val_transforms": "Copy(segment→origin_segment) → PointClipDistance(70,-4,2) → GridSample(0.05, mode='train', return_grid_coord=True, return_inverse=True) → ToTensor → Collect(coord, grid_coord, segment, origin_segment, inverse)"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/train.py (collate_fn=point_collate_fn(mix_prob=...))"
+   ],
+   "note": "作者增强含 PointClipDistance(70 m, z∈[-4,2]) 与 SphereCrop(sample_rate=0.6)，与 R01 不同；Mix3D 由 point_collate_fn 按 mix_prob=0.85 执行。"
+  },
+  "seed": {
+   "author": null,
+   "author_note": "default_runtime.py 中 seed = None；default_config_parser 在 None 时用 get_random_seed() 生成并写入 <save_path>/config.py、打印在日志 Config 段。官方未公布作者实跑 seed。",
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/_base_/default_runtime.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/defaults.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/utils/env.py"
+   ],
+   "project": {
+    "seed": null,
+    "status": "待决策；计划文件未给 R02 项目 seed。选项：保持作者行为（seed=None，随机并记录）或固定项目值（需用户确认，不能标作者值）。"
+   }
+  },
+  "precision": {
+   "author": "enable_amp = True, amp_dtype = 'float16'；sync_bn=False，clip_grad=None；无梯度累积（1）",
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/_base_/default_runtime.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/train.py"
+   ]
+  },
+  "model_selection": {
+   "author": "每轮用 EMA 权重验证 mIoU；CheckpointSaver 在 mIoU 超过历史最佳时把 model_last.pth 复制为 model/model_best.pth；训练结束 PreciseEvaluator(test_last=False) 加载 model_best 的 ema_state_dict 跑 test_cfg（10 组 TTA）。save_freq=None ⇒ 不额外保存 epoch_* 副本。",
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/_base_/default_runtime.py (hooks: CheckpointSaver(save_freq=None), PreciseEvaluator(test_last=False))",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/hooks/misc.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/hooks/evaluator.py"
+   ]
+  },
+  "tta": {
+   "author": "精测用 test_cfg：PointClipDistance(70,-4,2) 后按 GridSample(0.025, mode='train', return_inverse=True) 预采样，再 GridSample(0.05, mode='test', return_grid_coord=True) 体素化；aug_transform 为 10 组（5 尺度 0.9/0.95/1.0/1.05/1.1 × {不翻转, RandomFlip(p=1)}）；累加后 argmax，用 inverse 回填原始点。",
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py (data.test)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/test.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/scripts/test.sh"
+   ],
+   "note": "训练期普通验证（data.val）单次变换，与 10 组 TTA 精测分开记录。"
+  },
+  "evaluation": {
+   "author": "data.test.split='val'；16 类、ignore_index=-1；日志每 batch 打印 Test 行，epoch 级一行 'Val result: mIoU/mAcc/allAcc x/y/z.'，随后 16 行 'Class_i-name Result: iou/accuracy x/y'。",
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/configs/nuscenes/semseg-volt-distill.py",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/engines/hooks/evaluator.py"
+   ]
+  },
+  "data": {
+   "author": {
+    "dataset": "nuScenes v1.0-trainval，10 sweeps（max_sweeps 默认 10），16 类",
+    "data_root": "data/nuscenes",
+    "info": "info/nuscenes_infos_10sweeps_{train,val,test}.pkl",
+    "panoptic": "作者预处理在 info 每条记录额外写 gt_panoptic_path（nusc.get('panoptic', ...)['filename']）；NuScenesDataset.get_data 在存在 gt_segment_path 时无条件读取 np.load(data_root/raw/<gt_panoptic_path>)['data'] % 1000 作为 instance。语义配置的 Collect 只取 coord/grid_coord/segment，instance 不进入模型与损失，但文件缺失会在取数时报错，因此仍必须准备。",
+    "preprocess_command": "uv run --no-project --python 3.12 --with nuscenes-devkit python pointcept/datasets/preprocessing/nuscenes/preprocess_nuscenes_info.py --dataset_root ${NUSCENES_DIR} --output_root ${PROCESSED_NUSCENES_DIR}"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/README.md (Nuscenes 预处理段、Data Preprocessing)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/datasets/nuscenes.py (NuScenesDataset.get_data)",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/pointcept/datasets/preprocessing/nuscenes/preprocess_nuscenes_info.py (gt_panoptic_path 写入)"
+   ],
+   "project_note": "项目既有 nuScenes_DITR 预处理很可能不含 gt_panoptic_path；verify 由 prepare.py 在服务器读取 pkl 第一条记录判断。缺则在独立新目录按上面官方命令重生成，不覆盖现有数据。"
+  }
+ },
+ "weights": [
+  {
+   "name": "teacher_weights/nuscenes_unet_teacher.pth",
+   "purpose": "训练蒸馏教师（SpUNet-v1m1），必须位于 <官方检出>/weights/teacher_weights/nuscenes_unet_teacher.pth",
+   "url": "https://huggingface.co/KadirYilmaz/Volt/resolve/main/teacher_weights/nuscenes_unet_teacher.pth",
+   "revision": "HF main（2026-12-15 核验文件树）",
+   "expected_bytes": 470152666,
+   "expected_sha256": "3069c1c4d98cd3a57c566172091bade46ee73d7592713cfe5d7bb5c5d4967dce",
+   "verified": true,
+   "source": [
+    "https://huggingface.co/api/models/KadirYilmaz/Volt/tree/main/teacher_weights",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/README.md"
+   ]
+  },
+  {
+   "name": "Volt_experiments/single_dataset/nuscenes/model/model_best.pth",
+   "purpose": "作者权重（单数据集 Volt-S nuScenes，仅评测：普通验证 + 10 TTA 精测）",
+   "url": "https://huggingface.co/KadirYilmaz/Volt/resolve/main/Volt_experiments/single_dataset/nuscenes/model/model_best.pth",
+   "revision": "HF main（2026-12-15 核验文件树）",
+   "expected_bytes": 377786589,
+   "expected_sha256": "ea30225795465cf46e135ac86ee7cd7fdd6cd29d6f4dbed3335550bab90f1dbb",
+   "verified": true,
+   "source": [
+    "https://huggingface.co/api/models/KadirYilmaz/Volt/tree/main/Volt_experiments/single_dataset/nuscenes/model",
+    "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/README.md (Model Zoo: Volt-S / nuScenes / 81.1 / Exp. Dir)"
+   ]
+  }
+ ],
+ "expected_scores": {
+  "value": 81.1,
+  "metric": "nuScenes val mIoU (%)",
+  "kind": "作者参考值，不是本项目实测；仅单数据集 Volt-S（不用多数据集 81.8/82.2 作为本任务目标）",
+  "verified": true,
+  "source": "https://github.com/YilmazKadir/Volt/blob/8dcd608a4d9e75e17005b85c65f8517f2cf9be50/README.md (Semantic Segmentation: Single-Dataset Training 表, Volt-S / nuScenes / 81.1)",
+  "eval_setting_verified": false,
+  "eval_setting_note": "README 未注明 81.1 是否含 10 组 TTA；作者训练流程末尾自动跑 PreciseEvaluator（10 组 aug_transform），故很可能是精测值，需用作者权重实测区分普通/精测。"
+ },
+ "stages": [
+  {
+   "id": "R02-AUTHOR-EVAL",
+   "goal": "作者 Volt-S 单数据集权重复评（普通验证 + 10 TTA 精测）",
+   "requires": [
+    "官方检出 @8dcd608… 且干净",
+    "作者学生权重下载并通过大小/SHA256 校验"
+   ],
+   "produces": [
+    "<实验目录>/test_author.log",
+    "<实验目录>/metrics.csv（stage=eval_author）"
+   ],
+   "command": "run.sh eval-author"
+  },
+  {
+   "id": "R02-SELFTRAIN",
+   "goal": "Volt-S 单数据集 50 轮蒸馏训练（作者协议，两卡适配）",
+   "requires": [
+    "R02 prepare 通过（commit/config/教师权重/数据含 panoptic 一致）",
+    "官方环境：uv sync（Python 3.12、torch 2.8.0+cu126、spconv-cu126、flash-attn、torch-scatter/cluster）"
+   ],
+   "produces": [
+    "官方检出 exp/nuscenes/<实验名>/model/model_best.pth（含 ema_state_dict）",
+    "<实验目录>/console.log",
+    "<实验目录>/metrics.csv（stage=train，50 行逐轮）"
+   ],
+   "command": "run.sh train"
+  },
+  {
+   "id": "R02-BEST-EVAL",
+   "goal": "自训最佳权重普通验证 + 10 TTA 精测",
+   "requires": [
+    "R02-SELFTRAIN 产出的 model_best.pth"
+   ],
+   "produces": [
+    "<实验目录>/test_selftrain.log",
+    "<实验目录>/metrics.csv（stage=eval_selftrain）"
+   ],
+   "command": "run.sh eval-selftrain"
+  }
+ ],
+ "queue": {
+  "note": "只登记阶段 ID、依赖与产物，不新建队列管理框架。",
+  "order": [
+   "R02-AUTHOR-EVAL",
+   "R02-SELFTRAIN",
+   "R02-BEST-EVAL"
+  ],
+  "dependency_note": "R02-SELFTRAIN 硬依赖教师权重与含 panoptic 的预处理；R02-AUTHOR-EVAL 只依赖学生权重。",
+  "gpu": "H800 两卡（物理 0/1），训练 DDP -g 2；评测单卡"
+ },
+ "resources": {
+  "params": "README 未给 Volt-S 参数量；需实测（模型结构见 protocol.model）",
+  "author_gpus": 4,
+  "project_gpus": 2,
+  "memory_estimate": "作者未公布显存；教师 SpUNet 与学生在训练时同时驻留 GPU（教师只前向 no_grad），需在 H800 实测后登记，本包不填猜测值。",
+  "gpu_hours_estimate": {
+   "verified": false,
+   "basis": "官方与论文未公布卡时；估算依据只能是实测单步时间 × 名义更新数（1758 步/轮 × 50 轮 = 87900 步）。本机无 GPU，未实测。"
+  }
+ },
+ "blockers": [
+  {
+   "id": "R02-B1",
+   "item": "nuScenes panoptic 标签与含 gt_panoptic_path 的预处理 pkl 未核实/可能缺失",
+   "detail": "官方 dataset 在 train/val 取数时无条件读取 raw/<gt_panoptic_path>；项目既有 nuScenes_DITR 预处理大概率无该键。缺则必须在独立新目录重跑官方预处理（命令见 protocol.data.author.preprocess_command），不改现有数据。",
+   "needs": "原始 nuScenes v1.0-trainval + nuScenes-lidarseg-all-trainval（panoptic）+ nuscenes-devkit；服务器执行 prepare.py 核对"
+  },
+  {
+   "id": "R02-B2",
+   "item": "教师权重未下载（只登记 URL/SHA）",
+   "detail": "训练硬依赖 470,152,666 字节教师权重，需放到 <官方检出>/weights/teacher_weights/nuscenes_unet_teacher.pth 并核对 SHA256；本包不自动下载。",
+   "needs": "HF 下载与校验命令（README 命令）"
+  },
+  {
+   "id": "R02-B3",
+   "item": "独立环境未在 H800 建立",
+   "detail": "pyproject 固定 Python 3.12、torch 2.8.0+cu126、spconv-cu126、flash-attn、torch-scatter/cluster、pointops/pointgroup-ops/pointseg；与 R01 环境（Torch 2.4.1/cu124）不同，不能与现有 DITR 环境混用。README News 称已不依赖 spconv，但 pointcept/engines/train.py 仍 import spconv、pyproject 仍含 spconv-cu126，以代码为准。",
+   "needs": "独立 uv 环境 + H800 实际 CUDA 兼容性验证"
+  },
+  {
+   "id": "R02-B4",
+   "item": "作者 seed 未公布，计划文件未指定项目 seed",
+   "detail": "seed=None（随机并记录）。若要与其他纯点基线配对，需用户确认固定值。",
+   "needs": "用户决策"
+  },
+  {
+   "id": "R02-B5",
+   "item": "蒸馏损失不能从官方日志单独读出",
+   "detail": "官方训练 forward 只返回总 loss；专项要求的教师-学生逐类差、蒸馏损失需后续另建诊断入口（不改官方文件），本包只登记缺口，不虚构数值。",
+   "needs": "独立诊断脚本/前向钩子（后续阶段）"
+  }
+ ],
+ "unverified": [
+  "81.1 对应的评测模式（普通 vs 10 TTA）README 未写明，需作者权重实测区分",
+  "28130/6019 帧数来自项目统计，不是官方文件",
+  "Volt-S 参数量、显存、卡时无官方数值，未实测"
+ ]
+}

@@ -1,0 +1,273 @@
+{
+ "id": "R04",
+ "title": "VaViT（arXiv 2605.31177）：Vanilla ViT 车载点云语义分割（nuScenes, VaViT-B, drop 0.3）",
+ "paper": {
+  "arxiv": "https://arxiv.org/abs/2605.31177",
+  "venue": "arXiv 预印本（计划 §1 记为 2026 预印本、仓库标注 WACV 2027；pinned README 仅见 arXiv 引用，未见 WACV 标注）",
+  "citation_key": "vavit"
+ },
+ "official": {
+  "repo": "https://github.com/valeoai/VaViT",
+  "commit": "8eddcd054954ff3b88d48acb572b651bfd876686",
+  "commit_verified": true,
+  "commit_method": "git ls-remote https://github.com/valeoai/VaViT HEAD（2026-12-15）",
+  "license": "Apache-2.0（README 声明；Lovasz 实现 MIT；SemanticKITTI 配置 MIT；nuScenes 权重受 nuScenes 使用条款约束）",
+  "submodules": [],
+  "overlay": null,
+  "sources": [
+   {
+    "what": "README：环境、数据集、权重表（nuScenes last/best 81.3）、评测（--restart --eval last/best）、训练（--gpu 0 / --multiprocessing-distributed）、BF16/FP16 说明",
+    "url": "https://raw.githubusercontent.com/valeoai/VaViT/8eddcd054954ff3b88d48acb572b651bfd876686/README.md",
+    "verified": true
+   },
+   {
+    "what": "配置 configs/nuscenes/VaViT_B-drop_0.3.yaml（全部超参）",
+    "url": "https://raw.githubusercontent.com/valeoai/VaViT/8eddcd054954ff3b88d48acb572b651bfd876686/configs/nuscenes/VaViT_B-drop_0.3.yaml",
+    "verified": true
+   },
+   {
+    "what": "train.py：参数、DDP 下 batch_size=int(config.batch/ngpus)、SyncBatchNorm、find_unused_parameters、学习率调度按 len(train_loader) 步、--gpu 关闭 DP、默认 bf16 / --fp16",
+    "url": "https://raw.githubusercontent.com/valeoai/VaViT/8eddcd054954ff3b88d48acb572b651bfd876686/train.py",
+    "verified": true
+   },
+   {
+    "what": "utils/trainer.py：每 epoch 先训后验、按 val mIoU 存 ckpt_best.pth、总存 ckpt_last.pth；autocast dtype=bf16（默认）或 fp16+Scaler；无 TTA",
+    "url": "https://raw.githubusercontent.com/valeoai/VaViT/8eddcd054954ff3b88d48acb572b651bfd876686/utils/trainer.py",
+    "verified": true
+   },
+   {
+    "what": "vavit/segmenter.py：BatchNorm1d→4 层 EmbeddingLayer→BEV amax scatter(0.5m)→RoPE→ViT(12 层)→MergeHead→Linear；drop_path 传入 Transformer；pad_token 填空白 BEV token",
+    "url": "https://raw.githubusercontent.com/valeoai/VaViT/8eddcd054954ff3b88d48acb572b651bfd876686/vavit/segmenter.py",
+    "verified": true
+   },
+   {
+    "what": "datasets/nuscenes.py：train/val 帧数断言 28130/6019；读取 datasets/list_files_nuscenes.npz 与 datasets/mapping_class_index_nuscenes.npy；16 类名；labels-1（0 类忽略→255）",
+    "url": "https://raw.githubusercontent.com/valeoai/VaViT/8eddcd054954ff3b88d48acb572b651bfd876686/datasets/nuscenes.py",
+    "verified": true
+   }
+  ]
+ },
+ "environment": {
+  "independent_env_required": true,
+  "do_not_modify": "现有 DITR 环境（按计划 §0/§2：每篇论文独立环境；VaViT 无自定义 CUDA 扩展，仅需新建 conda 环境）",
+  "suggested_env_name": "vavit",
+  "python": "未在 README 指定；conda 默认 python（官方命令 conda create -n vavit，未写 python 版本）→ 以 3.10/3.11 + torch 2.5.1 实测为准",
+  "torch": "pytorch==2.5.1、torchvision==0.20.1、torchaudio==2.5.1、pytorch-cuda=12.4",
+  "pip": "pyaml==25.7.0 tqdm==4.67.1 scipy==1.15.3 tensorboard==2.20.0",
+  "extensions": "无自定义 CUDA 扩展/无 Triton 编译（README 未要求 pip install -e . 或 C++ 算子）；相较 R03 无算子编译前置，但 H800 未实测",
+  "deps_note": "训练需 pip 包；评测/保存预测另需 nuscenes-devkit（可选，本包不用于主指标）",
+  "verified": true,
+  "h800_status": "unverified",
+  "h800_note": "torch 2.5.1+cu124 理论上支持 Hopper(sm_90)；本项目未在 H800 实测 BF16 训练/显存与耗时，列为风险"
+ },
+ "weights": [
+  {
+   "name": "nuscenes.tgz（含 ckpt_last.pth 与 ckpt_best.pth）",
+   "role": "作者 VaViT-B nuScenes 权重（README 表：last 81.3 / best 81.3）",
+   "source": "github_release",
+   "url": "https://github.com/valeoai/VaViT/releases/download/v0.1.0/nuscenes.tgz",
+   "size_bytes": 637386490,
+   "size_verified": true,
+   "size_method": "HTTP HEAD（2026-12-15）",
+   "sha256": null,
+   "verified_sha": false,
+   "extract": "解压到 <VaViT>/ 后权重在 ./checkpoints/；本包约定把 ckpt_last.pth、ckpt_best.pth 放到 ${R04_AUTHOR_RUN_DIR}/（默认 <包>/runs/author_release/），供 --log_path 直接加载",
+   "expected_local": ["${R04_AUTHOR_RUN_DIR}/ckpt_last.pth", "${R04_AUTHOR_RUN_DIR}/ckpt_best.pth"],
+   "check": "sha256sum ${R04_AUTHOR_RUN_DIR}/ckpt_last.pth ${R04_AUTHOR_RUN_DIR}/ckpt_best.pth → 首次下载后回填 protocol.json",
+   "license_note": "nuScenes 权重受 https://www.nuscenes.org/terms-of-use 约束"
+  }
+ ],
+ "expected_scores": {
+  "nuScenes_val_miou_percent": {
+   "last": 81.3,
+   "best": 81.3,
+   "verified": true,
+   "source": "README Available models 表（VaViT-B, nuScenes, 81.3% / 81.3%，链接 releases/download/v0.1.0/nuscenes.tgz）",
+   "note": "计划 §1 参考成绩 81.3 一致。只复评 last 与 best；README 没有 TTA 入口，不擅自追加 TTA。"
+  },
+  "protocol_note": "作者未公布 seed；README 的评测命令为 --restart --eval last|best，val 为单增强、全量 6019 帧原始点（经 upsample 恢复到输入点）。"
+ },
+ "protocol": {
+  "input": {
+   "modality": "纯 LiDAR（单帧关键帧，无多帧拼接、无相机/图像输入）",
+   "features": ["intensity", "xyz", "radius"] ,
+   "cin": 5,
+   "voxel_size_m": 0.1,
+   "neighbors": 16,
+   "raw_format": "nuScenes LIDAR_TOP .pcd.bin：N×5 float32，取前 4 列 (x,y,z,intensity)；lidarseg 标签按 mapping_class_index_nuscenes.npy 映射到 16 类，再 -1（类别 0 置 255 忽略）",
+   "verified": true,
+   "source": "config embedding/input_feat/cin/voxel_size/neighbors; datasets/nuscenes.py; datasets/pc_dataset.py（radius 由 xyz 平方和开方计算，见 README 专项说明）"
+  },
+  "model": {
+   "type": "Segmenter（vavit/segmenter.py）",
+   "feat_norm": "BatchNorm1d(5)",
+   "point_embedding": "4 × EmbeddingLayer(5→128→128→128→768)，每层 16 邻居局部聚合",
+   "tokenization": "bev_size=0.5 m 网格：point_emb 按 idx_to_bev 做 scatter_reduce(amax) 生成每个 BEV token；空 BEV 单元以 pad_token 填充（idx_pad）；token 坐标 xy_bev 作 RoPE",
+   "vit": {"dim": 768, "depth": 12, "num_heads": 12, "expansion": 4.0, "drop_prob": 0.3},
+   "drop_semantics": "config 的 vit.drop_prob 在 train.py 中以 drop_path=... 传入 Segmenter → Transformer 的 stochastic depth（逐层 drop path），不是 token 剪枝/丢弃。专项分析应记录 drop_path 的层/样本丢弃比例。",
+   "merge_head": "MergeHead(768→128→128) 把 BEV token 特征按 idx_to_bev 合并回逐点特征",
+   "classifier": "Linear(128→16)",
+   "verified": true,
+   "source": "vavit/segmenter.py; train.py args_model; config"
+  },
+  "train": {
+   "entry": "python train.py --dataset nuscenes --path_dataset <raw_nuscenes> --log_path <run> --config configs/nuscenes/VaViT_B-drop_0.3.yaml --gpu 0；多卡把 --gpu 0 换成 --multiprocessing-distributed",
+   "epochs": 45,
+   "batch_size_config": 8,
+   "batch_semantics": "config dataloader.batch_size 为**全局 batch**：DDP 时 args.batch_size=int(8/ngpus)（2 卡→每卡 4，全局 8）；单卡 --gpu 0 时每卡 8（全局 8）。--gpu 会强制 args.gpu=0 并关闭 data parallel。",
+   "updates_per_epoch": "3516（28130/8；单卡与 2 卡 DDP 相同，drop_last=True；DDP 由 DistributedSampler 每卡 14065→14065//4=3516）",
+   "total_updates": "158,220（3516×45）",
+   "optimizer": {"type": "AdamW", "lr": 0.001, "weight_decay": 0.003, "betas": "torch 默认 (0.9, 0.999)", "eps": "torch 默认 1e-8"},
+   "scheduler": {"type": "LambdaLR + WarmupCosine", "warmup_epochs": 4, "max_epochs": 45, "min_lr": 0.0, "total_steps": "45 × len(train_loader)", "warmup_steps": "4 × len(train_loader)"},
+   "amp": "默认 BF16：torch.amp.autocast(dtype=bfloat16)，无 GradScaler；--fp16 改为 FP16 + GradScaler（README 提醒 FP16 常数值不稳）",
+   "loss": {"lovasz_weight": 1.0, "note": "SemSegLoss(lovasz_weight=1.0)；README 致谢 Lovasz 实现；SemSegLoss 内部逐项组成未逐行核对（unverified），采集时以日志打印的 loss 为准"},
+   "augmentations": {
+    "rotation": "tr.Rotation(dim=2) 与 tr.Rotation(dim=6)（config rotation: [[2,6]]）",
+    "flip": "RandomApply(Flip(axes=(0,1)), p=0.66) 与 RandomApply(Flip(axes=(4,5)), p=0.66)",
+    "scale": "Scale(dims=(0,1,2), range=0.1) 与 Scale(dims=(4,5,6,7), range=0.1)",
+    "pillarmix": "PillarMix(side_length=7.5, num_pcs=3, size_mem=8)",
+    "instance_cutmix": "nuScenes 不支持（代码 assert not instance_cutmix；config 未启用）"
+   },
+   "dataloader": {"batch_size": 8, "num_workers": 16, "drop_last": true, "note": "DDP 时 num_workers=ceil(16/ngpus)（2 卡→8）"},
+   "seed": "train.py --seed 默认 None（main() 仅当 seed 非 None 才设置 random/np/torch/PYTHONHASHSEED）；作者未公布 seed。是否显式传 --seed 见“需决策”",
+   "ddp": {"launch": "--multiprocessing-distributed", "per_gpu_batch": "int(8/ngpus)", "sync_bn": "torch.nn.SyncBatchNorm.convert_sync_batchnorm", "find_unused_parameters": true},
+   "verified": true,
+   "source": "train.py; utils/trainer.py; utils/scheduler.py（WarmupCosine 使用 epoch_warmup×len(loader) 与 max_epoch×len(loader)）; config"
+  },
+  "eval": {
+   "entry": "同 train.py，追加 --restart --eval last（或 best）：加载 ckpt_last.pth / ckpt_best.pth 后执行一次 one_epoch(training=False)",
+   "protocol": "model.eval()；val 数据集 6019 帧（6,019 断言），bs=8（config batch_size），无增强、无 TTA；网络在 0.1 m 体素上预测后经 `out[upsample]` 恢复到原始点数；confusion 只统计 label != 255；mIoU=nanmean(per_class_iu)，mAcc/OA 同 trainer 打印",
+   "ttA": "无。README 不提供 TTA，配置与代码中也没有 TTA 路径；**不擅自加 TTA**。",
+   "checkpoints": "ckpt_last.pth（每 epoch 覆盖）与 ckpt_best.pth（val mIoU 提升时保存）；两者都含 optim/scheduler/best_miou",
+   "eval_batch_note": "eval 沿用 config batch_size=8（单卡）；README 允许调 config batch size；若显存不足只调 eval batch，不改模型/聚合口径并记录。",
+   "verified": true,
+   "source": "train.py get_default_parser/main; utils/trainer.py TrainingManager.train/one_epoch/load_state"
+  },
+  "adaptation_two_h800": {
+   "constraint": "本机仅 2×H800 80GB；作者 README 入口支持单卡（--gpu 0，batch 8/卡）与多卡 DDP（--multiprocessing-distributed）；配置 batch 8 为全局。",
+   "recommended": "2 卡 DDP（--multiprocessing-distributed）：每卡 4，全局 8 不变；SyncBatchNorm；每 epoch 3516 次更新（与单卡相同）；LR 调度步数（4×3516 warmup、45×3516 总步）不变。",
+   "alternative": "单卡 --gpu 0：每卡 8，全局 8；普通 BatchNorm（非 SyncBN）。与原多卡协议在 BN 语义上不同（作者未说明 81.3 来自单卡还是多卡）。",
+   "not_identical": "2 卡 DDP 的梯度 all-reduce 组=2、每卡 4 样本（作者多卡训练时每卡样本数取决于其卡数，未知）；全局 batch 与更新数一致。单卡路径 BN 语义不同。",
+   "eval": "单卡 --gpu 0（bs=8）顺序评测 6019 帧；与训练无关，不影响结果聚合口径；若显存不足可降 eval batch 并记录。",
+   "eta": "作者未公布耗时；2×H800 待实测（未核实）"
+  }
+ },
+ "stages": {
+  "train": {
+   "label": "VaViT-B nuScenes 45 轮训练（从零初始化；官方 train.py）",
+   "cwd": "${R04_VAVIT_DIR}",
+   "env": {},
+   "log": "logs/R04_train.log",
+   "command": "python train.py --dataset nuscenes --path_dataset ${NUSCENES_RAW} --log_path ${R04_RUN_DIR} --config configs/nuscenes/VaViT_B-drop_0.3.yaml ${R04_LAUNCH_FLAG}",
+   "launch_flag": "R04_LAUNCH_FLAG：'--gpu 0'（单卡）或 '--multiprocessing-distributed'（2 卡 DDP，推荐）；可追加 '--seed N'（需决策）",
+   "outputs": ["${R04_RUN_DIR}/ckpt_last.pth", "${R04_RUN_DIR}/ckpt_best.pth", "${R04_RUN_DIR}/tensorboard/"],
+   "verified_command": true
+  },
+  "eval_author_last": {
+   "label": "作者 ckpt_last.pth 复评（无 TTA）",
+   "cwd": "${R04_VAVIT_DIR}",
+   "env": {},
+   "log": "logs/R04_eval_author_last.log",
+   "command": "python train.py --dataset nuscenes --path_dataset ${NUSCENES_RAW} --log_path ${R04_AUTHOR_RUN_DIR} --config configs/nuscenes/VaViT_B-drop_0.3.yaml ${R04_EVAL_LAUNCH_FLAG} --restart --eval last",
+   "outputs": ["${R04_AUTHOR_RUN_DIR}/ckpt_last.pth（只读加载）"],
+   "verified_command": true
+  },
+  "eval_author_best": {
+   "label": "作者 ckpt_best.pth 复评（无 TTA）",
+   "cwd": "${R04_VAVIT_DIR}",
+   "env": {},
+   "log": "logs/R04_eval_author_best.log",
+   "command": "python train.py --dataset nuscenes --path_dataset ${NUSCENES_RAW} --log_path ${R04_AUTHOR_RUN_DIR} --config configs/nuscenes/VaViT_B-drop_0.3.yaml ${R04_EVAL_LAUNCH_FLAG} --restart --eval best",
+   "outputs": ["${R04_AUTHOR_RUN_DIR}/ckpt_best.pth（只读加载）"],
+   "verified_command": true
+  },
+  "eval_selftrain_last": {
+   "label": "自训 ckpt_last.pth 复评（无 TTA）",
+   "cwd": "${R04_VAVIT_DIR}",
+   "env": {},
+   "log": "logs/R04_eval_selftrain_last.log",
+   "command": "python train.py --dataset nuscenes --path_dataset ${NUSCENES_RAW} --log_path ${R04_RUN_DIR} --config configs/nuscenes/VaViT_B-drop_0.3.yaml ${R04_EVAL_LAUNCH_FLAG} --restart --eval last",
+   "outputs": ["${R04_RUN_DIR}/ckpt_last.pth（只读加载）"],
+   "verified_command": true
+  },
+  "eval_selftrain_best": {
+   "label": "自训 ckpt_best.pth 复评（无 TTA）",
+   "cwd": "${R04_VAVIT_DIR}",
+   "env": {},
+   "log": "logs/R04_eval_selftrain_best.log",
+   "command": "python train.py --dataset nuscenes --path_dataset ${NUSCENES_RAW} --log_path ${R04_RUN_DIR} --config configs/nuscenes/VaViT_B-drop_0.3.yaml ${R04_EVAL_LAUNCH_FLAG} --restart --eval best",
+   "outputs": ["${R04_RUN_DIR}/ckpt_best.pth（只读加载）"],
+   "verified_command": true
+  }
+ },
+ "env_vars": {
+  "R04_VAVIT_DIR": "官方仓库检出（VaViT @ 8eddcd0…，且 datasets/ 下已放 list_files_nuscenes.npz 与 mapping_class_index_nuscenes.npy）",
+  "NUSCENES_RAW": "nuScenes 原始根（含 v1.0-trainval/ 与 lidarseg/；对应 --path_dataset）",
+  "R04_RUNS_DIR": "本包 runs 目录（默认 <包>/runs）",
+  "R04_RUN_DIR": "自训输出/日志目录（默认 ${R04_RUNS_DIR}/self_train）",
+  "R04_AUTHOR_RUN_DIR": "作者权重目录（默认 ${R04_RUNS_DIR}/author_release，含 ckpt_last.pth 与 ckpt_best.pth）",
+  "R04_LAUNCH_FLAG": "训练启动参数：'--gpu 0' 或 '--multiprocessing-distributed'（默认 '--gpu 0'；2 卡推荐 DDP）",
+  "R04_EVAL_LAUNCH_FLAG": "评测启动参数（默认 '--gpu 0'；支持 '--multiprocessing-distributed'）"
+ },
+ "resources": {
+  "gpus_author": "作者未在 README 指定训练卡数（单卡 --gpu 0 入口存在；多卡用 --multiprocessing-distributed）",
+  "gpus_adapt": "2×H800 80GB：2 卡 DDP（每卡 4，SyncBN）或单卡（每卡 8）",
+  "data": "nuScenes v1.0-trainval + lidarseg（原始 ~500GB）；info_datasets.tar.gz（1,665,024 B，来自 WaffleIron release files/10294733）解压后提供 list_files_nuscenes.npz 与 mapping_class_index_nuscenes.npy",
+  "info_tar": {"url": "https://github.com/valeoai/WaffleIron/files/10294733/info_datasets.tar.gz", "size_bytes": 1665024, "size_verified": true, "layout": "解压后文件应位于 VaViT/datasets/（代码从 datasets/ 读 npz/npy）；README 写 'untar in VaViT/ folder'，tar 内层级需解压后确认（unverified）"},
+  "wall": "作者未公布；2×H800 待实测（unverified）"
+ },
+ "diagnostics": {
+  "note": "公共诊断（计划 §6）与专项量分开登记；诊断读取固定 ckpt，复用同一次前向输出，不重新训练。",
+  "r04_specific": [
+   "Token 化：每帧原始点数、BEV(0.5m) 占用 token 数 M、空/填充 token 数（idx_pad）、占用率/token 稀疏度、每 token 点数分布与类别混杂度",
+   "Merge head 前后：BEV token 特征数与逐点特征数、位置恢复（idx_to_bev/upsample）点数比例与精确性（应等于原始点数）、恢复前后边界误差",
+   "耗时：EmbeddingLayer 4 层、BEV scatter、ViT 12 层注意力、MergeHead、classif 各自前向耗时（预热+同步计时）与峰值显存",
+   "drop_path（drop_prob=0.3）：各层/各样本被 drop 的 block 比例、按类别/距离分层的 token 保留比例（drop 作用于层而非 token，需在说明中纠正口径）",
+   "Token 稀疏度与距离/小目标（行人、自行车、摩托车、交通锥）的关系；BEV token 层面对远距与覆盖区域的保留率",
+   "训练峰值显存、每 epoch 耗时、吞吐（2 卡 DDP vs 单卡）"
+  ],
+  "attach_point": "专项量经只读 hook/独立诊断脚本采集，不改官方 train.py；字段、分母、统计阶段先写入 README 再采数；大特征不写盘。"
+ },
+ "blockers": [
+  {
+   "id": "B1",
+   "what": "作者权重 nuscenes.tgz 无公布 SHA256（已有大小 637,386,490 B）；解压后目录层级/文件命名需确认",
+   "status": "unverified"
+  },
+  {
+   "id": "B2",
+   "what": "H800 上 torch 2.5.1+cu124 BF16 训练与 2 卡 DDP 的显存/耗时未实测；45 轮完整训练耗时未知",
+   "status": "unverified"
+  },
+  {
+   "id": "B3",
+   "what": "作者未公布全局 seed（代码默认 None）；复现需决定是否显式传 --seed（见“需决策”）",
+   "status": "pending"
+  },
+  {
+   "id": "B4",
+   "what": "info_datasets.tar.gz 解压后文件是否落在 datasets/（代码读取路径）需实测确认；原始 nuScenes 数据与 lidarseg 需在服务器核对",
+   "status": "pending"
+  },
+  {
+   "id": "B5",
+   "what": "SemSegLoss 内部 CE/Lovasz 具体组成未逐行核对；日志中的 loss 值与各分量拆分需按实际打印字段采集",
+   "status": "unverified"
+  },
+  {
+   "id": "B6",
+   "what": "作者 81.3 的训练卡数/BN 语义（单卡 BN vs 多卡 SyncBN）未在 README 说明；2 卡 DDP 与单卡路径的差异需在结果中登记",
+   "status": "unverified"
+  }
+ ],
+ "discrepancies": [
+  "计划 §2 写 'drop_prob .3' 与专项 'Token 丢弃/压缩'：代码中 vit.drop_prob 以 drop_path 传给 Transformer（stochastic depth 逐层 drop path），不是 token 丢弃/剪枝；专项口径已按代码更正。",
+  "计划 §1 记 '仓库标注 WACV 2027'：pinned README 的引用仅写 arXiv 2026，未见 WACV 标注。",
+  "计划写 'batch 配置 8（需按入口核实全局/每卡语义）'：已核实 8 为全局 batch；DDP 时每卡 int(8/ngpus)（2 卡=4），单卡 --gpu 0 时 8/卡；--gpu 参数会强制关闭 data parallel，不能与 DDP 同用。",
+  "计划入口命令写 `--gpu 0`（单卡）；多卡必须换成 `--multiprocessing-distributed`（README 原文）。",
+  "计划称 '默认BF16'：已核实（fp16=False → autocast dtype=bfloat16，无 GradScaler；--fp16 启用 FP16+GradScaler）。",
+  "计划称 '只复评 last 与 best，不擅自加 TTA'：已核实官方无 TTA 入口/配置，评测为单增强全量 6019 帧。",
+  "README 权重说明 'unzip in VaViT/ folder, checkpoints appear in ./checkpoints/'，但评测命令 log_path 为 ./checkpoints/${dataset}/${config}/ → 权重实际需位于 checkpoints/nuscenes/VaViT_B-drop_0.3/，本包约定复制到 runs/author_release/ 并显式传 --log_path。",
+  "计划 §0 要求记录 seed：作者代码默认 seed=None（非确定性）；若不传 --seed 则不可复现，若传 --seed 则属项目决定，需用户确认（见“需决策”）。"
+ ]
+}

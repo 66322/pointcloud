@@ -2,7 +2,7 @@
 
 本目录位于 `codex20261213` 分支，基于本机 DeepSeek 提交 `38df2f5` 的新实验，包含 12 月 15 日的代码修订。原有实验和历史记录仍在外层。新增或修改本批代码时只在本目录工作，保留仓库根目录的 `pointcloud_lab`、`configs` 和记录供读取。保留整个仓库，用本目录作为下面命令的工作目录。
 
-[实验方案与判断依据](docs/EXPERIMENT_PROPOSALS.md) · [实现范围与待开发项](docs/STATUS.md) · [DITR 入口说明](experiments/fusion/_ditr_base/README.md)
+[实验方案与判断依据](docs/EXPERIMENT_PROPOSALS.md) · [实现范围与待开发项](docs/STATUS.md) · [新增基线复现队列](docs/NEW_BASELINE_QUEUE.md) · [DITR 入口说明](experiments/fusion/_ditr_base/README.md)
 
 ## 首次服务器实测
 

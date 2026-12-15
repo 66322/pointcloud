@@ -95,6 +95,17 @@
 3. LitePT-S 配对种子（拟 28024989）是否可用；MixPT/JPT/PCE 缺公开源码或完整配置，标注待确认。
 4. 开跑前核对服务器的 `ptv3_config` 和历史占据所需的 `raw_root`，不上传本地路径文件。
 
+### 12 月 15 日晚 · 新增基线复现与科研诊断队列
+
+依据 `基线论文复现/20261215_新增基线复现与科研诊断计划.md`，在 `full_training/reproduction/` 下为 R01–R08、A01 建立独立复现包（每包 `README.md` / `protocol.json` / `prepare.py` / `collect.py` / `run.sh`），R09/R10/H01–H08 登记在 `reproduction/conditional/`。队列总表、前置依赖、资源估算与未决问题见 **[NEW_BASELINE_QUEUE.md](NEW_BASELINE_QUEUE.md)**。
+
+- 官方事实按 `git ls-remote` 的固定 commit 联网核对（R01 `436d048`、R02 `8dcd608`、R03 `e8a078e`、R04 `8eddcd0`、R05 `3c6deb7`、R06 `55b117f`、R07 Pointcept `77f87ab`、R08 `16c0c5c`、A01 `351807a`），逐项 `verified` 写入各 `protocol.json`；与计划文件不一致处已按官方文件更正并记录。
+- 本机只做语法与离线自检：`py_compile` 全部通过；各 `collect.py --self-check`、`prepare.py --dry-run`、`run.sh` 语法通过；**没有任何新论文在 H800 上实跑**。
+- 权重、独立 CUDA 环境（mamba-ssm、MinkowskiEngine、CUDA12.6 overlay）、panoptic/10sweeps 预处理、nuScenes-C、A01 公共评测器均登记为前置依赖或阻塞，见队列文档 §4。
+- 尚未做的：通用「预测→原点→16 类公共诊断」评测器（A01 与各论文自训权重需要），待用户确认后再加，不在本批自行实现。
+
+**并在合并的套件中未决定**：A01 固定 checkpoint/目标网格（37×66 或 54×96）、各论文两卡 batch 适配方式（每卡减半+梯度累积 vs 减小全局 batch）、R08/H06 非商业许可、R10 下游配置 404、H04 优先级。
+
 ## 服务器记录范围
 
 先查 [main 的服务器回执](https://github.com/66322/pointcloud/tree/5e0092fdf52940ffcc8e6f259947505d29c5ddf2/records)，其最近归档为 12 月 11 日 15:02（北京时间）。再查本分支 12 月 13 日 22:06 的[原始进度与回执索引](../../records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/progress.json)，用户已用提交 [55339d4](https://github.com/66322/pointcloud/commit/55339d462db591d3aaa3e14c749a7c14729fb07c) 上传。进度仅代表采集时的旧队列。

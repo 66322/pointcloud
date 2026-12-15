@@ -1,0 +1,227 @@
+{
+  "id": "R08",
+  "title": "VINO 两个发布阶段（2D 蒸馏前/后）在 nuScenes-lidarseg 上的线性探测与全量微调",
+  "paper": {
+    "name": "VINO: Revisiting 3D Representation Learning with Volume Transformers",
+    "arxiv": "2611.07176",
+    "url": "https://arxiv.org/abs/2611.07176",
+    "project_page": "https://adriankruse.github.io/VINO/",
+    "plan_section": "计划文件 §2 R08"
+  },
+  "official": {
+    "repo": "https://github.com/AdrianKruse/VINO",
+    "commit": "16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2",
+    "commit_source": "git ls-remote https://github.com/AdrianKruse/VINO HEAD @ 2026-12-15（唯一提交 'Add the VINO code'）",
+    "upstream": {
+      "volt": "https://github.com/YilmazKadir/Volt @ 8dcd608a4d9e75e17005b85c65f8517f2cf9be50（README 声明）",
+      "pointcept": "https://github.com/Pointcept/Pointcept @ 04a0232b70f5c7091ffdc6bfe7a476e3eb7daff2（README 声明）"
+    },
+    "license": {
+      "code": "MIT（仓库根 LICENSE）",
+      "weight": "户外权重适用 Waymo Dataset License Agreement for Non-Commercial Use（README §License 指向 HF LICENSE.md）→ 非商业"
+    },
+    "pretraining_code": "未公开。README §Intro：'The pre-training code will be released later.' → 不安排、也不可能重做全量预训练，只复用两个发布权重",
+    "entry": {
+      "script": "scripts/train.sh",
+      "train_code": "tools/train.py",
+      "test_script": "scripts/test.sh",
+      "dataset_flag": "nuscenes",
+      "config_dir": "configs/nuscenes",
+      "exp_dir": "exp/nuscenes/<name>",
+      "official_command": "sh scripts/train.sh -g 4 -d nuscenes -c <semseg-vino-lin|semseg-vino-ft> -n <name> -w weights/vino/vino_outdoor_stage2.pth",
+      "test_command": "sh scripts/test.sh -g 4 -d nuscenes -n <name>",
+      "note": "README §Evaluation：eval 阶段用 -w 传预训练骨干；4 卡为作者示例"
+    }
+  },
+  "engine_semantics": {
+    "epoch_eval_epoch": "VINO engines/defaults.py:122 `cfg.data.train.loop = cfg.epoch // cfg.eval_epoch`；train.py:135 `self.max_epoch = cfg.eval_epoch`。外层轮数=eval_epoch，每外层轮数据重复 epoch/eval_epoch 遍（`DefaultDataset.__len__ = len*loop`）。",
+    "total_steps": "train.py:381-385 `scheduler.total_steps = len(train_loader) * eval_epoch // gradient_accumulation_steps`。",
+    "assert": "engines/defaults.py:150 `assert cfg.epoch % cfg.eval_epoch == 0`。",
+    "consequence_for_vino": "LIN epoch=5, eval_epoch=1 → loop=5、max_epoch=1：**整段训练只有 1 次验证**（5 遍数据后），不是 5 轮各验证一次；FT epoch=3, eval_epoch=1 → loop=3、1 次验证。把 eval_epoch 改成 epoch 会同时改数据重复次数与验证频率，**不能**改完声称训练量相同。",
+    "model_selection": "VINO 的 SemSegEvaluator 以 **mIoU** 为 `current_metric_value`（evaluator.py:125-126），CheckpointSaver 据此更新 model_best.pth；与 Pointcept/Utonia 的 allAcc 不同。",
+    "checkpoint_policy": "CheckpointSaver(save_freq=None)：每外层轮覆盖 model_last.pth（1 次），mIoU 提升时复制为 model_best.pth；无逐轮权重。",
+    "weight_loading": "CheckpointLoader(keywords='module.', replacement='module.backbone.', strict=False)：key 前缀补 'module.' 后把第一个 'module.' 换成 'module.backbone.'，单卡再去掉 'module.'；加载 checkpoint['state_dict']。发布权重是裸 Volt state_dict（README quick start 直接 model.load_state_dict(...['state_dict'])），两种卡数都匹配。",
+    "precise_eval": "PreciseEvaluator(test_last=False)：训练后用 model_best.pth 走 data.test（0.025 预降采样 + 0.05 测试体素化 + 10 组 aug）。",
+    "grad_accum": "引擎原生支持 `gradient_accumulation_steps`（默认 1），但本论文两阶段在两卡下无需累积（见 adaptation）。",
+    "seed": "cfg.seed=None 时引擎随机取种子并打印 'Set random seed to <n>'；作者未公布固定 seed，逐 run 记录实际值。",
+    "sampler": "train RandomSampler/DistributedSampler，drop_last = len(train)>batch_size（True）；val 单卡 batch=1、多卡 shuffle=False 分片。"
+  },
+  "input_protocol": {
+    "dataset_class": "NuScenesDataset（VINO 仓库自带 pointcept/datasets/nuscenes.py）",
+    "coord": "关键帧 raw LiDAR 的 xyz（5 列 float32 中的前 3 列；米，sensor 系）",
+    "strength": "points[:,3]/255，1 通道；来自 LiDAR 强度，不是图像",
+    "normal": "EstimateNormal(k=30)：scipy cKDTree 30 近邻 PCA 最小特征向量，按 dot(normal, coord)>0 翻转朝向原点（transform.py:159-182），在 CenterShift 之前计算",
+    "proj": "NormalToProj：把法向 (x,y,z) 变成 6 通道 [x², xy, xz, y², yz, z²]（transform.py:210-214）",
+    "color": "**不输入**。feat_keys=('strength','proj')，in_channels=7=1+6；整个数据类不读相机图像 → 无图像、无相机颜色，是纯 LiDAR 表示（2D 信息只在预训练阶段蒸馏进权重）",
+    "sweeps": "配置写 sweeps=10，但只用于选 info 文件名 `nuscenes_infos_10sweeps_{split}.pkl`；`get_data` 只读 `data['lidar_path']`（关键帧单扫），**不读取/不拼接 sweeps 列表**（预处理生成的 sweeps 字段为 instseg 等用途保留）→ 实际是单帧",
+    "voxel": "GridSample(grid_size=0.05) 直接作用于米制 coord（本配置没有 0.2 缩放）→ 训练/验证体素 **0.05 m**；测试 0.025 m 预降采样 + 0.05 m 测试体素化",
+    "crop": "训练有 SphereCrop(sample_rate=0.6, mode='random')：随机保留约 60% 球内点（点云规模约缩到 0.6 倍）；验证/测试无裁剪",
+    "mix": "LIN 无（mix_prob 默认 0）；FT mix_prob=0.4，在 point_collate_fn 中做 Mix3D 式配对（偶数保留、奇数并入）",
+    "clip_grad": "LIN clip_grad=3.0；FT clip_grad=None",
+    "amp": "enable_amp=True → torch.amp.GradScaler(device='cuda')",
+    "condition": "单帧、纯 LiDAR（geometry+intensity+normal二阶项）、无图像输入、无外部数据"
+  },
+  "adaptation": {
+    "gpus": 2,
+    "author_gpus": 4,
+    "lin": {"global_batch": 4, "per_gpu_batch_author": 1, "per_gpu_batch_ours": 2, "updates": 35162},
+    "ft": {"global_batch": 16, "per_gpu_batch_author": 4, "per_gpu_batch_ours": 8, "updates": 5274},
+    "oom_note": "两阶段每卡仅 2/8 帧（0.05 m 体素、SphereCrop 0.6），H800 80GB 预期不 OOM；**不需要梯度累积，也不需要减 batch**。若实测 OOM，只允许用 `--options batch_size=<减半> gradient_accumulation_steps=2` 并登记更新数变化。",
+    "differences": [
+      "GPU 数 4→2（global batch 保持 4/16 不变）",
+      "FT 的 Mix 配对粒度：作者每 rank 4 帧一组，本项目每 rank 8 帧一组（collate 内按 rank 混合）",
+      "验证分片：作者 4 卡各 1 帧，本项目 2 卡各 1 帧后归并混淆矩阵",
+      "随机流/DDP rank 数不同"
+    ]
+  },
+  "budget": {
+    "train_frames": 28130,
+    "val_frames": 6019,
+    "lin": {"data_loop": 5, "dataset_len": 140650, "steps": 35162, "outer_epochs": 1, "optimizer_updates_total": 35162, "val_passes": 1},
+    "ft": {"data_loop": 3, "dataset_len": 84390, "steps": 5274, "outer_epochs": 1, "optimizer_updates_total": 5274, "val_passes": 1},
+    "note": "steps = floor(dataset_len/batch)；LIN 140650/4=35162.5→35162（丢 2 帧）；FT 84390/16=5274.4→5274（丢 6 帧）"
+  },
+  "weights": [
+    {
+      "role": "stage1",
+      "file": "vino_outdoor_stage1.pth",
+      "meaning": "2D→3D 蒸馏之前的户外骨干（3D-only 预训练）",
+      "url": "https://huggingface.co/adrkruse/VINO/blob/main/vino_outdoor_stage1.pth",
+      "download": "hf download adrkruse/VINO --local-dir weights/vino",
+      "bytes": null,
+      "sha256": null,
+      "verified": false,
+      "why_unverified": "本会话访问 HF 该仓库 API/网页返回 401/超时（疑 gated 或网络受限），拿不到 size/sha；**必须在服务器下载后实测登记**，不得沿用本文件的空值以外数字"
+    },
+    {
+      "role": "stage2",
+      "file": "vino_outdoor_stage2.pth",
+      "meaning": "2D→3D 蒸馏之后的户外骨干（+同步相机图像）",
+      "url": "https://huggingface.co/adrkruse/VINO/blob/main/vino_outdoor_stage2.pth",
+      "download": "hf download adrkruse/VINO --local-dir weights/vino",
+      "bytes": null,
+      "sha256": null,
+      "verified": false,
+      "why_unverified": "同上；本任务不下载权重"
+    }
+  ],
+  "not_used_weights": [
+    "vino_indoor_stage1/2.pth —— 室内（ScanNet 系），不用于 nuScenes",
+    "KadirYilmaz/Volt 的 teacher_weights —— 只有 ScanNet/ScanNet200/ScanNet++ 的 U-Net 教师，nuScenes 微调配置不加载教师"
+  ],
+  "stages": {
+    "s1_lin": {
+      "name": "R08-S1-LIN",
+      "config": "configs/nuscenes/semseg-vino-lin.py",
+      "weight_role": "stage1",
+      "epoch": 5,
+      "eval_epoch": 1,
+      "batch_size": 4,
+      "num_worker": 32,
+      "clip_grad": 3.0,
+      "mix_prob": 0.0,
+      "backbone_out_channels": 2304,
+      "backbone_concat_last_n": 3,
+      "up_mlp_dim": null,
+      "freeze": "freeze_backbone=True → 只训练 seg_head(2304→16)",
+      "optimizer": {"type": "AdamW", "lr": 0.002, "weight_decay": 0.005},
+      "scheduler": {"type": "OneCycleLR", "max_lr": 0.002, "pct_start": 0.04, "anneal_strategy": "cos", "div_factor": 10.0, "final_div_factor": 100.0},
+      "param_dicts": null,
+      "reference": {"table": "Table 5 (Linear Probing, nuScenes)", "mIoU": 76.7, "backbone": "Volt-B 85.7M", "group": "3D-only pretraining (top group)"}
+    },
+    "s2_lin": {
+      "name": "R08-S2-LIN",
+      "config": "configs/nuscenes/semseg-vino-lin.py",
+      "weight_role": "stage2",
+      "note": "与 s1_lin 完全同一配置，只换 -w 权重",
+      "reference": {"table": "Table 5 (Linear Probing, nuScenes)", "mIoU": 80.6, "backbone": "Volt-B 85.7M", "group": "with additional 2D supervision (bottom group)"}
+    },
+    "s1_ft": {
+      "name": "R08-S1-FT",
+      "config": "configs/nuscenes/semseg-vino-ft.py",
+      "weight_role": "stage1",
+      "epoch": 3,
+      "eval_epoch": 1,
+      "batch_size": 16,
+      "num_worker": 128,
+      "clip_grad": null,
+      "mix_prob": 0.4,
+      "backbone_out_channels": 1024,
+      "backbone_concat_last_n": null,
+      "up_mlp_dim": 256,
+      "freeze": "freeze_backbone=False → 全量微调（backbone + up_mlp 解码器 + seg_head）",
+      "optimizer": {"type": "AdamW", "lr": 0.001, "weight_decay": 0.1},
+      "scheduler": {"type": "OneCycleLR", "max_lr": [], "pct_start": 0.05, "anneal_strategy": "cos", "div_factor": 10.0, "final_div_factor": 1000.0},
+      "param_dicts": [
+        {"keyword": "backbone.tokenizer", "lr": 0.00005},
+        {"keyword": "backbone.register_tokens", "lr": 0.00005},
+        {"keyword": "backbone.blocks", "lr": 0.00005},
+        {"keyword": "backbone.norm", "lr": 0.00005}
+      ],
+      "lr_group_semantics": "VINO 的 OneCycleLR 包装：`max_lr` 为 list 且长度 != optimizer.param_groups 数时，改用各 group 自己的 lr；再经 split_weight_decay_groups 把每组按 ndim<=1/bias 拆成 no-decay 组 → 实际多组，backbone 四类子模块峰值 5e-5，其余（up_mlp/seg_head 等）峰值 1e-3，wd 0.1（no-decay 组 wd 0）",
+      "criteria": "CrossEntropyLoss(1.0, label_smoothing=0.1) + LovaszLoss(multiclass, 1.0)",
+      "reference": {"table": "Table 6 (Fine-tuning, nuScenes)", "mIoU": 83.2, "backbone": "Volt-B 94.3M", "note": "**表 6 只有 VINO 一行**，未注明 stage1/stage2；Stage1-FT 无作者公布参考值"}
+    },
+    "s2_ft": {
+      "name": "R08-S2-FT",
+      "config": "configs/nuscenes/semseg-vino-ft.py",
+      "weight_role": "stage2",
+      "note": "与 s1_ft 完全同一配置，只换 -w 权重；83.2 这一行按发布口径对应 stage2（未明写，属未验证）"
+    }
+  },
+  "queue": {
+    "required": ["s1_lin", "s2_lin", "s1_ft", "s2_ft"],
+    "note": "四个训练共享同一份数据；权重 stage1/stage2 分别给两组；不重做预训练"
+  },
+  "data": {
+    "expected_layout": [
+      "<data_root>/info/nuscenes_infos_10sweeps_train.pkl",
+      "<data_root>/info/nuscenes_infos_10sweeps_val.pkl",
+      "<data_root>/raw -> nuScenes v1.0-trainval 根（samples/ sweeps/ lidarseg/ v1.0-trainval/）"
+    ],
+    "preprocess": "VINO 仓库自带 pointcept/datasets/preprocessing/nuscenes/preprocess_nuscenes_info.py（README：数据准备与 Volt 完全一致），可复用 R02 Volt 已处理的 nuScenes 目录；命令形如 `python pointcept/datasets/preprocessing/nuscenes/preprocess_nuscenes_info.py --dataset_root <NUSCENES_DIR> --output_root <data_root> --max_sweeps 10`，然后 `ln -s <NUSCENES_DIR> <data_root>/raw`",
+    "requires": [
+      "nuscenes-devkit、pyquaternion（脚本内 import）",
+      "nuScenes-lidarseg 的 **panoptic** 标注：dataset.get_data 在 gt_segment_path 存在时强制读 `gt_panoptic_path` 并 `np.load(...)['data'] % 1000` 生成 instance；缺 panoptic 直接报错",
+      "info 的每条需含 lidar_path / gt_segment_path / gt_panoptic_path / sweeps（len=9）"
+    ],
+    "counts": {"train": 28130, "val": 6019}
+  },
+  "provenance_note": "本仓库只有 1 个提交，HEAD=16c0c5cb…，没有历史 tag；权重文件本身无版本号，下载后按实测 size/SHA-256 固定。",
+  "leakage": {
+    "level": "unverified/medium",
+    "evidence": "VINO 论文实现细节：'For outdoor scenes, both stages use approximately 110,000 LiDAR scans from nuScenes, SemanticKITTI, and Waymo, with the second stage pairing them with synchronized camera images.'（nuScenes 只有 28,130 训练扫描，110k 是三数据集合计）",
+    "consequence": "Stage1/Stage2 都见过 nuScenes 训练域；是否含 val 帧未说明 → 必须登记为未验证；与纯自训模型对比时不能把差距全部归因于结构/蒸馏，且 Stage2−Stage1 的差只能归因于两个发布阶段整体差异（含 2D 数据配对与蒸馏损失，不可拆成某一内部损失的作用）。"
+  },
+  "verified": [
+    {"item": "官方 commit", "value": "16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2", "how": "git ls-remote HEAD", "status": "verified"},
+    {"item": "训练入口与参数", "value": "sh scripts/train.sh -g 4 -d nuscenes -c semseg-vino-lin -n <name> -w <ckpt>", "how": "README §Evaluation + scripts/train.sh（-p -d -c -n -w -g -m -r）", "status": "verified"},
+    {"item": "LIN：epoch=5, eval_epoch=1, batch=4, AdamW .002, WD .005, freeze_backbone=True, OneCycle .002/.04/10/100", "value": "见 stages", "how": "configs/nuscenes/semseg-vino-lin.py", "status": "verified"},
+    {"item": "FT：epoch=3, eval_epoch=1, batch=16, AdamW .001, WD .1, backbone 组 5e-5, freeze_backbone=False, mix_prob=.4, clip_grad=None, label_smoothing=.1", "value": "见 stages", "how": "configs/nuscenes/semseg-vino-ft.py", "status": "verified"},
+    {"item": "epoch/eval_epoch 的 loop 语义与 total_steps 公式", "value": "loop=epoch//eval_epoch；max_epoch=eval_epoch；total_steps=len(loader)*eval_epoch//accum", "how": "engines/defaults.py:122,150；engines/train.py:135,381-385", "status": "verified"},
+    {"item": "选模指标 = mIoU", "value": "evaluator.py:125-126", "how": "源码", "status": "verified"},
+    {"item": "输入 = coord + strength + proj(6)，无 color/无图像", "value": "feat_keys=('strength','proj')、in_channels=7、NormalToProj 源码", "how": "配置 + transform.py:210-214 + nuscenes.py", "status": "verified"},
+    {"item": "法向 = 30-NN PCA + 朝原点翻转", "value": "transform.py:159-182 EstimateNormal(k=30)", "how": "源码", "status": "verified"},
+    {"item": "sweeps=10 不拼接多扫", "value": "nuscenes.py get_data 只读 lidar_path", "how": "源码", "status": "verified"},
+    {"item": "panoptic 标注被强制读取", "value": "nuscenes.py:77-82", "how": "源码", "status": "verified"},
+    {"item": "预训练代码未公开", "value": "README §Intro", "how": "README", "status": "verified"},
+    {"item": "许可：代码 MIT、户外权重非商业", "value": "README §License", "how": "README", "status": "verified"},
+    {"item": "线性探测参考：Stage1 76.7 / Stage2 80.6（nuScenes val mIoU）", "value": "Table 5，VINO 两行分别在 3D-only 与 +2D 组", "how": "arXiv HTML 2611.07176v1", "status": "verified"},
+    {"item": "微调参考：83.2（nuScenes val mIoU）", "value": "Table 6 单行 Volt-B 94.3M", "how": "arXiv HTML", "status": "verified"},
+    {"item": "测试协议：0.025 预降采样 + 0.05 体素 + 10 组 aug", "value": "两份配置 data.test", "how": "配置原文", "status": "verified"}
+  ],
+  "unverified": [
+    {"item": "两个户外权重的 size 与 SHA-256", "why": "HF adrkruse/VINO 在本会话返回 401/超时；需在服务器 `hf download` 后实测并回填 protocol.json"},
+    {"item": "表 5 的 76.7/80.6 是否用 10 组 aug 精测得到", "why": "论文正文未写 TTA；配置有 PreciseEvaluator + 10 组 aug"},
+    {"item": "表 6 的 83.2 对应 stage1 还是 stage2", "why": "Table 6 只有一行 VINO；Stage1-FT 无公布参考"},
+    {"item": "预训练是否纳入 nuScenes val 帧", "why": "论文只说用约 110,000 户外扫描（三数据集合计）"},
+    {"item": "作者实际使用的种子、每卡 batch 与 DDP 随机流", "why": "配置 seed=None、-g 4 为示例"},
+    {"item": "测试脚本 scripts/test.sh 的参数细节", "why": "本轮仅从 README 读到 `sh scripts/test.sh -g 4 -d nuscenes -n <name>`；未逐行读 test.sh（与训练入口不同文件），执行前核对"}
+  ],
+  "blockers": [
+    {"item": "基础模型全量预训练不可重做", "detail": "预训练代码未公开（README）；只能复用 vino_outdoor_stage1/stage2.pth。计划已要求不安排重做，此处正式登记为缺条件", "severity": "n/a"},
+    {"item": "权重元数据未核实", "detail": "stage1/stage2 的大小与 SHA-256 为空占位（HF 401/超时）；下载后必须实测回填，否则不得进入正式记录", "severity": "medium"},
+    {"item": "nuScenes panoptic 标注与 10sweeps info 未在服务器核实", "detail": "需确认 data/nuscenes/info/nuscenes_infos_10sweeps_{train,val}.pkl 与 raw/ 软链；可优先复用 R02 Volt 的数据目录。缺 panoptic 时 dataset 会直接报错", "severity": "high"},
+    {"item": "非商业许可", "detail": "户外权重受 Waymo Dataset License（非商业）约束；不得用于商业用途或重新分发", "severity": "n/a"}
+  ]
+}

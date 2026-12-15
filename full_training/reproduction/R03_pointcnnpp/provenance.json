@@ -1,0 +1,289 @@
+{
+ "blockers": [
+  {
+   "detail": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R03_pointcnnpp\\weights 不存在：按 protocol.json 的 gdown 命令手工下载后放入",
+   "group": "weights",
+   "key": "weights_dir",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "未下载：https://drive.google.com/file/d/1x8cyOZAKerBR0aNbUtHufwlVDDFBp8zM（作者 MSC 预训练权重（R03-FT-AUTHOR 初始化））",
+   "group": "weights",
+   "key": "msc_model_last.pth",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "未下载：https://drive.google.com/file/d/1lwENP_nWhP8YaK7I6UzTYa_3QQDiPYJo（作者 nuScenes 语义分割权重（普通/TTA 复评基准））",
+   "group": "weights",
+   "key": "finetune_model_best.pth",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "3.13.3（官方指南为 3.10；不在 3.10 时自定义 CUDA 扩展/依赖版本需重核）",
+   "group": "env",
+   "key": "python_3.10",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "torch.cuda 不可用（需在 GPU 机器上准备）",
+   "group": "env",
+   "key": "devices",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "ModuleNotFoundError: 需在官方仓库 pip install -e .（TORCH_CUDA_ARCH_LIST=9.0+PTX）",
+   "group": "env",
+   "key": "import:pointelligence internals.*",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "ModuleNotFoundError: 需在官方仓库 pip install -e .（TORCH_CUDA_ARCH_LIST=9.0+PTX）",
+   "group": "env",
+   "key": "import:sparse_engines_cuda",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "自定义 CUDA 算子（internals.*/sparse_engines_cuda）与 Triton 内核未在 H800 实测；官方仅在 H100 SXM/A100/RTX5880 Ada 验证。准备阶段必须先在独立环境跑官方 unittest + 一次真实前反向 smoke，失败即阻塞。",
+   "group": "blockers",
+   "key": "h800_custom_ops",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "作者 Google Drive 权重无公布 SHA256：下载后必须计算并回填 protocol.json / provenance.json（见 blockers B2）。",
+   "group": "blockers",
+   "key": "reference_weights_sha256",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "TTA 增强数：pinned 配置为 10 项，docs/05 与计划写 15；首次 test 需从日志确认实际 fragment 数后更新（B3）。",
+   "group": "blockers",
+   "key": "tta_aug_count",
+   "required": false,
+   "status": "blocked"
+  }
+ ],
+ "checklist": [
+  {
+   "detail": "未设置（git clone --recursive <repo> 后导出该变量）",
+   "group": "official",
+   "key": "R03_POINTELLIGENCE_DIR",
+   "required": true,
+   "status": "missing"
+  },
+  {
+   "detail": "未设置（默认 <repo>/build/Pointcept）",
+   "group": "build",
+   "key": "R03_BUILD_DIR",
+   "required": true,
+   "status": "missing"
+  },
+  {
+   "detail": "构建树缺失，无法解析配置",
+   "group": "config",
+   "key": "parse",
+   "required": true,
+   "status": "missing"
+  },
+  {
+   "detail": "未设置（需含 raw/ 与 info/nuscenes_infos_10sweeps_*.pkl）",
+   "group": "data",
+   "key": "R03_NUSCENES_PROCESSED",
+   "required": true,
+   "status": "missing"
+  },
+  {
+   "detail": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R03_pointcnnpp\\weights 不存在：按 protocol.json 的 gdown 命令手工下载后放入",
+   "group": "weights",
+   "key": "weights_dir",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "未下载：https://drive.google.com/file/d/1x8cyOZAKerBR0aNbUtHufwlVDDFBp8zM（作者 MSC 预训练权重（R03-FT-AUTHOR 初始化））",
+   "group": "weights",
+   "key": "msc_model_last.pth",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "未下载：https://drive.google.com/file/d/1lwENP_nWhP8YaK7I6UzTYa_3QQDiPYJo（作者 nuScenes 语义分割权重（普通/TTA 复评基准））",
+   "group": "weights",
+   "key": "finetune_model_best.pth",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "3.13.3",
+   "group": "env",
+   "key": "python",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "Windows-10-10.0.19045-SP0",
+   "group": "env",
+   "key": "platform",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "3.13.3（官方指南为 3.10；不在 3.10 时自定义 CUDA 扩展/依赖版本需重核）",
+   "group": "env",
+   "key": "python_3.10",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "未在 conda 环境（CONDA_DEFAULT_ENV 未设置）",
+   "group": "env",
+   "key": "conda_env",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "当前 None != 期望独立环境 'pcnnpp'；不得在现有 DITR 环境中安装",
+   "group": "env",
+   "key": "independent_env",
+   "required": true,
+   "status": "mismatch"
+  },
+  {
+   "detail": "2.7.1+cpu",
+   "group": "env",
+   "key": "torch",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "None",
+   "group": "env",
+   "key": "torch_cuda",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "torch.cuda 不可用（需在 GPU 机器上准备）",
+   "group": "env",
+   "key": "devices",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "ModuleNotFoundError: 需在官方仓库 pip install -e .（TORCH_CUDA_ARCH_LIST=9.0+PTX）",
+   "group": "env",
+   "key": "import:pointelligence internals.*",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "ModuleNotFoundError: 需在官方仓库 pip install -e .（TORCH_CUDA_ARCH_LIST=9.0+PTX）",
+   "group": "env",
+   "key": "import:sparse_engines_cuda",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "NVIDIA GeForce MX150, 2048 MiB, 580.97",
+   "group": "gpu",
+   "key": "nvidia-smi",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "2",
+   "group": "gpu",
+   "key": "expected_gpus",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "自定义 CUDA 算子（internals.*/sparse_engines_cuda）与 Triton 内核未在 H800 实测；官方仅在 H100 SXM/A100/RTX5880 Ada 验证。准备阶段必须先在独立环境跑官方 unittest + 一次真实前反向 smoke，失败即阻塞。",
+   "group": "blockers",
+   "key": "h800_custom_ops",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "作者 Google Drive 权重无公布 SHA256：下载后必须计算并回填 protocol.json / provenance.json（见 blockers B2）。",
+   "group": "blockers",
+   "key": "reference_weights_sha256",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "TTA 增强数：pinned 配置为 10 项，docs/05 与计划写 15；首次 test 需从日志确认实际 fragment 数后更新（B3）。",
+   "group": "blockers",
+   "key": "tta_aug_count",
+   "required": false,
+   "status": "blocked"
+  }
+ ],
+ "configs": {
+  "msc": {
+   "batch_size": null,
+   "epoch": null,
+   "grid_sizes": null,
+   "optimizer": null
+  },
+  "semseg": {
+   "aug_transform_count": null,
+   "batch_size": null,
+   "epoch": null,
+   "grid_sizes": null,
+   "optimizer": null
+  }
+ },
+ "counts": {
+  "blocked": 3,
+  "mismatch": 1,
+  "missing": 4,
+  "ok": 7,
+  "pending": 5,
+  "warn": 2
+ },
+ "data": {
+  "info_files_present": {}
+ },
+ "dry_run": true,
+ "official": {
+  "commit": "e8a078e73cb38a1995bd8389f8729caa27d9eee4",
+  "pointcept_commit": "81ab8f5c4781bf63ed76d6e97e2d7241e4ceffc8",
+  "pointcept_tag": "v1.7.0",
+  "repo": "https://github.com/robbyant-research/pointelligence"
+ },
+ "paths": {
+  "build_dir": null,
+  "conda_env": null,
+  "data_root": null,
+  "expected_conda_env": "pcnnpp",
+  "gpus": "2",
+  "repo": null,
+  "weights_dir": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R03_pointcnnpp\\weights"
+ },
+ "stage": "prepare",
+ "weights": [
+  {
+   "local": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R03_pointcnnpp\\weights\\msc_model_last.pth",
+   "name": "msc_model_last.pth",
+   "present": false,
+   "remote": "https://drive.google.com/file/d/1x8cyOZAKerBR0aNbUtHufwlVDDFBp8zM",
+   "sha256": null
+  },
+  {
+   "local": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R03_pointcnnpp\\weights\\finetune_model_best.pth",
+   "name": "finetune_model_best.pth",
+   "present": false,
+   "remote": "https://drive.google.com/file/d/1lwENP_nWhP8YaK7I6UzTYa_3QQDiPYJo",
+   "sha256": null
+  }
+ ]
+}
