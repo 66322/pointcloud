@@ -49,7 +49,9 @@ tmux new-window -d -t download_dinov2g: -n pointcloud_assets -c "$PWD" \
 
 OpenDataLab 的 nuScenes-C 可按 Robo3D 的数据准备页在该会话中下载。SemanticKITTI 的点云、标定和标签可从官网入口取得。RangeViM 的原始 TinyViM 预训练文件若仍不可访问，作者发布的整网权重可通过仓库模型库取得，继续保持两种权重用途独立。[Robo3D nuScenes-C](https://github.com/worldbench/Robo3D/blob/main/docs/DATA_PREPARE.md#nuscenes-c)、[SemanticKITTI 下载](https://semantic-kitti.org/dataset.html#download)、[RangeViM 模型库](https://github.com/winprn/rangevim)
 
-只启动已做过真实训练探测的两条基线时，在同一启动命令后附 `--include D0 D0-eval F0-masked_max_valid_rows F0-masked_max_valid_rows-eval`。D0 和 F0 各占一张卡并按正式 50 轮开始。作者 DINOv2 正式缓存已由服务器返回 `DINO ready 1024`。同一批次的后续 `run` 会沿用已完成记录。运行日志在 `<批次>/job_records/<任务>/batch.log`，实验配置、逐轮指标、权重和评测在对应实验目录。当前批次运行时，另一个终端可执行 `status` 查看结果。
+只启动已做过真实训练探测的两条基线时，在同一启动命令后附 `--include D0 D0-eval D0-eval-single F0-masked_max_valid_rows F0-masked_max_valid_rows-eval`。D0 和 F0 各占一张卡并按正式 50 轮开始。作者 DINOv2 正式缓存已由服务器返回 `DINO ready 1024`。同一批次的后续 `run` 会沿用已完成记录。运行日志在 `<批次>/job_records/<任务>/batch.log`，实验配置、逐轮指标、权重和评测在对应实验目录。当前批次运行时，另一个终端可执行 `status` 查看结果。
+
+`D0-eval` 做六路正常输入的十组 TTA，用于论文复现表。`D0-eval-single` 读取同一最佳权重，在六路、仅前视、无图三条件下做单次原始点评测，用于与 F0 和 F 同口径对比。结果分别写入 `D0/eval/` 和 `D0/eval_single/`。用旧版调度器完成训练的批次，可更新代码后通过 `--include D0-eval-single` 只补单次评测。
 
 新增复现需要补充真实资源路径，使用 `server_paths.json` 键或同名环境变量。外部论文共享的环境和数据仍走各自官方协议。
 

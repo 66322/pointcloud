@@ -90,10 +90,17 @@ def make_jobs(batch, paths):
         train = experiment(package, "train", "--out", out, *options)
         add(name, (PYTHON, "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=1", *train[1:]),
             requires=ditr_files)
-        add(name + "-eval", *(experiment(package, "evaluate", "--out", out + "/eval",
-                                         "--weight", out + "/model/model_best.pth", "--gpu", GPU,
-                                         "--condition", condition, "--tta", "10" if name == "D0" else "1", *options)
-                             for condition in ("clean", "only_front", "none")), after=(name,))
+        eval_args = ("--weight", out + "/model/model_best.pth", "--gpu", GPU)
+        if name == "D0":
+            add("D0-eval", experiment(package, "evaluate", "--out", out + "/eval",
+                                      *eval_args, "--condition", "clean", "--tta", "10"), after=(name,))
+            add("D0-eval-single", *(experiment(package, "evaluate", "--out", out + "/eval_single",
+                                               *eval_args, "--condition", condition, "--tta", "1")
+                                   for condition in ("clean", "only_front", "none")), after=(name,))
+        else:
+            add(name + "-eval", *(experiment(package, "evaluate", "--out", out + "/eval",
+                                             *eval_args, "--condition", condition, "--tta", "1", *options)
+                                 for condition in ("clean", "only_front", "none")), after=(name,))
 
     for package in ("_ptv3_base", "local_global_encoder", "parent_child_decoder", "ema_training"):
         point(package)
