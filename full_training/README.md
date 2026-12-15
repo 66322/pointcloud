@@ -4,6 +4,8 @@
 
 [实验方案与判断依据](docs/EXPERIMENT_PROPOSALS.md) · [实现范围与待开发项](docs/STATUS.md) · [DITR 入口说明](experiments/fusion/_ditr_base/README.md)
 
+[两卡正式启动与资源路径](docs/SERVER_BATCH.md)
+
 ## 服务器目录
 
 新建的运行、临时、同步和代码检出使用服务器现有的 `/home/jovyan/zzx/pointcloud`。项目工作目录、外部作者仓库与结果分别使用下表中的路径。同一作者仓库复用固定检出，已经登记的源码、数据、缓存和权重使用现有路径。

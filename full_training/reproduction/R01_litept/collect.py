@@ -80,7 +80,8 @@ def parse_log(text, stage, source_log):
     val_losses = []
     active = None
     for raw in text.splitlines():
-        line = raw.strip().lstrip(chr(0xFEFF))
+        line = re.sub(r"^\[[^\]]+\s+(?:INFO|DEBUG|WARNING|ERROR)\]\s*", "",
+                      raw.strip().lstrip(chr(0xFEFF)))
         if not line:
             continue
         match = SEED_LINE.match(line)

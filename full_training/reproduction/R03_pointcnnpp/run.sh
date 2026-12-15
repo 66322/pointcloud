@@ -29,6 +29,11 @@ export R03_WEIGHTS_DIR="${R03_WEIGHTS_DIR:-$HERE/weights}"
 export R03_RUNS_DIR="${R03_RUNS_DIR:-$HERE/runs}"
 export R03_NPROC="${R03_NPROC:-2}"
 export R03_GRAD_ACCUM="${R03_GRAD_ACCUM:-4}"
+export R03_FT_BATCH_SIZE="${R03_FT_BATCH_SIZE:-$((48 / R03_GRAD_ACCUM))}"
+if (( R03_GRAD_ACCUM < 1 || R03_NPROC < 1 || R03_FT_BATCH_SIZE * R03_GRAD_ACCUM != 48 || R03_FT_BATCH_SIZE % R03_NPROC != 0 )); then
+  echo "PointCNN++ FT 需要可在各卡均分的批量，且实际全局批量 × 累积次数 = 48" >&2
+  exit 2
+fi
 export R03_MSC_EXP_DIR="${R03_MSC_EXP_DIR:-$R03_RUNS_DIR/msc_pretrain}"
 export R03_FT_SELF_DIR="${R03_FT_SELF_DIR:-$R03_RUNS_DIR/ft_self}"
 export R03_FT_AUTHOR_DIR="${R03_FT_AUTHOR_DIR:-$R03_RUNS_DIR/ft_author}"
@@ -47,6 +52,7 @@ launch_stage() {
 import json
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -73,8 +79,11 @@ if unset:
         command = command.replace("${" + name + "}", f"<UNSET:{name}>")
         cwd = cwd.replace("${" + name + "}", f"<UNSET:{name}>")
         env = {key: value.replace("${" + name + "}", f"<UNSET:{name}>") for key, value in env.items()}
-log_path = here / stage_cfg["log"]
-result = launch(command, cwd, log_path, env=env, dry_run=dry_run)
+log_path = Path(os.environ["R03_RUNS_DIR"]) / "logs" / Path(stage_cfg["log"]).name
+arguments = shlex.split(command)
+if arguments[0] == "python":
+    arguments[0] = sys.executable
+result = launch(arguments, cwd, log_path, env={"PYTHONPATH": ".", **env}, dry_run=dry_run)
 record(here, last_launch={
     "stage": stage,
     "command": " ".join(command.split()),

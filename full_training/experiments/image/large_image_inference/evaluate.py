@@ -412,7 +412,7 @@ def frame_probabilities(model, frame, device, collate_fn, timeline):
                 raise ValueError(f"image_mask 行数 {len(mask)} 与 index 数 {len(index)} 不一致")
             if point_mask is None:
                 point_mask = np.zeros((len(labels), mask.shape[1]), dtype=bool)
-            point_mask[index] |= mask
+            np.logical_or.at(point_mask, index, mask)
     masses = probabilities.sum(-1, keepdims=True)
     if not np.all(masses > 0):
         raise ValueError(f"存在未被片段覆盖的点：{frame.get('name')}")

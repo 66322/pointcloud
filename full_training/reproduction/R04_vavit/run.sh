@@ -36,6 +36,7 @@ launch_stage() {
 import json
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -61,8 +62,11 @@ if unset:
         command = command.replace("${" + name + "}", f"<UNSET:{name}>")
         cwd = cwd.replace("${" + name + "}", f"<UNSET:{name}>")
         env = {key: value.replace("${" + name + "}", f"<UNSET:{name}>") for key, value in env.items()}
-log_path = here / stage_cfg["log"]
-result = launch(command, cwd, log_path, env=env, dry_run=dry_run)
+log_path = Path(os.environ["R04_RUNS_DIR"]) / "logs" / Path(stage_cfg["log"]).name
+arguments = shlex.split(command)
+if arguments[0] == "python":
+    arguments[0] = sys.executable
+result = launch(arguments, cwd, log_path, env={"PYTHONPATH": ".", **env}, dry_run=dry_run)
 record(here, last_launch={
     "stage": stage,
     "command": " ".join(command.split()),

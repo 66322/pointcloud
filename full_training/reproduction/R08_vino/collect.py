@@ -25,11 +25,11 @@ from _shared import EpochCSV  # noqa: E402
 
 EXTRAS = ("stage_name", "config", "weight_role", "tta", "class_iou")
 
-RE_EPOCH = re.compile(r"Train:\s*Epoch\s*\[(\d+)\]")
+RE_EPOCH = re.compile(r"Train:\s*(?:Epoch\s*)?\[(\d+)(?:/\d+)?\]")
 RE_LOSS = re.compile(r"\bloss[:=]?\s*([0-9]*\.?[0-9]+)")
 RE_LR = re.compile(r"\blr[:=]?\s*([0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)")
 RE_VAL = re.compile(r"Val result:\s*mIoU/mAcc/allAcc\s*([0-9.]+)/([0-9.]+)/([0-9.]+)")
-RE_CLASS = re.compile(r"Class_(\d+)\s*:\s*([0-9.]+)")
+RE_CLASS = re.compile(r"Class_(\d+)(?:-.*? Result\s*:\s*iou/accuracy\s+|\s*:\s*)([0-9.]+)")
 
 # 作者协议是 4 卡；项目当前两卡。记录实际 --gpus 与全局 batch，不在此处改写。
 ADAPT_NOTES = "VINO 作者 4 卡示例；两卡时保持全局 batch 需核对每卡 batch 与梯度累积，记录在 README。"
@@ -48,6 +48,9 @@ def parse_log(text, stage, config="", weight_role="", tta=0):
 
     for raw in text.splitlines():
         line = raw.strip()
+        if "Start Precise Evaluation" in line:
+            flush()
+            current = {"stage": stage, "epoch": "precise", "source_log": "official train log"}
         m = RE_EPOCH.search(line)
         if m:
             epoch = int(m.group(1))
@@ -59,6 +62,8 @@ def parse_log(text, stage, config="", weight_role="", tta=0):
                            "epoch": epoch, "source_log": "official train log"}
             # 同一行常同时含 loss/lr，继续落到下面的提取分支，不要 continue
         val = RE_VAL.search(line)
+        if val and current is None and stage.startswith("eval_"):
+            current = {"stage": stage, "epoch": "final", "source_log": "official test log"}
         if val and current is not None:
             # 官方日志是 0..1 小数；本表统一百分数（README 已注明）
             current.update(val_miou=round(100 * float(val.group(1)), 4), val_macc=round(100 * float(val.group(2)), 4),
@@ -69,11 +74,10 @@ def parse_log(text, stage, config="", weight_role="", tta=0):
             classes[cls.group(1)] = round(100 * float(cls.group(2)), 4)
             continue
         if current is not None and current.get("val_miou") is None:
-            loss = RE_LOSS.search(line)
-            if loss and "train_loss" not in current:
+            if "Train result:" in line and (loss := RE_LOSS.search(line)):
                 current["train_loss"] = float(loss.group(1))
             lr = RE_LR.search(line)
-            if lr and "lr" not in current:
+            if m and lr:
                 current["lr"] = lr.group(1)
     if current is not None and current.get("val_miou") is not None:
         flush()
@@ -98,9 +102,10 @@ def collect(log, stage, out, raw_log=None, reset=False):
 
 def self_check():
     synthetic = "\n".join([
-        "Train: Epoch [1][10/100] lr: 0.0019 loss: 2.31",
+        "[2026-12-15 12:00:00 INFO] Train: [1/2][10/100] Lr: 0.0019 loss: 9.99",
+        "[2026-12-15 12:00:00 INFO] Train result: loss: 2.31",
         "Val result: mIoU/mAcc/allAcc 0.5120/0.7010/0.8120",
-        "Class_1: 0.40", "Class_2: 0.55",
+        "Class_1-bicycle Result: iou/accuracy 0.40/0.50", "Class_2: 0.55",
         "Train: Epoch [2][20/100] lr: 0.0012 loss: 1.94",
         "Val result: mIoU/mAcc/allAcc 0.6210/0.7830/0.8700",
     ])

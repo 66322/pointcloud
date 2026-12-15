@@ -49,6 +49,8 @@ GPUS="${GPUS:-2}"
 ADAPT="${ADAPT:-none}"
 LOG_DIR="${LOG_DIR:-${HERE}/logs}"
 LOG="${LOG_DIR}/${STAGE}.log"
+WORK="${WORK:-${POINTCEPT_ROOT:-.}/exp/utonia/${EXP_NAME}}"
+PYTHON="${PYTHON:-python}"
 
 case "${ADAPT}" in
   none|accum) ;;
@@ -57,6 +59,7 @@ esac
 
 : "${POINTCEPT_ROOT:?需要 POINTCEPT_ROOT 指向官方 Pointcept 检出}"
 : "${UTONIA_WEIGHT:?需要 UTONIA_WEIGHT 指向预训练权重}"
+DATA="${UTONIA_DATA:-${POINTCEPT_ROOT}/data/nuscenes}"
 
 if [ ! -d "${POINTCEPT_ROOT}/configs/utonia" ]; then
   echo "POINTCEPT_ROOT 下没有 configs/utonia：${POINTCEPT_ROOT}" >&2
@@ -70,17 +73,12 @@ if [ ! -f "${UTONIA_WEIGHT}" ]; then
   echo "权重不存在：${UTONIA_WEIGHT}" >&2
   exit 3
 fi
-if [ ! -d "${POINTCEPT_ROOT}/data/nuscenes" ]; then
-  echo "警告：${POINTCEPT_ROOT}/data/nuscenes 不存在；官方配置 data_root='data/nuscenes' 是相对仓库根" >&2
-  echo "      请自行建软链（本脚本不替你创建/移动数据）" >&2
-fi
-if [ -d "${POINTCEPT_ROOT}/data/nuscenes/info" ]; then
-  for split in train val; do
-    if [ ! -f "${POINTCEPT_ROOT}/data/nuscenes/info/nuscenes_infos_10sweeps_${split}.pkl" ]; then
-      echo "警告：缺 info/nuscenes_infos_10sweeps_${split}.pkl（Utonia 数据类用 sweeps_max=10 命名）" >&2
-    fi
-  done
-fi
+for split in train val; do
+  if [ ! -f "$DATA/info/nuscenes_infos_10sweeps_${split}.pkl" ]; then
+    echo "缺少 $DATA/info/nuscenes_infos_10sweeps_${split}.pkl" >&2
+    exit 3
+  fi
+done
 
 mkdir -p "${LOG_DIR}"
 # wandb：官方 default_runtime 默认 enable_wandb=True，无 wandb 账号时用环境变量关掉上报；
@@ -91,21 +89,11 @@ echo "stage=${STAGE} config=${CONFIG} name=${EXP_NAME} gpus=${GPUS} adapt=${ADAP
 echo "weight=${UTONIA_WEIGHT}"
 echo "log=${LOG}"
 
-if [ "${ADAPT}" = "accum" ]; then
-  # 每卡 32 帧 OOM 时：global batch 仍 64（32 global x 2 累积），但每卡前向 16 帧。
-  CMD=(
-    python "${POINTCEPT_ROOT}/tools/train.py"
-    --config-file "${POINTCEPT_ROOT}/configs/utonia/${CONFIG}.py"
-    --num-gpus "${GPUS}"
-    --num-machines 1
-    --machine-rank 0
-    --dist-url auto
-    --options "save_path=exp/utonia/${EXP_NAME}" "weight=${UTONIA_WEIGHT}"
-              "batch_size=32" "gradient_accumulation_steps=2"
-  )
-else
-  CMD=(sh "${POINTCEPT_ROOT}/scripts/train.sh"
-       -m 1 -g "${GPUS}" -d utonia -c "${CONFIG}" -n "${EXP_NAME}" -w "${UTONIA_WEIGHT}")
+CMD=("$PYTHON" tools/train.py --config-file "configs/utonia/${CONFIG}.py" --num-gpus "$GPUS"
+     --options "save_path=$WORK" "weight=$UTONIA_WEIGHT" "data.train.data_root=$DATA"
+     "data.val.data_root=$DATA" "data.test.data_root=$DATA")
+if [ "$ADAPT" = accum ]; then
+  CMD+=("batch_size=32" "gradient_accumulation_steps=2")
 fi
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
@@ -116,6 +104,7 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
 fi
 
 cd "${POINTCEPT_ROOT}"
-"${CMD[@]}" 2>&1 | tee -a "${LOG}"
+PYTHONPATH=. "${CMD[@]}" 2>&1 | tee -a "${LOG}"
+"$PYTHON" "$HERE/collect.py" --log "$LOG" --stage "$STAGE" --out "$WORK/metrics.csv"
 
 echo "训练结束；解析: python ${HERE}/collect.py --log ${LOG} --stage ${STAGE} --out ${HERE}/metrics.csv"

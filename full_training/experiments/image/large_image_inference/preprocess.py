@@ -112,7 +112,7 @@ def patch_grid(hw, patch=experiment_paths.PATCH):
 
 
 def mixed_patch_stats(xyz, cameras, label, native_hw, hw=experiment_paths.BASELINE_HW,
-                      patch=experiment_paths.PATCH, condition="clean"):
+                      patch=experiment_paths.PATCH, condition="clean", camera_names=None):
     """离线诊断：按**普通分辨率**的 14×14 块统计「同一块内出现多个类别」。
 
     只在有标签且投影有效的 (点, 相机) 上统计，每帧返回计数，调用方累加。
@@ -120,6 +120,8 @@ def mixed_patch_stats(xyz, cameras, label, native_hw, hw=experiment_paths.BASELI
     """
     from pointcloud_lab.proposal_data import camera_geometry
 
+    if camera_names is not None:
+        cameras = {key: value for key, value in cameras.items() if key in camera_names}
     geometry = camera_geometry(np.asarray(xyz, dtype=np.float64).reshape(-1, 3),
                                scale_intrinsics(cameras, native_hw, hw), hw, condition)
     uv = np.asarray(geometry["image_coord"], dtype=np.float64)

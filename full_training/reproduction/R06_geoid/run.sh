@@ -53,8 +53,9 @@ cmd_train_source() {
   [ -n "$REPO" ] || die "需要 GEOID_REPO"
   cmd_prepare source
   mkdir -p "$WORK/logs"
-  ( cd "$REPO" && CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0} \
-      bash run_train_nusc.sh ) 2>&1 | tee -a "$WORK/logs/train_source.log"
+  ( cd "$REPO" && "$PYTHON" main_geoid.py \
+      --config "${GEOID_SOURCE_CONFIG:-configs/geoid/config_train_nusc_source.yaml}" \
+      --logdir nuscenes_source_train --expname ExpGeoID --savedir "$WORK" ) 2>&1 | tee -a "$WORK/logs/train_source.log"
 }
 
 cmd_train_adapt() {
@@ -62,8 +63,9 @@ cmd_train_adapt() {
   [ -n "$DATAC" ] || die "adapt 需要 NUSCENES_C（官方 nuScenes-C），无数据时只跑 source"
   cmd_prepare adapt
   mkdir -p "$WORK/logs"
-  ( cd "$REPO" && CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0} \
-      bash run_adapt_nusc.sh ) 2>&1 | tee -a "$WORK/logs/train_adapt.log"
+  ( cd "$REPO" && "$PYTHON" main_geoid_corr.py \
+      --config "${GEOID_ADAPT_CONFIG:?需要实际数据和源模型 checkpoint 的 GeoID 适应配置}" \
+      --logdir "$WORK/nusc_corr_adapt" --expname ExpTTA_GeoID --tta ) 2>&1 | tee -a "$WORK/logs/train_adapt.log"
 }
 
 cmd_collect() {

@@ -42,7 +42,7 @@ EOF
 }
 
 cmd_prepare() {
-  local args=("$PYTHON" "$HERE/prepare.py")
+  local args=("$PYTHON" "$HERE/prepare.py" --out "$WORK")
   [ -n "$REPO" ] && args+=(--repo "$REPO")
   [ -n "$DATA" ] && args+=(--data-root "$DATA")
   [ -n "$PATHS" ] && args+=(--paths "$PATHS")
@@ -79,7 +79,7 @@ cmd_eval_author() {
   mkdir -p "$exp"
   run_official "$exp/test_author.log" "$PYTHON" -u tools/test.py \
     --config-file "$CONFIG" --num-gpus 1 \
-    --options save_path="$exp" weight="$AUTHOR_WEIGHT"
+    --options save_path="$exp" weight="$AUTHOR_WEIGHT" data.test.data_root="${DATA:-data/nuscenes}"
   "$PYTHON" "$HERE/collect.py" --log "$exp/test_author.log" --stage eval_author --out "$exp"
 }
 
@@ -92,22 +92,22 @@ cmd_train() {
   if [ -f "$run_dir/console.log" ]; then
     mv "$run_dir/console.log" "$run_dir/console.$(date +%Y%m%d_%H%M%S).log"
   fi
-  echo "官方入口：sh scripts/train.sh -g $GPUS -d nuscenes -c semseg-litept-small-v1m1 -n $NAME"
-  echo "训练期验证为每轮单次变换（普通验证），10 组 TTA 精测在训练结束时自动执行。"
-  run_official "$run_dir/console.log" sh scripts/train.sh -g "$GPUS" -d nuscenes \
-    -c semseg-litept-small-v1m1 -n "$NAME"
+  run_official "$run_dir/console.log" "$PYTHON" -u tools/train.py \
+    --config-file "$CONFIG" --num-gpus "$GPUS" --options save_path="$run_dir" \
+    data.train.data_root="${DATA:-data/nuscenes}" data.val.data_root="${DATA:-data/nuscenes}" \
+    data.test.data_root="${DATA:-data/nuscenes}"
   "$PYTHON" "$HERE/collect.py" --log "$run_dir/console.log" --stage train --out "$run_dir"
 }
 
 cmd_eval_selftrain() {
   [ -n "$REPO" ] || die "需要 LITEPT_REPO=<官方检出目录>"
-  local weight="$OFFICIAL_EXP/model/model_best.pth"
+  local weight="$WORK/train/model/model_best.pth"
   [ -f "$weight" ] || die "自训最佳权重不存在：$weight（先完成 train）"
   local exp="$WORK/eval_selftrain"
   mkdir -p "$exp"
   run_official "$exp/test_selftrain.log" "$PYTHON" -u tools/test.py \
     --config-file "$CONFIG" --num-gpus 1 \
-    --options save_path="$exp" weight="$weight"
+    --options save_path="$exp" weight="$weight" data.test.data_root="${DATA:-data/nuscenes}"
   "$PYTHON" "$HERE/collect.py" --log "$exp/test_selftrain.log" --stage eval_selftrain --out "$exp"
 }
 

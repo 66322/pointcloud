@@ -310,7 +310,7 @@
    "cwd": "${R03_BUILD_DIR}",
    "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
    "log": "logs/R03_ft_self.log",
-   "command": "python tools/train.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.train.data_root=${R03_NUSCENES_PROCESSED} data.val.data_root=${R03_NUSCENES_PROCESSED} gradient_accumulation_steps=${R03_GRAD_ACCUM} save_path=${R03_FT_SELF_DIR} weight=${R03_MSC_EXP_DIR}/model/model_last.pth",
+   "command": "python tools/train.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.train.data_root=${R03_NUSCENES_PROCESSED} data.val.data_root=${R03_NUSCENES_PROCESSED} batch_size=${R03_FT_BATCH_SIZE} gradient_accumulation_steps=${R03_GRAD_ACCUM} save_path=${R03_FT_SELF_DIR} weight=${R03_MSC_EXP_DIR}/model/model_last.pth",
    "official_equivalent": "bash scripts/train.sh -d nuscenes -c semseg-pointcnnpp-base -n <EXP> -w <MSC_last> -g 8",
    "outputs": ["${R03_FT_SELF_DIR}/model/model_best.pth", "${R03_FT_SELF_DIR}/model/model_last.pth", "${R03_FT_SELF_DIR}/train.log"],
    "verified_command": true
@@ -320,7 +320,7 @@
    "cwd": "${R03_BUILD_DIR}",
    "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
    "log": "logs/R03_ft_author.log",
-   "command": "python tools/train.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.train.data_root=${R03_NUSCENES_PROCESSED} data.val.data_root=${R03_NUSCENES_PROCESSED} gradient_accumulation_steps=${R03_GRAD_ACCUM} save_path=${R03_FT_AUTHOR_DIR} weight=${R03_WEIGHTS_DIR}/msc_model_last.pth",
+   "command": "python tools/train.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.train.data_root=${R03_NUSCENES_PROCESSED} data.val.data_root=${R03_NUSCENES_PROCESSED} batch_size=${R03_FT_BATCH_SIZE} gradient_accumulation_steps=${R03_GRAD_ACCUM} save_path=${R03_FT_AUTHOR_DIR} weight=${R03_WEIGHTS_DIR}/msc_model_last.pth",
    "outputs": ["${R03_FT_AUTHOR_DIR}/model/model_best.pth", "${R03_FT_AUTHOR_DIR}/train.log"],
    "verified_command": true
   },

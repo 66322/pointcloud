@@ -64,17 +64,18 @@ cmd_train() {
   local weight="$WEIGHTS/vino_outdoor_$role.pth"
   [ -f "$weight" ] || die "缺权重：$weight"
   cmd_prepare
-  local name="vino-${stage}"
   local run="$WORK/$stage"
   mkdir -p "$run/logs"
-  local command="sh scripts/train.sh -g $GPUS -d nuscenes -c $config -n $name -w $weight"
-  "$PYTHON" - "$HERE" "$REPO" "$command" "$run/logs/train.log" <<'PY'
+  "$PYTHON" - "$HERE" "$REPO" "$run/logs/train.log" "$PYTHON" -u tools/train.py \
+    --config-file "configs/nuscenes/$config.py" --num-gpus "$GPUS" --options "save_path=$run" "weight=$weight" \
+    "data.train.data_root=${DATA:-data/nuscenes}" "data.val.data_root=${DATA:-data/nuscenes}" \
+    "data.test.data_root=${DATA:-data/nuscenes}" <<'PY'
 import sys
 from pathlib import Path
-here, repo, command, log = sys.argv[1:5]
+here, repo, log, *command = sys.argv[1:]
 sys.path.insert(0, str(Path(here).resolve().parent))
 from _shared import launch
-launch(command, cwd=repo, log_path=log)
+launch(command, cwd=repo, log_path=log, env={"PYTHONPATH": "."})
 PY
   local log="$run/logs/train.log"
   if "$PYTHON" "$HERE/collect.py" --log "$log" --stage "$stage" --out "$run/metrics.csv"; then
@@ -87,19 +88,23 @@ PY
 cmd_eval() {
   local stage=${1:?需要 stage}
   [ -n "$REPO" ] || die "需要 VINO_REPO"
-  local name="vino-${stage}"
+  read -r config _ <<<"$(stage_conf "$stage")"
   local run="$WORK/$stage"
+  local weight="$run/model/model_best.pth"
+  [ -f "$weight" ] || die "缺权重：$weight"
   mkdir -p "$run/logs"
-  "$PYTHON" - "$HERE" "$REPO" "sh scripts/test.sh -g $GPUS -d nuscenes -n $name" "$run/logs/eval.log" <<'PY'
+  "$PYTHON" - "$HERE" "$REPO" "$run/logs/eval.log" "$PYTHON" -u tools/test.py \
+    --config-file "configs/nuscenes/$config.py" --num-gpus "$GPUS" --options "save_path=$run/eval" "weight=$weight" \
+    "data.test.data_root=${DATA:-data/nuscenes}" <<'PY'
 import sys
 from pathlib import Path
-here, repo, command, log = sys.argv[1:5]
+here, repo, log, *command = sys.argv[1:]
 sys.path.insert(0, str(Path(here).resolve().parent))
 from _shared import launch
-launch(command, cwd=repo, log_path=log)
+launch(command, cwd=repo, log_path=log, env={"PYTHONPATH": "."})
 PY
   "$PYTHON" "$HERE/collect.py" --log "$run/logs/eval.log" --stage "eval_$stage" \
-      --out "$run/metrics.csv" || true
+      --out "$run/eval/metrics.csv"
 }
 
 cmd_collect() {
