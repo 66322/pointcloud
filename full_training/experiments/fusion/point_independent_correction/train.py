@@ -198,10 +198,8 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
         provenance, write_status):
     import importlib
 
-    import timm  # noqa: F401  上游 build_model 内部用 timm 建 DINOv2（离线缓存）
     from pointcept.datasets import build_dataset
     from pointcept.engines.defaults import default_setup
-    from pointcept.models import build_model
     from pointcept.utils.env import set_seed
     from pointcept.utils.logger import get_root_logger
 
@@ -226,8 +224,8 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     image_api = importlib.import_module(
         "pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
 
-    # ---- 模型：空整网权重 + DINOv2-L 预训练（hf_cache 离线）+ 显式冻结 + F 组装配
-    model = build_model(cfg.model)
+    # ---- 模型：空整网权重 + DINOv2-L 离线加载+ 显式冻结 + F 组装配
+    model, vision_init = setup.build_training_model(cfg.model, paths, probe=bool(args.probe_batch))
     # 上游 dinov2_frozen=True 时 img_enc 是 FrozenDINOv2（不是 nn.Module），
     # _ditr_base/pipeline.freeze_vision 只支持 nn.Module，所以这里用 F 自带的兼容版本。
     frozen = freeze_vision(model)
@@ -239,13 +237,13 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     model = model.cuda(local_rank)
     model = setup.build_ddp(model, local_rank, protocol)
     verify_vision_frozen(model)
-    init_info = {"initial_weight": "empty", "dino": body["dino"],
+    init_info = {"initial_weight": "empty", "dino": vision_init,
                  "dino_config_switch": audit["dinov2_frozen_config"],
                  "frozen": frozen, "hf_offline": provenance.get("hf_offline"),
                  "correction_head_parameters": point_parameters,
                  "trainable_parameters": trainable_parameters,
                  "point_loss_weight": float(fusion["point_loss_weight"]),
-                 "note": "未加载任何整网权重；DINOv2-L 由上游 build_model 在 HF_HOME 离线缓存加载；"
+                 "note": "仅冻结视觉分支使用预训练参数，点云、融合及分类头均从头初始化；"
                          "F 去掉 4 级解码的 proj_image_feat 图像加法"}
     logger.info("模型就绪：world=%d frozen=%s F修正头参数=%d 可训练参数=%d point_loss_weight=%g",
                 world, frozen, point_parameters, trainable_parameters,
@@ -471,7 +469,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
 
             if args.probe_batch:
                 return record.finish_probe(output, body, attempts, updates, validate, write_status,
-                                           epoch_started)
+                                           epoch_started, vision_init)
 
             global_sum, global_steps = record.reduce_float_scalars(device, loss_total, loss_steps)
             mean_loss = global_sum / max(global_steps, 1)

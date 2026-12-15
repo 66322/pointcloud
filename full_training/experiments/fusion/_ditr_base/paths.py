@@ -11,8 +11,8 @@
 可选键：
 
     nuscenes_samples          sample.json；缺省用 data_root/v1.0-trainval/sample.json
-    weight                    历史作者兼容权重。D0 从头训练，**不加载它**；
-                              评测读 model_best.pth。这里只登记来源，不参与计算。
+    weight                    历史兼容权重。单卡实测只取其中的视觉编码器。
+                              正式 D0 训练不读取此文件。
     expected_upstream_commit  上游提交（记录用；按 AGENTS §7 不做例行哈希/认证）
 
 不做配置继承、不做默认值补位、不静默回退：缺键或路径不存在直接报错。
@@ -94,6 +94,6 @@ def enter_upstream(paths):
         "info": paths["info"],
         "nuscenes_samples": str(samples_file(paths)),
         "expected_upstream_commit": paths.get("expected_upstream_commit"),
-        "initial_weight": "empty（未加载任何整网权重；上一行 weight 只登记历史兼容权重，不参与 D0）",
+        "initial_weight": "empty（不以整网权重初始化，视觉来源见训练记录）",
         "hf_offline": os.environ.get("HF_HUB_OFFLINE"),
     }

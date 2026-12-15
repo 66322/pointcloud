@@ -159,10 +159,8 @@ def main():
 
 def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
         provenance, write_status):
-    import timm  # noqa: F401  上游 build_model 内部用 timm 建 DINOv2（离线缓存）
     from pointcept.datasets import build_dataset
     from pointcept.engines.defaults import default_setup
-    from pointcept.models import build_model
     from pointcept.utils.env import set_seed
     from pointcept.utils.logger import get_root_logger
     import pointcept.models.point_transformer_v3.point_transformer_v3m1_image as image_module
@@ -188,20 +186,20 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     if rank == 0:
         cfg.dump(str(output / "config.py"))
 
-    # ---- 模型：空整网权重 + 上游 DINOv2-L 预训练（hf_cache 离线）+ 显式冻结 + 组别装配
+    # ---- 模型：空整网权重 + 上游 DINOv2-L 离线加载+ 显式冻结 + 组别装配
     stats = experiment_model.LevelStats(enabled=True)
-    model = build_model(cfg.model)
+    model, vision_init = setup.build_training_model(cfg.model, paths, probe=bool(args.probe_batch))
     install_audit = experiment_model.install(model, image_module, treatment, stats)
     install_audit["label"] = protocol["treatments"][treatment]["label"]
     frozen = pipeline.freeze_vision(model)
     model = model.cuda(local_rank)
     model = setup.build_ddp(model, local_rank, body)
     pipeline.verify_vision_frozen(model)
-    init_info = {"initial_weight": "empty", "dino": body["dino"],
+    init_info = {"initial_weight": "empty", "dino": vision_init,
                  "dino_config_switch": audit["dinov2_frozen_config"],
                  "frozen": frozen, "hf_offline": provenance.get("hf_offline"),
                  "treatment": treatment, "install": install_audit,
-                 "note": "未加载任何整网权重；DINOv2-L 由上游 build_model 在 HF_HOME 离线缓存加载"}
+                 "note": "仅冻结视觉分支使用预训练参数，点云、融合及分类头均从头初始化"}
     logger.info("模型就绪：treatment=%s world=%d frozen=%s install=%s", treatment, world,
                 frozen, install_audit)
 
@@ -420,7 +418,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
 
             if args.probe_batch:
                 return record.finish_probe(output, body, attempts, updates, validate, write_status,
-                                           epoch_started)
+                                           epoch_started, vision_init)
 
             global_sum, global_steps = record.reduce_float_scalars(device, loss_total, loss_steps)
             mean_loss = global_sum / max(global_steps, 1)

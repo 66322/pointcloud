@@ -4,7 +4,13 @@
 
 [实验方案与判断依据](docs/EXPERIMENT_PROPOSALS.md) · [实现范围与待开发项](docs/STATUS.md) · [DITR 入口说明](experiments/fusion/_ditr_base/README.md)
 
-## 首次服务器实测
+## 服务器实测
+
+两张卡空闲时，在 `full_training/` 执行 `bash scripts/run_ditr_d0.sh probe-pair 12`。GPU 0 运行 D0，GPU 1 运行 F0 的 `masked_max_valid_rows`。各自独立启动，结果写到新建的 `runs/ditr_pair.*/` 目录。两项结束后自动打印各自的 `probe.json` 或错误日志。只想运行 D0 时用下方单卡命令。
+
+实测优先从 `paths.weight` 指定的本地可信兼容权重中仅提取 DINOv2 ViT，并冻结它。没有配置 `weight` 时使用本地 HF 缓存。正式训练继续要求作者预训练来源，不能用本次实测代替其核对。
+
+### 单卡 D0
 
 先确认哪张卡空闲。在仓库根目录执行 `cd full_training`，下例选择物理卡 0。若 1 空闲就把 0 换成 1。脚本只使用指定卡，不停止已有进程。
 

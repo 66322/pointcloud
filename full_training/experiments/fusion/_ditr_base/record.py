@@ -399,7 +399,7 @@ def tta_pipelines(protocol, tta):
             for flip in (False, True) for scale in scales]
 
 
-def finish_probe(output, body, attempts, updates, validate, write_status, epoch_started):
+def finish_probe(output, body, attempts, updates, validate, write_status, epoch_started, vision_init):
     """单卡实测。只报告运行证据，不保存模型或子集精度。"""
     import time
     if updates < 3:
@@ -410,7 +410,7 @@ def finish_probe(output, body, attempts, updates, validate, write_status, epoch_
     metrics = validate()[0]
     if metrics["loss"] is None or not math.isfinite(metrics["loss"]):
         raise RuntimeError("实测验证损失缺失或非有限")
-    evidence = dict(mode="probe_only", gpu=torch.cuda.get_device_name(),
+    evidence = dict(mode="probe_only", gpu=torch.cuda.get_device_name(), dino=vision_init,
                     total_bytes=torch.cuda.get_device_properties(torch.cuda.current_device()).total_memory,
                     batch_size=body["batch_size"], seed=body["seed"], attempts=attempts,
                     updates=updates, train_seconds_with_startup=elapsed, train_peak_bytes=peak,

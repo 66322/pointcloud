@@ -30,18 +30,54 @@ TTA="${TTA:-10}"
 
 cd "$ROOT"
 
+probe_paths() {
+  if [[ "$PATHS" == configs/paths.local.json && ! -f "$PATHS" ]]; then
+    if [[ -f ../configs/paths.local.json ]]; then
+      PATHS="$ROOT/../configs/paths.local.json"
+    else
+      PATHS="$ROOT/../configs/paths.server.example.json"
+    fi
+  fi
+}
+
 case "${1:-}" in
+  probe-pair)
+    BS="${2:-12}"
+    probe_paths
+    mkdir -p runs
+    WORK="$(mktemp -d "$ROOT/runs/ditr_pair.XXXXXXXX")"
+    echo "本次实测 $WORK，路径配置 $PATHS，每卡 $BS 帧"
+    export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    probe_one() {
+      local gpu="$1" name="$2" entry="$3"
+      shift 3
+      CUDA_VISIBLE_DEVICES="$gpu" "$PY" -m torch.distributed.run --standalone --nproc_per_node=1 \
+        "experiments/fusion/$entry/train.py" --paths "$PATHS" --out "$WORK/$name" \
+        --probe-batch "$BS" "$@" >"$WORK/$name.log" 2>&1
+    }
+    probe_one 0 D0 _ditr_base &
+    d0=$!
+    probe_one 1 F0 invalid_visual_isolation --treatment masked_max_valid_rows &
+    f0=$!
+    rc=0
+    wait "$d0" || rc=1
+    wait "$f0" || rc=1
+    for name in D0 F0; do
+      echo "===== $name ====="
+      if [[ -s "$WORK/$name/probe.json" ]]; then
+        cat "$WORK/$name/probe.json"
+      else
+        tail -n 130 "$WORK/$name.log"
+        rc=1
+      fi
+    done
+    exit "$rc"
+    ;;
   probe)
     GPU="${2:?请指定空闲物理卡 0 或 1}"
     BS="${3:-12}"
     case "$GPU" in 0|1) ;; *) echo "只选择一张空闲卡 0 或 1" >&2; exit 2;; esac
-    if [[ "$PATHS" == configs/paths.local.json && ! -f "$PATHS" ]]; then
-      if [[ -f ../configs/paths.local.json ]]; then
-        PATHS="$ROOT/../configs/paths.local.json"
-      else
-        PATHS="$ROOT/../configs/paths.server.example.json"
-      fi
-    fi
+    probe_paths
     mkdir -p runs
     WORK="$(mktemp -d "$ROOT/runs/ditr_probe.XXXXXXXX")"
     echo "输出 $WORK，路径配置 $PATHS，GPU $GPU，每批 $BS 帧"
@@ -82,7 +118,7 @@ case "${1:-}" in
     "$PY" "$EXP/evaluate.py" --self-check
     ;;
   *)
-    echo "用法：$0 {probe GPU [batch]|train|resume|eval|eval-one|self-check} ..." >&2
+    echo "用法：$0 {probe-pair [batch]|probe GPU [batch]|train|resume|eval|eval-one|self-check} ..." >&2
     exit 2
     ;;
 esac

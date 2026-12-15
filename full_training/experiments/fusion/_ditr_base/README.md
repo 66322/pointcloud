@@ -54,7 +54,7 @@ D0 是[第 6 节](../../../docs/EXPERIMENT_PROPOSALS.md)全部融合实验与第
 | 验证/终评每卡 1 帧 | 训练期验证把 6019 帧按 `range(rank, n, world)` 分给实际进程，各自 batch 1 前向，再合并混淆矩阵；终评单卡 batch 1。作者日志的验证实现细节（是否分卡、是否分片累加）只能从代码推断，未核对。 |
 | 初始权重 | 项目历史的 DITR 运行都加载兼容权重（859 项 strict 匹配）；D0 **不加载**，因此点云分支、`proj_image_feat`、`seg_head` 等全部随机初始化，只有 DINOv2 是预训练。 |
 | `dinov2_frozen` | 沿用**作者配置里的值**（代码不再改成项目惯用的 `False`），另加显式冻结。该开关在上游的实现细节未核实，见「未验证」。 |
-| DINOv2 预训练加载 | **不用**项目的 `checkpoint_only_dino_init` 补丁：那个补丁是给"随后严格加载整网权重"的运行跳过 DINO 预训练的；D0 没有整网权重，必须让上游 `build_model` 走 `timm.create_model(..., pretrained=True)` 从 `hf_cache` 取值（F0 补丁只改 `pretrained`，说明上游默认就是 True）。 |
+| DINOv2 预训练加载 | 正式训练遵照作者协议从本地 HF 缓存取预训练权重。仅在实测时，若给定历史兼容文件，先跳过 timm 下载，再严格载入其视觉子模块。 |
 | 数据顺序 / 增强随机流 | 项目历史入口用 `PairedDataset` 按 `(seed, epoch, index)` 派生增强种子；D0 不做这层包装，直接用 `DistributedSampler(seed=24549500)` + DataLoader 的 `Generator(seed+503)`。作者如何绑定增强随机流未核实。 |
 | AMP 跳步 | 沿用上游/项目的 `GradScaler` 跳步处理并记录真实更新；**未做跨卡跳步同步**，改用每轮参数一致性抽查拦截分叉（见「未验证」）。 |
 
@@ -121,8 +121,9 @@ python experiments/fusion/_ditr_base/evaluate.py --paths configs/paths.local.jso
 ```
 
 `paths.local.json` 需要：`ditr_root`、`config`、`data_root`、`hf_cache`、`info`；可选
-`nuscenes_samples`（默认 `data_root/v1.0-trainval/sample.json`）。**不需要 `weight`**：
-D0 从头训练，`paths.weight` 只登记历史兼容权重、不参与计算。
+`nuscenes_samples`（默认 `data_root/v1.0-trainval/sample.json`）。正式训练不载入历史整网权重。
+
+实测命令带 `--probe-batch`。当 `paths.weight` 指向项目可信的 `model_best_compat.pth` 时，读取其中的 `backbone.img_enc.vit.*`，严格匹配到 `img_enc.vit`，不载入点云、融合、分割头和优化器。缺少视觉参数或维度不同会报错。来源见 `probe.json` 的 `dino` 字段。此方法只用于跑通链路，尚未验证它与原始预训练权重逐项一致。
 
 ### 在服务器确认单卡能否容纳 12 帧
 

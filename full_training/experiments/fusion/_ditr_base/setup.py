@@ -5,7 +5,7 @@
 - 优化器 AdamW，weight decay 0.005；``^(?!.*img_enc).*block`` 组峰值 LR 0.0002，其余 0.002；
 - OneCycleLR 以 50 轮**总步数**一次性构建，``pct_start=0.04``、``div_factor=10``、``final_div_factor=100``；
 - 强制 ``cfg.sync_bn = False``（作者 nuScenes 日志关闭同步 BN，本实现也不调用 convert_sync_batchnorm）；
-- 整网初始权重为空：**不加载任何 checkpoint**，DINOv2 ViT-L/14 由上游 ``build_model`` 从
+- 正式训练整网初始权重为空，DINOv2 ViT-L/14 由上游 ``build_model`` 从
   ``HF_HOME``（paths.hf_cache）离线加载，随后由 ``pipeline.freeze_vision`` 显式冻结；
 - AMP 与 FlashAttention 用上游配置（``cfg.enable_amp``、上游模型实现），不覆盖。
 
@@ -35,6 +35,43 @@ def training_layout(body, world, args):
         raise SystemExit(f"无法将全局批量 {total} 平分给 {world} 张卡")
     body.update(gpus=world, batch_size=total // world, global_batch_size=total)
     body["distributed"]["launcher"] = f"torchrun --nproc_per_node={world}"
+
+
+def build_training_model(config, paths, *, probe):
+    """实测可从历史文件单独取 ViT。正式训练仍由上游加载预训练 DINO。"""
+    from pathlib import Path
+    import sys
+    import timm
+    import torch
+    from pointcept.models import build_model
+
+    if not probe or not paths.get("weight"):
+        return build_model(config), {"source": "timm_pretrained", "cache": paths["hf_cache"]}
+
+    # 两种上游 DINO 包装均有 .vit，但 FrozenDINOv2 本身不是 nn.Module。
+    source = Path(paths["weight"])
+    if not source.is_file():
+        raise FileNotFoundError(f"实测需要本地兼容权重，检查 paths.weight：{source}")
+    repo = str(Path(__file__).resolve().parents[4])
+    if repo not in sys.path:
+        sys.path.insert(0, repo)
+    from pointcloud_lab.model_init import checkpoint_only_dino_init
+
+    with checkpoint_only_dino_init(timm):
+        model = build_model(config)
+    checkpoint = torch.load(source, map_location="cpu", weights_only=False)
+    state = checkpoint.get("state_dict", checkpoint)
+    prefix = "backbone.img_enc.vit."
+    visual = {key[len(prefix):]: tensor for name, tensor in state.items()
+              if (key := name.removeprefix("module.")).startswith(prefix)}
+    if not visual:
+        raise ValueError(f"{source} 中没有 {prefix} 参数，不能用随机视觉特征继续实测")
+    vit = model.backbone.img_enc.vit
+    vit.load_state_dict(visual, strict=True)
+    vit.requires_grad_(False).eval()
+    print(f"实测只载入 {source.name} 中 {len(visual)} 个 {prefix} 张量，其他层全新初始化", flush=True)
+    return model, {"source": "probe_compat_vit_only", "file": str(source),
+                   "prefix": prefix, "tensors": len(visual), "strict": True}
 
 
 def build_config(paths, protocol, output, *, evaluate):
