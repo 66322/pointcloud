@@ -125,6 +125,27 @@ python experiments/fusion/_ditr_base/evaluate.py --paths configs/paths.local.jso
 
 实测命令带 `--probe-batch`。当 `paths.weight` 指向项目可信的 `model_best_compat.pth` 时，读取其中的 `backbone.img_enc.vit.*`，严格匹配到 `img_enc.vit`，不载入点云、融合、分割头和优化器。缺少视觉参数或维度不同会报错。来源见 `probe.json` 的 `dino` 字段。此方法只用于跑通链路，尚未验证它与原始预训练权重逐项一致。
 
+### 准备正式训练使用的预训练缓存
+
+在服务器的 Pointcept 环境中执行以下命令。它在 CPU 上用与 DITR 相同的 timm 调用加载 ViT。缓存缺失时会尝试联网下载约 1.22 GB 的权重文件。若服务器禁止联网，可在可联网机器用同一命令填充缓存，再把缓存目录复制到服务器。权重来源见 [timm 官方模型页](https://huggingface.co/timm/vit_large_patch14_reg4_dinov2.lvd142m/tree/main)。
+
+```bash
+ditr_cache=/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache
+CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+HF_HOME="$ditr_cache" HF_HUB_CACHE="$ditr_cache/hub" HF_HUB_OFFLINE=0 \
+python - <<'PY'
+import timm
+
+name = "vit_large_patch14_reg4_dinov2"
+model = timm.create_model(
+    name, pretrained=True, dynamic_img_size=True, num_classes=0, global_pool=""
+)
+print(f"loaded {name}, embed_dim={model.embed_dim}")
+PY
+```
+
+`loaded vit_large_patch14_reg4_dinov2, embed_dim=1024` 表示该环境成功读取预训练参数。正式训练入口默认离线。若环境已配置其他 HF 缓存，在正式命令中显式指定上面的 `HF_HOME` 和 `HF_HUB_CACHE`。
+
 ### 在服务器确认单卡能否容纳 12 帧
 
 在 `full_training/` 目录执行 `bash scripts/run_ditr_d0.sh probe 0 12`。0 表示空闲的物理卡，另一张用 1。未指定 `PATHS` 时依次查找本目录、仓库根目录中的 `configs/paths.local.json`，再使用仓库的 `configs/paths.server.example.json`。直接指定已有绝对路径配置也可以。
@@ -151,7 +172,7 @@ $ python evaluate.py --self-check                # 同样 8 项通过
 
 自检覆盖：协议常量与 JSON 一致（50 轮 / 每卡 12 / 单卡 / 全局 12 / seed 24549500 / 6019 帧 /
 0.002 与 0.0002 / pct_start .04 / div 10 / final_div 100 / cos / wd 0.005 / mix 0.8 / 关闭 SyncBN /
-空权重 / `vit_large_patch14_dinov2` 冻结）；合成混淆矩阵上的 TP/FP/FN/支持数、mIoU/mAcc/OA；
+空权重 / `vit_large_patch14_reg4_dinov2` 冻结）；合成混淆矩阵上的 TP/FP/FN/支持数、mIoU/mAcc/OA；
 "先合并分卡矩阵再算指标 = 整块矩阵"的折算；空矩阵不产生 NaN/假满分；场景布局与逐轮表头。
 
 ## 未验证（需服务器核对）
@@ -162,7 +183,7 @@ $ python evaluate.py --self-check                # 同样 8 项通过
 | 上游 `Point` 序列化在 DDP 下是否安全 | 上游 PTv3 用自定义 `Point` 容器与 `SerializedAttention`（FlashAttention 自定义 autograd），DDP 的 reducer 只关心自动求导图。理论上安全，但**未实测**；需核对：首轮无 "Expected to have finished reduction" 报错、`assert_replicas_consistent` 不触发、`first_step.json` 的 `updated_parameters` 合理。 |
 | AMP 跳步的跨卡一致性 | `GradScaler` 的跳步是**本卡**判定的；若两卡不同步跳步，参数会静默分叉。本实现每轮末做参数一致性抽查，发现分叉立即终止（不保存最佳权重）。真实跳步率（作者日志 291/637568 ≈ 0.046%）与是否出现分叉需实测。 |
 | `dinov2_frozen` 的上游语义 | 本实现沿用作者配置值 + 显式冻结；若该开关在上游表示"不把 DINO 注册进 state_dict"，则 `model_best.pth` 不含 DINO 权重，评测重建时依赖 `hf_cache`（本实现正是这样重建的）。需核对 `model_state_dict` 条目数与 DINO 参数是否被保存。 |
-| DINOv2 预训练是否真的从 `hf_cache` 加载 | 离线模式（`HF_HUB_OFFLINE=1` + `HF_HOME=hf_cache`）下 `build_model()` 成功即说明未联网；但仍需核对 timm 版本与权重名（`vit_large_patch14_dinov2`）能被上游构造，以及首步 loss 量级正常（随机 DINO 会明显异常）。 |
+| DINOv2 预训练是否真的从 `hf_cache` 加载 | 离线模式（`HF_HUB_OFFLINE=1` + `HF_HOME=hf_cache`）下 `build_model()` 成功即说明未联网；但仍需核对 timm 版本与权重名（`vit_large_patch14_reg4_dinov2`）能被上游构造，以及首步 loss 量级正常（随机 DINO 会明显异常）。 |
 | 十组 TTA 的 transform 语义 | `--tta 10` 用上游 transform 名 `RandomScale`（固定尺度 `[s, s]`）与 `RandomFlip`（`p=1`）拼出五尺度 × 原/翻。作者 `test_cfg.aug_transform` 的**实际写法和图像/像素坐标同步细节未核实**；若上游类名或同步逻辑不同，需按作者配置改写 `evaluate.tta_pipelines`。 |
 | 视锥/分层掩码 | `frustum_in/out` 用当前条件的 `image_mask`（`none` 下全为视锥外）；`boundary` 用 1 m 体素同格异类。作者是否用同一口径未核实。 |
 | 续训后的随机性 | 恢复粒度是**轮**（中断最多丢一轮）；恢复的是 rank0 的 RNG，其余 rank 从自身种子重新起算，数据顺序由 `DistributedSampler(seed+epoch)` 决定。续训轨迹不保证与不中断逐位一致。 |
