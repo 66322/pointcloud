@@ -187,7 +187,7 @@ def run(config, values, paths, output, args, limit):
     describe = model.describe()
     logger.info("分类头：%s；可训练参数=%d；冻结参数=%d；首步 LR=%g",
                 describe["head"], audit["trainable_parameters"],
-                audit["frozen_parameters"], optimizer.param_groups[0]["lr"])
+                describe["frozen_parameters"], optimizer.param_groups[0]["lr"])
 
     best_path = output / "model/model_best.pth"
     resume_path = output / "model/model_resume.pth"

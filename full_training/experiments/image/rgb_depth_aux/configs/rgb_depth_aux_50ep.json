@@ -1,0 +1,207 @@
+{
+  "schema": "image_rgb_depth_aux_v1",
+  "id": "rgb_depth_aux_50ep",
+  "treatment": "rgb_depth_aux",
+  "research_question": "在 §4.1 冻结 DINOv2-L/14 原块语义基线上，训练期加一个与等容量辅助分类头严格同结构、同参数量的稀疏深度头（有效深度处 0.1 倍对数深度 Smooth L1，推理去掉），能否改善同一批投影标注像素上的 16 类稀疏 mIoU；把收益与「只加等容量辅助分类头」的容量对照分开。",
+  "groups": {
+    "main": {
+      "name": "main",
+      "model": "底座原样：冻结 DINOv2-L/14 → 1024→128 → GELU → 16 类（无辅助分支）",
+      "loss": "只在有效监督像素上算 CE（与底座相同）",
+      "training": "复用 experiments/image/_rgb_base 的 50 轮结果（runs/image_rgb_base），本包不训练、不改底座",
+      "evaluation": "直接用底座入口评测（同一个稀疏口径、同一批评测点）：experiments/image/_rgb_base/evaluate.py；本包的 run.sh eval-main 只是转发，不重写口径"
+    },
+    "aux_head": {
+      "name": "aux_head",
+      "model": "主头共享 1024→128→GELU 干 + 零初始化辅助分支 128→16（与深度分支同一个模块形状，参数严格相等）",
+      "loss": "主 CE + 1.0 × 辅助分类 CE（同一批标签，每图先平均再按有效图平均）",
+      "training": "本包 50 轮（train.py --variant aux_head），其余协议与底座相同",
+      "purpose": "容量对照：新增参数量与深度组完全相同，但不接任何深度目标；深度组若仍相对它提高，收益不能只用容量解释"
+    },
+    "depth_head": {
+      "name": "depth_head",
+      "model": "主头共享同一 1024→128→GELU 干 + 同一个 128→16 分支（只监督第 0 通道为对数深度，其余 15 通道无监督只为等容量保留）",
+      "loss": "主 CE + 0.1 × 有效深度点上的对数深度 Smooth L1（beta=1.0）",
+      "training": "本包 50 轮（train.py --variant depth_head），其余协议与底座相同",
+      "inference": "去掉深度分支：evaluate.py 先 drop_aux_branch() 再 assert_inference_ready()，逐批 assert_no_depth_input；模型前向签名里没有深度参数"
+    }
+  },
+  "comparison": {
+    "only_with": "同一批自建 RGB 组：main（底座原块语义）/ aux_head（等容量辅助分类头）/ depth_head（训练期稀疏深度头），同数据、同协议、同标签、同评测点、同增强、同调度、同一步数",
+    "forbidden": "不使用点云网络或 DITR 作为本线对照；不把真值深度（或任何点云/深度张量）送进 RGB 推理",
+    "capacity_control": "aux_head 与 depth_head 共用同一个 128→16 分支模块：可训练参数严格相等（各 2064），只差监督目标；main 少这一个分支",
+    "attribution": "若 depth_head 相对 main 提高而 aux_head 不提高，才把差异归因于深度监督；若两组同幅提高，只能说明「多一个带梯度通路的分支/额外容量」有用"
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "batch_note": "单卡全局 12 张；本入口一进程只用一个物理 GPU",
+    "seed": 24549500,
+    "seed_note": "与底座同一 nuScenes 图像源记录固定抽样；50 轮是本稀疏任务拟定的完整计划，不称作者二维复现",
+    "workers": 12,
+    "prefetch_factor": 2,
+    "optimizer": {
+      "type": "AdamW",
+      "max_lr": 0.001,
+      "weight_decay": 0.01,
+      "scope": "只有新参数（共享干 + 主分类头 + 训练期分支）；冻结的 DINOv2 不进优化器；单参数组、同一峰值 LR"
+    },
+    "scheduler": {
+      "warmup_ratio": 0.05,
+      "warmup": "前 5% 步线性预热到峰值",
+      "final_lr": 0.00001,
+      "decay": "预热后余弦衰减到 0.00001",
+      "total_steps_source": "50 轮 × steps_per_epoch（每轮 ceil(train_frames/batch)=2345；§4.1 记作约 2344）",
+      "step_rule": "只有成功更新（有有效监督像素且总 loss 有限）才推进一步；三组同一步数"
+    },
+    "amp": {
+      "enabled": true,
+      "dtype": "bfloat16",
+      "scope": "冻结编码器前向（no_grad + autocast）；共享干/主头/分支在 fp32；无 GradScaler，不需要梯度缩放",
+      "skip_rule": "整批没有有效监督像素或总 loss 非有限 → 该批跳过并计入 amp_skipped"
+    },
+    "loss": {
+      "type": "cross_entropy",
+      "ignore_index": -1,
+      "reduction": "每图先在有效监督像素上平均，再按有有效像素的图平均；空图不产生监督",
+      "auxiliary_terms": "aux_head 追加 1.0 × 辅助 CE；depth_head 追加 0.1 × 对数深度 Smooth L1；两项都只在训练期，验证 loss 只算主 CE"
+    }
+  },
+  "data": {
+    "dataset": "nuScenes-lidarseg 官方 train/val（DITR 预处理 info 索引 + raw 原图/原点）",
+    "camera": "CAM_FRONT",
+    "camera_note": "只读单张前视 RGB；训练与推理都不输入点云或深度图",
+    "input_hw": [378, 672],
+    "native_hw_expected": [900, 1600],
+    "native_hw_note": "原图尺寸从 JPEG 读取后使用；常量只作核对，不参与计算",
+    "train_frames": 28130,
+    "validation_frames": 6019,
+    "temporal": "无时序（单帧）",
+    "three_dimensional_input": "无（点云只在离线生成稀疏语义/深度目标与评测口径中出现）"
+  },
+  "labels": {
+    "source": "训练/验证帧自身的标注点投影（离线；帧内关键帧点，不聚合 sweeps）",
+    "projection": "pointcloud_lab.proposal_data.camera_geometry（clean 条件、单相机），z>0 且有限且在图内；lab_depth 即逐点光轴深度",
+    "same_pixel": "像素号 = round(u), round(v)（378×672 输入栅格的像素中心）；同像素只保留最近正深度点",
+    "depth_tie_tolerance_m": 0.001,
+    "depth_tie_rule": "最近深度的并列集合（|z - z_min| <= 容差）里出现两个以上类别 → 该像素整体忽略；同类别并列只留最近一个",
+    "ignore": "无标签点（原始 lidarseg 映射为 -1）、越界、非正深度都不产生监督",
+    "transform": "目标随图像变换同步映射：水平翻转只改横坐标 u -> (W-1) - u；标签与深度都不插值（深度与 uv 行对齐，翻转不改深度）",
+    "evaluation_points": "先用几何+标注在连续原像素坐标上固定同一批评测点，再让任意分辨率预测在这些点上双线性回采",
+    "coordinate_map": "原图连续坐标 → 输入栅格 (u+0.5)*s-0.5（s=672/1600=378/900），与 PIL BILINEAR / align_corners=False 同口径",
+    "depth_target": {
+      "definition": "保留像素上最近正深度点的光轴深度 z（米，camera_geometry 的 lab_depth），取自然对数 log(z)；来自标注点而不是真值深度图，也不是网络输入",
+      "point_set": "与主头完全同一批保留像素（底座 labels.frame_targets 的冲突规则原样复用，不重写）；深度在同候选集（可见 + 有限 + z>0 + 有标签 + 落在输入栅格）上逐像素取最小 z，命中的正是被保留的最近点",
+      "validity": "有效深度 = 主头同一 mask（这些点按构造都有正深度，没有额外的 depth_mask）；collate 的补零位 depth=0 与非正/非有限值在损失里按 valid 规则再排除一次，不会产生 NaN/Inf 目标",
+      "coverage_denominator": "depth_coverage_pct = 100 × 有效深度点 / 标注投影点 points_labelled（与监督覆盖率同分母）。注意：按构造它恒等于语义监督覆盖率（每个保留像素都有正深度），本字段的作用是核对这条恒等关系与逐帧点数量级，不是新的覆盖信息"
+    }
+  },
+  "model": {
+    "name": "vit_large_patch14_dinov2",
+    "timm_note": "timm.create_model(..., pretrained=True, num_classes=0, img_size=(378,672), dynamic_img_size=True)；HF_HOME=paths.hf_cache 且 HF_HUB_OFFLINE=1，缓存缺失直接报错",
+    "frozen": true,
+    "frozen_note": "构造时 requires_grad_(False) + eval；不进优化器；审计见 setup.audit_frozen（底座）",
+    "channels": 1024,
+    "patch": 14,
+    "grid": [27, 48],
+    "hidden": 128,
+    "classes": 16,
+    "head": "1×1 卷积 1024→128 → GELU → 1×1 卷积 128→16（与底座同一个类、同一个初值实现，三组共用）",
+    "head_seed": 24549500,
+    "head_seed_note": "主头用底座 initialize_head(HEAD_SEED) 逐参数构造，三组与底座逐位相同（smoke 用 torch.equal 断言）；训练期分支直接零初始化（权重与偏置全零），不消耗任何随机流",
+    "shared_trunk": "辅助/深度分支读主头 1024→128→GELU 的同一个模块（head.project / head.activate），不是副本：否则分支损失对主头没有梯度通路，三组主头会完全相同",
+    "branch": "1×1 卷积 128→16，权重与偏置零初始化；aux_head 用它做辅助 16 类分类，depth_head 只监督第 0 通道为对数深度",
+    "branch_note": "两组分支是同一个模块形状：各 128×16+16 = 2064 个参数，严格相等；depth 组有效监督通道数为 1，故其有效容量不大于辅助分类组",
+    "resample": "27×48 粗输出在连续原像素坐标上用 grid_sample(align_corners=False) 双线性回采（等价于先上采样到原坐标再取点，且与预测分辨率无关）",
+    "inference_path": "推理只用主头；训练期分支在推理前 drop_aux_branch() 整支移除，assert_inference_ready() 在未移除时报错"
+  },
+  "depth_supervision": {
+    "loss": "smooth_l1",
+    "beta": 1.0,
+    "weight": 0.1,
+    "weight_note": "§4.4 固定 0.1 倍；改权重或 beta 会被 model.verify_config 直接拒绝（一次性协议常量核对，不是配置继承）",
+    "target": "log(最近正深度点的光轴深度 z)；只在有效深度点",
+    "reduction": "逐点 Smooth L1(beta=1.0) → 每图先在有效深度点上平均 → 再按有有效深度的图平均（与主 CE 同口径；无有效深度的图不产生深度项）",
+    "branch_channels": 16,
+    "supervised_channels": 1,
+    "inference": "去掉深度分支：evaluate.py 先 drop_aux_branch()，再 assert_inference_ready()，并逐批 assert_no_depth_input（数据里出现任何深度键即报错）；任何带 depth 参数的预测调用直接 TypeError"
+  },
+  "auxiliary_supervision": {
+    "loss": "cross_entropy",
+    "weight": 1.0,
+    "reduction": "与主 CE 同口径（每图先在有效像素上平均，再按有效图平均；空图不产生监督）",
+    "target": "与主头同一批标签（同一批投影保留像素、同一类别映射），不含任何几何量",
+    "purpose": "容量对照：新增参数与深度组严格相等，但监督目标不含任何几何量"
+  },
+  "augmentation": {
+    "brightness": 0.4,
+    "contrast": 0.4,
+    "saturation": 0.2,
+    "hue": 0.1,
+    "flip": 0.5,
+    "order": "亮度 → 对比度 → 饱和度 → 色调 → 水平翻转",
+    "random_stream": "每帧 default_rng(sample_seed(seed, epoch, index))，与全局 RNG、worker 数无关；与底座同一随机流（同 seed/epoch/index 得到同一张增强图与同一个翻转决定）",
+    "normalization": "ImageNet 均值/方差（DINOv2 口径）",
+    "validation_augmentation": "无（每轮普通验证 = 原图、无增强，也不生成深度目标）"
+  },
+  "validation": {
+    "per_epoch": true,
+    "frames": 6019,
+    "selection": "每轮验证集投影有效位置上的 16 类稀疏 mIoU 最高者（与底座同口径）；同分保留较早轮；深度/辅助项不进验证 loss",
+    "best_checkpoint": "model/model_best.pth",
+    "resume_checkpoint": "model/model_resume.pth（覆盖式，正常结束后删除）"
+  },
+  "evaluation": {
+    "primary": "验证集投影有效像素上的稀疏 mIoU（16 类，只在有真值支持的类上平均）",
+    "also": ["miou_all16（16 类等权，无并集记 0）", "mAcc", "OA", "逐类 IoU/TP/FP/FN/support",
+             "每类监督覆盖", "场景×16×16 混淆矩阵", "per_frame_ms 中位数与 P95"],
+    "not": ["密集图像 mIoU", "点云全场 mIoU", "TTA（二维任务不设）", "深度精度作为本线主指标"],
+    "metric_scope": "这是「投影到的标注像素上的稀疏 mIoU」，不是密集图像 mIoU，也不是点云全场 mIoU",
+    "main_entry": "main 组用底座 evaluate.py；本包 evaluate.py 只评 aux_head / depth_head，三者输出字段同构、可直接并表"
+  },
+  "variants": {
+    "deferred": ["multilayer_equal_capacity", "semantic_detail", "intra_patch_rgb"],
+    "implemented_here": ["aux_head", "depth_head"],
+    "reference": ["main"],
+    "deferred_note": "§4.2 多层等容量 / 语义与细节 / 块内 RGB 由 experiments/image/rgb_feature_variants 实现；本包只做 §4.4 语义与深度几何，不改底座也不实现那三组"
+  },
+  "records": {
+    "epochs_csv_base": ["epoch", "train_images", "train_valid_pixels", "train_empty_images",
+                        "train_batches", "train_updates", "amp_skipped", "train_loss_total",
+                        "lr_first/last/min/max", "val_loss", "val_sparse_miou", "val_miou_all16",
+                        "val_macc", "val_oa", "逐类 val_iou/support/tp/fp/fn、train_support",
+                        "best_epoch", "best_val_sparse_miou", "train_seconds", "val_seconds",
+                        "train/val_peak_gpu_mb", "scene_confusion", "scene_frames", "scene_source"],
+    "extra_epoch_columns": ["variant", "train_loss_ce", "aux_loss_raw", "aux_loss_weighted",
+                            "depth_loss_raw", "depth_loss_weighted", "depth_valid_points",
+                            "depth_coverage_pct", "depth_abs_log_err", "depth_rel_err_pct",
+                            "aux_branch_parameters", "depth_head_parameters",
+                            "inference_depth_input"],
+    "trajectory": "trajectory.jsonl 每 20 步一行（epoch/batch/updates/lr/总 loss/主 CE 未加权值/有效像素/空图数/显存）",
+    "scene_confusion": "scene_confusion.npz（验证集 场景×16×16，按帧所属 scene）",
+    "config_py": "config.py（本次实际生效配置与变体，只读留档）",
+    "notes": "CE 与辅助项同时记录未加权值（*_raw）与加权值（*_weighted）；train_loss_total 是优化目标（含加权辅助项），train_loss_ce 是主任务未加权 CE；depth_abs_log_err / depth_rel_err_pct 是训练批上的诊断量（验证集不做深度监督，故没有验证深度指标）"
+  },
+  "protocol_source": {
+    "groups_and_depth_rule": "docs/EXPERIMENT_PROPOSALS.md §4.4 第二行「语义与深度几何」：只用 RGB 主头 / 等容量辅助分类头 / 训练期稀疏深度头三组；有效深度处加 0.1 倍对数深度 Smooth L1；推理去掉深度头；不能把真值深度送入 RGB 推理",
+    "protocol": "docs/EXPERIMENT_PROPOSALS.md §4.1（数据/标签/模型/50 轮/单卡 12/seed 24549500/AdamW 0.001/wd 0.01/5% 预热+余弦/AMP/增强/选模）",
+    "records": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮记录与数值口径：主辅项原值/权重/加权值、有效点、分母）",
+    "base": "experiments/image/_rgb_base（冻结编码器、稀疏标签、回采、训练/评测/记录/检查点全部复用）",
+    "workspace_rules": "AGENTS.md §5 目录、§6 复用、§7 最小实现、§10 交付"
+  },
+  "unverified": [
+    "深度目标的真实规模：每帧有效深度点数量级、被更近点覆盖（points_farther）与并列冲突忽略（pixels_tie_ignored）的比例只有服务器数据能给出；本机没有数据，未实测。注意 depth_coverage_pct 按构造恒等于语义监督覆盖率（保留像素都有正深度），所以它不构成新的覆盖结论，只用于核对这条恒等关系",
+    "两项损失的量级与相互影响：主 CE 与 0.1×Smooth L1(log depth)（以及 1.0×辅助 CE）在真实数据上的数值范围、梯度尺度与相对权重是否合适未实测；深度权重 0.1 按 §4.4 固定不改，beta=1.0 是 Smooth L1 默认值（协议未规定）",
+    "显存与耗时：单卡 batch 12 下多一个 128→16 分支（只在 27×48 上做 1×1 卷积）的峰值显存与每轮秒数未实测；深度目标每帧多一次 numpy 投影（复用同一 camera_geometry，预计毫秒级），未实测",
+    "底座 README §9 的未验证项同样适用：info 索引键名、CAM_FRONT 原图是否为 900×1600、DINOv2-L/14 是否从 hf_cache 离线加载成功、训练集 28130 帧、稀疏投影是否覆盖全部 16 类",
+    "辅助分类头权重 1.0 是本包的对照设计（§4.4 只规定深度项 0.1），未在真实数据上确认这是最强的容量对照口径",
+    "深度分支用 16 通道（只监督第 0 通道）换等容量；这是为了满足「等容量辅助分类头」的对照要求，没有验证 1 通道深度头是否反而更好（那会破坏等容量对照）"
+  ],
+  "code": {
+    "model.py": "两组整网（底座主头 + 零初始化 128→16 分支）、对数深度损失、推理保护（drop_aux_branch / assert_inference_ready / assert_no_depth_input）、协议核对",
+    "train.py": "--variant aux_head|depth_head 训练入口（底座循环的薄实现：同一数据集/增强/损失口径/调度/记录/检查点）+ 稀疏深度目标",
+    "evaluate.py": "稀疏像素评测（先移除训练期分支、逐批断言无深度键；main 组用底座入口）",
+    "smoke.py": "纯 CPU 自检（形状/参数量/零初始化/损失手算/无效深度/推理接口/深度目标/梯度通路/检查点/记录）",
+    "run.sh": "服务器命令封装（train / resume / eval / eval-main / smoke）"
+  }
+}

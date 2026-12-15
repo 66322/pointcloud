@@ -1,0 +1,258 @@
+{
+  "id": "R07",
+  "title": "Utonia 官方骨干在 nuScenes-lidarseg 的下游协议：线性探测 / 冻结编码器训解码器 / 全量微调",
+  "paper": {
+    "name": "Utonia: Toward One Encoder for All Point Clouds",
+    "arxiv": "2603.03283",
+    "url": "https://arxiv.org/abs/2603.03283",
+    "project_page": "https://pointcept.github.io/Utonia/",
+    "plan_section": "计划文件 §2 R07"
+  },
+  "official": {
+    "repo": "https://github.com/Pointcept/Pointcept",
+    "commit": "77f87abe69bf098ebccf3e9b08400963954af6ac",
+    "commit_source": "git ls-remote https://github.com/Pointcept/Pointcept HEAD @ 2026-12-15",
+    "license": {
+      "code": "Pointcept 仓库 LICENSE（MIT 类，见 checkpoint 内 LICENSE 文件）；Utonia 代码基于 Sonata(Apache-2.0)",
+      "weight": "CC-BY-NC-4.0（utonia README §License 与 HF model card tags license:cc-by-nc-4.0）"
+    },
+    "entry": {
+      "script": "scripts/train.sh",
+      "train_code": "tools/train.py",
+      "dataset_flag": "utonia",
+      "config_dir": "configs/utonia",
+      "exp_dir": "exp/utonia/<name>",
+      "official_command": "sh scripts/train.sh -m 1 -g <gpus> -d utonia -c <config> -n <name> -w <pretrain weight>",
+      "note": "官方 README 对 nuScenes 使用 8 卡；本项目用 2×H800 适配，差异登记在 adaptation 段"
+    }
+  },
+  "engine_semantics": {
+    "epoch_eval_epoch": "Pointcept engines/defaults.py: `cfg.data.train.loop = cfg.epoch // cfg.eval_epoch`；train.py: `self.max_epoch = cfg.eval_epoch`。即外层训练轮数=eval_epoch，每外层轮内训练集重复 epoch/eval_epoch 次。",
+    "total_steps": "train.py: `scheduler.total_steps = len(train_loader) * eval_epoch // gradient_accumulation_steps`。",
+    "assert": "engines/defaults.py 保证 cfg.epoch % cfg.eval_epoch == 0。",
+    "validation_frequency": "每外层轮结束后评估（evaluate=True），因此 4a/4b/4c 的 eval_epoch=50 得到 50 次验证、每轮 1 遍数据。",
+    "model_selection": "SemSegEvaluator 把 current_metric_value 设为 **allAcc**（evaluator.py:146-147），CheckpointSaver 以 allAcc 决定 model_best.pth（不是 mIoU）。",
+    "checkpoint_policy": "CheckpointSaver(save_freq=None)：每外层轮覆盖写 model_last.pth（含 optimizer/scheduler/scaler），allAcc 提升时复制为 model_best.pth；不保留逐轮权重。",
+    "weight_loading": "CheckpointLoader(keywords='module.student.backbone', replacement='module.backbone', strict=False)：先把 key 前缀补 'module.'，做一次字符串替换，单卡时再去掉 'module.'；缺失/多余键打印 Missing keys。",
+    "precise_eval": "PreciseEvaluator(test_last=False)：训练结束后用 model_best.pth 走 cfg.data.test（0.005 预降采样 + 0.01 测试体素化 + 10 组 aug_transform）精测，测试器结尾同样打印 'Val result: mIoU/mAcc/allAcc'。",
+    "seed": "cfg.seed=None 时引擎自行取随机种子并打印 'Set random seed to <n>'；作者未公布固定 seed，逐 run 记录实际值。",
+    "sampler": "train 用 RandomSampler/DistributedSampler，drop_last=True（len(train)>batch_size）；val/test 单卡 batch=1，多卡用 shuffle=False 的 DistributedSampler 分片。"
+  },
+  "input_protocol": {
+    "dataset_class": "NuScenesImagePointDataset（pointcept/datasets/nuscenes.py）",
+    "coord": "raw LiDAR keyframe 的 xyz（米，sensor 系），transform 末尾乘 car_from_ref=inv(ref_from_car) 转到 ref 系",
+    "color": "6 路相机逐点投影取 RGB（project_lidar_to_image_with_color，只在 u,v 落在图内时写入，其余保持 0），NormalizeColor /255；即使 if_img=False 也会读取 6 张图并投影 —— 因此 4a/4b/4c 的输入**含相机颜色**，不是纯 LiDAR",
+    "normal": "open3d PointCloud.estimate_normals() 估计（默认 KDTree KNN=30 的 PCA 法向），逐点按 dot(normal, coord)>0 翻转朝向 LiDAR 原点，再随 car_from_ref 旋转",
+    "strength": "dataset 返回 intensity/255，但 feat_keys 只有 (coord,color,normal)，模型不接收强度",
+    "in_channels": "9 = coord(3)+color(3)+normal(3)",
+    "sweeps": "if_sweep=False → 只读关键帧，不拼多扫；info 仍要求 10sweeps 版本（get_info_path 用 sweeps_max=10）",
+    "effective_voxel": "RandomScale(scale=[0.2,0.2]) 先把坐标乘 0.2，随后 GridSample(grid_size=0.01) 在缩放坐标里取 floor → 实际体素 0.01/0.2 = **0.05 m**；测试阶段另有 0.005(0.025 m) 预降采样 + 0.01(0.05 m) 测试体素化",
+    "voxel_representative": "GridSample train 模式每个体素随机取一个代表点，val 用 return_inverse 把预测映射回原点集再算指标（origin_segment）",
+    "data_mixing": "mix_prob=0.8 由 collate 的 point_collate_fn 实现：80% 的 batch 把相邻样本按 offset 拼成 Mix3D 式样本（偶数位保留、奇数位并入），不是额外 transform"
+  },
+  "adaptation": {
+    "gpus": 2,
+    "author_gpus": 8,
+    "global_batch": 64,
+    "per_gpu_batch_primary": 32,
+    "mix_group_size": "mix 在每 rank 的 collate 内进行：作者 8 卡每卡 8 帧一组，本项目 2 卡每卡 32 帧一组，Mix3D 配对粒度不同（登记为协议差异）",
+    "val_batch": "batch_size_val=None → 每卡 1 帧，2 卡共 2 帧/步；val 集按 rank 分片后归并混淆矩阵",
+    "oom_fallback": {
+      "trigger": "每卡 32 帧在 H800 80GB 上 OOM 时",
+      "command_delta": "--options batch_size=32 gradient_accumulation_steps=2",
+      "global_batch_after": 64,
+      "per_gpu_batch_after": 16,
+      "steps_per_outer_epoch_after": 879,
+      "optimizer_updates_per_outer_epoch_after": 439,
+      "total_updates_after": 21975,
+      "total_updates_primary": 21950,
+      "note": "梯度累积后有效全局 batch 仍是 64，单次更新覆盖的帧数与作者一致；但因 len(train_loader)=879 为奇数，50 轮累计更新数 21975（+25，+0.11%），OneCycleLR 的 total_steps 随之变化，必须作为差异登记，不能声称与官方完全等价"
+    }
+  },
+  "budget": {
+    "train_frames": 28130,
+    "val_frames": 6019,
+    "data_loop": 1,
+    "outer_epochs": 50,
+    "steps_per_outer_epoch": 439,
+    "optimizer_updates_total": 21950,
+    "samples_seen_approx": 1404800,
+    "val_passes": 50,
+    "note": "439 = floor(28130/64)；drop_last 丢弃每轮尾部 34 帧（0.12%）"
+  },
+  "weights": [
+    {
+      "role": "primary",
+      "file": "pretrain-utonia-v1m1-0-base_stagev2.pth",
+      "bytes": 7011276672,
+      "sha256": "9f38909449a3796295f5fcd60940a72bba870136e0577642f270a3ed668666bd",
+      "url": "https://huggingface.co/Pointcept/Utonia/blob/main/pretrain-utonia-v1m1-0-base_stagev2.pth",
+      "hf_repo_sha": "9457f025e36c7001ee962a542f0d27a5b600e1e7",
+      "loader": "仓库内默认 CheckpointLoader(keywords='module.student.backbone', replacement='module.backbone') 无需改动",
+      "verified": "HF API blobs=true 返回的 LFS sha256 与 size"
+    },
+    {
+      "role": "secondary",
+      "file": "utonia.pth",
+      "bytes": 549168522,
+      "sha256": "a0a2e5e234ce943082ae9ba26bcff74e285f16ed8d04fed5c36ffe8dc30ea353",
+      "url": "https://huggingface.co/Pointcept/Utonia/blob/main/utonia.pth",
+      "loader": "需按 README 把 CheckpointLoader 的 keywords='module.student.backbone' 改成 keywords='module'（replacement 仍 'module.backbone'）",
+      "verified": "HF API blobs=true；README §4 明确该替换规则"
+    }
+  ],
+  "not_used_weights": [
+    "utonia_tiny.pth（37,390,848 B）/ utonia_small.pth（149,082,467 B）—— 架构与 4a/4b/4c 的 enc_channels=(54,108,216,432,576) 不匹配，不用于本复现",
+    "utonia_linear_prob_head_sc.pth（112,650 B）—— ScanObjectNN 线性头，与 nuScenes 无关"
+  ],
+  "stages": {
+    "lin": {
+      "name": "R07-LIN",
+      "config": "configs/utonia/semseg-utonia-v1m1-4a-nuscenes-lin.py",
+      "config_url": "https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/configs/utonia/semseg-utonia-v1m1-4a-nuscenes-lin.py",
+      "freeze": "model.freeze_backbone=True → DefaultSegmentorV2 把整个 backbone 参数 requires_grad=False；只训练 seg_head(1386→16)",
+      "backbone_out_channels": 1386,
+      "enc_mode": true,
+      "freeze_encoder": false,
+      "batch_size": 64,
+      "num_worker": 112,
+      "mix_prob": 0.8,
+      "epoch": 50,
+      "eval_epoch": 50,
+      "optimizer": {"type": "AdamW", "lr": 0.002, "weight_decay": 0.005},
+      "scheduler": {"type": "OneCycleLR", "max_lr": [0.002, 0.0002], "pct_start": 0.04, "anneal_strategy": "cos", "div_factor": 10.0, "final_div_factor": 100.0},
+      "param_dicts": [{"keyword": "block", "lr": 0.0002}],
+      "param_groups_note": "keyword='block' 组在冻结骨干下没有可训练参数，实际只有 seg_head 落在默认组（lr 0.002）",
+      "trainable_params_author": "<0.2M（<0.2%）",
+      "reference": {"table": "Table 4 (Outdoor Sem. Seg., NuScenes Val)", "mIoU": 75.5, "mAcc": 84.8, "allAcc": 93.7}
+    },
+    "dec": {
+      "name": "R07-DEC",
+      "config": "configs/utonia/semseg-utonia-v1m1-4b-nuscenes-dec.py",
+      "config_url": "https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/configs/utonia/semseg-utonia-v1m1-4b-nuscenes-dec.py",
+      "freeze": "backbone.freeze_encoder=True → PT-v3m3 只冻结 embedding+enc；decoder 与 seg_head 可训练；model.freeze_backbone=False",
+      "backbone_out_channels": 54,
+      "enc_mode": false,
+      "freeze_encoder": true,
+      "dec_depths": [2, 2, 2, 2],
+      "dec_channels": [54, 108, 216, 432],
+      "dec_num_head": [3, 6, 12, 24],
+      "batch_size": 64,
+      "num_worker": 112,
+      "mix_prob": 0.8,
+      "epoch": 50,
+      "eval_epoch": 50,
+      "optimizer": {"type": "AdamW", "lr": 0.001, "weight_decay": 0.05},
+      "scheduler": {"type": "OneCycleLR", "max_lr": [0.001, 0.00002], "pct_start": 0.05, "anneal_strategy": "cos", "div_factor": 10.0, "final_div_factor": 1000.0},
+      "param_dicts": [{"keyword": "block", "lr": 0.00002}],
+      "trainable_params_author": "20.5M（13%）",
+      "reference": {"table": "Table 4 (Outdoor Sem. Seg., NuScenes Val)", "mIoU": 78.2, "mAcc": 87.1, "allAcc": 94.3}
+    },
+    "ft": {
+      "name": "R07-FT",
+      "config": "configs/utonia/semseg-utonia-v1m1-4c-nuscenes-ft.py",
+      "config_url": "https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/configs/utonia/semseg-utonia-v1m1-4c-nuscenes-ft.py",
+      "freeze": "无冻结（freeze_backbone=False, freeze_encoder=False）：全量微调",
+      "backbone_out_channels": 54,
+      "enc_mode": false,
+      "freeze_encoder": false,
+      "batch_size": 64,
+      "num_worker": 112,
+      "mix_prob": 0.8,
+      "epoch": 50,
+      "eval_epoch": 50,
+      "optimizer": {"type": "AdamW", "lr": 0.001, "weight_decay": 0.05},
+      "scheduler": {"type": "OneCycleLR", "max_lr": [0.001, 0.00002], "pct_start": 0.05, "anneal_strategy": "cos", "div_factor": 10.0, "final_div_factor": 1000.0},
+      "param_dicts": [{"keyword": "block", "lr": 0.00002}],
+      "trainable_params_author": "157.7M（100%）",
+      "reference": {"table": "Table 4 (Outdoor Sem. Seg., NuScenes Val)", "mIoU": 82.2, "mAcc": 88.3, "allAcc": 94.8}
+    },
+    "lin_nocolor": {
+      "name": "R07-LIN-NOCOLOR",
+      "config": "configs/utonia/semseg-utonia-v1m1-4d-nuscenes-nocolor-lin.py",
+      "relation": "4a + train/val/test 各插入 RandomDropColor(drop_ratio=1.0, drop_application_ratio=1.0)；config 其余逐行相同",
+      "reference": {"table": "Table 6 (NuScenes w/o c., linear probing)", "mIoU": 74.5, "mAcc": 83.7, "allAcc": 93.6}
+    },
+    "dec_nocolor": {
+      "name": "R07-DEC-NOCOLOR",
+      "config": "configs/utonia/semseg-utonia-v1m1-4e-nuscenes-nocolor-dec.py",
+      "relation": "4b + RandomDropColor(1.0,1.0) ×3",
+      "reference": {"table": "Table 6 (NuScenes w/o c., decoder probing)", "mIoU": 77.2, "mAcc": 85.5, "allAcc": 94.0}
+    },
+    "ft_nocolor": {
+      "name": "R07-FT-NOCOLOR",
+      "config": "configs/utonia/semseg-utonia-v1m1-4f-nuscenes-nocolor-ft.py",
+      "relation": "4c + RandomDropColor(1.0,1.0) ×3",
+      "reference": {"table": "Table 6 (NuScenes w/o c., fine-tuning)", "mIoU": 81.1, "mAcc": 87.3, "allAcc": 94.6}
+    },
+    "lin_nonormal": {
+      "name": "R07-LIN-NONORMAL",
+      "config": "configs/utonia/semseg-utonia-v1m1-4g-nuscenes-nonormal-lin.py",
+      "relation": "4a + RandomDropNormal(1.0,1.0) ×3；额外研究参照，不属于本次纯点对照",
+      "reference": {"table": "Table 6 (NuScenes w/o n., linear probing)", "mIoU": 75.7, "mAcc": 84.3, "allAcc": 93.7}
+    },
+    "dec_nonormal": {
+      "name": "R07-DEC-NONORMAL",
+      "config": "configs/utonia/semseg-utonia-v1m1-4h-nuscenes-nonormal-dec.py",
+      "relation": "4b + RandomDropNormal(1.0,1.0) ×3；额外研究参照",
+      "reference": {"table": "Table 6 (NuScenes w/o n., decoder probing)", "mIoU": 79.2, "mAcc": 86.6, "allAcc": 94.2}
+    },
+    "ft_nonormal": {
+      "name": "R07-FT-NONORMAL",
+      "config": "configs/utonia/semseg-utonia-v1m1-4i-nuscenes-nonormal-ft.py",
+      "relation": "4c + RandomDropNormal(1.0,1.0) ×3；额外研究参照",
+      "reference": {"table": "Table 6 (NuScenes w/o n., fine-tuning)", "mIoU": 82.1, "mAcc": 88.4, "allAcc": 94.8}
+    }
+  },
+  "queue": {
+    "required": ["lin", "dec", "ft"],
+    "pure_point_comparison": ["lin_nocolor", "dec_nocolor", "ft_nocolor"],
+    "extra_reference": ["lin_nonormal", "dec_nonormal", "ft_nonormal"],
+    "note": "4a/4b/4c 含相机颜色，不能称纯点；纯点对照必须跑 4d/4e/4f（核实结论见 README §4：原配置 color 并非常量零，不能靠 4a/4b/4c 复算）"
+  },
+  "data": {
+    "expected_layout": [
+      "<data_root>/info/nuscenes_infos_10sweeps_train.pkl",
+      "<data_root>/info/nuscenes_infos_10sweeps_val.pkl",
+      "<data_root>/raw -> nuScenes v1.0-trainval 根目录（含 samples/ sweeps/ lidarseg/ v1.0-trainval/）"
+    ],
+    "preprocess": "python pointcept/datasets/preprocessing/concerto/nuscenes/preprocess_nuscenes_info.py --dataset_root <NUSCENES_DIR> --output_root <data_root> --max_sweeps 10 --with_camera",
+    "preprocess_source": "https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/datasets/preprocessing/concerto/nuscenes/preprocess_nuscenes_info.py",
+    "requires": "nuscenes-devkit、pyquaternion；每帧 6 张 JPEG 必须在位（color 由投影产生）；raw 需软链",
+    "counts": {"train": 28130, "val": 6019},
+    "reuse_risk": "项目已有 PTv3/DITR 用的旧版 Pointcept nuScenes info 不含 cams 字段；Utonia 需要 --with_camera 版本，若已有同版本 info 可复用否则在独立目录新建"
+  },
+  "leakage": {
+    "level": "high",
+    "evidence": "Utonia 论文 Table 12（Pretraining data）列出 nuScenes：train 28,130 / val 6,019 / test 6,008 / all 40,157；附录 A.1 说明 Stage2 用完整 mixed 混合物继续预训练 100 轮。若按 all 计数使用，则下游 **评测用的 val 帧也在预训练语料内**。",
+    "consequence": "4a/4b/4c 的成绩不能当作无泄漏的纯点基线；与自训 PTv3（无外部预训练）比较时不能把差距归因为结构优势。",
+    "also": "附录 A.1：outdoor 预训练用标定把图像颜色投到点上、Open3D 估法向 —— 即 Utonia 的『点云基础模型』本身也吃过图像信息"
+  },
+  "verified": [
+    {"item": "官方 commit", "value": "77f87abe69bf098ebccf3e9b08400963954af6ac", "how": "git ls-remote HEAD", "status": "verified"},
+    {"item": "4a/4b/4c/4d/4e/4f/4g/4h/4i 九个配置存在且内容", "value": "已逐个读取原文", "how": "raw.githubusercontent.com @ commit / 稀疏 clone", "status": "verified"},
+    {"item": "batch_size=64、epoch=50、eval_epoch=50", "value": "4a/4b/4c 相同", "how": "配置原文", "status": "verified"},
+    {"item": "LIN AdamW .002/.0002、WD .005；DEC/FT AdamW .001/.00002、WD .05", "value": "见 stages", "how": "配置原文", "status": "verified"},
+    {"item": "color 来源＝六路相机投影 RGB（if_img=False 也照投影）", "value": "nuscenes.py get_data/project_lidar_to_image_with_color", "how": "源码", "status": "verified"},
+    {"item": "normal 来源＝open3d estimate_normals + 朝原点翻转", "value": "nuscenes.py get_normals", "how": "源码", "status": "verified"},
+    {"item": "if_sweep=False、单帧", "value": "三个主配置均 if_sweep=False", "how": "配置原文", "status": "verified"},
+    {"item": "有效体素 0.05 m", "value": "RandomScale 0.2 × GridSample 0.01", "how": "transform.py RandomScale/GridSample 源码", "status": "verified"},
+    {"item": "4d/4e/4f 与 4a/4b/4c 的唯一差异是 +RandomDropColor(1.0,1.0)", "value": "Compare-Object 逐行 diff", "how": "本地 diff", "status": "verified"},
+    {"item": "model_best 由 allAcc 选择", "value": "evaluator.py:146", "how": "源码", "status": "verified"},
+    {"item": "Utonia 权重大小与 SHA-256", "value": "见 weights", "how": "HF API blobs=true", "status": "verified"},
+    {"item": "作者参考成绩 lin/dec/ft = 75.5/78.2/82.2（nuScenes val）", "value": "Table 4", "how": "arXiv HTML 2603.03283v1", "status": "verified"},
+    {"item": "作者 nocolor/nonormal 参考成绩", "value": "Table 6", "how": "arXiv HTML", "status": "verified"}
+  ],
+  "unverified": [
+    {"item": "作者成绩是否用 10 组 aug 的 PreciseEvaluator 得到", "why": "论文正文未写明 test-time augmentation；配置里 PreciseEvaluator 带 10 组 aug，但无法确认表 4/表 6 对应哪一次评测"},
+    {"item": "Utonia 预训练是否也把 nuScenes val/test 帧纳入", "why": "Table 12 只给 train/val/test/all 计数，正文未明确实际取样范围"},
+    {"item": "作者 seed", "why": "配置 seed=None，论文未公布"},
+    {"item": "作者实际每卡 batch / 卡数下的 mix 粒度", "why": "README 只给 -g 8；实际每卡 batch 由 batch_size=64 反推为 8，但作者是否改过未记录"}
+  ],
+  "blockers": [
+    {"item": "Utonia 预训练权重的具体 HF revision 依赖", "detail": "HF repo sha 9457f025e36c7001ee962a542f0d27a5b600e1e7 只是当前 main 快照；LFS sha256 已固定，下载后按 sha256 校验即可，无需固定 revision", "severity": "low"},
+    {"item": "nuScenes --with_camera 预处理产物未在服务器核实", "detail": "需确认 <data_root>/info/nuscenes_infos_10sweeps_{train,val}.pkl 的每条是否含 cams 与 6 路 JPEG 路径，以及 raw 软链；缺失则本阶段不可启动", "severity": "high"},
+    {"item": "7.0 GB 权重未下载", "detail": "pretrain-utonia-v1m1-0-base_stagev2.pth 需一次 7 GB 下载 + sha256 校验；本任务未下载权重", "severity": "medium"},
+    {"item": "纯点等价性判断", "detail": "已核实 4a/4b/4c 的 color 是相机 RGB 不是常量零，因此 4d/4e/4f 必须独立运行，不能由 4a-c 省算", "severity": "n/a"}
+  ]
+}

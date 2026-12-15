@@ -1,0 +1,127 @@
+{
+ "a01_prepare": {
+  "checks": [
+   {
+    "detail": "G:\\postgraduate\\大论文\\repos\\pointcloud\\configs\\paths.local.json（文件不存在）",
+    "name": "paths_file",
+    "ok": false,
+    "required": true
+   },
+   {
+    "detail": "paths=351807a9c4287368732cc247f26c7c81c9139af4 固定=351807a9c4287368732cc247f26c7c81c9139af4（paths 未提供 anyup_commit，退回固定默认值）",
+    "name": "anyup_commit",
+    "ok": true,
+    "required": true
+   },
+   {
+    "detail": "paths.local.json 未提供 anyup_repo 或目录不存在；按 docs/PROPOSAL_RUNBOOK.md:622-649 在服务器检出并写入",
+    "name": "anyup_repo",
+    "ok": false,
+    "required": true
+   },
+   {
+    "detail": "paths.local.json 未提供 anyup_paper_weight 或文件不存在；下载 https://github.com/wimmerth/anyup/releases/download/checkpoint/anyup_paper.pth 后按 9d035c0f27114a6f32bdd3d8ed93b6cd39dad4b8f8bf94e69fddbfbf022901b2 校验",
+    "name": "anyup_paper_weight",
+    "ok": false,
+    "required": true
+   },
+   {
+    "detail": "paths.local.json 未提供该键",
+    "name": "ditr_root",
+    "ok": false,
+    "required": true
+   },
+   {
+    "detail": "paths.local.json 未提供该键",
+    "name": "config",
+    "ok": false,
+    "required": true
+   },
+   {
+    "detail": "paths.local.json 未提供该键",
+    "name": "weight",
+    "ok": false,
+    "required": true
+   },
+   {
+    "detail": "无可读 checkpoint，未计算 SHA",
+    "name": "ditr_weight_sha256",
+    "ok": false,
+    "required": false
+   },
+   {
+    "detail": "paths.local.json 未提供该键",
+    "name": "data_root",
+    "ok": false,
+    "required": true
+   },
+   {
+    "detail": "paths.local.json 未提供该键",
+    "name": "hf_cache",
+    "ok": false,
+    "required": true
+   },
+   {
+    "detail": "paths.local.json 未提供该键",
+    "name": "info",
+    "ok": false,
+    "required": false
+   },
+   {
+    "detail": "(378, 672) / patch 14 = (27, 48)",
+    "name": "baseline_grid_27x48",
+    "ok": true,
+    "required": true
+   },
+   {
+    "detail": "(518, 924) / patch 14 = (37, 66)",
+    "name": "target_grid_37x66",
+    "ok": true,
+    "required": true
+   },
+   {
+    "detail": "scale=(1.3704, 1.3750); 非整数倍率 → 现有 phase4_hooks._wrap_get_image_feat 的整数 scale 与 image_branch.official_anyup_grid 的硬编码 2× 都不能直接表达 37×66；AnyUp 官方 API 本身支持任意 output_size（见 protocol.json 的 api_verification）",
+    "name": "target_is_integer_scale_of_native",
+    "ok": false,
+    "required": false
+   },
+   {
+    "detail": "protocol=(37, 66) 计算=(37, 66)",
+    "name": "protocol_target_grid_matches",
+    "ok": true,
+    "required": true
+   }
+  ],
+  "note": "本次只读核对；未下载权重、未 clone 仓库、未建模型、未训练",
+  "paths_file": "G:\\postgraduate\\大论文\\repos\\pointcloud\\configs\\paths.local.json",
+  "pins": {
+   "anyup_commit": "351807a9c4287368732cc247f26c7c81c9139af4",
+   "anyup_paper_sha256": "9d035c0f27114a6f32bdd3d8ed93b6cd39dad4b8f8bf94e69fddbfbf022901b2",
+   "anyup_paper_url": "https://github.com/wimmerth/anyup/releases/download/checkpoint/anyup_paper.pth",
+   "ditr_checkpoint_candidates": [
+    {
+     "key": "weight",
+     "meaning": "DITR 作者权重（兼容件，已复评 82.48）"
+    },
+    {
+     "key": "l2_control_weight",
+     "meaning": "EXP-L2 control 末轮（已复评 82.320）"
+    }
+   ]
+  },
+  "summary": {
+   "dry_run": true,
+   "failed_required": 8,
+   "ready": false,
+   "total": 15
+  }
+ },
+ "environment": {
+  "cuda": null,
+  "cudnn": null,
+  "cwd": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\A01_anyup",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.13.3",
+  "torch": "2.7.1+cpu"
+ }
+}
