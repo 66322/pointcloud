@@ -1,0 +1,151 @@
+{
+  "schema": "image_teacher_relation_v2",
+  "id": "image_teacher_relation_50ep",
+  "research_question": "训练期冻结图像块关系能否在纯点部署时留下来；主比较 T3-T1，并列 T3-p0 / T3-T2",
+  "methods": ["p0", "t1", "t2", "t3"],
+  "trained_methods": ["t1", "t2", "t3"],
+  "reused_methods": {
+    "p0": {
+      "role": "对照：仅原语义损失（CE + Lovász）的纯点 PTv3，不训练",
+      "source": "reproduction/ptv3/README.md 的自训 p0 权重 model_best.pth（runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth）；本目录不重训、不加载为初始化",
+      "known_result": "训练期普通验证最佳 78.17；十次测试增强 80.62；单次原始点全场 mIoU 若缺失需按 §7 只补该项（evaluate.py --method p0）"
+    }
+  },
+  "comparisons": {
+    "primary": "T3 - T1",
+    "secondary": ["T3 - p0", "T3 - T2"],
+    "readings": "T3 只赢 T2 -> 错误匹配可能有害；T1 与 T3 接近 -> 优先成本更低的类别关系；锥外有收益 -> 跨覆盖区迁移证据（§7「判断」）"
+  },
+  "epochs": 50,
+  "plan_epochs": 50,
+  "batch_size": 12,
+  "seed": 28024989,
+  "workers": 16,
+  "prefetch_factor": 2,
+  "optimizer": {"type": "AdamW", "weight_decay": 0.005},
+  "weight_decay": 0.005,
+  "max_lr": 0.002,
+  "block_lr_ratio": 0.1,
+  "param_group_note": "常规参数峰值 0.002；名称含 block 的参数峰值 0.002*0.1=0.0002（与 §2.2 一致）",
+  "scheduler": {
+    "type": "OneCycleLR",
+    "pct_start": 0.04,
+    "anneal_strategy": "cos",
+    "div_factor": 10,
+    "final_div_factor": 100,
+    "total_steps_source": "plan_epochs * len(train_loader)；仅成功更新步进"
+  },
+  "loss": {
+    "ce": 1.0,
+    "lovasz": 1.0,
+    "relation": 0.1,
+    "temperature": 0.1,
+    "student_feature_dims": 64,
+    "form": "KL(q||p)：逐锚点 -> 同块锚点平均 -> 有效（帧,块）平均；两侧温度同为 0.1；总损失 = CE+Lovász + 0.1*关系损失；空集合只用语义损失",
+    "targets": {
+      "t1": "同标签 1 / 异标签 0",
+      "t2": "同帧同相机、相近深度块循环置换后的冻结视觉块向量余弦",
+      "t3": "原位置冻结视觉块向量余弦"
+    }
+  },
+  "pairing": {
+    "radius_m": 2.0,
+    "max_blocks": 8,
+    "min_blocks": 2,
+    "depth_bin_m": 5.0,
+    "occlusion_tol": "0.30 + 0.01*z",
+    "occlusion_tol_base_m": 0.30,
+    "occlusion_tol_slope": 0.01,
+    "pixel_window": 3,
+    "probe_neighbors": 128,
+    "probe_note": "实现近似：用 cKDTree 的最近 128 邻点聚合出『每块最近一点、至多 8 块』；2 m 内候选远多于 128 时可能少于 8 块（每块仍取半径内最近一点，且三组共用同一集合）",
+    "construction": "前视原投影 + §5.1 的 3×3 深度筛选（0.30 m + 0.01*z）；块中位深度每 5 m 分档；在采样后原始三维坐标同帧 2 m 内找其他块的最近点，每块一个、最多 8 个；少于两个候选不计；Mix3D 之前确定点对；索引用 slot*2^32+raw_index 抗 Mix3D",
+    "permutation": "同帧同档循环置换（独立随机流 sample_seed(seed,epoch,index,PAIR_STREAM)；同档无固定点；只有一个块的档三组共同排除，锚点与候选都不用它）",
+    "identical_candidates": "T1/T2/T3 由 model.relation_pairs 唯一产出，三组逐点相同；method 只决定目标用哪个块号",
+    "occasion_order": "在 §5.1 筛选与 5 cm 网格采样之后、Mix3D 之前"
+  },
+  "teacher": {
+    "model": "vit_large_patch14_dinov2",
+    "timm_note": "timm.create_model(..., pretrained=True, num_classes=0, img_size=[378,672], dynamic_img_size=True)；pretrained 走 hf_cache 本地缓存（HF_HOME / HF_HUB_OFFLINE=1）",
+    "channels": 1024,
+    "patch": 14,
+    "input_hw": [378, 672],
+    "grid": [27, 48],
+    "tokens": 1296,
+    "camera": "CAM_FRONT",
+    "frozen": true,
+    "mode": "eval + torch.no_grad()；train() 被覆盖为恒 eval；参数全部 requires_grad=False（构造时断言）",
+    "layer": "末层（block 输出经 norm 的 patch token，去掉 cls/register 特殊 token）",
+    "token_assertion": "形状必须等于 (S, 1296, 1024)，否则报错，不静默降级",
+    "normalization": {
+      "mean": [123.675, 116.28, 103.53],
+      "std": [58.395, 57.12, 57.375],
+      "scale": 255,
+      "note": "DINOv2 = ImageNet 均值方差；由 setup.set_pretraining_normalization 在上游 ImageNormalize 上固定为实际生效值，教师内部不再二次归一化"
+    },
+    "autocast": "bfloat16",
+    "persist_features": false,
+    "features_in_step": "训练步内对当前 batch 前视图像做一次冻结前向（仅 T2/T3）",
+    "t1_reads_images": false
+  },
+  "image_aux": {
+    "augmentation": false,
+    "removed": ["ImageColorJitter", "ImageRandomHorizontalFlip"],
+    "kept": ["ImageResize", "ImageNormalize"],
+    "note": "§7：辅助侧不使用图像增强。DITR 图像配置继承的 ImageColorJitter（0.4/0.4/0.2/0.1）与水平翻转在数据侧被 setup.configure_auxiliary_image 删除；实际生效值与删除清单写进 first_step.json / summary.json",
+    "t1": "训练集 with_images=False、剔除全部 Image* 变换与 image* 键（T1 不读图像像素）",
+    "validation": "验证/终评 with_images=False（不读图像像素、不加载视觉编码器），单次恒等变换"
+  },
+  "augmentation": {
+    "source": "上游 PTv3/DITR 训练 transform 里的点侧增强（setup.audit_augmentation 只登记并核对实际值，不重写）",
+    "RandomRotate": {"angle": [-3.141592653589793, 3.141592653589793], "axis": "z", "center": [0, 0, 0], "p": 0.5},
+    "RandomScale": {"scale": [0.9, 1.1]},
+    "RandomFlip": {"p": 0.5},
+    "RandomJitter": {"sigma": 0.005, "clip": 0.02},
+    "GridSample": {"grid_size": 0.05, "hash_type": "fnv", "mode": "train"},
+    "Mix3D": {"probability": 0.8, "stage": "collate（coefficient: cfg.mix_prob）"},
+    "input": "当前帧 XYZI，强度除以 255，16 类，ignore_index=-1"
+  },
+  "mix_prob": 0.8,
+  "student": {
+    "family": "PTv3 base（官方 semseg-pt-v3m1-0-base）",
+    "num_classes": 16,
+    "in_channels": 4,
+    "params_expected": 46159312,
+    "params_note": "官方 nuScenes PTv3 base 参数量，服务器可核对",
+    "initialization": "random（不加载 p0 最佳、不加载 DITR 图像权重）",
+    "feature_dims": 64
+  },
+  "flash_attention": true,
+  "amp": true,
+  "validation_frames": 6019,
+  "single_augmentation": true,
+  "validation": {
+    "per_epoch": true,
+    "frames": 6019,
+    "batch": 1,
+    "augmentations": 1,
+    "reads": "仅点（with_images=False）",
+    "selection": "每轮普通验证全场 mIoU 最高者，同分保留较早轮"
+  },
+  "evaluation": {
+    "main": "单次原始点全场 mIoU（6019 帧、批量 1、原点号回填、恒等变换、seed 28024989）",
+    "extra": ["锥外（固定前视不可见区）", "20-40 m", ">=40 m", "逐类 IoU", "mAcc", "OA"],
+    "inference_reads": "仅点云；数据集 with_images=False，不加载视觉编码器；评测器在预测之后按原点号附加参考分区"
+  },
+  "record_fields": {
+    "per_epoch": ["mean_train_loss", "main_loss", "relation_loss", "relation_weighted", "anchors", "pairs", "anchor_ratio", "eligible_ratio", "candidates_mean", "mapping_coverage", "target_entropy", "class_exposure", "anchor_class_exposure", "learning_rates", "train_seconds", "val_miou", "val_macc", "val_oa", "per_class_iou", "discard_rates"],
+    "note": "逐轮记录有效锚点数、目标熵、各损失与每类曝光（§7「记录」）；record.py 集中字段口径"
+  },
+  "initialization": "random（完整 PTv3 原生点学生，随机初始化；不加载 p0 最佳，不加载 DITR 图像权重）",
+  "image_native_hw": [900, 1600],
+  "protocol_source": {
+    "student_optimizer_scheduler_loss_validation": "docs/EXPERIMENT_PROPOSALS.md §7 首段 + §2.1（纯点 PTv3 系列：单卡全局 batch 12、50 轮、seed 28024989、随机初始化、按普通验证全场 mIoU 选模）+ §2.2（AdamW wd 0.005、lr 0.002/block 0.0002、CE+Lovász 各 1、OneCycleLR 50 轮 pct_start 0.04 div 10 final_div 100、Mix3D 0.8、增强列表）",
+    "groups_and_judgement": "docs/EXPERIMENT_PROPOSALS.md §7（表：类别关系 / 错位视觉关系 / 对齐视觉关系；「构造」「判断」两段）",
+    "depth_filter": "docs/EXPERIMENT_PROPOSALS.md §5.1（局部最小深度加 0.30 m + 0.01×点深）",
+    "image_normalization_and_no_augmentation": "docs/EXPERIMENT_PROPOSALS.md §7 首段（图像归一化按预训练配置，不用图像增强）+ §2.2「图像」段",
+    "p0_weight_and_tta": "reproduction/ptv3/README.md（自训普通验证 78.17、十 TTA 80.62）",
+    "validation_protocol": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮普通验证选模、主比较用单次原始点全场）"
+  },
+  "config_name_note": "本文件是首版提交时即用的名字（git 86b7c57），没有旧配置文件名需要改名或存档；若历史分支另有 teacher_relation_50ep.json，本目录不再使用它"
+}

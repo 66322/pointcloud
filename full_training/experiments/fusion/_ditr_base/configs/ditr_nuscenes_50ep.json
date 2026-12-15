@@ -1,0 +1,90 @@
+{
+  "schema": "ditr_d0_protocol_v1",
+  "id": "ditr_d0_nuscenes_50ep",
+  "baseline": {
+    "author_published_miou_pct": 83.1,
+    "author_published_source": "DITR 论文/作者公布（3DV 2026，DOI 10.1109/3DV69130.2026.00178；arXiv 2503.18944）",
+    "author_log_final_eval_miou_pct": 83.06,
+    "author_log_source": "HF rwthvision/ditr nuscenes/semseg-ptv3_dino-L/train.log @ a656b43 的十组测试增强终评（同目录 config 指向最佳整网权重，只设一次零角度变换）",
+    "project_compat_weight_miou_pct": 82.48,
+    "project_compat_weight_source": "records/experiments/view_assignment_fullval_20261101_r02/：作者兼容权重 model_best_compat.pth 在 6019 帧复评（mAcc 90.03 / OA 94.63），实际变换数量未核实",
+    "note": "三者分列、互不替代。D0 是新训练结果，既不等于作者权重复评，也不等于作者公开日志的数值"
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "gpus": 1,
+    "global_batch_size": 12,
+    "seed": 24549500,
+    "initial_weight": "empty",
+    "dino": {
+      "name": "vit_large_patch14_dinov2",
+      "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
+      "frozen": true
+    },
+    "optimizer": "AdamW",
+    "weight_decay": 0.005,
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "param_group_keyword": "^(?!.*img_enc).*block",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "anneal_strategy": "cos",
+      "pct_start": 0.04,
+      "div_factor": 10,
+      "final_div_factor": 100,
+      "total_steps": "epochs * 每卡步数（50 轮总步数一次性构建）"
+    },
+    "amp": "上游 cfg.enable_amp（作者配置，不覆盖）",
+    "flash_attention": "上游配置（不覆盖）",
+    "sync_bn": false,
+    "sync_bn_source": "作者 nuScenes 训练日志关闭同步 BN；本实现不调用 convert_sync_batchnorm 且强制 cfg.sync_bn=False",
+    "mix_prob": 0.8,
+    "augmentation": {
+      "point": "上游 data.transforms 原样（绕 z ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、抖动 std 0.005 截断 0.02、Mix3D p=0.8）",
+      "image": "上游 ImageResize 378×672 / ImageColorJitter(0.4,0.4,0.2,0.1) / 水平翻转 / 归一化",
+      "note": "不覆盖任何增强参数，只覆写 mix_prob 并核对"
+    },
+    "workers": 16,
+    "prefetch_factor": 2,
+    "distributed": {
+      "launcher": "torchrun --nproc_per_node=1",
+      "sampler": "DistributedSampler(shuffle=True, drop_last=True)，每轮 set_epoch",
+      "broadcast_buffers": false,
+      "find_unused_parameters": false,
+      "note": "两者均为待服务器核对的默认值（作者是否设置未核实）；AMP 跳步若两卡不一致会终止训练"
+    },
+    "validation": {
+      "every_epoch": true,
+      "batch_per_gpu": 1,
+      "augmentation": "identity（[[]]，非 TTA）",
+      "reduce": "torch.distributed.all_reduce 合并混淆矩阵后再算指标",
+      "selection": "六路正常输入的普通验证全场 mIoU 最高；同分保留较早轮",
+      "best_weight": "model/model_best.pth",
+      "resume_weight": "model/model_resume.pth（覆盖式，正常结束后删除）"
+    }
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean", "only_front", "none"],
+    "batch": 1,
+    "tta_default": 1,
+    "tta": 10,
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1],
+    "tta_directions": ["original", "flip"],
+    "strata": [
+      "all",
+      "dist_0_20",
+      "dist_20_40",
+      "dist_40_plus",
+      "boundary",
+      "interior",
+      "frustum_in",
+      "frustum_out"
+    ],
+    "distances_m": [0, 20, 40],
+    "point_level": "fragment_list 前向 -> index 累加概率 -> 质量归一化 -> origin_segment/inverse 回填原始点",
+    "skip_vision": "未实现：D0 的 none 条件仍走上游 get_image_feat（不跳视觉编码），--skip-vision 只记录为分析项"
+  },
+  "protocol_source": "docs/EXPERIMENT_PROPOSALS.md §2.1/§2.2（DITR 系列：作者两卡各 6，项目优先单卡 12，全局 12、seed 24549500、整网空权重 + DINOv2-L 预训练冻结、50 轮每轮验证、普通验证选模、AdamW wd 0.005、block 0.0002 / 其余 0.002、OneCycle pct_start 0.04 / div 10 / final_div 100、Mix3D 0.8、CE+Lovász 各 1、关闭同步 BN、验证与终评每卡 1 帧）+ reproduction/ditr/README.md「公开训练日志对照」+ docs/RESEARCH_PLAN.md §24.3（作者 nuScenes 第 40 轮普通验证最佳 82.27，十组终评 83.06）。benchmark 与数据划分来自上游 data_root 与作者 config，不由本文件重定义。"
+}

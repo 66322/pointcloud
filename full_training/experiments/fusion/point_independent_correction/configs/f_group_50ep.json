@@ -1,0 +1,120 @@
+{
+  "schema": "ditr_f_point_independent_correction_v1",
+  "id": "ditr_f_point_independent_correction_50ep",
+  "baseline": {
+    "author_published_miou_pct": 83.1,
+    "author_published_source": "DITR 论文/作者公布（3DV 2026，DOI 10.1109/3DV69130.2026.00178；arXiv 2503.18944）",
+    "author_log_final_eval_miou_pct": 83.06,
+    "author_log_source": "HF rwthvision/ditr nuscenes/semseg-ptv3_dino-L/train.log @ a656b43 的十组测试增强终评（同目录 config 指向最佳整网权重，只设一次零角度变换）",
+    "project_compat_weight_miou_pct": 82.48,
+    "project_compat_weight_source": "records/experiments/view_assignment_fullval_20261101_r02/：作者兼容权重 model_best_compat.pth 在 6019 帧复评（mAcc 90.03 / OA 94.63），实际变换数量未核实",
+    "note": "三者分列、互不替代。F 的直接对照是 D0（experiments/fusion/_ditr_base 同一协议训练），不是三者中的任何一个历史数"
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "gpus": 1,
+    "global_batch_size": 12,
+    "seed": 24549500,
+    "initial_weight": "empty",
+    "dino": {
+      "name": "vit_large_patch14_dinov2",
+      "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
+      "frozen": true
+    },
+    "optimizer": "AdamW",
+    "weight_decay": 0.005,
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "param_group_keyword": "^(?!.*img_enc).*block",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "anneal_strategy": "cos",
+      "pct_start": 0.04,
+      "div_factor": 10,
+      "final_div_factor": 100,
+      "total_steps": "epochs * 每卡步数（50 轮总步数一次性构建）"
+    },
+    "amp": "上游 cfg.enable_amp（作者配置，不覆盖）",
+    "flash_attention": "上游配置（不覆盖）",
+    "sync_bn": false,
+    "sync_bn_source": "作者 nuScenes 训练日志关闭同步 BN；本实现不调用 convert_sync_batchnorm 且强制 cfg.sync_bn=False",
+    "mix_prob": 0.8,
+    "augmentation": {
+      "point": "上游 data.transforms 原样（绕 z ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、抖动 std 0.005 截断 0.02、Mix3D p=0.8）",
+      "image": "上游 ImageResize 378×672 / ImageColorJitter(0.4,0.4,0.2,0.1) / 水平翻转 / 归一化",
+      "note": "不覆盖任何增强参数，只覆写 mix_prob 并核对"
+    },
+    "workers": 16,
+    "prefetch_factor": 2,
+    "distributed": {
+      "launcher": "torchrun --nproc_per_node=1",
+      "sampler": "DistributedSampler(shuffle=True, drop_last=True)，每轮 set_epoch",
+      "broadcast_buffers": false,
+      "find_unused_parameters": false,
+      "note": "两者均为待服务器核对的默认值（作者是否设置未核实）；AMP 跳步若两卡不一致会终止训练"
+    },
+    "validation": {
+      "every_epoch": true,
+      "batch_per_gpu": 1,
+      "augmentation": "identity（[[]]，非 TTA）",
+      "reduce": "torch.distributed.all_reduce 合并混淆矩阵后再算指标",
+      "selection": "六路正常输入的普通验证全场 mIoU 最高；同分保留较早轮",
+      "best_weight": "model/model_best.pth",
+      "resume_weight": "model/model_resume.pth（覆盖式，正常结束后删除）"
+    }
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean", "only_front", "none"],
+    "batch": 1,
+    "tta_default": 1,
+    "tta": 10,
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1],
+    "tta_directions": ["original", "flip"],
+    "strata": [
+      "all",
+      "dist_0_20",
+      "dist_20_40",
+      "dist_40_plus",
+      "boundary",
+      "interior",
+      "frustum_in",
+      "frustum_out"
+    ],
+    "distances_m": [0, 20, 40],
+    "point_level": "fragment_list 前向 -> index 累加概率 -> 质量归一化 -> origin_segment/inverse 回填原始点",
+    "skip_vision": "未实现：D0 的 none 条件仍走上游 get_image_feat（不跳视觉编码），--skip-vision 只记录为分析项"
+  },
+  "fusion": {
+    "method": "F",
+    "research_question": "点云始终给出完整预测，图像只修正本点自身有图的点，是否比 DITR 直接把图像加到解码特征更好；图像的即时贡献是多少；点头是否被联合训练削弱",
+    "levels_cm": [40, 20, 10, 5],
+    "point_channels": [256, 128, 64, 64],
+    "image_channels": 1024,
+    "projection_width": 32,
+    "hidden_width": 64,
+    "classes": 16,
+    "views": 6,
+    "delta_last_layer_init": "zero",
+    "gate_inputs": ["hidden64", "point_head_entropy_stop_grad", "valid_view_count"],
+    "gate_bias_init": 0.0,
+    "correction": "fused = z + m * g * delta，m=本点自身有效掩码；修正不跨点传播",
+    "point_loss_weight": 0.5,
+    "point_loss_weight_note": "候选权重，可配置（configs 与 README 同步标注）；融合项与纯点项均为上游 CE+Lovász（criteria，各权重 1），分别记录原值与加权值",
+    "loss": "全点融合分割损失 + point_loss_weight × 全点纯点分割损失",
+    "not_included": ["传播", "生成/补全", "相机掉线增强", "跨点平滑", "可学习相机选择"],
+    "eval": {
+      "outputs": ["fused", "point_head", "closed_vision"],
+      "point_level": "F 与 z 在同一次点前向里各自累加概率 -> 质量归一化 -> origin_segment/inverse 回填；回填后按原点自身掩码选择（m=1 取 F，m=0 取 z）",
+      "skip_vision": "F 提供 --skip-vision（仅 none）：直接跑纯点路径输出 z；与全前向的 z 应数值一致（服务器需实测）",
+      "selection": "选模按协议用六路正常输入的普通验证全场 mIoU，取修正后 F 的预测；z 的验证 mIoU 同时记录但不参与选模"
+    },
+    "hard_checks": [
+      "m=0 的点 F 与 z 逐位相同（锥外改动数必须为 0）",
+      "δ 末层零初始化，起点修正恒为 0",
+      "无图时直接输出 z（--skip-vision 跳过视觉编码）"
+    ]
+  },
+  "protocol_source": "docs/EXPERIMENT_PROPOSALS.md §6.2（F 组五步）+ §2.1/§2.2（DITR 系列：作者两卡各 6，项目优先单卡 12，全局 12、seed 24549500、整网空权重 + DINOv2-L 预训练冻结、50 轮每轮验证、普通验证选模、AdamW wd 0.005、block 0.0002 / 其余 0.002、OneCycle pct_start 0.04 / div 10 / final_div 100、Mix3D 0.8、CE+Lovász 各 1、关闭同步 BN、验证与终评每卡 1 帧）+ §10.1/§10.3（记录与归因口径）+ docs/RESEARCH_PLAN.md §23.5（F2 净改对 127,255、区域融合锥外 −3.554）+ experiments/fusion/_ditr_base（D0 协议常量与实现）。协议常量逐项沿用 D0，未改。"
+}

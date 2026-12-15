@@ -1,0 +1,126 @@
+{
+  "schema": "ptv3_ema_training_v1",
+  "id": "ptv3_ema_999_50ep",
+  "treatment": "ptv3_ema_999",
+  "direct_comparison": {
+    "group": "base",
+    "description": "同组底座的原版 PTv3（P0）：同数据同增强同优化同调度同损失，唯一差异是本组多了 EMA 0.999",
+    "same": ["模型/数据/增强", "初始化（随机）", "epochs/batch/seed", "AdamW/wd", "OneCycleLR 全部常量", "CE+Lovász", "每轮普通验证口径", "终评口径（6019 帧原始点，单次与十组 TTA）"],
+    "changed": ["每个成功更新后多维护一份 EMA 影子参数", "每轮多一次同验证样本的前向（EMA 参数）", "多保存一个 raw 最佳权重"],
+    "conclusion": "同一训练过程内原参数与 EMA 参数的配对比较；不跨训练次数比较，避免把训练随机性算成 EMA 的收益"
+  },
+  "groups": {
+    "base": {
+      "id": "ptv3_base_reuse_p0",
+      "train": false,
+      "description": "原 PTv3（复用已有自训 P0，不训练）",
+      "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth",
+      "metrics_source": "reproduction/ptv3/README.md（训练期普通验证 78.17、十组 TTA 80.62）",
+      "reeval_supported": "可用 experiments/point/_ptv3_base/evaluate.py 重评该权重（同底座评测口径）",
+      "ema_note": "P0 缺逐步参数，无法事后恢复 EMA 曲线（§3.6 原文）；base 组没有 EMA 分支"
+    },
+    "ema": {
+      "id": "ptv3_ema_999",
+      "train": true,
+      "description": "原 PTv3 + EMA 0.999（一次训练，同时维护原始参数与影子参数）",
+      "command": "python experiments/point/ema_training/train.py --paths configs/paths.local.json --config experiments/point/ema_training/configs/ema_50ep.json --gpu 0 --out runs/ptv3_ema_999_r01"
+    }
+  },
+  "baseline": {
+    "id": "P0",
+    "source": "reproduction/ptv3/README.md",
+    "description": "项目单卡 50 轮完整复现（官方协议的单卡硬件适配复现）",
+    "train_updates": 117155,
+    "train_validation_best_miou": 78.17,
+    "train_validation_note": "训练期普通验证（单次前向，官方 eval_epoch 流程）",
+    "tta": {
+      "test_aug_count": 10,
+      "frames": 6019,
+      "miou_pct": 80.62,
+      "macc_pct": 86.63,
+      "oa_pct": 94.73
+    },
+    "author_validation_miou": 80.3,
+    "author_precise_eval_miou": 80.32
+  },
+  "protocol": {
+    "model_config": "官方 PTv3 base 配置（paths.ptv3_config，默认 <ditr_root>/configs/nuscenes/semseg-pt-v3m1-0-base.py）",
+    "model": "PointTransformerV3 v3m1 base（5 级编码 2/2/2/6/2、4 级解码、线性头 64→16，in_channels=4 XYZI）",
+    "initialization": "random（不加载任何权重）",
+    "epochs": 50,
+    "batch_size": 12,
+    "gpu": "single（单卡即全局 12；作者 4×3）",
+    "seed": 28024989,
+    "optimizer": "AdamW",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "amp": true,
+    "loss": "模型/配置自带 criteria：CrossEntropyLoss(weight 1.0) + LovaszLoss(multiclass, weight 1.0)，ignore_index=-1",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "total_steps": "plan_epochs * steps_per_epoch",
+      "pct_start": 0.04,
+      "anneal_strategy": "cos",
+      "div_factor": 10.0,
+      "final_div_factor": 100.0,
+      "max_lr": [0.002, 0.0002],
+      "param_groups": "block 组 0.0002，其余参数组 0.002"
+    },
+    "mix_prob": 0.8,
+    "augmentation": "官方 base 配置原样：z 旋转 ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、坐标抖动 σ=0.005 clip=0.02、Mix3D p=0.8",
+    "train_grid": 0.05,
+    "validation": "每轮普通验证（官方 base 配置 data.val 采样口径，默认 5 cm），同一批样本分别评原参数与 EMA 参数",
+    "workers": 16,
+    "prefetch_factor": 2,
+    "observation_epochs": [2, 6, 10, 20, 50],
+    "early_stop": "禁止：第 2/6/10/20/50 轮只是观察点；--plan-epochs 只用于“50 轮计划但人工提前观察”，默认关闭"
+  },
+  "ema": {
+    "decay": 0.999,
+    "init": "copy_of_initial_parameters",
+    "scope": "可训练参数（requires_grad=true）；BN/其它 buffer 不进入影子",
+    "update_rule": "shadow = 0.999 × shadow + 0.001 × 当前参数",
+    "update_trigger": "只在 AMP scaler 判定为真实成功更新后；跳步不动影子",
+    "bn_stats_during_ema_eval": "沿用当前模型（原参数）的 buffer，不复制、不冻结",
+    "extra_cost": "一份参数 + 每轮一次额外验证前向；不需要第二次反向",
+    "primary_result": "ema",
+    "secondary_result": "raw",
+    "selection": "两套各自按自身验证 mIoU 选最佳；主结果预先指定为 EMA，不用“取二者较高”合成",
+    "reporting_guard": "不采用 MixPT 附录 B.1“作者报告与自身 EMA 版取较高”的做法（选择性报告禁区）：主结果在训练前就定为 EMA，raw 曲线与末轮分数一并保留"
+  },
+  "validation_runs_per_epoch": 2,
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean"],
+    "tta": [1, 10],
+    "batch_size": 1,
+    "default_test_aug_count": 1,
+    "weight_roles": ["main", "raw"],
+    "take_origin_mapping": "2.5 cm 预采样 inverse + 5 cm 分片 index 累加，回到原始点集",
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1]
+  },
+  "scene_confusions": true,
+  "records_extra": {
+    "epochs_csv_extra_columns": [
+      "val_loss_main", "val_miou_main", "val_macc_main", "val_oa_main", "val_seconds_main",
+      "val_miou_ema",
+      "val_loss_raw", "val_miou_raw", "val_macc_raw", "val_oa_raw", "val_seconds_raw",
+      "val_peak_gpu_mb_raw",
+      "ema_updates", "ema_decay", "ema_diff_max", "ema_diff_mean",
+      "best_epoch_main", "best_val_miou_main", "best_epoch_raw", "best_val_miou_raw"
+    ],
+    "ema_note": "val_miou_main 是主结果（= EMA 参数），val_miou_ema 是同一数值的显式别名；逐类字段是主结果（EMA）的逐类指标，raw 逐类在正式终评给",
+    "best_weights": {
+      "main": "model/model_best.pth（EMA 参数，主结果）",
+      "raw": "model/model_best_raw.pth（原参数，对照）",
+      "keep": "两份长期保留，直到两套最佳权重的正式终评都完成（§3.6“临时保留到评测完成”）；是否删 raw 待用户决定"
+    }
+  },
+  "protocol_source": {
+    "ema_problem": "docs/EXPERIMENT_PROPOSALS.md §3.6 第二个训练问题（MixPT 附录 B.1 的 EMA 0.999：从初始参数复制影子、每次真实成功更新后 0.999×旧均值+0.001×当前值、BN 统计沿用当前模型、同轮同验证样本分别评原参数与均值参数、预先指定主结果、保留另一条曲线与末轮分数、额外成本一份参数与逐轮验证、两套最佳权重临时保留到评测完成）",
+    "protocol": "同 §2 纯点协议，与 experiments/point/_ptv3_base/configs/ptv3_50ep.json 逐项相同（单卡 12、50 轮、seed 28024989、原增强/调度/CE+Lovász）；由 _ptv3_base/paths.verify_protocol 在训练/评测前核对",
+    "base_group": "base 组复用已有自训 P0（reproduction/ptv3/README.md），本实验不训练 base 组",
+    "records": "docs/EXPERIMENT_PROPOSALS.md §10.1/§10.2（每轮一行、逐类 IoU/TP/FP/FN、耗时、最佳轮次、正式终评）"
+  }
+}

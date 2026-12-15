@@ -1,0 +1,130 @@
+{
+  "schema": "ptv3_occupancy_aux_v1",
+  "id": "occupancy_aux_50ep",
+  "treatment": "occupancy_aux",
+  "baseline": {
+    "id": "P0",
+    "source": "reproduction/ptv3/README.md",
+    "description": "项目单卡 50 轮完整复现（官方协议的单卡硬件适配复现）；三组的直接对照",
+    "train_updates": 117155,
+    "train_validation_best_miou": 78.17,
+    "train_validation_note": "训练期普通验证（单次前向，官方 eval_epoch 流程）",
+    "tta": {
+      "test_aug_count": 10,
+      "frames": 6019,
+      "miou_pct": 80.62,
+      "macc_pct": 86.63,
+      "oa_pct": 94.73
+    },
+    "author_validation_miou": 80.3,
+    "author_precise_eval_miou": 80.32,
+    "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth"
+  },
+  "groups": {
+    "p0": "原始单帧：复用已有自训权重，不训练；评测入口 evaluate.py --method p0",
+    "self": "本帧遮挡体素重建：同帧内按射线/视线遮挡近似构造未知体素，只把已知被遮挡的体素当正例",
+    "history": "过去三帧配准占据重建：自车位姿把历史帧变到当前帧，历史点只给目标，未知空间不当负例"
+  },
+  "protocol": {
+    "model_config": "官方 PTv3 base 配置（paths.ptv3_config，默认 <ditr_root>/configs/nuscenes/semseg-pt-v3m1-0-base.py）",
+    "model": "PointTransformerV3 v3m1 base（5 级编码 2/2/2/6/2、4 级解码、线性头 64→16，in_channels=4 XYZI）",
+    "initialization": "random（不加载任何权重）",
+    "epochs": 50,
+    "batch_size": 12,
+    "gpu": "single（单卡即全局 12；作者 4×3）",
+    "seed": 28024989,
+    "optimizer": "AdamW",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "amp": true,
+    "loss": "模型/配置自带 criteria：CrossEntropyLoss(weight 1.0) + LovaszLoss(multiclass, weight 1.0)，ignore_index=-1；占据项另加 0.1 × 占据 BCE（只在训练期）",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "total_steps": "plan_epochs * steps_per_epoch",
+      "pct_start": 0.04,
+      "anneal_strategy": "cos",
+      "div_factor": 10.0,
+      "final_div_factor": 100.0,
+      "max_lr": [0.002, 0.0002],
+      "param_groups": "block 组 0.0002，其余参数组 0.002（占据头不在 block 组，故也取 0.002）"
+    },
+    "mix_prob": 0.8,
+    "augmentation": "官方 base 配置原样：z 旋转 ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、坐标抖动 σ=0.005 clip=0.02、Mix3D p=0.8",
+    "train_grid": 0.05,
+    "validation": "每轮普通验证（官方 base 配置 data.val 采样口径，默认 5 cm），按全场 mIoU 选最佳；验证路径不构造占据目标，val_mIoU 与 P0 同口径",
+    "workers": 16,
+    "prefetch_factor": 2,
+    "observation_epochs": [2, 6, 10, 20, 50],
+    "early_stop": "禁止：第 2/6/10/20/50 轮只是观察点；--plan-epochs 只用于“50 轮计划但人工提前观察”，默认关闭"
+  },
+  "occupancy": {
+    "mechanism": "§3.4 第五行：附加占据头只在训练期重建密度几何；三组用同一个头、同一查询数、同一 0.1 倍占据 BCE；推理不使用占据头",
+    "coordinate_frame": "当前帧自车坐标系（历史帧由 ref_from_car/car_from_global 自车位姿配准过来；查询编码是相对代表点的偏移与量程）",
+    "voxel_m": 0.2,
+    "queries_per_frame": 1024,
+    "positive_ratio": 0.5,
+    "probe_queries_per_frame": 256,
+    "ray_count": 1024,
+    "ray_steps": 150,
+    "max_range_m": 30.0,
+    "free_margin_voxels": 1,
+    "shadow_depth_voxels": 2,
+    "tag_radius_m": 1.0,
+    "bce_weight": 0.1,
+    "hidden": 128,
+    "feature_channels": 64,
+    "zero_init_output": true,
+    "query_encoding": ["查询坐标 − 代表点坐标（除以 voxel_m，3 维）", "查询量程 / max_range_m", "代表点量程 / max_range_m"],
+    "head": "Linear(C+5→hidden) → GELU → Linear(hidden→hidden/2) → GELU → Linear(hidden/2→1)，末层零初始化；self 与 history 完全同结构",
+    "sampling": "每帧固定 queries_per_frame 个查询；先按 positive_ratio 分正负，池子不足时由另一侧补齐并记录实际值；锚点是不重复的 5 cm 代表点，查询取该锚点最近的池体素中心；RNG 由 pipeline.sample_seed(seed, epoch, index, stream=7717) 派生",
+    "targets": {
+      "self": "正例 = 射线命中体素后 1..shadow_depth_voxels 格的遮挡阴影（未被本帧观测）；负例 = 命中前的射线空格（再退 free_margin_voxels 格）；未知 = 命中后更深处，不进损失",
+      "history": "正例 = 过去三帧配准占据体素中本帧既未观测也未判空的部分；负例同上（射线空格）；本帧已判空而历史说占据 = 目标已离开，作为拖影探针单独统计、不进训练；其余未知不进损失",
+      "unknown_policy": "未知体素既不当正例也不当负例，只统计 unknown_ratio；valid=False 的查询不进 BCE",
+      "free_space_first": "射线判空的体素以本帧为准：历史说占据也不算正例（避免教出拖影）"
+    },
+    "history": {
+      "hops": 3,
+      "max_age_s": 1.5,
+      "max_points": 60000,
+      "pairing": "复用 pointcloud_lab.phase4_data.previous_in_scene 沿 prev 链取同场景过去三个关键帧，每跳 0 < Δt < max_age_s（与 PastFrameReader 一致）",
+      "registration": "复用 pointcloud_lab.view_coverage.previous_coordinates：previous_coordinates(points, previous, current) 把历史帧点变到当前帧自车坐标系",
+      "read_seconds_recorded": "每帧读取耗时（含 memmap 读取与配准）写进 occ_stats.jsonl 与 epochs.csv 的 occ_history_seconds"
+    },
+    "dynamic_split": {
+      "source": "当前帧语义类别近似（无跟踪框；缺过去帧语义标签）",
+      "rule": "查询到最近已标注代表点的距离 ≤ tag_radius_m 时按其类别分动态/静态；否则 unclassified",
+      "dynamic_classes": ["bicycle", "bus", "car", "construction_vehicle", "motorcycle", "pedestrian", "trailer", "truck"],
+      "static_classes": ["barrier", "driveable_surface", "manmade", "other_flat", "sidewalk", "terrain", "traffic_cone", "vegetation"],
+      "smear_probe": "拖影探针 = 本帧判空且历史占据的体素（目标已离开）；报告其被预测为占据的比例（动态/静态/未分类分列）"
+    },
+    "data_wiring": "register_occupancy_keys 把 lab_occ_raw_xyz 登记进 GridSample/Collect 的 keys；RawOccupancyFields 包装 get_data 挂未增强坐标；OccupancyDataset 在网格采样之后、Mix3D 之前构造目标；OccupancyCollator 在上游 collate 前后取出/拼回逐点查询键",
+    "new_layer_lr": 0.002,
+    "inference_uses_head": false
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean"],
+    "tta": [1, 10],
+    "batch_size": 1,
+    "default_test_aug_count": 1,
+    "take_origin_mapping": "2.5 cm 预采样 inverse + 5 cm 分片 index 累加，回到原始点集",
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1],
+    "segmentation_metrics": ["全场 mIoU", "静态表面 mIoU（静态类子集）", "动态目标 mIoU（动态类子集）", "语义边界/内部/距离分层"],
+    "occupancy_diagnostics": "训练期每轮：占据 BCE 原值/加权值、正负样本数、未知占比、动态/静态拆分、拖影探针占据率、历史帧读取耗时；评测期可用 --occ-frames N 复算，不参与推理"
+  },
+  "scene_confusions": true,
+  "protocol_source": {
+    "epochs_batch_seed": "docs/EXPERIMENT_PROPOSALS.md §2.1 纯点 PTv3 表（50 轮、单卡 ×12 全局 12、seed 28024989、随机初始化、按普通验证全场 mIoU 选模）",
+    "optimizer_scheduler_amp": "docs/EXPERIMENT_PROPOSALS.md §2.2 优化段（AdamW wd 0.005、OneCycleLR pct_start 0.04 / div 10 / final 100、block 0.0002 其余 0.002、AMP；新增层按“其余参数组”取 0.002）",
+    "loss": "docs/EXPERIMENT_PROPOSALS.md §2.2 损失段（CE + 多类 Lovász 各 1，沿用作者配置）+ §3.4 第五行 0.1 倍占据 BCE",
+    "augmentation": "docs/EXPERIMENT_PROPOSALS.md §2.2 点增强段 + 作者 base 配置原样",
+    "validation": "docs/EXPERIMENT_PROPOSALS.md §2.2 验证段 / §10.2（每轮普通验证、按 mIoU 选最佳、不看第 10 轮暂时落后）",
+    "eval": "docs/EXPERIMENT_PROPOSALS.md §2.2 / §10.2 终评段（6019 帧原始点、单次恒等与十组 TTA、批量 1）",
+    "occupancy_group": "docs/EXPERIMENT_PROPOSALS.md §3.4 第五行（三组：原始单帧 / 本帧遮挡体素重建 / 过去三帧配准占据；后两组同头、同数量查询、同 0.1 倍占据 BCE；坐标用自车位姿；历史帧只提供目标；未知空间不当负例；按射线采样已知空格；动态区域单列）",
+    "history_reuse": "pointcloud_lab/phase4_data.py（previous_in_scene、PastFrameReader 的 Δt<1.5 s 与 cKDTree/memmap 读取惯例）、pointcloud_lab/view_coverage.py（previous_coordinates）、pointcloud_lab/common.py（resolve_raw/read_json 惯例）",
+    "baseline_numbers": "reproduction/ptv3/README.md（自训普通验证 78.17、十 TTA 80.62、117,155 次更新）",
+    "record_fields": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮一行、逐类 IoU/TP/FP/FN、场景混淆矩阵、LR 首末极值、耗时与显存；占据项另写 occ_stats.jsonl 与 epochs.csv 的 occ_* 列）"
+  }
+}

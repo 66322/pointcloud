@@ -1,0 +1,140 @@
+{
+  "schema": "class_balance_v1",
+  "id": "class_balance_50ep",
+  "treatment": "class_balance",
+  "baseline": {
+    "id": "P0",
+    "source": "reproduction/ptv3/README.md",
+    "description": "项目单卡 50 轮完整复现（官方 §2 协议的单卡硬件适配复现），本组三组共同的直接对照",
+    "train_updates": 117155,
+    "train_validation_best_miou": 78.17,
+    "train_validation_note": "训练期普通验证（单次前向，官方 eval_epoch 流程）",
+    "tta": {
+      "test_aug_count": 10,
+      "frames": 6019,
+      "miou_pct": 80.62,
+      "macc_pct": 86.63,
+      "oa_pct": 94.73
+    },
+    "author_validation_miou": 80.3,
+    "author_precise_eval_miou": 80.32
+  },
+  "direct_comparison": {
+    "p0": {
+      "source": "experiments/point/_ptv3_base/（§2 协议原版入口）或 reproduction/ptv3/README.md 的项目自训 P0",
+      "reuse": "现有自训 P0 直接复用，不重训（本组不做 p0 训练）",
+      "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth"
+    },
+    "freq": {
+      "treatment": "class_balance_freq",
+      "change": "训练集类别频率的平方根倒数加权 CE（只用训练集统计、权重归一、截断 [0.5,2]），Lovász 项不变；其余增强/优化/调度/选模/评测与 P0 完全相同"
+    },
+    "bgfp": {
+      "treatment": "class_balance_bgfp",
+      "change": "原 CE 之外加背景误报项：每帧取最高前景置信的 10% 背景点，加 0.2 倍 CE；类别对事先固定（植被→摩托车、人造物→挂车），不做验证集动态挖例；Lovász 项不变"
+    },
+    "conclusion_scope": "freq−P0 = 只改 CE 类别权重（长尾加权）的净变化；bgfp−P0 = 只加背景误报监督的净变化；freq 与 bgfp 互不包含，均与 P0 同协议比较"
+  },
+  "protocol": {
+    "model_config": "官方 PTv3 base 配置（paths.ptv3_config，默认 <ditr_root>/configs/nuscenes/semseg-pt-v3m1-0-base.py）",
+    "model": "PointTransformerV3 v3m1 base（5 级编码 2/2/2/6/2、4 级解码、线性头 64→16，in_channels=4 XYZI）；本组不改任何网络结构",
+    "initialization": "random（不加载任何权重）",
+    "epochs": 50,
+    "batch_size": 12,
+    "gpu": "single（单卡即全局 12；作者 4×3）",
+    "seed": 28024989,
+    "optimizer": "AdamW",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "amp": true,
+    "loss": "作者配置的 criteria 原样保留（CE 权重 1、Lovász 权重 1，ignore_index=-1）；本组的 CE 监督项由 model.py 自行计算（freq 加权 / bgfp 原 CE），Lovász 项直接调用作者配置的 Lovász 准则对象（权重 1）",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "total_steps": "plan_epochs * steps_per_epoch",
+      "pct_start": 0.04,
+      "anneal_strategy": "cos",
+      "div_factor": 10.0,
+      "final_div_factor": 100.0,
+      "max_lr": [0.002, 0.0002],
+      "param_groups": "block 组 0.0002，其余参数组 0.002"
+    },
+    "mix_prob": 0.8,
+    "augmentation": "官方 base 配置原样：z 旋转 ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、坐标抖动 σ=0.005 clip=0.02、Mix3D p=0.8；本组不改增强",
+    "train_grid": 0.05,
+    "validation": "每轮普通验证（官方 base 配置 data.val 采样口径，默认 5 cm），按全场 mIoU 选最佳；验证集不参与任何类别统计或挖例",
+    "workers": 16,
+    "prefetch_factor": 2,
+    "observation_epochs": [2, 6, 10, 20, 50],
+    "early_stop": "禁止：第 2/6/10/20/50 轮只是观察点；--plan-epochs 只用于“50 轮计划但人工提前观察”，默认关闭"
+  },
+  "class_frequency": {
+    "source": "train",
+    "split": "cfg.data.train（官方训练划分，28,130 帧；由底座 setup.check_splits 强制 split=='train'）",
+    "label_key": "segment",
+    "loader": "dataset.get_data(index)（增强/体素化之前）；不支持 get_data 的加载器直接报错，不改用 __getitem__",
+    "max_frames": 0,
+    "max_frames_note": "0 = 训练集全部帧精确统计；>0 = 从数据表按等距抽样（确定性，不用随机数），仅作频率估计并在记录里标 subset",
+    "support_rule": "统计每帧 0..15 类有效标注点数，忽略 -1 与 255；只统计训练集，不看验证集",
+    "target": "p_c = 训练集类 c 点数 / 训练集有效点数合计；support=0 的类按最稀类处理（权重取截断上界）",
+    "formula": "w_raw_c = 1 / sqrt(p_c)",
+    "normalization": "divide_by_mean_over_present_classes",
+    "normalization_note": "先除以 16 类中 support>0 类的 w_raw 均值（使截断前均值为 1），再截断",
+    "clip": [0.5, 2.0],
+    "clip_order": "先归一后截断，截断到 [0.5,2] 的闭区间；记录被截断的类名与截断前后向量",
+    "applies_to": "只有 freq 组的 CE；Lovász 项不加权；bgfp 组权重向量全 1（不统计频率）",
+    "cache": "训练输出目录 class_frequency.json（含 support/points/frames/split/权重三向量）；续训时读回并逐项校验，不一致拒绝续训"
+  },
+  "background_false_positive": {
+    "method": "bgfp",
+    "background_classes": ["driveable_surface", "other_flat", "sidewalk", "terrain", "manmade", "vegetation"],
+    "foreground_classes": ["barrier", "bicycle", "bus", "car", "construction_vehicle", "motorcycle", "pedestrian", "traffic_cone", "trailer", "truck"],
+    "pairs": [["vegetation", "motorcycle"], ["manmade", "trailer"]],
+    "pairs_note": "类别对事先固定（植被→摩托车、人造物→挂车），来自 docs/EXPERIMENT_PROPOSALS.md §3.4 第四行；不按验证集结果调整",
+    "ratio": 0.1,
+    "ratio_note": "每个 batch 段（见 per_frame）取 k = max(1, round(0.1 × 该段候选背景点数)) 个点",
+    "extra_weight": 0.2,
+    "extra_weight_note": "额外项 = 0.2 × CE(被选点，reduction=mean)；直接加到总损失，不做梯度缩放以外的其它处理",
+    "score": "被选点得分 = 模型对该背景点所属类别对的“前景类”softmax 概率（植被取 p(motorcycle)，人造物取 p(trailer)），确定性降序取前 k，平局按点号升序",
+    "pairs_only": true,
+    "pairs_only_note": "true = 候选背景点只取两类对的真值大类（植被、人造物）；false = 全部 6 个背景大类都是候选，非类别对的背景大类按“全部 10 个前景类的最大概率”打分。默认 true 对应“类别对事先固定”",
+    "selection_inputs": ["模型 softmax 概率", "训练集真值 segment（同一 batch 内的训练帧）", "本配置的固定类别对与比例"],
+    "forbidden": "禁用验证集动态挖例：选择函数不接收任何数据集/验证集对象，训练期只用当前训练 batch 的概率与真值",
+    "per_frame": "offset（上游 point_collate_fn 的累计点数）切分出的每个 batch 段视为“一帧”；Mix3D 之后原始帧身份不可恢复，因此按 batch 段计并在记录里写 per_frame_source",
+    "empty_rule": "某段没有候选背景点时该段选 0 个点；整个 batch 都没选中时额外项为可微的 0（logits.sum()*0），并记录 empty_steps"
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean"],
+    "tta": [1, 10],
+    "batch_size": 1,
+    "default_test_aug_count": 1,
+    "take_origin_mapping": "2.5 cm 预采样 inverse + 5 cm 分片 index 累加，回到原始点集",
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1],
+    "confusion_pairs": [["vegetation", "motorcycle"], ["manmade", "trailer"]],
+    "confusion_pair_directions": "两个方向都报：背景真值→前景预测（前景类的 FP 来源）、前景真值→背景预测（前景类的 FN 来源）",
+    "confidence_groups": ["foreground_gt", "background_gt", "bg_gt_pred_fg", "pair_gt_pred_paired_fg"],
+    "confidence_bins": 1000,
+    "confidence_note": "置信 = 该组的“最高前景置信”（前景真值点取 10 个前景类最大 softmax；背景真值点同样取 10 个前景类最大 softmax），用 1000 桶直方图累计后在桶内线性插值取分位数（近似值，误差 ≤ 1/1000）",
+    "confidence_use": "只作评测诊断；不回灌训练、不用于挑例",
+    "strata": "沿用底座：距离 [0,20)/[20,40)/[40,∞) m 与语义边界/内部"
+  },
+  "records_extra": {
+    "epochs.csv": "底座每轮字段 + train_loss_raw_ce / train_loss_weighted_ce / train_loss_extra / train_loss_lovasz（总损失 = 加权或原始 CE + 额外项 + Lovász）+ 类别权重向量 w_<类> 与 min/max/mean/clipped 计数 + 每轮 bgfp 候选点数/被选点数/选中比例/空段数/类别对构成",
+    "class_frequency.json": "训练集类频统计与权重三向量（support/frequency/inverse_sqrt/normalized/clipped）、帧数、有效点数、截断类名",
+    "summary.json": "三组定义、类别权重来源与校验、bgfp 参数与累计选中统计、损失分量口径、基座 summary 字段"
+  },
+  "scene_confusions": true,
+  "protocol_source": {
+    "epochs_batch_seed": "docs/EXPERIMENT_PROPOSALS.md §2.1 纯点 PTv3 表（50 轮、单卡 ×12 全局 12、seed 28024989、随机初始化、按普通验证全场 mIoU 选模）",
+    "optimizer_scheduler_amp": "docs/EXPERIMENT_PROPOSALS.md §2.2 优化段（AdamW wd 0.005、OneCycleLR pct_start 0.04 / div 10 / final 100、block 0.0002 其余 0.002、AMP）",
+    "loss": "docs/EXPERIMENT_PROPOSALS.md §2.2 损失段（CE + 多类 Lovász 各 1，沿用作者配置）；本组只替换 CE 监督项",
+    "class_balance": "docs/EXPERIMENT_PROPOSALS.md §3.4 第四行（“先原样 CE+Lovász；对照一组按训练集类别频率的平方根倒数加权 CE，权重归一并截断到 0.5–2；另一组只对误混背景加强监督，取每帧最高前景置信的 10% 背景点加 0.2 倍 CE；类别对事先固定为植被与摩托车、人造物与挂车，禁用验证集动态挖例”）",
+    "augmentation": "docs/EXPERIMENT_PROPOSALS.md §2.2 点增强段 + 作者 base 配置原样（Mix3D 0.8）",
+    "validation": "docs/EXPERIMENT_PROPOSALS.md §2.2 验证段 / §10.2（每轮普通验证、按 mIoU 选最佳、不看第 10 轮暂时落后）",
+    "eval": "docs/EXPERIMENT_PROPOSALS.md §2.2 / §10.2 终评段（6019 帧原始点、单次恒等与十组 TTA、批量 1）",
+    "judgement": "docs/EXPERIMENT_PROPOSALS.md §3.4 第四行判别证据（IoU、FP、FN、置信分布；若增加召回同时大幅增加背景假阳性，不称为长尾改进）",
+    "baseline_numbers": "reproduction/ptv3/README.md（自训普通验证 78.17、十 TTA 80.62、117,155 次更新）",
+    "record_fields": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮一行、逐类 IoU/TP/FP/FN、场景混淆矩阵、LR 首末极值、耗时与显存）"
+  }
+}
