@@ -20,9 +20,11 @@
 
 ## 当前任务数与可分析记录
 
+**代码清单以 `deepseek/full-training@e0406ca` 为准。** `experiments/` 有 24 个方案目录，包括 3 个共享底座、18 个其他带训练入口的方案和 3 个纯评测方案。按共享对照复用计数，四支有 **47 个训练位置，另有 2 个依赖 T3 权重的位置**。复现有 **15 个默认训练阶段，展开 Utonia 的可选输入后为 21 个**。因此代码口径下四支和复现合计 **68 个训练位置**，T3 两头与 GeoID 测试时适应另行登记。该数用于科研清点，实际上机范围按资源、完整运行证据及已确认的对照决定。 [DeepSeek 完整目录与提交](https://github.com/66322/pointcloud/tree/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training)
+
 ### 新增基线队列
 
-以 DeepSeek 提交 `e0406ca` 的队列为准。**8 篇核心基线共 15 个训练阶段，另有 A01 的 5 个纯评测方案。** 先查 GitHub `main@5e0092f`，再查 `codex20261213@b35b7f1` 的服务器记录，未核到本批 15 阶段的完训回执。服务器可能还有未同步结果，已有 `litept_repro` 优先盘点。 [DeepSeek 队列和各包入口](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/docs/NEW_BASELINE_QUEUE.md)
+`reproduction/` 有 9 个实验包（R01–R08 与 A01），另有一份条件登记和一个公共工具目录。先查 GitHub `main@5e0092f`，再查 `codex20261213@b35b7f1` 的服务器记录，未核到新增基线的完训回执。服务器可能还有未同步结果，已有 `litept_repro` 优先盘点。 [DeepSeek 队列和各包入口](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/docs/NEW_BASELINE_QUEUE.md)
 
 | 编号 | 需要训练的阶段 | 数量 | 复用或前置资源 |
 |---|---|---:|---|
@@ -32,24 +34,28 @@
 | R04 VaViT-B | 自训 45 轮 | 1 | 作者 last/best 先按官方入口复评，确认每卡批量含义 |
 | R05 RangeViM | 自训 120 轮 | 1 | 作者公开 nuScenes 权重。需具备 Mamba CUDA 算子环境 |
 | R06 GeoID | clean 源模型训练 400,000 步 | 1 | 需 MinkowskiEngine 环境。nuScenes-C 的固定权重与测试时更新按数据可用情况补评 |
-| R07 Utonia | 线性头、冻结编码器训解码器、全量微调，各 50 轮 | 3 | 依赖官方预训练权重和有图像字段的预处理。`nocolor` 变体按另审范围计算 |
+| R07 Utonia | 含颜色和法线时线性头、冻结编码器训解码器、全量微调，各 50 轮。`nocolor` 和 `nonormal` 各有同样三组 | 3 默认 + 6 可选 | 依赖官方预训练权重和相应输入的预处理。`nocolor` 保留法线，`nonormal` 保留颜色。按研究问题选用输入变体 |
 | R08 VINO | Stage 1 / Stage 2 各跑线性头及完整微调 | 4 | 核对两个发布权重及原配置 `epoch/eval_epoch` 的实际运行语义 |
 | A01 AnyUp | 原生、双线性、AnyUp、真高分辨率、放大 RGB 后编码 | 0 | 5 个评测方案。固定 DITR 权重、网格适配和共同有效点集入口仍待落实 |
-| **核心训练合计** | | **15** | R09 HilDA、R10 LOSC 和 H01–H08 是条件项 |
+| **训练阶段合计** | | **15 默认 / 21 展开** | R06 源训练计 1 次，`train-adapt` 需源权重和 nuScenes-C。R09 HilDA、R10 LOSC 和 H01–H08 是条件项 |
 
 作者权重复评、训练内验证和自训后的原论文终评随各作者协议执行。保留同权重、同数据、同设置的已有记录，作者训练内已完成的同口径终评可直接复用。按距离、可见性或场景的项目诊断安排在产出相应权重后。
 
-### 原四支完整训练和复用项
+### 四支训练变体和复用项
 
 | 现有完整训练代码范围 | 对照位置数 | 展开 |
 |---|---:|---|
-| 点云 | 20 | E、U 各 1，原点头 2，扫描邻域 4，整束增强 2，类别平衡 2，占据辅助 2，EMA 1，纯点整网及其消融 5 |
-| 图像及训练期教师 | 4 | RGB 稀疏监督底座 1，T1/T2/T3 学生 3 |
-| 融合 | 8 | D0 1，F0 四组 4，独立点头 F 1，冻结 T0 的纯点与图像修正头 2 |
-| 跨模态对应 | 0 | 已实现的几何标定、可见性等入口用于评测。学习式对应仍在方案和开发阶段 |
-| **四支已有方案的训练位置合计** | **32** | 实际开哪些组合及先后按已审方案决定 |
+| 点云 | 21 | 同实现 PTv3 对照 P0′ 1，E、U 各 1，原点头 2，扫描邻域 4，整束增强 2，类别平衡 2，占据辅助 2，EMA 1，纯点整网及其消融 5 |
+| 图像及训练期教师 | 12 | RGB 稀疏监督底座 1，RGB 特征变体 4，深度辅助 2，模糊与一致性 2，T1/T2/T3 学生 3 |
+| 跨模态对应 | 2 | 学习式匹配的局部像素匹配及相机坐标回归各 1 |
+| 融合 | 12 | D0 1，F0 四组 4，独立点头 F 1，尺度分工 4，冻结 T0 的纯点与图像修正头 2 |
+| **四支训练位置合计** | **47** | 冻结 T3 的纯点与图像修正头共 2 个条件位置，等待 T3 权重 |
 
-上面按现有 F0 文档的四个独立入口计数。若同协议真实记录能证实 F0 `original` 与 D0 可共用，两个位置可共用一次训练。冻结 T3 的两头在 T3 权重就绪后另定。跨库迁移与大图补评复用固定权重，也有各自的评测入口。PTv3 P0 已完成 50 轮，复用普通验证最佳 **78.17** 和十 TTA **80.62**。D0、F0 已做各三次更新和两帧验证的 H800 跑通检查，正式完整训练仍待确认。更早登记的 RangeRet、JPT、D-DITR、Pixio 等属于[扩展候选](BASELINE_REPRODUCTIONS_2026.md)。
+账面 47 组复用 `rgb_depth_aux/main` 和 `rgb_quality_consistency/clean` 的 RGB 底座。P0′ 可按需使用同实现 PTv3 入口，已有 P0 的普通验证最佳 **78.17** 和十 TTA **80.62** 继续按原协议复用。F0 `original` 与 D0 目前各占一个位置，只有真实同协议记录证实等价后才合用。D0 默认单卡 12，显式 `NPROC=2` 时双卡各 6。 [DeepSeek 四支开发清单](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/docs/STATUS.md)
+
+几何标定、大图推理、跨库迁移是 `experiments/` 的三个纯评测包。A01 有五种评测方案，项目侧的共同有效点集和 37×66 网格接入仍待落实。评测次数跟随各自的权重、输入条件和评测协议。 [A01 项目入口](https://github.com/66322/pointcloud/tree/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/reproduction/A01_anyup)
+
+H800 已通过的 D0/F0 各三次更新和两帧验证来自 `codex20261213` 的 `699587d`。`b35b7f1` 补了续训修复。DeepSeek 的 `e0406ca` 从共同祖先 `9dfcff9` 之后独立开发，服务器验证和后续代码汇合需保留这两项修复。RangeRet、JPT、D-DITR、Pixio 等见[扩展候选](BASELINE_REPRODUCTIONS_2026.md)。
 
 ### 指标与原件在哪里
 
@@ -60,6 +66,8 @@
 | 四支新运行 | `config.py` 或实际配置、`epochs.csv` 或 `metrics.jsonl`、`trajectory.jsonl`、`summary.json`、`status.json`、`eval/<条件>/summary.json`。支持的入口另有 `scene_confusion.npz` 或 `scenes/epoch_*.npz` | 逐轮真实损失及学习率、验证 mIoU/mAcc/OA、逐类 TP/FP/FN、最佳轮次和权重、耗时和显存。场景矩阵用于配对区间与高影响场景定位 |
 | 新基线运行 | 各包的 `protocol.json`、`provenance.json`、作者原始 `train.log` / `console.log` 与独立评测日志，逐轮 `metrics.csv` | 锁定提交、实际配置、输入、初始化、批量/梯度累积、原协议终评。需用实际日志校对逐轮数据和终评类型 |
 | 论文数据 | [作者结果、逐类 IoU 与腐蚀分项](BASELINE_PAPER_EVIDENCE_2026.md) | 查论文来源、作者权重、评测条件和能回答的科研问题 |
+
+DeepSeek 后增的五个模块都接有各自的记录。RGB 特征、深度和模糊一致性保留逐轮 CSV、逐类和场景汇总。学习式匹配的 `epochs.csv` 记录七种验证条件、拒绝率及重投影误差，按全点截断平均误差选模。尺度分工的 `epochs.csv` 和终评 `summary.json` 保存逐层投影行数，并按薄结构、距离与覆盖条件评估。 [五个模块的代码与 README](https://github.com/66322/pointcloud/tree/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/experiments)
 
 **新基线记录有两处已知需要修正。** R01 的采集器对部分行从行首匹配，作者日志带时间戳时会漏掉逐轮记录。R08 当前解析的是每轮第一条匹配的损失，把它当轮均值会误导分析。保留原日志，修正后从原件重采即可。各包的公共诊断字段还要核对真实产物。正式回传只取配置和轻量指标，作者权重、训练权重和大型原始结果留在服务器。 [R01 采集代码](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/reproduction/R01_litept/collect.py)、[R08 采集代码](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/reproduction/R08_vino/collect.py)
 
@@ -82,11 +90,11 @@
 
 **2026 年基线复现补充**　第一批优先审核 nuScenes 的 LitePT-S、SemanticKITTI 的 RangeRet，并继续原有 D0 计划。基线保留作者协议，卡数和批量随硬件调整。JPT-B 的 nuScenes 入口已公开，D-DITR 的两个训练阶段均有发布配置。见[候选和原协议](BASELINE_REPRODUCTIONS_2026.md)。
 
-**后续开发**　从本交接分支继续，先做 §4.1 剩余的 RGB 对照和 §5.2 已明确的匹配方案。不要用旧底座覆盖当前修复。F0 的 `original` 与 `masked_max` 同时改变池化与无效行残差，现有四组不能作为严格的双因素消融。新增“原池化、全投影后无效置零”组仍待审核。
+**后续开发**　RGB 特征对照、学习式匹配、深度辅助、模糊一致性、尺度分工已在 DeepSeek 分支实现，见[当前任务数](#current-runs)。本分支 VIT 权重来源与续训修复须在代码汇合时保留。F0 的 `original` 与 `masked_max` 同时改变池化与无效行残差。更严格的双因素对照仍需审核“原池化、全投影后无效置零”组。
 
-### 本地代码范围与审阅结果
+### Codex 服务器验证分支的代码范围与审阅结果
 
-基于本机 `deepseek` 的 `38df2f5`，本次修订位于 `codex20261213` 的 `full_training/` 目录。下表记录 19 个已有目录，其中包括共享底座和无需训练的入口。目录存在不代表方案内的每组都已实现。旧的开发自检只覆盖部分逻辑，没有任何新增 H100 训练结果。对照选择和历史结果的解释以[本轮修订](EXPERIMENT_PROPOSALS.md#review-1215)为准。
+这一节对应 `codex20261213` 的服务器验证版本。下表记录该版本的 19 个目录。完整 DeepSeek 分支的 24 个目录按上面的[当前任务数](#current-runs)核算。对照选择和历史结果的解释以[本轮修订](EXPERIMENT_PROPOSALS.md#review-1215)为准。
 
 - **训练与选模**　修正训练态 PTv3 只返回 loss 时取不到 logits、DDP 入口缺引用及统计汇总。D0、无效视觉隔离及独立修正沿作者 `data.val` 选模。`data.test` 分片回填的原始点成绩另列。实际学习率在调度前读取。点云底座与 RGB 底座按轮保存 `scenes/epoch_NNN.npz`，保留最新 `scene_confusion.npz`。
 - **机制**　E 复用原 MLP，避免重复计算，按点与每个摘要质心的逐轴绝对偏移打分。E 的摘要和 U 的分组从 `unmix3d_offset` 和实际池化映射恢复原帧，已混帧的格不再追加相应残差。这不能消除原骨干已混入的上下文。回填训练使用原始逆映射与批内偏移，评测两头使用相同增强和全部分片。
@@ -115,12 +123,12 @@
 | `experiments/image/teacher_relation` | §7 训练期图像教师三学生（T1 类别关系 / T2 错位 / T3 对齐；已关图像增强、p0 对照） | p0 自训 PTv3 |
 | `experiments/image/large_image_inference` | §8.1 插值大图与真实大图在正常及 ±3° 条件下补评 | 同权重原分辨率 |
 
-### 尚缺的主要对照与实现
+### Codex 分支尚缺的对照与实现
 
 1. 点云的 E+U 单独组合不能直接用引入整束增强与回填的整网代替。浅层单独对照及 P0′ 是否训练待审。
-2. 图像的 §4.1 多层与细节、§4.2 特征上采样、§4.3 稠密分割、§4.4 频率、几何、质量与弱监督没有完整实现。大图补评仅覆盖其中一个问题。
-3. 对应的 §5.2 两种学习式解法及 §5.3 九候选接入 DITR 仍缺。已有几何诊断不能替代匹配训练。
-4. 融合的 §6.1 粗细分层、覆盖与质量、§6.2 同曝光对照仍需补齐。§7 当前为前视教师，六路是另一个待审问题。
+2. 图像的多层特征、语义细节、深度和模糊一致性可从 DeepSeek 分支接续。稠密分割、AnyUp 评测接线和弱监督仍待落实。
+3. 对应的两种学习式解法可从 DeepSeek 分支接续。§5.3 九候选接入 DITR 仍待落实。
+4. 融合的粗细分工可从 DeepSeek 分支接续。覆盖与质量、同曝光对照、六路教师仍依各自方案审核。
 5. 跨库独立训练和部分历史权重诊断待安排。LitePT-S 与 RangeRet 先查同口径的作者权重复评记录。
 
 ### 已知开放决策（需用户拍板，不自行决定）
