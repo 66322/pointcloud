@@ -40,7 +40,7 @@
 
 ## 2. 备份路径、校验值与恢复验证
 
-**位置**：`D:\大论文\pointcloud-backup-20261216\`（仓库外；1.1 GB，含根目录分析文档/开题素材备份）。manifest 副本：[backup-manifest/](audits/20261216/backup-manifest/)；校验日志：[backup-verification.log](audits/20261216/backup-verification.log)。
+**位置**：`D:\大论文\pointcloud-backup-20261216\`（仓库外；1.1 GB，含根目录分析文档/开题素材备份）。manifest 副本：[backup-manifest/](audits/20261216/backup-manifest/)；校验日志：[backup-verification.md](audits/20261216/backup-verification.md)。
 
 | 备份件 | 大小 | SHA-256（前 16 位） | 覆盖 |
 |---|---:|---|---|

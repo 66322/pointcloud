@@ -108,7 +108,7 @@ PR 头分支与对应分支 tip 相同；PR merge ref 是 GitHub 生成的测试
   # 从 bundle 恢复
   git clone --mirror D:/大论文/pointcloud-backup-20261216/bundles/pointcloud-remote-all-refs-20261216.bundle restore-from-bundle.git
   ```
-- 恢复验证结果（详见 [backup-verification.log](audits/20261216/backup-verification.log)）：mirror fsck 通过；3 个 bundle `git bundle verify` 均 `okay`；独立目录恢复出 19 分支 + 19 标签 + 6 PR refs；19 个分支 SHA 与标签 SHA 全部与清理前清单一致（`branch_restore_fail=0`）；15 个关键历史文件可读（其中 1 个探针路径原本不存在，已改用 `local_slots.py`/`subpatch.py` 复验）；本地 bundle 恢复 `839b0ec` 与 3 个未推送提交可读；`github_claude` 补丁对 `360e7ec` `git apply --check` 通过；unreachable tar 中 11 个提交可读；`github_claude-pointcloud-20261204.zip` 已补入并记录 SHA-256。
+- 恢复验证结果（详见 [backup-verification.md](audits/20261216/backup-verification.md)）：mirror fsck 通过；3 个 bundle `git bundle verify` 均 `okay`；独立目录恢复出 19 分支 + 19 标签 + 6 PR refs；19 个分支 SHA 与标签 SHA 全部与清理前清单一致（`branch_restore_fail=0`）；15 个关键历史文件可读（其中 1 个探针路径原本不存在，已改用 `local_slots.py`/`subpatch.py` 复验）；本地 bundle 恢复 `839b0ec` 与 3 个未推送提交可读；`github_claude` 补丁对 `360e7ec` `git apply --check` 通过；unreachable tar 中 11 个提交可读；`github_claude-pointcloud-20261204.zip` 已补入并记录 SHA-256。
 - **未覆盖范围**（不声称已备份）：服务器权重/原始训练日志/数据集；`pointcloud-data`（6.5 GB SemanticSTF 与申请材料）；`github_claude/baseline/VINO`（93 MB 外部代码，可重新 clone `AdrianKruse/VINO@16c0c5c`）；`ditr_repo`（可重新 clone `RWTHVision/ditr@f66d1da`，untracked `_paper_text.txt` 已备份）；`开题/`、`论文/` 原始 PPT/论文文件；其他电脑/其他 AI 未同步至当前机器的本地修改（无法从本机访问，未覆盖）；Git LFS 实际对象（仓库 `.gitattributes` 为空，未使用 LFS）；无子模块（`.gitmodules` 不存在）。
 
 ## 6. 删除旧远端分支的前置条件（待用户确认）

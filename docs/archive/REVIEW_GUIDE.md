@@ -11,7 +11,7 @@
 ## 1. 本轮范围（执行方声称；请独立核实）
 
 - 核查 19 个远端分支、3 个 PR、本地 clone/worktree/未推送/未提交/unreachable/外部依赖。
-- 备份与恢复验证：`D:\大论文\pointcloud-backup-20261216\`（仓库外，1.1 GB）——镜像、3 bundle、本地 `.git` tar、脏工作区补丁/文件/zip、根目录分析文档；验证记录在本目录 `audits/20261216/backup-verification.log` 与 `backup-manifest/`。
+- 备份与恢复验证：`D:\大论文\pointcloud-backup-20261216\`（仓库外，1.1 GB）——镜像、3 bundle、本地 `.git` tar、脏工作区补丁/文件/zip、根目录分析文档；验证记录在本目录 `audits/20261216/backup-verification.md` 与 `backup-manifest/`。
 - 本地整合（不重写 main 历史）：`main@5e0092f` + `codex20261213@d0b0c09` + `deepseek/full-training@e0406ca`（作为祖先；内容以 codex 更新版为准）+ `gemini@4fa9a01` + 本地未推送 3 提交（`7283ca2`/`42036cd`/`839b0ec`）；补 r03/redesign 文档/配置/记录/分析；回补 12-04 Claude 恢复 5 文件；统一文档、审计、归档索引。
 - 未做（明确禁止/未授权）：更新/合并 `main`、关闭 PR #1–#3、删除/重设旧分支、改权限/保护、删备份、访问服务器/启动训练、删除服务器权重/日志。
 
@@ -23,7 +23,7 @@
 | 清理前后资产对应表 | `docs/archive/ASSET_MIGRATION_INDEX.csv`（明细另见 `audits/20261216/reports/*-assets.csv`） |
 | 分支归档索引（19 分支 SHA/标签/去向/恢复验证/未覆盖） | `docs/archive/BRANCH_ARCHIVE_INDEX.md` |
 | PR #1–#3 事实、成果去向、处置方案（**尚未关闭**） | `docs/archive/PR_HISTORY.md` |
-| 备份验证与清单 | `docs/archive/audits/20261216/backup-verification.log`、`backup-manifest/`（分支/标签 SHA、备份文件 SHA-256、大小、本地清单） |
+| 备份验证与清单 | `docs/archive/audits/20261216/backup-verification.md`、`backup-manifest/`（分支/标签 SHA、备份文件 SHA-256、大小、本地清单） |
 | r03/redesign 源码索引、候选资产、补丁 | `docs/archive/R03_REDESIGN_SOURCE_INDEX.md`、`docs/archive/r03/patches/` |
 | 用户决定与来源 | `docs/archive/DECISION_LOG.md` |
 | 迁移/旧链接处理 | `docs/archive/MIGRATION_INDEX.md` |
@@ -54,7 +54,7 @@
 - [ ] **D. 文献**：`docs/literature/` 是否为唯一活跃 KB、`docs/research/literature_202611/` 是否冻结互链、编号对照是否准确；审计/路线图迁移后引用是否更新；B03 patches 是否仍待批准、`COVERAGE.csv` 是否未被擅改。
 - [ ] **E. 文档与用户决定**：AGENTS/README/PROJECT_CONTEXT/STATUS/DEPTH_STANDARD 职责是否唯一；12-14 完整训练/四支独立/组内种子/Batch·Seed 不再统一、12-15 硬件/授权边界、12-16 清理与多 AI 复检是否准确保留；旧版 Batch6/seed/CORE 配额/自动恢复是否只作历史；HANDOFF/MASTER/MATRIX 是否停用/归档且旧链接有迁移说明。
 - [ ] **F. 代码与兼容性**：抽查 `experiments/`/`full_training/`/`pointcloud_lab/` 关键入口/配置/README；`p_offset_metric`/`paired_bootstrap_scene_miou` 回补是否与 `docs/research/redesign_202612` 一致；`full_training/` 整合版是否确含 full-training 7 提交内容与 12-15 修复；`requirements-diagnostics`/配置引用是否自洽；未验证项是否明示（迁移版原型、未跑 R01–R08、无 GPU）。
-- [ ] **G. 备份/恢复**：核对 `backup-verification.log`/manifest 的 SHA 与 `BRANCH_ARCHIVE_INDEX.md` 一致；检查恢复命令可行；确认未声称已备份不可访问项（服务器/其他电脑/数据集/VINO 等）。
+- [ ] **G. 备份/恢复**：核对 `backup-verification.md`/manifest 的 SHA 与 `BRANCH_ARCHIVE_INDEX.md` 一致；检查恢复命令可行；确认未声称已备份不可访问项（服务器/其他电脑/数据集/VINO 等）。
 - [ ] **H. 越权/隐私/大文件**：确认候选未更新 main/未关 PR/未删旧分支/未改保护；无凭据/密钥/权重/数据集/私密路径误入；备份不在 Git 中；`git diff --check` 问题如实。
 - [ ] **I. 多 AI 独立复检原则**：AGENTS §2.1/§9/§10.7/§12、README、PROJECT_CONTEXT、STATUS、DECISION_LOG、清理报告是否一致、可执行，是否明确"执行 AI 不能仅凭自身检查认定完成；重要成果须其他 AI 实际证据复检；用户决定合入"。
 - [ ] **J. 审查分支与最终五分支**：`cleanup-review-20261216` 是否被明确为临时分支、用完删除；旧 19 分支/3 PR 保留对照；未推送归档标签的现状是否如实说明、是否需在正式清理前推送。

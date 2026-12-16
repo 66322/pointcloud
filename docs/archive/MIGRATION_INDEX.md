@@ -25,7 +25,7 @@
 | `docs/research/redesign_202612/` | 原位 + 从 redesign 分支补入 `IMPLEMENTATION.md`、`DECEMBER_TASK_IDS.txt`、更新版 `README.md` | 历史设计 + 实际实现记录；旧 00–10 内容保留 |
 | r03 3 篇研究文档 | `docs/research/{claude_continuation_20261204,20261205_methods_r04,20261206_antigravity_mapping}.md` | 加历史/协议已失效提示后并入 |
 | `cleanup-staging/reports/*` | `docs/archive/audits/20261216/reports/` | 7 份专项报告 + 资产 CSV |
-| `cleanup-staging/{branch-analysis,gh-api,backup-verification.log}` | `docs/archive/audits/20261216/{branch-analysis,github-api,backup-verification.log}` | 审计证据副本 |
+| `cleanup-staging/{branch-analysis,gh-api,backup-verification.md}` | `docs/archive/audits/20261216/{branch-analysis,github-api,backup-verification.md}` | 审计证据副本 |
 | 备份清单（`pointcloud-backup-20261216/manifest/`） | `docs/archive/audits/20261216/backup-manifest/`（副本；原始仍在备份目录） | 校验/恢复用 |
 | `docs/archive/{EXPERIMENT_MASTER,EXPERIMENT_MATRIX,handoff_log}.md` 中 `research/...` 链接 | `../research/...` | 修复既有断链（14 处） |
 | 归档/专题文档中指向 `../records/`、`../pointcloud_lab/`、`../configs/` 等断链 | 自动修正为 `../../...` 等可解析路径（632 处） | 脚本见 `docs/archive/audits/20261216/scripts/fixlinks.py`；剩余断链见 §3 |
