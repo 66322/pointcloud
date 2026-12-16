@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-16T18:05:13+08:00",
+ "generated_at": "2026-12-16T18:13:25+08:00",
  "repository": "https://github.com/66322/pointcloud",
  "branches": [
   {
@@ -9,7 +9,7 @@
    "author": "zzx",
    "subject": "Record AB dispatch, regional controls and independent validation",
    "archive_tag": "archive/pre-cleanup-20261216/codex/claude-research-continuation-r03",
-   "tag_sha": "b98446ea3ee096bb32d92601c8fea989f3adbb84\n"
+   "tag_sha": "b98446ea3ee096bb32d92601c8fea989f3adbb84"
   },
   {
    "branch": "codex/next-stage-code-dev-r01",
@@ -18,7 +18,7 @@
    "author": "Codex",
    "subject": "fix: preserve camera metadata and reject nonfinite active views",
    "archive_tag": "archive/pre-cleanup-20261216/codex/next-stage-code-dev-r01",
-   "tag_sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58\n"
+   "tag_sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58"
   },
   {
    "branch": "codex/redesign-202612-implementation",
@@ -27,7 +27,7 @@
    "author": "unknown",
    "subject": "Run experiments directly and separate scientific controls from dependencies",
    "archive_tag": "archive/pre-cleanup-20261216/codex/redesign-202612-implementation",
-   "tag_sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636\n"
+   "tag_sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636"
   },
   {
    "branch": "codex/redesign-202612-mechanisms",
@@ -36,7 +36,7 @@
    "author": "unknown",
    "subject": "Verify semantic-slot gradients in the pinned smoke path",
    "archive_tag": "archive/pre-cleanup-20261216/codex/redesign-202612-mechanisms",
-   "tag_sha": "0c2fc36db252a4edf40fca1932ee93b61bbe9565\n"
+   "tag_sha": "0c2fc36db252a4edf40fca1932ee93b61bbe9565"
   },
   {
    "branch": "codex/research-model-dev-r02",
@@ -45,7 +45,7 @@
    "author": "unknown",
    "subject": "Analyze and archive 24 hours of verified L2 results",
    "archive_tag": "archive/pre-cleanup-20261216/codex/research-model-dev-r02",
-   "tag_sha": "a08b953cd283a02583550ba5bb57b5c316db39ad\n"
+   "tag_sha": "a08b953cd283a02583550ba5bb57b5c316db39ad"
   },
   {
    "branch": "codex20261213",
@@ -54,7 +54,7 @@
    "author": "zzx",
    "subject": "Queue matched single-pass DITR baseline evaluations",
    "archive_tag": "archive/pre-cleanup-20261216/codex20261213",
-   "tag_sha": "d0b0c092b6af996beab51f22cfff232c5c41eba5\n"
+   "tag_sha": "d0b0c092b6af996beab51f22cfff232c5c41eba5"
   },
   {
    "branch": "deepseek/full-training",
@@ -63,7 +63,7 @@
    "author": "zzx",
    "subject": "feat(reproduction): 新增基线复现队列 R01-R08/A01（独立协议/来源核对/逐轮采集）+ 条件项登记 + 队列总表",
    "archive_tag": "archive/pre-cleanup-20261216/deepseek/full-training",
-   "tag_sha": "e0406ca9b578c82aec59b0dd980eae8791e4d161\n"
+   "tag_sha": "e0406ca9b578c82aec59b0dd980eae8791e4d161"
   },
   {
    "branch": "deepseek/refactor",
@@ -72,7 +72,7 @@
    "author": "unknown",
    "subject": "fix: F0评测入口、最佳权重恢复一致性、逐轮记录、历史成绩补齐与总账修订",
    "archive_tag": "archive/pre-cleanup-20261216/deepseek/refactor",
-   "tag_sha": "a4a3a11edc051c700285addaa6ba6b68d5711743\n"
+   "tag_sha": "a4a3a11edc051c700285addaa6ba6b68d5711743"
   },
   {
    "branch": "gemini",
@@ -81,7 +81,7 @@
    "author": "zzx",
    "subject": "docs(literature): add code-to-experiment forensic audit and anti-toy upgrade specs",
    "archive_tag": "archive/pre-cleanup-20261216/gemini",
-   "tag_sha": "4fa9a01b138b2fff53a3cea258d57dbdd1db4ac1\n"
+   "tag_sha": "4fa9a01b138b2fff53a3cea258d57dbdd1db4ac1"
   },
   {
    "branch": "main",
@@ -90,7 +90,7 @@
    "author": "root",
    "subject": "Upload December experiment receipts 20261211",
    "archive_tag": "archive/pre-cleanup-20261216/main",
-   "tag_sha": "5e0092fdf52940ffcc8e6f259947505d29c5ddf2\n"
+   "tag_sha": "5e0092fdf52940ffcc8e6f259947505d29c5ddf2"
   },
   {
    "branch": "recovery/claude-applied-20261204",
@@ -99,7 +99,7 @@
    "author": "zzx",
    "subject": "Recover Claude working tree verbatim at 97caeb2",
    "archive_tag": "archive/pre-cleanup-20261216/recovery/claude-applied-20261204",
-   "tag_sha": "1dd9cb9445a9dc3f0fac7113ec22a8649e78a7bf\n"
+   "tag_sha": "1dd9cb9445a9dc3f0fac7113ec22a8649e78a7bf"
   },
   {
    "branch": "recovery/claude-local-20261204",
@@ -108,7 +108,7 @@
    "author": "66322",
    "subject": "Archive recovered Claude local WIP patch without applying it",
    "archive_tag": "archive/pre-cleanup-20261216/recovery/claude-local-20261204",
-   "tag_sha": "2b2fb4b34c961199c36eef385c699444f901db3f\n"
+   "tag_sha": "2b2fb4b34c961199c36eef385c699444f901db3f"
   },
   {
    "branch": "survey/autonomous-baseline-202612",
@@ -117,7 +117,7 @@
    "author": "zzx",
    "subject": "docs: add 2025-2026 literature survey, DITR audit, and autonomous baselines (Plan A/B/C)",
    "archive_tag": "archive/pre-cleanup-20261216/survey/autonomous-baseline-202612",
-   "tag_sha": "03e8cb03712d198f4cdb6206b3705735f39a4227\n"
+   "tag_sha": "03e8cb03712d198f4cdb6206b3705735f39a4227"
   },
   {
    "branch": "survey/deep-fusion-efficiency-202612",
@@ -126,7 +126,7 @@
    "author": "zzx",
    "subject": "docs(research): deepen B26-B31 source-code audits and CVPR full-PDF checks",
    "archive_tag": "archive/pre-cleanup-20261216/survey/deep-fusion-efficiency-202612",
-   "tag_sha": "b94398da3a2eb7a38e8ba2b9caabeee85f9b2bfa\n"
+   "tag_sha": "b94398da3a2eb7a38e8ba2b9caabeee85f9b2bfa"
   },
   {
    "branch": "survey/eval-rules-revision-202612",
@@ -135,7 +135,7 @@
    "author": "zzx",
    "subject": "docs: revise evaluation rules, analyze DITR 15 aspects, restore B1-B37 controls, and add supplemental comparisons",
    "archive_tag": "archive/pre-cleanup-20261216/survey/eval-rules-revision-202612",
-   "tag_sha": "4ca7b596619cb52e895320182d09b350bf6c828b\n"
+   "tag_sha": "4ca7b596619cb52e895320182d09b350bf6c828b"
   },
   {
    "branch": "survey/four-track-fusion-202612",
@@ -144,7 +144,7 @@
    "author": "zzx",
    "subject": "docs(research): synthesize four-track fusion innovation, B1-B31 grading, and 68ee126 empirical receipts",
    "archive_tag": "archive/pre-cleanup-20261216/survey/four-track-fusion-202612",
-   "tag_sha": "c8ce0ec6584b5dd2fae168f60fecb2a665d52b9e\n"
+   "tag_sha": "c8ce0ec6584b5dd2fae168f60fecb2a665d52b9e"
   },
   {
    "branch": "survey/heterogeneous-sensor-fov",
@@ -153,7 +153,7 @@
    "author": "zzx",
    "subject": "docs(research): fact-check and deepen heterogeneous sensor FOV survey",
    "archive_tag": "archive/pre-cleanup-20261216/survey/heterogeneous-sensor-fov",
-   "tag_sha": "7c153aa4dc3f5c3ce661e390df7aaa73a91c6a2d\n"
+   "tag_sha": "7c153aa4dc3f5c3ce661e390df7aaa73a91c6a2d"
   },
   {
    "branch": "survey/research-deepening-20261202",
@@ -162,7 +162,7 @@
    "author": "zzx",
    "subject": "docs: add 48 non-duplicate 2025-2026 cards (P201-P248) and five-theme deepening survey",
    "archive_tag": "archive/pre-cleanup-20261216/survey/research-deepening-20261202",
-   "tag_sha": "26c489100016e1b26a6839e2b203cefd38b97583\n"
+   "tag_sha": "26c489100016e1b26a6839e2b203cefd38b97583"
   },
   {
    "branch": "survey/unimodal-transfer-202612",
@@ -171,7 +171,7 @@
    "author": "zzx",
    "subject": "docs(research): add 2D/3D unimodal & cross-domain transfer survey (P99-P151, B32-B37, EXP-UNI-1..6)",
    "archive_tag": "archive/pre-cleanup-20261216/survey/unimodal-transfer-202612",
-   "tag_sha": "a0cafbe27793b93dcadd101c0c7a70c53001f86e\n"
+   "tag_sha": "a0cafbe27793b93dcadd101c0c7a70c53001f86e"
   }
  ]
 }

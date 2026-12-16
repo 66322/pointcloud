@@ -31,7 +31,7 @@ for line in git('for-each-ref', '--format=%(refname:short)\t%(objectname)', 'ref
     name, sha = line.split('\t')
     meta = git('log', '-1', '--format=%ci\t%an\t%s', sha).strip().split('\t', 2)
     tag = f'archive/pre-cleanup-20261216/{name}'
-    tag_sha = git('rev-parse', f'refs/tags/{tag}')
+    tag_sha = git('rev-parse', f'refs/tags/{tag}').strip()
     branches.append({'branch': name, 'sha': sha, 'commit_date': meta[0], 'author': meta[1], 'subject': meta[2], 'archive_tag': tag, 'tag_sha': tag_sha})
 branches.sort(key=lambda r: r['branch'])
 with io.open(os.path.join(BB, 'manifest', 'branches_pre_cleanup.tsv'), 'w', encoding='utf-8', newline='') as f:
