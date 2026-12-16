@@ -1,0 +1,23 @@
+{
+  "experiment_id": "ALIGN-CORR-01-02",
+  "title": "Pre-Fusion Physical-Scale Regional Correspondence, Null-Rejection & Multi-View Aggregation in Full 4-Stage DITR",
+  "design_doc": "docs/research/redesign_v2_20261217/04_cross_modal_correspondence_design.md",
+  "status": "implemented_locally_verified_pending_server_approval",
+  "direct_baseline": "D0 (full_training/experiments/fusion/_ditr_base, 50ep, seed=24549500, full 4-stage DITR)",
+  "protocol": {
+    "dataset": "nuScenes-lidarseg 6-camera 16-class",
+    "epochs": 50,
+    "global_batch_size": 12,
+    "preferred_layout": "1xH100 batch 12 (fallback 2xH100 batch 6, matched within group)",
+    "seed": 24549500,
+    "optimizer": "AdamW (max_lr=0.002 for lab_prefusion_correspondence + head; block_lr=0.0002 for PTv3 blocks)",
+    "scheduler": "OneCycleLR (pct_start=0.04, div_factor=10, final_div_factor=100)",
+    "eval_conditions": ["clean", "yaw_p1", "yaw_m1", "yaw_p3", "yaw_m3", "tx_020", "only_front", "none"]
+  },
+  "arms": [
+    {"id": "ALIGN-CORR-01a", "mode": "regional_content_only", "role": "9-anchor content scoring only (no geom, no reject, last-valid camera)"},
+    {"id": "ALIGN-CORR-01b", "mode": "regional_geom", "role": "+ 3x3 LiDAR depth buffer occlusion competition + depth-inverse metric dilation"},
+    {"id": "ALIGN-CORR-01c", "mode": "regional_geom_reject", "role": "+ explicit 10th null-class rejection slot"},
+    {"id": "ALIGN-CORR-02",  "mode": "regional_geom_reject_multiview", "role": "+ reliability-weighted multi-view soft aggregation on 6.52% overlap zone"}
+  ]
+}
