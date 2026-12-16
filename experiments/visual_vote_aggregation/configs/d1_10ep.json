@@ -1,0 +1,22 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "d1_visual_vote_aggregation_10ep",
+  "question": "把观测点投的票按点计，还是按不重复的 camera-patch 计？",
+  "arm": "redesign_patch_votes",
+  "control": "redesign_point_votes",
+  "arms": ["redesign_point_votes", "redesign_patch_votes"],
+  "epochs": 10,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 6,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "test_conditions": ["clean", "only_front", "none"],
+  "protocol_source": "12 月 redesign 协议：REDESIGN-D1-VOTES，10 轮，pairs={redesign_patch_votes: redesign_point_votes}；要求帧隔离序列化（禁用 Mix3D）"
+}

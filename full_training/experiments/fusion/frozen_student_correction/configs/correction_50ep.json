@@ -1,0 +1,182 @@
+{
+  "schema": "fusion_frozen_student_correction_v2",
+  "id": "fusion_frozen_student_correction_50ep",
+  "research_question": "冻结同一个已训练点学生，只加一个等容量分类头：相机在可靠投影区提供的图像内容，是否超过同样位置的纯点上下文（P）和新增容量本身（V - P），并相对关闭修正（O）有多少实际部署收益。",
+  "students": {
+    "t0": {
+      "name": "T0 自训纯点 PTv3",
+      "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth",
+      "weight_note": "相对项目根目录（服务器 /home/jovyan/zzx/pointcloud）；paths.py 按调用者当前工作目录解析相对路径。权重当前是否仍在需服务器确认，来源见 reproduction/ptv3/README.md「自训权重定位」。",
+      "weight_sha256": "48a47d123a78c488f9e3767113b078e3bd7b8845e2cd4d9d9d36f3a7254e7400",
+      "normal_validation_miou": 78.17,
+      "ten_tta_miou": 80.62,
+      "source_receipt": "records/server_uploads/continuous_r01_window/20261205_070113_254149_UTC/jobs/PTV3-OFFICIAL-NUSCENES__train.json（summary.json.best_weight 指向该 model_best.pth）；十 TTA 终评 records/server_uploads/continuous_r01_window/20261206_073559_253797_UTC/jobs/PTV3-OFFICIAL-NUSCENES__scratch.json（6019 帧，tta=10）",
+      "architecture_note": "官方 Pointcept v1.5.1 网络规格（Embedding 4 输入、5 级编码 4 级解码、线性头 64→16）。本项目只在 DITR 点算子壳（f66d1da）里前向该权重，两壳差异见 docs/PTV3_OFFICIAL_PARITY_AUDIT.md；加载时逐键校验，键或形状不符即报错退出，不回退到其它权重。"
+    },
+    "t3": {
+      "name": "T3 对齐视觉学生",
+      "weight": null,
+      "status": "pending",
+      "note": "T3 尚未训练/未产出最佳权重。代码保留 --student t3 入口；调用时若 paths 没有 t3_weight 或文件不存在必须显式报错退出，不静默回退到 T0 或其它权重。"
+    }
+  },
+  "feature_dims": 64,
+  "classes": 16,
+  "heads": {
+    "p": {
+      "aux": "同帧 1 m 内至多 8 个最近其他点的 h 均值（空邻域取 h 本身）",
+      "trains": true
+    },
+    "v": {
+      "aux": "对应 DINOv2-L/14 末层归一化 patch token（1024 维，27x48 块）经训练集固定 PCA 1024→64（不白化）降维",
+      "trains": true
+    },
+    "independent_training": "P/V 两头各起一条独立训练（不同 --head、独立输出目录、从头训到 50 轮），互不共享权重或早停",
+    "paired_initialization": "同一学生的 P/V 从**完全相同**的初始头参数出发：训练入口按协议种子 28024989 显式重建 Initializer RNG 再构造头，把参数指纹写进 initial_parameters.json；评测入口比对两份指纹，不一致直接报错退出"
+  },
+  "head_architecture": {
+    "input_dims": 128,
+    "hidden": 64,
+    "classes": 16,
+    "activation": "GELU",
+    "bias": true,
+    "last_layer_init": "zeros",
+    "trainable_parameters": 9296
+  },
+  "gpus": 1,
+  "global_batch_size": 12,
+  "epochs": 50,
+  "batch_size": 12,
+  "seed": 28024989,
+  "max_lr": 0.001,
+  "min_lr": 1e-05,
+  "weight_decay": 0.005,
+  "amp": true,
+  "loss_weight": 1.0,
+  "optimizer": "AdamW（单参数组，只含新增分类头；lr 0.001，weight decay 0.005）",
+  "scheduler": {
+    "type": "LambdaLR(warmup+cosine)",
+    "total_steps": "协议轮数 × len(train loader)",
+    "warmup_ratio": 0.05,
+    "warmup": "前 round(总步数 × 5%) 次成功更新内线性升到 0.001",
+    "cosine": "之后余弦衰减到 0.00001",
+    "step_rule": "只有**成功更新**推进调度器（AMP 跳步与空批不推进），逐轮记录实测 LR 首末值与极值",
+    "note": "不再使用旧 6 轮余弦 CosineAnnealingLR；--epochs 只用于服务器链路验证，不缩短按 50 轮构建的调度"
+  },
+  "grid_size": 0.05,
+  "camera": "CAM_FRONT",
+  "mixture": {
+    "mix3d": false,
+    "mix_prob": 0.0,
+    "geometric_augmentation": true,
+    "augmentation": {
+      "source": "DITR 作者配置 f66d1da 的 train transform，本组**不重写、不删除**任何一步（§6.3「保留成对的点增强和原始投影」，只关 mix_prob）",
+      "RandomRotate": {"angle": [-1, 1], "axis": "z", "center": [0, 0, 0], "p": 0.5},
+      "RandomScale": {"scale": [0.9, 1.1]},
+      "RandomFlip": {"p": 0.5},
+      "RandomJitter": {"sigma": 0.005, "clip": 0.02},
+      "ImageResize / ImageColorJitter / ImageRandomHorizontalFlip / ImageNormalize": "作者图像变换原样保留；image_coord 由 _ImageTransform 用 albumentations keypoints 随 Resize/Flip 同步",
+      "spec_note": "§2.2 文字写「绕 z 轴 ±π 旋转」；作者 DITR 图像配置与官方 PTv3 base 配置都是 RandomRotate angle=[-1, 1]（弧度，约 ±57.3°）。本组以配置原样为准，不把角度改成 ±π（改角度会偏离冻结学生自己的训练分布）。RandomFlip 在上游实现对 x、y 各掷一次 p=0.5。"
+    },
+    "note": "Mix3D 在上游 collate 内（point_collate_fn 的 mix_prob），置 0 即关闭；点增强、图像变换与原始投影全部保留。"
+  },
+  "neighbor_radius_m": 1.0,
+  "max_neighbors": 8,
+  "image": {
+    "encoder": "DINOv2-L/14（DITR 冻结图像编码器，推理模式，沿用其归一化）",
+    "input_hw": [378, 672],
+    "patch": 14,
+    "token_hw": [27, 48],
+    "token_dims": 1024
+  },
+  "pca": {
+    "frames": 1024,
+    "blocks_per_frame": 128,
+    "dims": 64,
+    "whiten": false,
+    "fit_split": "train",
+    "npz": "runs/fsc_pca/dino_pca_1024_64.npz",
+    "fit_order": "按训练样本 ID 排序后等间隔取帧；每帧按块号排序后等间隔取最多 128 个有投影块",
+    "note": "只允许在训练集拟合，禁止在验证集拟合；两个学生共用同一份 npz；逐轮记录解释方差合计"
+  },
+  "projection": {
+    "depth_tol": "0.30 + 0.01*z",
+    "depth_tol_base_m": 0.30,
+    "depth_tol_slope": 0.01,
+    "pixel_window": 3,
+    "uv_source": "上游 get_data 的 points2image 结果（未增强原始点的投影），由 ImageResize / ImageRandomHorizontalFlip 同步到 378x672；不在增强后的坐标上重算投影",
+    "reference": "目标分辨率（378x672）上 3x3 像素窗口内的最小原始点深度",
+    "keep_rule": "正深度、有限、在图内，且候选深度 <= 参考最小深度 + 0.30 + 0.01*z",
+    "label_use": "推理不读标签；标签只进入训练损失和评测指标"
+  },
+  "conditions": ["clean", "blur", "block_permute"],
+  "optional_conditions": ["yaw_m3", "yaw_p3"],
+  "condition_parameters": {
+    "blur": {
+      "kernel": 31,
+      "sigma": 8,
+      "region": "原图中央半宽半高（h//4:3h//4, w//4:3w//4），在原生分辨率、归一化前施加",
+      "implementation": "pointcloud_lab.proposal_data.corrupt_image(images, 'blur')"
+    },
+    "block_permute": {
+      "depth_bin_m": 5.0,
+      "rule": "按每块合格点中位深度分 5 m 一档；每帧每档对块随机排列后循环移位一位，保证没有原地映射；只有一个块的档保留原值",
+      "rng": "以帧 token、条件名与评测种子派生，逐帧确定性"
+    },
+    "yaw": {
+      "conditions": ["yaw_m3", "yaw_p3"],
+      "angles_deg": [-3, 3],
+      "rule": "只扰动相机→点云偏航 ±3°（pointcloud_lab.eval_conditions.ALIGN 的 yaw_m3 / yaw_p3），图像保持 clean；投影、可见掩码与相机深度按扰动后外参重算",
+      "implementation": "pointcloud_lab.proposal_data.camera_geometry(..., condition='yaw_m3'|'yaw_p3')",
+      "status": "可选条件，默认不在 conditions 里跑"
+    }
+  },
+  "evaluation": {
+    "seed": 28024989,
+    "batch_size": 1,
+    "frames": 6019,
+    "point_level": "fragment index 累加平均概率 → log 作为基准分数 → 按原始点号聚合 → 统一原始掩码修正一次",
+    "conditions": ["clean", "blur", "block_permute"],
+    "report": ["锥内/锥外", "可修正点数", "实际改变点数", "改对", "改错", "净改对", "全场 mIoU/mAcc/OA", "逐类 IoU"]
+  },
+  "validation": {
+    "per_epoch": true,
+    "frames": 6019,
+    "selection": "每轮按固定前视全场验证 mIoU 最高者，同分保留较早轮（§10.2）",
+    "augmentations": 1
+  },
+  "epoch_record_fields": {
+    "source": "docs/EXPERIMENT_PROPOSALS.md §10.1（epochs.csv 或同等日志；本组写 metrics.jsonl，每轮一行）",
+    "fields": ["epoch", "steps", "steps_updated", "steps_skipped", "empty_batches", "updates（累计成功更新）", "loss_ce", "loss_weight", "loss_ce_weighted", "loss_total", "lr_first", "lr_last", "lr_max", "lr_min", "val_miou", "val_macc", "val_oa", "val_frames", "val_correctable_points", "val_outside_points", "val_labelled_points", "per_class_iou（含 TP/FP/FN/support）", "best_epoch", "best_val_miou", "train_seconds", "val_seconds", "epoch_seconds", "peak_memory_mb", "train_selected_points", "pca_explained_variance_total", "resume_from_epoch"]
+  },
+  "validation_frames": 6019,
+  "workers": 16,
+  "prefetch_factor": 2,
+  "workers_source": "configs/training/phase5_autonomous_training.json（历史单卡 batch 6 的沿用值；batch 12 下是否需要上调未验证，先按同值跑并在服务器记录吞吐）",
+  "protocol_source": {
+    "研究设计": "docs/EXPERIMENT_PROPOSALS.md §6.3（冻结学生、O/P/V 三种输出、固定前视、局部视觉修正）",
+    "训练协议": "docs/EXPERIMENT_PROPOSALS.md §6.3 原文：两头均从相同初始参数完整训练 50 轮、单卡全局 12、种子 28024989、AdamW 主 LR 0.001、权重衰减 0.005、前 5% 更新预热再余弦到 0.00001",
+    "增强与混合": "docs/EXPERIMENT_PROPOSALS.md §6.3（相对 §2 纯点设置，关闭场景混合，保留成对的点增强和原始投影）+ §2.2 点增强列表（原样保留，只关 mix_prob）",
+    "种子来源": "docs/EXPERIMENT_PROPOSALS.md §2.1（纯点 PTv3 系列与第 7 节学生用 28024989）",
+    "损失与选模": "docs/EXPERIMENT_PROPOSALS.md §6.3（仅在有效前视标注点计算修正后交叉熵、按固定前视全场验证 mIoU 选模）+ §10.2",
+    "记录": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮一行：步数、成功更新、各损失、实测 LR、验证 mIoU/mAcc/OA、逐类 TP/FP/FN、最佳与最佳轮、耗时、显存峰值、PCA 解释方差、可修正点数）",
+    "评测条件": "docs/EXPERIMENT_PROPOSALS.md §6.3（clean、中央模糊 31x31 σ=8、深度分档块置换、偏航 ±3° 可选）",
+    "评测与改对口径": "docs/RESEARCH_PLAN.md §23.5（F2 点头 vs 融合头的改对/改错/净改对）",
+    "投影与深度筛选": "§6.3「有效投影掩码」；深度容差细节沿用本目录首版已实现口径（3x3 最小原始深度参考 + 0.30 + 0.01*z），记录在本文件的 projection 段",
+    "视觉教师与 token": "§6.3（DINOv2-L/14 冻结、末层归一化 patch token、去掉特殊 token、378x672、27x48）",
+    "PCA": "§6.3（训练集 1024 帧、各最多 128 个有投影块、1024→64、不白化、记录解释方差、两学生共用、禁止验证集拟合）",
+    "参数与零初始化": "§6.3（128→64→16 两层线性 + GELU + 偏置、9,296 个可训练参数、末层零初始化、z + m*δ）",
+    "验证帧数": "docs/EXPERIMENT_PROPOSALS.md §2.1/§10.1（6,019 帧 nuScenes-lidarseg val）"
+  },
+  "withdrawn_predecessor": {
+    "file": "configs/correction_6ep.json",
+    "status": "已撤回，仅存档",
+    "protocol": "6 轮 / 单卡 batch 6 / seed 20261101 / 6 轮余弦 / 剔除全部点增强",
+    "reason": "2026-12-14 方案撤回该设置（§6.3 改为 50 轮 / 单卡 12 / 28024989 / 预热 5% + 余弦 / 关 Mix3D 保留点增强），本目录代码不再引用旧配置"
+  },
+  "historical_links": {
+    "旧 F2": "experiments/residual_head_gradient_isolation（REDESIGN-F2-RESIDUAL，10 轮联合训练；残差路径与点云一起训练，无法分离学生变化与视觉修正）",
+    "B23 等容量头": "pointcloud_lab/extensions_b23_b25.py（历史等容量头口径）",
+    "边界": "本实验不能把 T0 与 T3 不同学生之间的差额算成修正头收益；T3 一行等 T3 权重就绪后再做"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "f2_residual_gradient_isolation_10ep",
+  "question": "晚期融合的残差头是否应该把梯度回传给几何分支？",
+  "arm": "autonomy_redesign_residual_isolated",
+  "control": "autonomy_redesign_residual_joint",
+  "arms": [
+    "autonomy_redesign_residual_joint",
+    "autonomy_redesign_residual_isolated"
+  ],
+  "epochs": 10,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 2,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "test_conditions": [
+    "clean",
+    "only_front",
+    "none"
+  ],
+  "protocol_source": "12 月 redesign 协议：REDESIGN-F2-RESIDUAL，10 轮；pairs={autonomy_redesign_residual_isolated: autonomy_redesign_residual_joint}；两臂点头部的逐点目标相同，唯一差别是几何特征是否 detach",
+  "mock_note": "mock 只用 2 个视角，使『全部视角都无效』的点约占 30%，否则可见点占比 97%、隔离与否无法区分"
+}

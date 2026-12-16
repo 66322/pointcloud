@@ -1,0 +1,198 @@
+{
+  "schema": "full_point_model_v1",
+  "id": "full_point_model_50ep",
+  "treatment": "full_point_model",
+  "question": "完整纯点整网能否同时改善细目标恢复与距离泛化（docs/EXPERIMENT_PROPOSALS.md §3.6）",
+  "ablations": ["full", "minus_beam", "minus_encoder", "minus_decoder", "zero_geom"],
+  "ablation_definition": {
+    "full": "整束稀疏增强（0.5 概率、20%）+ E 编码器 + U 解码 + 回填头（4 维格内几何）+ 格内均衡损失",
+    "minus_beam": "网络与 full 完全相同，只关闭训练期整束稀疏增强（数据侧消融）",
+    "minus_encoder": "U 解码 + 回填头不变，E 编码器换回原 PTv3 编码器",
+    "minus_decoder": "E 编码器 + 回填头不变，U 解码换回原 PTv3 解码器",
+    "zero_geom": "整网不变，保留原点监督但 4 维格内信息显式置零（只增监督，不带格内几何）"
+  },
+  "direct_comparison": {
+    "p0": {
+      "description": "原版纯点 PTv3（项目单卡 50 轮完整自训），复用已有结果，不重训",
+      "source": "reproduction/ptv3/README.md",
+      "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth",
+      "train_validation_best_miou": 78.17,
+      "train_validation_note": "训练期普通验证（单次前向，官方 eval_epoch 流程，5 cm 采样点）",
+      "train_updates": 117155,
+      "tta": {
+        "test_aug_count": 10,
+        "frames": 6019,
+        "miou_pct": 80.62,
+        "macc_pct": 86.63,
+        "oa_pct": 94.73
+      },
+      "author_validation_miou": 80.3,
+      "author_precise_eval_miou": 80.32
+    },
+    "single_point_groups": {
+      "e": "experiments/point/local_global_encoder（§3.2 E：只换编码器）",
+      "u": "experiments/point/parent_child_decoder（§3.3 U：只换后两级解码）",
+      "eu": "STATUS.md 登记的 encoder_decoder_joint（E+U 组合，本组是它的整网超集）",
+      "beam": "experiments/point/beam_sparsify（§3.4 第三行：只有整束稀疏增强）",
+      "raw_head": "experiments/point/raw_point_head（§3.4 第一行：只有回填头）"
+    },
+    "conclusion_scope": "full−P0 = 整网方法结果（输入处理/损失/输出头/骨干同时变动，允许作为方法结果）；四个消融各自从 full 只去掉一项，用来定位增益来源；每个消融都完整训练 50 轮，不早停。"
+  },
+  "baseline": {
+    "id": "P0",
+    "source": "reproduction/ptv3/README.md",
+    "description": "项目单卡 50 轮完整复现（官方协议的单卡硬件适配复现），本组与四个消融的共同直接对照",
+    "train_updates": 117155,
+    "train_validation_best_miou": 78.17,
+    "train_validation_note": "训练期普通验证（单次前向，官方 eval_epoch 流程）",
+    "tta": {
+      "test_aug_count": 10,
+      "frames": 6019,
+      "miou_pct": 80.62,
+      "macc_pct": 86.63,
+      "oa_pct": 94.73
+    },
+    "author_validation_miou": 80.3,
+    "author_precise_eval_miou": 80.32,
+    "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth"
+  },
+  "protocol": {
+    "model_config": "官方 PTv3 base 配置（paths.ptv3_config，默认 <ditr_root>/configs/nuscenes/semseg-pt-v3m1-0-base.py）",
+    "model": "PointTransformerV3 v3m1 base（5 级编码 2/2/2/6/2、4 级解码、线性头 64→16，in_channels=4 XYZI）+ §3.2 E + §3.3 U + §3.4 回填头",
+    "initialization": "random（不加载任何权重，也不加载 P0 权重）",
+    "epochs": 50,
+    "batch_size": 12,
+    "gpu": "single（单卡即全局 12；作者 4×3）",
+    "seed": 28024989,
+    "optimizer": "AdamW",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "amp": true,
+    "loss": "格内均衡原点 CE（每 5 cm 格总权重 1，权重 1）+ 代表点 Lovász（沿用上游 LovaszLoss，权重 1），由 raw_point_head 的 BackfillSegmentor 组合",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "total_steps": "plan_epochs * steps_per_epoch",
+      "pct_start": 0.04,
+      "anneal_strategy": "cos",
+      "div_factor": 10.0,
+      "final_div_factor": 100.0,
+      "max_lr": [0.002, 0.0002],
+      "param_groups": "block 组 0.0002；E 的替代卷积块参数名含 block 故留在 block 组；区域摘要/U 细节头/回填头参数名不含 block，归 0.002 组"
+    },
+    "mix_prob": 0.8,
+    "augmentation": "官方 base 配置原样：z 旋转 ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、坐标抖动 σ=0.005 clip=0.02、Mix3D p=0.8；整束稀疏在几何增强之前",
+    "train_grid": 0.05,
+    "validation": "每轮普通验证（官方 data.val 采样口径，5 cm 采样点）按代表点全场 mIoU 选模；同一次骨干前向额外给出回填头启用/关闭两套原点结果，只记录不参与选模",
+    "workers": 16,
+    "prefetch_factor": 2,
+    "observation_epochs": [2, 6, 10, 20, 50],
+    "early_stop": "禁止：第 2/6/10/20/50 轮只是观察点；--plan-epochs 只用于“50 轮计划但人工提前观察”，默认关闭"
+  },
+  "sparsity": {
+    "prob": 0.5,
+    "ratio": 0.2,
+    "methods": ["beam", "uniform"],
+    "method_used": "beam",
+    "ring_source": "auto",
+    "lidar_lines": 32,
+    "ring_column": 4,
+    "sensor": "NUSCENES（pointcloud_lab.sensor_profile：5 列 <f4，ring 列号 4，32 线）",
+    "ring_reader": "pointcloud_lab.phase4_data.PointMetadataReader（method=b7_frnet_1x3_ring，取 lab_ring）",
+    "approx_ring": "只有角度时按相邻俯仰带等宽分带近似（线数 32），逐帧写 approx_ring=true，不当作真实束序",
+    "insertion": "dataset.get_data(index) 返回处：任何几何增强/5 cm 体素化/测试分片之前；Mix3D（collate 内）之前",
+    "passthrough_origin_index": false,
+    "passthrough_note": "本组不使用 sparse_origin_index 透传：回填所需的原点→代表点索引直接从“稀疏后、5 cm 采样前”的本帧全点重建（见 model.origin_fields），因此不依赖 transform 的 keys 扩展",
+    "eval_phase": 1000,
+    "eval_prob": 1.0,
+    "eval_sparsities": [0.0, 0.2, 0.5, 0.7],
+    "eval_modes": ["beam", "uniform"],
+    "eval_apply": "评测时对全部 6019 帧施加同比例稀疏（prob=1，把条件定义成“每帧都稀疏”）；训练期为 0.5 概率",
+    "rng": "seed=28024989 + (epoch, index, tag) 派生，numpy PCG64；coin/beam/uniform 三路独立；评测用 epoch=1000 伪阶段"
+  },
+  "encoder": {
+    "mechanism": "§3.2 E 组：5/10 cm 自注意力分支 → 3×3×3 子流形稀疏卷积 + 逐点通道混合；40 cm 第 3/6 块加同帧区域摘要；20/80 cm 原块",
+    "stages_cm": [5, 10, 20, 40, 80],
+    "channels": [32, 64, 128, 256, 512],
+    "enc_depths": [2, 2, 2, 6, 2],
+    "local_stages": [0, 1],
+    "local_kernel": 3,
+    "mlp_ratio": 4,
+    "region_stage": 3,
+    "region_blocks": [3, 6],
+    "summary_grid": 4,
+    "kv_dim": 64,
+    "heads": 4,
+    "zero_init_output": true,
+    "conv_backend": "spconv",
+    "backend_note": "训练/评测强制 spconv.pytorch.SubMConv3d；缺失时明确报错退出，不静默降级（纯 torch 后端只用于 smoke）"
+  },
+  "decoder": {
+    "mechanism": "§3.3 U 组：20→10、10→5 两级用真实父子索引做门控细节残差；向下的最大池化与原通道数不变",
+    "base_grid": 0.05,
+    "hidden": 32,
+    "unpool_indices": [2, 3],
+    "child_inputs": ["自身−组内均值特征", "相对质心偏移/该层网格", "相对量程差", "log(支持数)"]
+  },
+  "head": {
+    "mechanism": "§3.4 第一行 + §3.6 第 3 条：代表点 64 维特征回填原始点，附加 4 维格内信息，残差修正原 16 类分数",
+    "rep_channels": 64,
+    "classes": 16,
+    "hidden": 32,
+    "architecture": "68 → 32 → 16（Linear+GELU+Linear），末层投影零初始化",
+    "grid": 0.05,
+    "extra_channels": ["offset_x", "offset_y", "offset_z", "strength_diff"],
+    "extra_channel_definition": {
+      "full": "offset = (原点坐标 − 所属 5 cm 代表点坐标) / 0.05；strength_diff = 处理后原点强度 − 代表点强度",
+      "zero_geom": "同形状 4 通道全部置零（保留原点监督，不带格内几何）"
+    },
+    "origin_fields": {
+      "required": ["origin_segment", "origin_index", "origin_coord", "origin_strength"],
+      "source_train": "model.origin_fields：在 5 cm GridSample 之前抓本帧未丢点（稀疏后、增强后），按 5 cm 格与采样后的代表点对齐，重建原点→代表点索引",
+      "source_eval": "测试分片的 fragment index（代表点→帧点）与帧级 inverse（原点→帧点）复合；每个 TTA 组在该组自身坐标系内计算"
+    },
+    "loss_weights": {"origin_ce": 1.0, "lovasz": 1.0},
+    "new_layer_lr": 0.002
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean"],
+    "tta": [1, 10],
+    "batch_size": 1,
+    "default_test_aug_count": 1,
+    "take_origin_mapping": "片段 index（代表点→帧点）累加 softmax → 2.5 cm 帧点 inverse → 原始点；回填头在每组增强自身的坐标系内按同一 inverse 两级映射",
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1],
+    "sparsity_conditions": [
+      "clean（不稀疏，正常全点）",
+      "beam_0.2 / uniform_0.2（训练见过的稀疏度）",
+      "beam_0.5 / uniform_0.5（未参与训练的稀疏度，目标雷达零适配）",
+      "beam_0.7 / uniform_0.7（更极端零适配）"
+    ],
+    "sparsity_metric_note": "稀疏条件只在保留点上算 mIoU/mAcc/OA（被移除点无输入也无预测），逐类 support 会下降，必须与 clean 分开读数",
+    "metrics": [
+      "原始点全场 mIoU/mAcc/OA + 逐类 IoU/TP/FP/FN（单次与十组 TTA）",
+      "回填头启用/关闭两套原始点结果（同一骨干前向）与净纠错（错转对/对转错，逐真类）",
+      "距离分层 [0,20)/[20,40)/[40,∞) m 与 1 m 语义边界分层",
+      "同 5 cm 格多类冲突点准确率（真值判定，不用预测）",
+      "速度（帧/秒、数据/推理耗时）与峰值显存"
+    ]
+  },
+  "scene_confusions": true,
+  "records_each_epoch": [
+    "底座全部字段（epochs.csv：步数/更新数/主辅损失/各参数组 LR 首末极值/验证指标/逐类 IoU/TP/FP/FN/耗时/显存/场景混淆）",
+    "full_stats.jsonl：主辅损失分量（格内加权原点 CE、原点 CE 原值、代表点 Lovász 原值/加权值）、训练每帧点数（代表点/原点/比例）、回填头启用/关闭两套 mIoU、稀疏统计、E/U 机制统计、显存峰值"
+  ],
+  "protocol_source": {
+    "epochs_batch_seed": "docs/EXPERIMENT_PROPOSALS.md §2.1 纯点 PTv3 表（50 轮、单卡 ×12 全局 12、seed 28024989、随机初始化、按普通验证全场 mIoU 选模）",
+    "optimizer_scheduler_amp": "docs/EXPERIMENT_PROPOSALS.md §2.2 优化段（AdamW wd 0.005、OneCycleLR pct_start 0.04 / div 10 / final 100、block 0.0002 其余 0.002、AMP；额外点头按 0.002 组）",
+    "sparsity": "docs/EXPERIMENT_PROPOSALS.md §3.4 第三行 + §3.6 第 1 条（训练时 0.5 概率整束稀疏约 20%，稀疏后再建 5 cm 原点逆索引，推理不依赖线号）",
+    "encoder": "docs/EXPERIMENT_PROPOSALS.md §3.2（5/10 cm 子流形卷积、40 cm 第 3/6 块同帧区域摘要、20/80 cm 不变）",
+    "decoder": "docs/EXPERIMENT_PROPOSALS.md §3.3（20→10、10→5 两级细节残差 + 逐通道门控，父格标签不参与）",
+    "head_loss": "docs/EXPERIMENT_PROPOSALS.md §3.4 第一行 + §3.6 第 3 条（64 维代表点特征 + 3 维格内偏移 + 1 维强度差 = 68，68→32→16，末层零初始化；原点 CE 格内 1/n 加权 + 代表点 Lovász 各 1）",
+    "validation": "docs/EXPERIMENT_PROPOSALS.md §3.6 第 3 条（按普通验证 5 cm 代表点 mIoU 选模；额外汇报启用/关闭回填头的原点结果，复用同一次骨干前向）",
+    "eval": "docs/EXPERIMENT_PROPOSALS.md §3.6 第 5 条 / §2.2（6019 帧原始点、单次恒等与十组 TTA、稀疏扰动、分层与逐类、净纠错、速度与内存、两级逆映射）",
+    "ablation": "docs/EXPERIMENT_PROPOSALS.md §3.6 第 5 条（每个选中的消融仍完整训练：去整束增强 / 恢复原编码器 / 恢复原解码 / 保留原点监督但 4 维格内信息置零）",
+    "baseline_numbers": "reproduction/ptv3/README.md（自训普通验证 78.17、十 TTA 80.62、117,155 次更新）",
+    "record_fields": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮一行、逐类 IoU/TP/FP/FN、场景混淆矩阵、LR 首末极值、耗时与显存）"
+  }
+}

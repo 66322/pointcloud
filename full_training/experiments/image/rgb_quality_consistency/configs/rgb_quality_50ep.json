@@ -1,0 +1,172 @@
+{
+  "schema": "image_rgb_quality_v1",
+  "id": "rgb_quality_50ep",
+  "treatment": "rgb_quality",
+  "research_question": "在同一个冻结 DINOv2 + 线性头 RGB 稀疏分割底座上，训练期 50% 批次中央区域高斯模糊，以及再加 0.25 倍干净/模糊双前向的有监督块 Smooth L1 一致性，能否减少退化图像（已见模糊 / 未见运动模糊 / 未见暗光）相对正常图像的稀疏 mIoU 下降；正常输入本身是否被损害。",
+  "comparison": {
+    "groups": {
+      "clean": "原图训练（对照；协议与底座 _rgb_base 相同，可复用底座完整训练结果）",
+      "blur": "每批 50% 概率对中央半宽半高区域施加 31×31、σ=8 高斯模糊（训练增强，标签与评测点不变）",
+      "blur_consistency": "在 blur 之上，对判定为模糊的批追加 0.25 倍干净/模糊两次前向的有监督块 Smooth L1 一致性（两次前向共享同一个冻结 DINOv2）"
+    },
+    "direct_control": "blur_consistency 的直接对照是 blur（同一退化暴露、同一优化器与选模，只差一致性项）；blur 的直接对照是 clean（只差训练增强）；clean 的直接对照是底座 _rgb_base 原块语义组（同数据、同协议、同 seed、同分类头初值）",
+    "only_with": "本包三组内部比较；主表同时列 clean / seen_blur / unseen_motion / unseen_dark 四个绝对分",
+    "forbidden": "不使用点云网络或 DITR 作为本线对照；不把正常输入分数的变化写成鲁棒性；生成天气（AutoAWG 类）缺外部生成模型，单列缺条件，不实现"
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "batch_note": "单卡全局 12 张；本入口一进程只用一个物理 GPU",
+    "seed": 24549500,
+    "seed_note": "仅借用同一 nuScenes 图像源记录固定抽样；三组同 seed、同数据顺序、同增强随机流",
+    "workers": 12,
+    "prefetch_factor": 2,
+    "optimizer": {
+      "type": "AdamW",
+      "max_lr": 0.001,
+      "weight_decay": 0.01,
+      "scope": "只有分类头（§4.1 新参数）；冻结的 DINOv2 不进优化器"
+    },
+    "scheduler": {
+      "warmup_ratio": 0.05,
+      "warmup": "前 5% 步线性预热到峰值",
+      "final_lr": 0.00001,
+      "decay": "预热后余弦衰减到 0.00001",
+      "total_steps_source": "50 轮 × steps_per_epoch（每轮 ceil(train_frames/batch)=2345；§4.1 记作约 2344）",
+      "step_rule": "只有成功更新（有有效监督像素且 loss 有限）才推进一步"
+    },
+    "amp": {
+      "enabled": true,
+      "dtype": "bfloat16",
+      "scope": "冻结编码器前向（no_grad + autocast）；分类头 fp32；无 GradScaler，不需要梯度缩放",
+      "skip_rule": "整批没有有效监督像素或 loss 非有限 → 该批跳过并计入 amp_skipped"
+    },
+    "loss": {
+      "type": "cross_entropy",
+      "ignore_index": -1,
+      "reduction": "每图先在有效监督像素上平均，再按有有效像素的图平均；空图不产生监督",
+      "extra": "blur_consistency 组在该 CE 之外再加 0.25 × 有监督块 Smooth L1；blur/clean 组只有 CE"
+    }
+  },
+  "data": {
+    "dataset": "nuScenes-lidarseg 官方 train/val（DITR 预处理 info 索引 + raw 原图/原点）",
+    "camera": "CAM_FRONT",
+    "camera_note": "只读单张前视 RGB；训练与推理都不输入点云",
+    "input_hw": [378, 672],
+    "native_hw_expected": [900, 1600],
+    "native_hw_note": "原图尺寸从 JPEG 读取后使用；常量只作核对，不参与计算",
+    "train_frames": 28130,
+    "validation_frames": 6019,
+    "temporal": "无时序（单帧）",
+    "three_dimensional_input": "无（点云只在离线生成稀疏目标与评测口径中出现）"
+  },
+  "labels": {
+    "source": "训练/验证帧自身的标注点投影（离线；帧内关键帧点，不聚合 sweeps）",
+    "projection": "pointcloud_lab.proposal_data.camera_geometry（clean 条件、单相机），z>0 且有限且在图内",
+    "same_pixel": "像素号 = round(u), round(v)（378×672 输入栅格的像素中心）；同像素只保留最近正深度点",
+    "depth_tie_tolerance_m": 0.001,
+    "depth_tie_rule": "最近深度的并列集合（|z - z_min| <= 容差）里出现两个以上类别 → 该像素整体忽略；同类别并列只留最近一个",
+    "ignore": "无标签点（原始 lidarseg 映射为 -1）、越界、非正深度都不产生监督",
+    "transform": "目标随图像变换同步映射：水平翻转只改横坐标 u -> (W-1) - u，标签不插值",
+    "evaluation_points": "先用几何+标注在连续原像素坐标上固定同一批评测点，再让任意分辨率预测在这些点上双线性回采；四个评测条件复用同一批点（只改图像）",
+    "coordinate_map": "原图连续坐标 → 输入栅格 (u+0.5)*s-0.5（s=672/1600=378/900），与 PIL BILINEAR / align_corners=False 同口径"
+  },
+  "model": {
+    "name": "vit_large_patch14_dinov2",
+    "timm_note": "timm.create_model(..., pretrained=True, num_classes=0, img_size=(378,672), dynamic_img_size=True)；HF_HOME=paths.hf_cache 且 HF_HUB_OFFLINE=1，缓存缺失直接报错",
+    "frozen": true,
+    "frozen_note": "构造时 requires_grad_(False) + eval；不进优化器；审计见 setup.audit_frozen",
+    "channels": 1024,
+    "patch": 14,
+    "grid": [27, 48],
+    "hidden": 128,
+    "classes": 16,
+    "head": "1×1 卷积 1024→128 → GELU → 1×1 卷积 128→16",
+    "head_seed": 24549500,
+    "head_seed_note": "三组共用底座同一分类头初值（base.RGBSparseSegmentor 的 HEAD_SEED）；本包不引入任何新可训练参数",
+    "resample": "27×48 粗 logits 在连续原像素坐标上用 grid_sample(align_corners=False) 双线性回采（等价于先上采样到原坐标再取点，且与预测分辨率无关）"
+  },
+  "augmentation": {
+    "brightness": 0.4,
+    "contrast": 0.4,
+    "saturation": 0.2,
+    "hue": 0.1,
+    "flip": 0.5,
+    "order": "亮度 → 对比度 → 饱和度 → 色调 → 水平翻转 → 训练期按批判定是否中心高斯模糊",
+    "random_stream": "每帧 default_rng(sample_seed(seed, epoch, index))，与全局 RNG、worker 数无关；模糊判定用 private torch.Generator（seed/epoch/batch 派生），不占全局流",
+    "normalization": "ImageNet 均值/方差（DINOv2 口径）",
+    "validation_augmentation": "无（每轮普通验证 = 原图、无增强）"
+  },
+  "quality": {
+    "training_view": "训练时只对 blur / blur_consistency 组注入退化；clean 组训练图保持原图。验证与选模始终用原图普通验证（§10.2：不能用退化条件重挑权重）",
+    "blur": {
+      "condition": "seen_blur",
+      "region": "central_half",
+      "kernel_size": 31,
+      "sigma": 8.0,
+      "batch_probability": 0.5,
+      "padding": "reflect",
+      "semantics": "每批一次伯努利判定（确定性 RNG：seed/epoch/batch 派生，与 worker 数无关）；判定为真时对该批全部图像的行 [h/4, 3h/4)、列 [w/4, 3w/4) 施加 31×31、σ=8 高斯模糊（与 pointcloud_lab.proposal_data.corrupt_image 同区域），标签与评测点不变"
+    },
+    "consistency": {
+      "weight": 0.25,
+      "loss": "smooth_l1",
+      "beta": 1.0,
+      "granularity": "supervised_block",
+      "student": "blur_branch",
+      "target": "clean_branch_detached",
+      "shared_encoder": "冻结 DINOv2-L/14 两次前向共享；目标分支全程 no_grad + detach",
+      "semantics": "只在含有效监督点的 14×14 粗块（27×48 网格）上，对模糊分支与干净分支的分类头 logits 求 Smooth L1（beta=1）；同一块内多个监督点只计一次，不按点数加权；只有判定为模糊的批才产生该项"
+    },
+    "conditions": {
+      "clean": "原图：只做 ImageNet 归一化，不施加任何退化",
+      "seen_blur": "训练同参数：中央半宽半高区域 31×31、σ=8 高斯模糊（反射填充，与训练增强同一函数）",
+      "unseen_motion": "未见退化：15 像素水平运动模糊（均匀核、反射填充），训练中从未出现",
+      "unseen_dark": "未见退化：亮度 ×0.2，在归一化空间按 ImageNet 均值/方差精确换算（等价于原图像素 ×0.2 后再归一化，不含 uint8 截断）"
+    },
+    "condition_scope": "四个条件只改图像；同一批固定评测点（连续原像素坐标）与标签在四条件下完全一致（evaluate.py 逐条件累加时断言 eval_points 相同）",
+    "main_reading": "对每组分别报四个绝对分；每种退化相对该组 clean 的增量 = 退化分 − clean 分（负数为下降）；新方法相对 blur 的条件收益 = (new_D − blur_D) − (new_clean − blur_clean)，等价于 blur 的退化下降减 new 的退化下降；同时单列 new_clean − blur_clean（正常输入变化），禁止把它当鲁棒性"
+  },
+  "evaluation": {
+    "conditions": ["clean", "seen_blur", "unseen_motion", "unseen_dark"],
+    "primary": "验证集投影有效像素上的稀疏 mIoU（16 类，只在有真值支持的类上平均），四个条件同一批评测点",
+    "also": ["miou_all16（16 类等权，无并集记 0）", "mAcc", "OA", "逐类 IoU/TP/FP/FN/support",
+             "每类监督覆盖", "场景×16×16 混淆矩阵", "各条件相对自身 clean 的退化增量与下降",
+             "blur_consistency 相对 blur 的条件收益（四条件）", "各组正常输入相对 clean 组的变化"],
+    "not": ["密集图像 mIoU", "点云全场 mIoU", "真实天气（缺外部生成模型，单列缺条件）",
+            "TTA（二维任务不设）", "把正常输入差异当鲁棒性"],
+    "metric_scope": "这是「投影到的标注像素上的稀疏 mIoU」，不是密集图像 mIoU，也不是点云全场 mIoU",
+    "reuse": "clean 组可复用底座 _rgb_base 的 model_best.pth（同 seed / 同协议 / 同分类头初值）；evaluate.py 同时接受底座 checkpoint 身份与本包身份"
+  },
+  "variants": {
+    "implemented": ["clean", "blur", "blur_consistency"],
+    "deferred": ["multilayer_equal_capacity", "semantic_detail", "intra_patch_rgb"],
+    "deferred_note": "§4.2 的多层等容量 / 语义与细节 / 块内 RGB 细化不在本包范围，由 experiments/image/rgb_feature_variants 实现；本包只复用底座原块语义组。生成天气（§4.4 第四行后半）缺外部生成模型，单列缺条件，不实现"
+  },
+  "records": {
+    "epochs_csv": ["底座全部字段（epochs.csv 127 列）", "variant", "train_blur_batches",
+                   "train_clean_batches", "train_consistency_batches", "train_consistency_blocks",
+                   "train_loss_ce", "train_loss_consistency_raw",
+                   "train_loss_consistency_weighted", "train_loss_total"],
+    "trajectory": "trajectory.jsonl 每 20 步一行（含该步是否模糊批、一致性原值与块数）",
+    "scene_confusion": "scene_confusion.npz（验证集 场景×16×16，按帧所属 scene；普通验证=原图条件）",
+    "config_py": "config.py（本次实际生效配置 + variant + quality 参数，只读留档）",
+    "evaluate": "metrics.json（三组×四条件绝对分、退化增量、条件收益）、per_class.csv、scene_confusion.npz、summary.json"
+  },
+  "protocol_source": {
+    "experiment": "docs/EXPERIMENT_PROPOSALS.md §4.4 第四行「模糊、一致性、生成」（原图 / 50% 批次中央半宽半高高斯模糊 31×31、σ=8 / 同曝光再加 0.25 倍有监督块 Smooth L1 一致性；生成天气单列缺条件；分开正常、已见模糊、未见运动模糊和真实天气；报告退化增量减正常增量）",
+    "base_protocol": "docs/EXPERIMENT_PROPOSALS.md §4.1（基线段 + 自定义完整周期建议 + 能证明什么），实现见 experiments/image/_rgb_base",
+    "records": "docs/EXPERIMENT_PROPOSALS.md §10.1 每轮记录字段与数值口径、§10.3 条件收益与固定分母",
+    "history": "pointcloud_lab/proposal_data.py::corrupt_image（31×31、σ=8、中央半宽半高、反射填充）与 experiments/appearance_consistency_under_blur（旧 M1：50% 批次 + 0.25 权重 + Smooth L1）",
+    "workspace_rules": "AGENTS.md §5 目录、§6 复用、§7 最小实现、§10 交付"
+  },
+  "unverified": [
+    "未见运动模糊的实现假设：任务只给「15 像素水平运动模糊、反射填充」，本包取长度 15 的均匀水平核（单方向匀速拖影）并在归一化空间施加；真实相机运动模糊的核形状/方向/长度未实测，结论只能说明对该合成核有效",
+    "双前向的显存与耗时：blur_consistency 每步多一次冻结 DINOv2-L/14 前向（约 1,296 token），本机无 GPU，未实测显存峰值与每轮秒数；服务器首次运行需看 train_peak_gpu_mb / val_peak_gpu_mb 与 train_seconds",
+    "真实天气：无外部生成模型（AutoAWG 一类）与可用权重，本包不实现、不评测；四条件里没有真实雨/雾/雪，不能外推为真实天气鲁棒性",
+    "暗光条件在归一化空间施加：等价于原图像素 ×0.2 后归一化，但历史 corrupt_image 会在 uint8 上截断；两者数值略有差异（smoke 断言 float 等价，未验证 uint8 截断版本）",
+    "一致性作用在分类头 logits 的有监督块上（不是特征，也不加额外残差模块）；这是对「有监督块 Smooth L1 一致性」的一种读法，另一种点级读法未实现，见 README「需决策的偏差」",
+    "info 索引字段、DINOv2 离线缓存、nuScenes 原图尺寸、帧数等沿底座 _rgb_base 的未验证项；本包未重复核对，第一次服务器运行前先按底座 README §7 第 0 步核对稀疏标签覆盖",
+    "三组是否真的在四个条件上差异可分辨：未跑真实训练与评测，本包只有 CPU 结构自检"
+  ]
+}

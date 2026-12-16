@@ -1,0 +1,433 @@
+{
+ "id": "R03",
+ "title": "PointCNN++（CVPR 2026）NuScenes MSC 自监督预训练 + 语义分割微调 + TTA 评测",
+ "paper": {
+  "arxiv": "https://arxiv.org/abs/2511.23227",
+  "venue": "CVPR 2026",
+  "citation_key": "li2025pointcnnperformantconvolutionnative"
+ },
+ "official": {
+  "repo": "https://github.com/robbyant-research/pointelligence",
+  "commit": "e8a078e73cb38a1995bd8389f8729caa27d9eee4",
+  "commit_verified": true,
+  "commit_method": "git ls-remote https://github.com/robbyant-research/pointelligence HEAD（2026-12-15）",
+  "license": "Apache-2.0（仓库根 LICENSE，已读）",
+  "submodules": [
+   {
+    "path": "examples/Pointcept",
+    "url": "https://github.com/Pointcept/Pointcept.git",
+    "pinned_commit": "81ab8f5c4781bf63ed76d6e97e2d7241e4ceffc8",
+    "pinned_tag": "v1.7.0",
+    "pinned_source": "overlays/Pointcept/PINNED_COMMIT.txt",
+    "verified": true,
+    "note": "docs/reproduction/00_setup_overlay.md 仍写 96e109d…（v1.6.0），与 PINNED_COMMIT.txt 冲突；以 PINNED_COMMIT.txt 为准（build.sh 会强制校验）。"
+   },
+   {
+    "path": "examples/FCGF",
+    "url": "https://github.com/chrischoy/FCGF.git",
+    "note": "R03 不使用，仅 --recursive 会拉取。"
+   }
+  ],
+  "overlay": {
+   "build_command": "bash overlays/Pointcept/build.sh",
+   "pinned_file": "overlays/Pointcept/PINNED_COMMIT.txt",
+   "build_tree": "build/Pointcept",
+   "runtime_note": "官方 README/overlays/README.md：构建产物在 build/Pointcept（examples/Pointcept 保持 pristine）；运行时 PYTHONPATH=build/Pointcept 或 cd build/Pointcept。docs/reproduction/05 仍写 cd examples/Pointcept + scripts/train.sh（旧的 apply.sh 时代写法，已过期）。",
+   "verified": true
+  },
+  "sources": [
+   {
+    "what": "README：--recursive clone、overlays build、CUDA12.6/PyTorch2.6 Docker、datasets",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/README.md",
+    "verified": true
+   },
+   {
+    "what": "复现指南索引：参考权重 Google Drive 链接、容差 ±0.5pp",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/docs/reproduction/README.md",
+    "verified": true
+   },
+   {
+    "what": "Tasks C+D 指南：入口、5 轮 MSC、50 轮微调、TTA test、参考成绩",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/docs/reproduction/05_pointcept_msc_finetune.md",
+    "verified": true
+   },
+   {
+    "what": "论文表格映射：val/mIoU 0.7613/0.7631、TTA 0.7784/0.7815 及容差",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/docs/reproduction/06_paper_table_mapping.md",
+    "verified": true
+   },
+   {
+    "what": "overlay 构建脚本 build.sh（pin 校验、symlink mirror、add/ patch/ 应用）",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/overlays/Pointcept/build.sh",
+    "verified": true
+   },
+   {
+    "what": "MSC 配置 msc-pointcnnpp-base.py（overlay add/）",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/overlays/Pointcept/add/configs/nuscenes/msc-pointcnnpp-base.py",
+    "verified": true
+   },
+   {
+    "what": "语义分割配置 semseg-pointcnnpp-base.py（overlay add/）",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/overlays/Pointcept/add/configs/nuscenes/semseg-pointcnnpp-base.py",
+    "verified": true
+   },
+   {
+    "what": "环境指南 01_environment.md：Python3.10、torch>=2.6、pip install -e .、TORCH_CUDA_ARCH_LIST",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/docs/reproduction/01_environment.md",
+    "verified": true
+   },
+   {
+    "what": "数据指南 02_datasets.md：nuScenes 布局、preprocess_nuscenes_info.py、10sweeps PKL",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/docs/reproduction/02_datasets.md",
+    "verified": true
+   },
+   {
+    "what": "Pointcept v1.7.0 scripts/train.sh 与 scripts/test.sh 参数（-d -c -n -w -g，--options）",
+    "url": "https://raw.githubusercontent.com/Pointcept/Pointcept/81ab8f5c4781bf63ed76d6e97e2d7241e4ceffc8/scripts/train.sh",
+    "verified": true
+   },
+   {
+    "what": "Pointcept v1.7.0 engines/train.py：max_epoch=eval_epoch、trainer 每 epoch 后由 SemSegEvaluator 验证（after_epoch 无条件 eval）、gradient_accumulation_steps、total_steps=len(loader)*eval_epoch//accum、enable_amp→GradScaler",
+    "url": "https://raw.githubusercontent.com/Pointcept/Pointcept/81ab8f5c4781bf63ed76d6e97e2d7241e4ceffc8/pointcept/engines/train.py",
+    "verified": true
+   },
+   {
+    "what": "Pointcept v1.7.0 engines/hooks/evaluator.py + misc.py：逐 epoch 验证并打印 'Val result: mIoU/mAcc/allAcc'、'Currently Best mIoU'、保存 model_last/model_best",
+    "url": "https://raw.githubusercontent.com/Pointcept/Pointcept/81ab8f5c4781bf63ed76d6e97e2d7241e4ceffc8/pointcept/engines/hooks/evaluator.py",
+    "verified": true
+   },
+   {
+    "what": "Pointcept v1.7.0 datasets/transform.py：RandomFlip(p=1) 同时翻转 x 与 y；RandomScale 各向同性",
+    "url": "https://raw.githubusercontent.com/Pointcept/Pointcept/81ab8f5c4781bf63ed76d6e97e2d7241e4ceffc8/pointcept/datasets/transform.py",
+    "verified": true
+   },
+   {
+    "what": "Pointcept v1.7.0 engines/test.py：SemSegTester 对 fragment_list 逐块 softmax 累加后 argmax；NuScenesDataset split=val 作为 test",
+    "url": "https://raw.githubusercontent.com/Pointcept/Pointcept/81ab8f5c4781bf63ed76d6e97e2d7241e4ceffc8/pointcept/engines/test.py",
+    "verified": true
+   },
+   {
+    "what": "Pointcept v1.7.0 datasets/nuscenes.py：sweeps 默认 10；strength/255；learning_map 32→16 类；raw 目录布局",
+    "url": "https://raw.githubusercontent.com/Pointcept/Pointcept/81ab8f5c4781bf63ed76d6e97e2d7241e4ceffc8/pointcept/datasets/nuscenes.py",
+    "verified": true
+   },
+   {
+    "what": "overlay patch 0003-engine-infra.patch：CheckpointLoader 跳过 shape mismatch（MSC→semseg 头不同）、--data_root 参数等",
+    "url": "https://raw.githubusercontent.com/robbyant-research/pointelligence/e8a078e73cb38a1995bd8389f8729caa27d9eee4/overlays/Pointcept/patch/0003-engine-infra.patch",
+    "verified": true
+   }
+  ]
+ },
+ "environment": {
+  "independent_env_required": true,
+  "do_not_modify": "现有 DITR 环境（计划 §2 R03：使用独立 CUDA12.6/PyTorch2.6 相关方案，先验证 H800 自定义算子）",
+  "suggested_env_name": "pcnnpp",
+  "python": "3.10",
+  "torch": ">=2.6,<2.10（官方指南在 2.9.1+cu128 上验证；README Docker 为 torch 2.6.0 + CUDA 12.6）",
+  "cuda_wheel": "cu124 / cu128（驱动 >=12.4 即可，指南验证驱动 12.9/575.x）",
+  "extensions": "cd <repo> && pip install -e . 编译 internals.* 与 extensions.sparse_engines_cuda；Hopper 需 TORCH_CUDA_ARCH_LIST='9.0+PTX'（指南写 H100 用 9.0+PTX）",
+  "deps": "h5py tensorboard wandb open3d nuscenes-devkit scipy torch-geometric scikit-learn timm addict yapf plyfile ftfy peft torch-scatter torch-cluster gdown（版本须与 torch 匹配）",
+  "verified": true,
+  "h800_status": "unverified",
+  "h800_note": "官方在 H100 SXM / A100 80GB / RTX 5880 Ada 验证；H800（sm_90, 80GB）同架构但本项目未实测自定义 CUDA 算子与 Triton 内核，列为前置风险/阻塞"
+ },
+ "weights": [
+  {
+   "name": "msc_pretrain_model_last",
+   "role": "作者 MSC 预训练权重（model_last.pth），R03-FT-AUTHOR 初始化",
+   "source": "google_drive",
+   "url": "https://drive.google.com/file/d/1x8cyOZAKerBR0aNbUtHufwlVDDFBp8zM",
+   "sha256": null,
+   "size_bytes": null,
+   "verified_sha": false,
+   "expected_local": "${R03_WEIGHTS_DIR}/msc_model_last.pth",
+   "download": "gdown 'https://drive.google.com/file/d/1x8cyOZAKerBR0aNbUtHufwlVDDFBp8zM' -O ${R03_WEIGHTS_DIR}/msc_model_last.pth",
+   "check": "sha256sum ${R03_WEIGHTS_DIR}/msc_model_last.pth  → 首次下载后登记到本文件（作者未公布 SHA，不能预填）"
+  },
+  {
+   "name": "finetune_model_best",
+   "role": "作者 nuScenes 语义分割微调权重（model_best.pth），复评普通 val 与 TTA 的基准",
+   "source": "google_drive",
+   "url": "https://drive.google.com/file/d/1lwENP_nWhP8YaK7I6UzTYa_3QQDiPYJo",
+   "sha256": null,
+   "size_bytes": null,
+   "verified_sha": false,
+   "expected_local": "${R03_WEIGHTS_DIR}/finetune_model_best.pth",
+   "download": "gdown 'https://drive.google.com/file/d/1lwENP_nWhP8YaK7I6UzTYa_3QQDiPYJo' -O ${R03_WEIGHTS_DIR}/finetune_model_best.pth",
+   "check": "sha256sum ${R03_WEIGHTS_DIR}/finetune_model_best.pth  → 首次下载后登记"
+  }
+ ],
+ "expected_scores": {
+  "ordinary_val_miou": {
+   "range_percent": [76.13, 76.31],
+   "author_values_percent": {
+    "ft_of_published_msc": 76.31,
+    "ft_of_fresh_msc": 76.13
+   },
+   "note": "docs/05：published MSC 微调峰值约 0.7631@ep48；自训 MSC 微调约 0.7613@ep48；每 epoch 单次无增强 val。",
+   "verified": true,
+   "source": "docs/reproduction/05_pointcept_msc_finetune.md; 06_paper_table_mapping.md"
+  },
+  "tta_test_miou": {
+   "range_percent": [77.8, 78.2],
+   "author_values_percent": {
+    "ft_of_published_msc": 77.84,
+    "ft_of_fresh_msc": 78.15
+   },
+   "author_macc_percent": {
+    "ft_of_published_msc": 83.77,
+    "ft_of_fresh_msc": 83.98
+   },
+   "author_allacc_percent": {
+    "ft_of_published_msc": 93.85,
+    "ft_of_fresh_msc": 93.94
+   },
+   "tolerance_percent": 0.5,
+   "note": "canonical test/mIoU（实为 val split 的 TTA 评测，split='val'）；以作者公开 model_best.pth 同协议复评为准。",
+   "verified": true,
+   "source": "docs/reproduction/05_pointcept_msc_finetune.md; 06_paper_table_mapping.md"
+  },
+  "pretrain_loss": {
+   "expected": "MSC 5 轮末 contrastive loss 约 3.30–3.35（指南：≤3.5 为通过；>4.0 说明正负对无效）",
+   "verified": true,
+   "source": "docs/reproduction/05_pointcept_msc_finetune.md"
+  }
+ },
+ "protocol": {
+  "input": {
+   "modality": "纯 LiDAR（10-sweep 聚合，无颜色、无法向）",
+   "features": "coord(x,y,z) 原始坐标 + strength=points[:,3]/255",
+   "sweeps": 10,
+   "sweeps_note": "NuScenesDataset 默认 sweeps=10；train 配置显式 sweeps=10，val/test 未覆盖→同样 10（读取 nuscenes_infos_10sweeps_{train,val,test}.pkl）。属多帧输入，须与单帧纯点结果分开登记。",
+   "label_map": "Pointcept NuScenes learning_map：nuScenes 32 类 → 16 类，ignore=-1",
+   "verified": true
+  },
+  "pretrain_msc": {
+   "stage_name": "R03-PRE",
+   "config": "configs/nuscenes/msc-pointcnnpp-base.py（overlay add/，经 build.sh 进入 build/Pointcept）",
+   "entry": "官方 scripts/train.sh -d nuscenes_pretrain -c msc-pointcnnpp-base -n <EXP> -g 8 的实际命令：tools/train.py --config-file ... --num-gpus 8 ... --options save_path=...",
+   "epoch": 5,
+   "eval_epoch": 5,
+   "batch_size_global": 24,
+   "batch_per_gpu_author": 3,
+   "grid_size_m": 0.1,
+   "grid_note": "配置 GridSample grid_size=0.1、backbone voxel_size=0.1 → 10 cm；计划 §2 与 docs/05 写 '5 cm'，与配置不一致（见 discrepancies）。",
+   "optimizer": {"type": "SGD", "lr": 0.08, "momentum": 0.8, "nesterov": true, "weight_decay": 0.0001},
+   "scheduler": {"type": "OneCycleLR", "pct_start": 0.01, "anneal_strategy": "cos", "div_factor": 10.0, "final_div_factor": 10000.0},
+   "amp": "enable_amp=False（MSC 预训练关闭 AMP）",
+   "evaluate": "evaluate=False（不跑验证）；hooks 仅 CheckpointLoader/IterationTimer/InformationWriter/CheckpointSaver(save_freq=None) → 只保存 model/model_last.pth",
+   "model": {
+    "type": "MSC-v1m2-pointcnnpp",
+    "backbone": "ResUNetPointCNNpp(in_channels=1, num_classes=0, base_channels=32, bn_momentum=0.05, normalize_feature=False, voxel_size=0.1, drop_path_rate=0.1)",
+    "objective": "Masked Scene Contrast：mask_grid_size=0.5, mask_rate=0.4, contrast_weight=1, reconstruct_weight=0, matching_max_k=8, matching_max_radius=1.2, matching_max_pair=8192, nce_t=0.4, use_hard_negative_mining=True, hard_neg_ratio=0.2, hard_neg_weight=1.4"
+   },
+   "seed": "配置与 default_runtime.py 中 seed=None（Pointcept 会随机初始化并记录）；作者未公布 seed",
+   "verified": true,
+   "source": "overlays/Pointcept/add/configs/nuscenes/msc-pointcnnpp-base.py; Pointcept configs/_base_/default_runtime.py"
+  },
+  "finetune": {
+   "stage_names": ["R03-FT-SELF", "R03-FT-AUTHOR"],
+   "config": "configs/nuscenes/semseg-pointcnnpp-base.py",
+   "epoch": 50,
+   "eval_epoch": 50,
+   "epoch_note": "Pointcept v1.7.0 trainer 用 max_epoch=cfg.eval_epoch → 50；SemSegEvaluator.after_epoch 每 epoch 都验证（不受 eval_epoch 控制）；CheckpointSaver 按 val/mIoU 保存 model_last.pth 与 model_best.pth。",
+   "batch_size_global": 48,
+   "batch_per_gpu_author": 6,
+   "grid_size_m_train_val": 0.05,
+   "voxel/aug": "RandomRotate(angle=[-1,1],z,p=.5), RandomScale(0.9–1.1), RandomFlip(p=.5), RandomJitter(sigma=.005,clip=.02), GridSample(0.05, fnv, mode=train)；无 Mix3D（mix_prob=0）",
+   "sampler": "use_class_balanced_sampler=True（iou_levels 乘子 + high_freq 0.6，seed=42；cache_dir=cache/class_indices_nuscenes）",
+   "optimizer": {"type": "AdamW", "lr": 0.0018, "weight_decay": 0.005},
+   "scheduler": {"type": "OneCycleLR", "pct_start": 0.05, "anneal_strategy": "cos", "div_factor": 10.0, "final_div_factor": 100.0, "total_steps": "len(train_loader)*eval_epoch//grad_accum"},
+   "loss": {
+    "criteria": [
+     {"type": "CrossEntropyLoss", "loss_weight": 0.35, "class_weights": [1.2, 3.0, 1.0, 1.0, 1.5, 2.5, 1.0, 2.0, 1.0, 1.0, 1.0, 1.8, 1.2, 1.1, 1.0, 1.0], "ignore_index": -1},
+     {"type": "FocalLoss", "gamma": 1.35, "alpha": "0.25*class_weights", "reduction": "mean", "loss_weight": 0.25, "ignore_index": -1},
+     {"type": "LovaszLoss", "mode": "multiclass", "loss_weight": 0.4, "ignore_index": -1}
+    ]
+   },
+   "amp": "enable_amp=True，amp_dtype 继承默认 'float16' → FP16 + GradScaler（不是 BF16）；被跳过的 optimizer step 不计 scheduler.step（train.py 按 scale 判断）",
+   "init": {
+    "R03-FT-SELF": "自训 MSC 的 model_last.pth（-w / --options weight=...）",
+    "R03-FT-AUTHOR": "作者公开 MSC model_last.pth（Google Drive）"
+   },
+   "seed": "配置 seed=None；class-balanced sampler 自带 seed=42（仅采样器）；作者未公布全局 seed",
+   "verified": true,
+   "source": "overlays/Pointcept/add/configs/nuscenes/semseg-pointcnnpp-base.py; Pointcept engines/train.py, hooks/evaluator.py, hooks/misc.py"
+  },
+  "eval": {
+   "ordinary_val": {
+    "how": "训练期每 epoch 的 SemSegEvaluator：split=val，GridSample 0.05（mode=train, return_grid_coord），单增强无 TTA；仅模型输出（不做 origin 恢复），label=-1 忽略",
+    "metric": "Val result: mIoU/mAcc/allAcc（16 类 mean，无类 mask；confusion 全 val 点累加）"
+   },
+   "author_tta": {
+    "entry": "官方 scripts/test.sh -d nuscenes -n <EXP> -w model_best -g 8 的实际命令：tools/test.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --options save_path=... weight=...",
+    "split": "data.test.split='val'（6,019 关键帧），非 test split 提交",
+    "pipeline": "test.transform: Copy(segment→origin_segment) + GridSample(0.025, mode=train, return_inverse)；test_cfg.voxelize: GridSample(0.05, mode=test, return_grid_coord)；post_transform ToTensor+Collect；aug_transform 逐项生成 fragment，逐 fragment softmax 累加后 argmax，再经 inverse 回到 0.025 m 采样点并用 origin_segment 计分",
+    "aug_transform_count": 10,
+    "aug_list": [
+     {"scale": [0.9, 0.9]}, {"scale": [0.95, 0.95]}, {"scale": [1, 1]}, {"scale": [1.05, 1.05]}, {"scale": [1.1, 1.1]},
+     {"scale": [0.9, 0.9], "flip": "RandomFlip(p=1)"}, {"scale": [0.95, 0.95], "flip": "RandomFlip(p=1)"}, {"scale": [1, 1], "flip": "RandomFlip(p=1)"},
+     {"scale": [1.05, 1.05], "flip": "RandomFlip(p=1)"}, {"scale": [1.1, 1.1], "flip": "RandomFlip(p=1)"}
+    ],
+    "flip_semantics": "Pointcept v1.7.0 RandomFlip(p) 独立对 x、y 以概率 p 翻转；p=1 时 x、y 同时翻转（等价绕 z 轴 180°），不是 flip-X 与 flip-Y 两种变体。",
+    "verified": true,
+    "discrepancy": "计划 §2 与 docs/05 写 '15 TTA（5 scale × 2 翻转组合 / flip-X, flip-Y）'；按 pinned 配置实际为 10 个 aug_transform 项（5 scale + 5 scale×RandomFlip(p=1)）。首次 test 运行需从日志逐帧 'Batch: i/N' 或 pred 缓存数确认实际 fragment 数后更新本节。不得用 PTv3 十 TTA 替代；也不得声称 15 TTA。"
+   },
+   "plain_eval_for_author_ckpt": {
+    "how": "项目适配：同一 tools/test.py，仅用 --options 将 data.test.test_cfg.aug_transform 覆盖为单元素 [[{'type':'RandomScale','scale':[1,1]}]]，得到单增强、无翻转的普通 test 口径（用于与 76.1–76.3 对照）。非作者单独提供的入口，结果单列标注。",
+    "note": "该覆盖依赖 Pointcept DictAction 的 ast.literal_eval 解析；若解析失败则显式报错，不改写官方脚本。"
+   },
+   "no_ptv3_ten_tta": "禁止用 PTv3 的十 TTA 替代本配置的 aug_transform 集合。"
+  },
+  "adaptation_two_h800": {
+   "constraint": "本机仅 2×H800 80GB；作者 8×H100 80GB、每卡 6、全局 48。",
+   "recommended": {
+    "R03-PRE": "2 卡，每卡 12（全局 24，与作者全局一致），num_workers 按总 4 分配；单次迭代即全局 24。与作者差异：每卡 24 vs 每卡 3? 不 — 作者每卡 3（24/8），本机每卡 12；BN 统计（MSC backbone bn_momentum .05）与梯度 all-reduce 组分不同。",
+    "R03-FT": "2 卡，每卡 6（全局 12/次迭代）+ gradient_accumulation_steps=4 → 每次优化器更新有效全局 48；每 epoch 迭代数 = floor(14065/6)=2344，更新数 = 586/epoch（与作者 8 卡每卡 6：每 epoch 迭代 586、更新 586 相同），总更新 29,300；scheduler total_steps=2344*50//4=29,300 与作者一致。",
+    "bn_note": "sync_bn 保持默认 False：每卡 BN 样本数=6，与作者每卡 6 相同；累积 4 次才更新一次参数，BN running stats 每次 forward 都会更新（作者是每次更新 1 个 48 批次 = 1 次 BN 更新；本适配每 48 样本 4 次 BN 更新）。",
+    "not_identical": "不能称为与原 8 卡协议完全相同：DDP 组大小 2、每卡样本数、累积更新时序、BN 更新次数不同；全局 batch 与优化器更新总数一致。"
+   },
+   "alternative": "若显存允许，可每卡 12 + accum 2（迭代 1172/epoch，更新 586/epoch，total_steps 仍 29,300）；代价：每卡 BN 样本数 12，与作者 6 不同，显存约翻倍。",
+   "eval_ddp": "tools/test.py -g 2（DDP-test 切分 6,019 帧）；作者 8 卡约 7–8 h，2 卡约 4×（~30 h，未实测）。",
+   "eta": "作者：MSC 1–2 h + 微调 30–36 h + TTA 7–8 h（8×H100）。2 卡预计 MSC ~4–8 h、微调 ≥120 h、TTA ~30 h（粗估，未实测）。",
+   "verified_batch_semantics": true
+  }
+ },
+ "stages": {
+  "pretrain": {
+   "label": "R03-PRE：MSC 5 轮自监督预训练",
+   "cwd": "${R03_BUILD_DIR}",
+   "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
+   "log": "logs/R03_pre_pretrain.log",
+   "command": "python tools/train.py --config-file configs/nuscenes/msc-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.train.data_root=${R03_NUSCENES_PROCESSED} save_path=${R03_MSC_EXP_DIR}",
+   "official_equivalent": "bash scripts/train.sh -d nuscenes_pretrain -c msc-pointcnnpp-base -n <EXP> -g 8",
+   "why_not_train_sh": "官方 train.sh 只转发 save_path/resume/weight，不转发 data_root，而 overlay 配置 data_root='/path/to/nuscenes_processed' 为占位符；tools/train.py 正是 train.sh 的唯一实质命令，因此直接调用并显式 --options。",
+   "outputs": ["${R03_MSC_EXP_DIR}/model/model_last.pth", "${R03_MSC_EXP_DIR}/train.log"],
+   "verified_command": true
+  },
+  "ft_self": {
+   "label": "R03-FT-SELF：50 轮语义微调（自训 MSC 初始化）",
+   "cwd": "${R03_BUILD_DIR}",
+   "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
+   "log": "logs/R03_ft_self.log",
+   "command": "python tools/train.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.train.data_root=${R03_NUSCENES_PROCESSED} data.val.data_root=${R03_NUSCENES_PROCESSED} batch_size=${R03_FT_BATCH_SIZE} gradient_accumulation_steps=${R03_GRAD_ACCUM} save_path=${R03_FT_SELF_DIR} weight=${R03_MSC_EXP_DIR}/model/model_last.pth",
+   "official_equivalent": "bash scripts/train.sh -d nuscenes -c semseg-pointcnnpp-base -n <EXP> -w <MSC_last> -g 8",
+   "outputs": ["${R03_FT_SELF_DIR}/model/model_best.pth", "${R03_FT_SELF_DIR}/model/model_last.pth", "${R03_FT_SELF_DIR}/train.log"],
+   "verified_command": true
+  },
+  "ft_author": {
+   "label": "R03-FT-AUTHOR：50 轮语义微调（作者 MSC 初始化）",
+   "cwd": "${R03_BUILD_DIR}",
+   "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
+   "log": "logs/R03_ft_author.log",
+   "command": "python tools/train.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.train.data_root=${R03_NUSCENES_PROCESSED} data.val.data_root=${R03_NUSCENES_PROCESSED} batch_size=${R03_FT_BATCH_SIZE} gradient_accumulation_steps=${R03_GRAD_ACCUM} save_path=${R03_FT_AUTHOR_DIR} weight=${R03_WEIGHTS_DIR}/msc_model_last.pth",
+   "outputs": ["${R03_FT_AUTHOR_DIR}/model/model_best.pth", "${R03_FT_AUTHOR_DIR}/train.log"],
+   "verified_command": true
+  },
+  "eval_author_tta": {
+   "label": "作者 model_best.pth 的官方 TTA 复评（10 aug，见 protocol.eval.author_tta）",
+   "cwd": "${R03_BUILD_DIR}",
+   "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
+   "log": "logs/R03_eval_author_tta.log",
+   "command": "python tools/test.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.test.data_root=${R03_NUSCENES_PROCESSED} save_path=${R03_EVAL_AUTHOR_TTA_DIR} weight=${R03_WEIGHTS_DIR}/finetune_model_best.pth",
+   "official_equivalent": "bash scripts/test.sh -d nuscenes -n <EXP> -w model_best -g 8",
+   "outputs": ["${R03_EVAL_AUTHOR_TTA_DIR}/test.log", "${R03_EVAL_AUTHOR_TTA_DIR}/result/*"],
+   "verified_command": true
+  },
+  "eval_author_plain": {
+   "label": "作者 model_best.pth 的单增强普通复评（项目适配：覆盖 aug_transform 为 1 项；非作者入口）",
+   "cwd": "${R03_BUILD_DIR}",
+   "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
+   "log": "logs/R03_eval_author_plain.log",
+   "command": "python tools/test.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.test.data_root=${R03_NUSCENES_PROCESSED} data.test.test_cfg.aug_transform=[[]] save_path=${R03_EVAL_AUTHOR_PLAIN_DIR} weight=${R03_WEIGHTS_DIR}/finetune_model_best.pth",
+   "outputs": ["${R03_EVAL_AUTHOR_PLAIN_DIR}/test.log"],
+   "verified_command": false,
+   "verified_note": "入口为官方 tools/test.py；aug_transform 覆盖依赖 DictAction 解析（代码已读，未实跑）；首次运行若报解析错误需改用手工复制的本地配置文件并登记。"
+  },
+  "eval_selftrain_tta": {
+   "label": "自训 model_best.pth 的官方 TTA 复评",
+   "cwd": "${R03_BUILD_DIR}",
+   "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
+   "log": "logs/R03_eval_selftrain_tta.log",
+   "command": "python tools/test.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.test.data_root=${R03_NUSCENES_PROCESSED} save_path=${R03_EVAL_SELFTRAIN_TTA_DIR} weight=${R03_FT_SELF_DIR}/model/model_best.pth",
+   "outputs": ["${R03_EVAL_SELFTRAIN_TTA_DIR}/test.log"],
+   "verified_command": true
+  },
+  "eval_selftrain_plain": {
+   "label": "自训 model_best.pth 的单增强普通复评（项目适配）",
+   "cwd": "${R03_BUILD_DIR}",
+   "env": {"PYTHONPATH": "${R03_BUILD_DIR}"},
+   "log": "logs/R03_eval_selftrain_plain.log",
+   "command": "python tools/test.py --config-file configs/nuscenes/semseg-pointcnnpp-base.py --num-gpus ${R03_NPROC} --num-machines 1 --machine-rank 0 --dist-url auto --options data.test.data_root=${R03_NUSCENES_PROCESSED} data.test.test_cfg.aug_transform=[[]] save_path=${R03_EVAL_SELFTRAIN_PLAIN_DIR} weight=${R03_FT_SELF_DIR}/model/model_best.pth",
+   "outputs": ["${R03_EVAL_SELFTRAIN_PLAIN_DIR}/test.log"],
+   "verified_command": false
+  }
+ },
+ "env_vars": {
+  "R03_POINTELLIGENCE_DIR": "官方仓库检出（clone --recursive）",
+  "R03_BUILD_DIR": "默认 ${R03_POINTELLIGENCE_DIR}/build/Pointcept（bash overlays/Pointcept/build.sh 产物）",
+  "R03_NUSCENES_PROCESSED": "预处理目录（含 raw/ 与 info/nuscenes_infos_10sweeps_{train,val,test}.pkl）",
+  "R03_WEIGHTS_DIR": "作者权重目录（默认 <包>/weights）",
+  "R03_RUNS_DIR": "本包 runs 目录（默认 <包>/runs）",
+  "R03_NPROC": "GPU 数（默认 2）",
+  "R03_GRAD_ACCUM": "gradient_accumulation_steps（2 卡每卡 6 时设 4；若每卡 12 设 2；单卡每卡 48 不现实）"
+ },
+ "resources": {
+  "gpus_author": "8×H100 80GB（每卡 >=80GB；24GB 卡放不下 batch 48）",
+  "gpus_adapt": "2×H800 80GB：每卡 6 + accum 4（推荐）；或每卡 12 + accum 2",
+  "data": "nuScenes v1.0-trainval（~470GB）+ v1.0-test（~50GB）+ lidarseg；预处理 info ~10GB；预处理 ETA ~30min 单线程",
+  "disk": "源码 + 扩展编译 + exp 权重（仅 model_last/model_best）",
+  "wall_author": "MSC 1–2 h；微调 30–36 h；TTA 7–8 h（8×H100）",
+  "wall_adapt_estimate": "MSC ~4–8 h；微调 ≥120 h；TTA ~30 h（2×H800，未实测）"
+ },
+ "diagnostics": {
+  "note": "公共诊断（计划 §6）与专项量分开登记；诊断读取固定的 model_best.pth 与同一次前向结果，不重复训练。",
+  "r03_specific": [
+   "邻域点数分布、邻域距离分布（每层/每中心）、空邻域与稀疏邻域比例",
+   "格内位置离散度（原始点相对 0.05m 体素中心的偏移，按层/距离）",
+   "边界/薄结构/远距（0–20/20–40/>=40m）逐类 IoU",
+   "CUDA 卷积/邻域搜索算子耗时（按层前向/反向，H800 上实测）",
+   "MSC 正负对统计（每步正对数、唯一负对数、hard negative 比例）与 contrastive loss 曲线（逐 epoch + 采样步）",
+   "预训练收益对照：同配置随机初始化微调（后续机制实验，独立登记，不与复现混合）"
+  ],
+  "attach_point": "专项量作为 metrics.csv 的 extra JSON 或独立 diagnostics.json；需在官方代码外挂只读 hook/单独脚本，不改官方训练代码；字段与分母定义先写入 README 再采数。"
+ },
+ "blockers": [
+  {
+   "id": "B1",
+   "what": "H800 上自定义 CUDA 算子（internals.*）、extensions.sparse_engines_cuda 与 Triton 内核未实测；官方仅在 H100/A100/RTX5880 验证",
+   "status": "unverified",
+   "owner_action": "在独立 conda 环境 pcnnpp 中 pip install -e . 后跑官方 tests/unittest 与一次真实前向/反向 smoke；失败则登记具体错误，不改 DITR 环境"
+  },
+  {
+   "id": "B2",
+   "what": "作者参考权重 Google Drive 无公布 SHA256；下载后需计算并回填 protocol.json/provenance.json",
+   "status": "unverified"
+  },
+  {
+   "id": "B3",
+   "what": "TTA 实际增强数（10 vs 文档 15）与 RandomFlip(p=1) 行为需在首次真实 test 运行日志中确认",
+   "status": "unverified"
+  },
+  {
+   "id": "B4",
+   "what": "H800 80GB 上 2 卡适配的实际显存/耗时未测（每卡 6 + accum 4 是否稳，是否可每卡 12 + accum 2）",
+   "status": "unverified"
+  },
+  {
+   "id": "B5",
+   "what": "外部数据/权重未在本机下载（按任务要求不下载权重、不训练）；数据路径与 info PKL 需在服务器核对",
+   "status": "pending"
+  }
+ ],
+ "discrepancies": [
+  "计划 §2 R03 与 docs/05 称 MSC 预训练 '5 cm grid'；pinned 配置（msc-pointcnnpp-base.py）GridSample grid_size=0.1 且 backbone voxel_size=0.1 → 实际 10 cm。",
+  "docs/05 称 MSC 'AdamW'；pinned 配置 optimizer 为 SGD(lr=0.08, momentum=0.8, nesterov=True, weight_decay=1e-4)，OneCycleLR pct_start=0.01、div10、final_div10000。",
+  "计划 §2 称官方 TTA 为 '15 TTA（5 scale × 2 翻转组合）'、docs/05 列出 5 + 10(flip-X/flip-Y)=15；pinned semseg 配置 aug_transform 仅 10 项（5 scale + 5 scale×RandomFlip(p=1)），且 Pointcept RandomFlip(p=1) 同时翻 x 与 y（等价 180°），不是两个独立翻转轴。",
+  "docs/02 称 overlay 配置 data_root 默认 'data/nuscenes_processed' 相对路径；pinned add/ 配置实际为占位符 '/path/to/nuscenes_processed' → 必须显式 --options 覆盖。",
+  "docs/02 称可在 scripts/train.sh 追加 --options data.train.data_root=...；pinned train.sh 不转发 --options → 需直接调用 tools/train.py（与 train.sh 实质命令一致）。",
+  "docs/00 写 Pointcept 子模块 pin 96e109d…（v1.6.0）与 apply.sh；pinned PINNED_COMMIT.txt 为 81ab8f5c…（v1.7.0），且 apply.sh 已删除，build.sh 产出 build/Pointcept。",
+  "docs/05 命令写 cd examples/Pointcept；按 sibling-build 模型应使用 build/Pointcept（或 PYTHONPATH 指向它），examples/Pointcept 无 overlay 配置。",
+  "计划 §2 称 'CE+Focal+Lovasz'（正确）；补充未写明的实际超参：AdamW lr=0.0018、WD=0.005、OneCycle pct_start=0.05、AMP=FP16、class-balanced sampler（seed=42）、10-sweep 输入。"
+ ]
+}

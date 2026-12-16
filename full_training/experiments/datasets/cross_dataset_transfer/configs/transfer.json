@@ -1,0 +1,127 @@
+{
+  "experiment": "cross_dataset_transfer",
+  "proposal": "docs/EXPERIMENT_PROPOSALS.md §9 冻结源模型直接迁移 + §10.1 记录字段 + §10.3 固定分母与分层",
+  "purpose": "把 nuScenes 训练并选模完成的源模型冻结迁移到 SemanticKITTI 序列 08 与 SemanticSTF 验证集；只做评测，不训练。",
+  "seed": 28024989,
+  "seed_note": "沿用源模型 PTv3 自训协议的评测种子 28024989（reproduction/ptv3/README.md）",
+  "batch_size": 1,
+  "point_pass": "每批 1 帧、单帧、原始点一次；test_cfg.aug_transform=[[]] 单次恒等变换，不含 TTA",
+  "frozen": {
+    "weights": true,
+    "thresholds": true,
+    "pca": true,
+    "bn": true,
+    "note": "目标库不调阈值、PCA、BN 或权重；模型全程 eval()，归一化统计随权重冻结"
+  },
+  "camera": {
+    "used": false,
+    "note": "源模型是纯点（XYZ + 强度四通道），推理不读图；SK 的 image_2 与 STF 的左相机标定只用于逐帧对齐核对，不进入前向"
+  },
+  "source": {
+    "kind": "ptv3_official_pure_point",
+    "description": "官方 Pointcept v1.5.1 nuScenes 16 类纯点 PTv3 的自训最佳权重（T0）",
+    "classes": 16,
+    "class_names": ["barrier", "bicycle", "bus", "car", "construction_vehicle", "motorcycle", "pedestrian", "traffic_cone", "trailer", "truck", "driveable_surface", "other_flat", "sidewalk", "terrain", "manmade", "vegetation"],
+    "weight_path_key": "t0_weight",
+    "weight_sha256": "48a47d123a78c488f9e3767113b078e3bd7b8845e2cd4d9d9d36f3a7254e7400",
+    "weight_sha256_source": "reproduction/ptv3/README.md「固定版本与原运行器」自训权重 SHA-256",
+    "shell": "DITR f66d1da 的 point_transformer_v3m1_image 点算子壳（按 experiments/fusion/frozen_student_correction/frozen.py 的纯点路径严格加载）",
+    "nuScenes_val": {
+      "protocol": "训练期普通验证，单次前向，原始点",
+      "miou_pct": 78.17,
+      "evidence": "reproduction/ptv3/README.md「结果」；用户日志（训练回执 PTv3-OFFICIAL-NUSCENES__train）",
+      "reused": "复用已有回执，不重跑"
+    },
+    "nuScenes_val_ten_tta": {
+      "miou_pct": 80.62,
+      "macc_pct": 86.63,
+      "oa_pct": 94.73,
+      "protocol": "官方十组 TTA 终评，6019 帧",
+      "evidence": "records/server_uploads/continuous_r01_window/20261206_073559_253797_UTC/jobs/PTV3-OFFICIAL-NUSCENES__scratch.json",
+      "note": "与本次单次前向不同协议，只登记不参与对照"
+    }
+  },
+  "targets": {
+    "semantickitti": {
+      "dataset": "SemanticKITTI",
+      "split": "val",
+      "sequence": "08",
+      "expected_frames": 4071,
+      "root_key": "semantickitti_root",
+      "color_root_key": "semantickitti_color_root",
+      "native_classes": 19,
+      "label_mapping": "官方 learning map（pointcloud_lab.semantic_kitti.LEARNING_MAP）；raw 252/253/254/255 运动点并入 car/bicyclist/person/motorcyclist，0/1/52/99 忽略",
+      "alignment": "逐帧核对 image_2 存在与尺寸、calib.txt 的 P2/Tr、times.txt 共 4071 个扫描时间",
+      "intensity": {
+        "column": 3,
+        "divisor": 1.0,
+        "expected_range": [0.0, 1.0],
+        "rule": "SemanticKITTI 原生 .bin 第 4 列是已归一的 float 反射率，直接作源域强度通道，不再除 255",
+        "sources": [
+          "pointcloud_lab/semantic_kitti.py read_frame：strength = points[:, 3:4]，不除 255",
+          "docs/research/autonomous_baseline_202612/08_ditr_audit_and_existing_expts.md：SemanticKITTI 用 [x,y,z,intensity]（[0,1] 原始分布）",
+          "docs/research/sensor_heterogeneity_202611/05_DITR多数据集实现与局限分析.md：SemanticKITTI 是 [0,1] 浮点反射率"
+        ]
+      }
+    },
+    "semanticstf": {
+      "dataset": "SemanticSTF",
+      "split": "val",
+      "expected_frames": 250,
+      "root_key": "semanticstf_root",
+      "native_classes": 19,
+      "label_mapping": "raw 1..19 -> 原生 0..18；raw 0 与 20 忽略（pointcloud_lab.semanticstf.train_labels）",
+      "weather_frames": {"snow": 78, "rain": 16, "light_fog": 78, "dense_fog": 78},
+      "weather_source": "records/experiments/het_d1_semanticstf_val_20261201/summary.json",
+      "rain_uncertainty_note": "雨组只有 16 帧（官方名单实测），该组数字的标准误明显更大，不与其它天气组并列排序",
+      "camera": "沿用已核实的校正左相机（pointcloud_lab.semanticstf.calibration）；纯点前向不读图",
+      "intensity": {
+        "column": 3,
+        "divisor": 255.0,
+        "expected_range": [0.0, 255.0],
+        "rule": "SemanticSTF 五字段 .bin 第 4 列是原始 0-255 强度，除 255 后与源域 [0,1] 同量纲",
+        "sources": [
+          "pointcloud_lab/semanticstf.py read_frame：strength = points[:, 3:4] / 255.",
+          "docs/research/sensor_heterogeneity_202611/09_多数据集适配规划.md：semanticstf intensity_divisor=255.0"
+        ]
+      }
+    }
+  },
+  "common9": {
+    "names": ["car", "bicycle", "motorcycle", "truck", "person", "road", "sidewalk", "vegetation", "terrain"],
+    "nuscenes_train_ids": [3, 1, 5, 9, 6, 10, 12, 15, 13],
+    "semanticstf_raw_ids": [1, 2, 3, 4, 6, 9, 11, 15, 17],
+    "definition": "docs/EXPERIMENT_PROPOSALS.md §9「共同类」，沿用旧 SemanticSTF 九类定义（pointcloud_lab/semanticstf.py COMMON）",
+    "scoring": "只在共同类真值点上计分；模型先在全部 16 个源类上 argmax，集合外预测记为「其他」并计该真值类漏检；不先把输出限制在九类",
+    "sensitivity": "另报去掉「道路」后的八类 mIoU（只改均值集合，不改任何逐类数字）"
+  },
+  "source_to_native19": {
+    "car": "car",
+    "bicycle": "bicycle",
+    "motorcycle": "motorcycle",
+    "truck": "truck",
+    "pedestrian": "person",
+    "driveable_surface": "road",
+    "sidewalk": "sidewalk",
+    "vegetation": "vegetation",
+    "terrain": "terrain",
+    "bus": "other-vehicle",
+    "construction_vehicle": "other-vehicle",
+    "trailer": "other-vehicle",
+    "manmade": "building"
+  },
+  "source_other_classes": {
+    "classes": ["barrier", "traffic_cone", "other_flat"],
+    "reason": "SemanticKITTI / SemanticSTF 原生 19 类没有对应类；不硬塞到 pole / other-ground，预测记「其他」"
+  },
+  "strata_m": [[0, 20], [20, 40], [40, null]],
+  "strata_note": "按传感器原始坐标的欧氏距离分层（§10.3），与历史 15/35 m 口径不同，不混排",
+  "three_library": {
+    "note": "三库类别空间不同（16 类 vs 原生 19 类），**跨库不可相减**；表内只并列同协议单次前向成绩",
+    "rows": [
+      {"library": "nuScenes-lidarseg val", "classes": 16, "protocol": "单次前向、原始点", "miou_pct": 78.17, "source": "复用回执，不重跑"},
+      {"library": "SemanticKITTI 08", "classes": 19, "protocol": "单次前向、原始点、每批 1 帧", "miou_pct": null, "source": "本次评测产出"},
+      {"library": "SemanticSTF val", "classes": 19, "protocol": "单次前向、原始点、每批 1 帧", "miou_pct": null, "source": "本次评测产出"}
+    ]
+  }
+}

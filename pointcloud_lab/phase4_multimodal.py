@@ -41,19 +41,7 @@ DARKENED = {"b15_upfuse_drift", "b15_dynamic_evidential", "b15_static_evidential
 METHODS = PATH | SYNERGY | FACTORIZED | PARETO_PAIR | EVIDENCE | BIDIRECTIONAL | MISSING | DARKENED
 
 
-def model_result(model, logits, data, extra_loss=None):
-    output = {"seg_logits": logits}
-    if "segment" in data:
-        targets = data["segment"].reshape(-1)
-        loss = model.criteria(logits, targets) if (targets >= 0).any() else logits.float().sum() * 0
-        output["loss"] = loss if extra_loss is None else loss + extra_loss
-    return output
-
-
-def masked_ce(logits, targets, mask):
-    valid = mask & (targets >= 0)
-    return (F.cross_entropy(logits[valid].float(), targets[valid])
-            if valid.any() else logits.float().sum() * 0)
+from .primitives import masked_ce, model_result  # noqa: F401  (原语层已抽出，此处 re-export)
 
 
 def preserve_rng(tensor):

@@ -19,6 +19,8 @@ import time
 from .common import fresh_dir, git_state, load_infos, read_json, replace_record, timestamp, write_json
 from .eval_conditions import condition_description
 from .run_training import training_command, validation_command
+from .method_facts import REUSABLE_METHODS  # noqa: F401  (兼容旧调用)
+from . import method_facts
 from .training_protocol import validate_protocol
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,7 +103,9 @@ def make_jobs(plan, output):
                         condition=name, camera_count=6, shift_x=0., local_pattern=pattern, local_fraction=fraction)
     for method in plan["medium_methods"]:
         train = f"medium_{method}_train"
-        add(train, "train", "medium", method, [f"screen_{method}_clean"])
+        # 中等预算方法在计划里是预先声明的，不按 screen 得分筛选；
+        # 因此这里不把 medium 训练挂在 screen 评测之后 —— 科学对照不构成执行依赖。
+        add(train, "train", "medium", method)
         add(f"medium_{method}_clean", "eval", "medium", method, [train],
             train_job=train, condition="clean", camera_count=6, shift_x=0.0)
     return jobs
@@ -135,8 +139,7 @@ def reuse_campaign_results(jobs, prior, protocol, paths, tokens):
         return []
     if optional_json(prior / "tokens.json") != tokens:
         return []
-    allowed = {"control", "mean", "bilinear", "camera_dropout", "whole_camera_dropout",
-               "camera_dropout_half", "uniform_camera_dropout"}
+    allowed = method_facts.REUSABLE_METHODS
     by_id = {job["id"]: job for job in jobs}
     old_by_id = {job["id"]: job for job in previous["jobs"]}
     reused = []

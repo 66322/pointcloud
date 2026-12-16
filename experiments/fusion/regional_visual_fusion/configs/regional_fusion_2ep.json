@@ -1,0 +1,29 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "regional_visual_fusion_2ep",
+  "question": "晚期融合是否该把同 3D 区域其他已观测点的视觉证据也拿来用？按什么权重？",
+  "arm": "affinity",
+  "control": "semantic",
+  "arms": [
+    "point",
+    "semantic",
+    "mean",
+    "affinity"
+  ],
+  "hidden": 64,
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_points": 96,
+  "mock_coord_scale": 2.0,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "12 月 mechanisms 分支区域融合（research_region_fusion 评估 CORE-REGION-FUSION，方法 autonomy_region_point/semantic/mean/affinity）；内部协议 2 轮初筛、单种子 20261101；四臂同模块同参数量，唯一变量是区域对应方式"
+}

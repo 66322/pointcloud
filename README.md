@@ -1,33 +1,31 @@
-# 点云与图像语义分割 · 硕士论文研究
+# 点云与图像协同语义分割
 
-项目以 nuScenes-lidarseg 三维逐点分割为主基准。DITR（DINOv2 + PTv3）是主要对照之一，独立纯点网络、自主融合结构、分支改进和跨领域迁移均可发展为论文方法。硕士论文以清楚的问题、可验证的改进和充分的直接对照为目标，SOTA 作为外部参照。总体、逐类、小目标、边界、缺图、跨库或效率上的收益与代价共同决定方向。两台电脑和服务器以 GitHub `main` 同步计划、代码和轻量结果。
+以 nuScenes-lidarseg 为主，独立研究点云分割、图像分割、点图对应和融合。全场三维任务考察固定前视和无图时点云能否独立工作。**方案待用户审核。** 两张 H100 可供后续研究，重构版本的真实训练仍未验证。
 
-| 要做的事 | 从这里开始 |
+本分支 `codex20261213` 基于 `deepseek/refactor` 的 `a4a3a11`，只同步研究方案和轻量证据。服务器旧实验按原批次执行版本解读，不能用本分支的同名原型解释。
+
+## 从这里接手
+
+1. **[当前决定与项目进度](docs/STATUS.md)**　先查哪些已经确认、哪些只是候选。服务器回执以 GitHub main 为先，终端补充另列。协作约定在 [AGENTS.md](AGENTS.md)。
+2. **[论文复现](docs/REPRODUCTION.md)**　区分作者公布值、作者权重复评、自训阶段验证与正式评测。[PTv3](reproduction/ptv3/README.md) 已自训并完成十 TTA，mIoU 80.62%。[DITR](reproduction/ditr/README.md) 当前 82.48% 来自作者权重复评。
+3. **[已做实验与直接对照](docs/EXPERIMENTS.md)**　先按研究问题找同组参照、实跑设置和负结果，再判断能否复用。相同模型名可能对应不同批次。
+4. **[给 DeepSeek 的完整训练设计](docs/EXPERIMENT_PROPOSALS.md)**　[纯点](docs/EXPERIMENT_PROPOSALS.md#point) · [图像](docs/EXPERIMENT_PROPOSALS.md#image) · [对应](docs/EXPERIMENT_PROPOSALS.md#alignment) · [融合](docs/EXPERIMENT_PROPOSALS.md#fusion) · [每轮记录](docs/EXPERIMENT_PROPOSALS.md#reporting)。更多研究角度与论文见[讨论稿](docs/FOUR_BRANCH_RESEARCH.md)。
+
+## 12 月 14 日的研究决定
+
+各分支独立选择直接基线，组内保持种子一致，按所选方法完整训练。时间和方案数量不设上限。旧 2、6、10 轮只作参考。用户审核具体实验后再实现。[全部 288 项评测](records/analyses/evaluation_evidence_20261214.csv)中有 284 项来自短训。[第 24 节复盘](docs/RESEARCH_PLAN.md#full-evidence)区分项目自训与[三份作者公开训练记录](records/analyses/author_training_curves_20261214.csv)。
+
+## 12 月 13 日的实验结论
+
+[服务器原件](records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/progress.json)已收到。30 次训练、73 次评测、23 项阻塞与 3 项复用逐项对应。[第 23 节复盘](docs/RESEARCH_PLAN.md#evidence-1213)给出训练轨迹、逐类误差、场景区间与选题调整。F0 隔离组合使六路提高 0.506 个百分点。M1 模糊增强在模糊下提高 0.911。区域融合加细节在前视锥内提高 1.222，锥外下降 3.554。优先分开检验训练时图像监督和推理时局部修正。
+
+## 需要查原件时
+
+| 要找的内容 | 入口 |
 |---|---|
-| AI / 开发者协作规范（接手前必读） | [AGENTS.md](AGENTS.md) · [实验记录模板](docs/RECORD_TEMPLATE.md) |
-| 查做过什么实验、结果、分析与下一步 | [按研究方向整理的实验总表](docs/EXPERIMENT_MASTER.md) · [批次报告目录](records/experiments/README.md) |
-| 接手项目，查最新回执 | [交接记录](docs/HANDOFF.md) · [连续窗口报告](records/experiments/continuous_r01_window/README.md) |
-| 看本轮问题、对照和证据 | [基于 DITR 的实验计划](docs/research/20261126_proposal_experiments.md) · [论文与代码的数据流](docs/BASELINE_AND_DATAFLOW.md) · [异构传感器调研](docs/research/sensor_heterogeneity_202611/README.md) · [Phase 5 实验协议](docs/research/sensor_heterogeneity_202611/PHASE5.md) · [2025–2026 自主基线专项](docs/research/autonomous_baseline_202612/README.md) |
-| 运行或预览 | [双卡运行手册](docs/PROPOSAL_RUNBOOK.md) · [正常六路默认配置](configs/training/proposal_20261126.json) |
-| 独立分析训练及评测吞吐 | [DITR 性能诊断执行手册](docs/DITR_PERFORMANCE_RUNBOOK.md) |
-| 第一波结束后评估更大 Batch Size | [Batch Size 专项](docs/BATCH_STUDY_RUNBOOK.md) |
-| 找旧实验、失败和逐类结果 | [路线索引](docs/EXPERIMENT_MATRIX.md) · [11 月 8 日五组十轮](docs/RESOURCE_EXPERIMENT_RUNBOOK.md) · [实验回执目录](records/experiments/README.md) |
-| 服务器直接上传结果 | [服务器实验结果收件箱](records/server_uploads/README.md) |
-| 换电脑、同步回执 | [GitHub 同步约定](docs/GITHUB_SYNC.md) |
+| 训练、评测与权重 | [逐任务回执](records/analyses/all_job_receipts.csv) · [原 234 项评测](records/analyses/four_branch_evidence_20261212.csv) · [本批训练](records/analyses/redesign_20261213_epochs.csv) · [本批逐类](records/analyses/redesign_20261213_evaluations.csv) · [配对差值](records/analyses/redesign_20261213_comparisons.csv) |
+| 真实代码与原型 | [实现范围](experiments/README.md) · [视觉有效性隔离 F0](experiments/invalid_visual_feature_isolation/) · [纯点局部结构 P1](experiments/point/local_structure_residual/) |
+| 复算与结论边界 | [执行版本核对](docs/RESEARCH_PLAN.md) · [相机覆盖分区](records/analyses/camera_coverage_effects_20261213.csv) · [逐类对照](records/analyses/branch_class_effects_20261213.csv) · [条件对照](records/analyses/paired_condition_effects_20261212.csv) |
+| 资料与旧方案 | [论文调研](docs/research/) · [历史批次](records/experiments/README.md) · [过往计划和操作手册](docs/archive/) |
 
-## 当前安排
-
-第一波继续按冻结的 Batch 6 和单种子 20261101 运行，正式验证使用完整 6,019 帧。最新仓库回执与逐项分析见下方批次报告。下一批先准备有效池化首步和独立纯点对照，Batch Size 专项等第一波自然结束。融合位置、图像特征、时序、蒸馏与跨库候选按匹配证据调整顺序。 [阶段结果](records/experiments/phase4_full_20261130_r01/README.md) · [正确性审查](records/analyses/phase4_code_review_20261130.md#2026-12-03-源码复核与修复)
-
-| 已有观察 | 可比较的数值 |
-|---|---:|
-| 同一原权重，原赋值 → 有效视角均值 | 82.48% → 82.64% |
-| 两轮微调，正常六路，control → mean | 82.20% → 82.47% |
-| 两轮微调，固定三路，control → camera_dropout | 60.79% → 73.13% |
-| 上一行同一对模型，正常六路 | 82.20% → 82.04% |
-
-Phase 4 首批十轮回执中，正常六路 control 为 82.58%，mean 为 82.70%，两种已评测的 dropout 为 82.26% 和 82.27%。12月2日第二次回执已收齐四种dropout的固定3/1/0路结果，uniform 0路73.29%相对control37.27%提升36.02pp，clean82.03%（−0.55pp）。单种子固定子集，本项目两轮随机初始化纯点基线现为62.99%（与十轮微调非同协议）。[Phase 4 回执](records/experiments/phase4_full_20261130_r01/README.md)
-
-表中为此前的服务器回执。[原权重推理](records/experiments/view_assignment_fullval_20261101_r02/README.md) · [四组微调](records/experiments/finetune_stage1_20261101_r02/README.md) · [缺失实验](records/experiments/multi_route_20261101_r01/README.md)
-
-`configs/` 存实验定义，`pointcloud_lab/` 存训练评测适配器，`scripts/` 存后台入口。服务器由用户执行，仅用 GPU 0、1。机内路径放在忽略提交的 `configs/paths.local.json`，数据、权重和逐点预测保存在服务器。
+历史队列仅用于追溯。服务器保存真实数据和权重，仓库保存设计、配置、实现与轻量记录。

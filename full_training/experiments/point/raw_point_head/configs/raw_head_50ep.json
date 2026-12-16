@@ -1,0 +1,136 @@
+{
+  "schema": "ptv3_raw_point_head_v1",
+  "id": "raw_point_head_50ep",
+  "treatment": "raw_point_head",
+  "question": "初始体素丢点，还是后续解码丢信息（docs/EXPERIMENT_PROPOSALS.md §3.4 第一行）",
+  "groups": {
+    "p0": {
+      "description": "原版纯点 PTv3（复用已有自训，不训练）",
+      "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth",
+      "or": "同协议（§2）新入口 _ptv3_base 的 model_best.pth，若本轮另跑了原版对照",
+      "train": false
+    },
+    "zero": {
+      "description": "回填头，附加 4 通道置零（= 只有额外监督，无格内几何）",
+      "method": "zero",
+      "train": true
+    },
+    "geom": {
+      "description": "回填头，附加 4 通道 = 原点相对 5 cm 代表点的偏移（除以 5 cm）+ 强度差（处理后）",
+      "method": "geom",
+      "train": true
+    }
+  },
+  "baseline": {
+    "id": "P0",
+    "source": "reproduction/ptv3/README.md",
+    "description": "项目单卡 50 轮完整复现（官方协议的单卡硬件适配复现）；三组的直接对照",
+    "train_updates": 117155,
+    "train_validation_best_miou": 78.17,
+    "train_validation_note": "训练期普通验证（单次前向，官方 eval_epoch 流程）",
+    "tta": {
+      "test_aug_count": 10,
+      "frames": 6019,
+      "miou_pct": 80.62,
+      "macc_pct": 86.63,
+      "oa_pct": 94.73
+    },
+    "author_validation_miou": 80.3,
+    "author_precise_eval_miou": 80.32,
+    "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth"
+  },
+  "protocol": {
+    "model_config": "官方 PTv3 base 配置（paths.ptv3_config，默认 <ditr_root>/configs/nuscenes/semseg-pt-v3m1-0-base.py）",
+    "model": "PointTransformerV3 v3m1 base（5 级编码 2/2/2/6/2、4 级解码、线性头 64→16，in_channels=4 XYZI）",
+    "initialization": "random（不加载任何权重）",
+    "epochs": 50,
+    "batch_size": 12,
+    "gpu": "single（单卡即全局 12；作者 4×3）",
+    "seed": 28024989,
+    "optimizer": "AdamW",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "amp": true,
+    "loss": "本组自行组合：原点 CE（每格内 1/n 加权，每格总权重 1，权重 1）+ 代表点 Lovász（沿用上游 LovaszLoss，权重 1）；不再使用配置自带 criteria 的总和",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "total_steps": "plan_epochs * steps_per_epoch",
+      "pct_start": 0.04,
+      "anneal_strategy": "cos",
+      "div_factor": 10.0,
+      "final_div_factor": 100.0,
+      "max_lr": [0.002, 0.0002],
+      "param_groups": "block 组 0.0002，其余参数组 0.002（新增回填头不在 block 组，故也取 0.002）"
+    },
+    "mix_prob": 0.8,
+    "augmentation": "官方 base 配置原样：z 旋转 ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、坐标抖动 σ=0.005 clip=0.02、Mix3D p=0.8",
+    "train_grid": 0.05,
+    "validation": "每轮普通验证（官方 base 配置 data.val 采样口径，5 cm 代表点），按代表点全场 mIoU 选最佳；回填头不影响代表点分数，选模口径与 P0 相同",
+    "workers": 16,
+    "prefetch_factor": 2,
+    "observation_epochs": [2, 6, 10, 20, 50],
+    "early_stop": "禁止：第 2/6/10/20/50 轮只是观察点；--plan-epochs 只用于“50 轮计划但人工提前观察”，默认关闭"
+  },
+  "raw_head": {
+    "mechanism": "§3.4 第一行：代表点解码特征回填原始点，残差头逐原始点修正 16 类分数；两组同容量，只有附加 4 通道不同",
+    "rep_feature": "seg_head 输入的 64 维代表点解码特征（PTv3 base 最后一级解码宽度）",
+    "rep_channels": 64,
+    "classes": 16,
+    "hidden": 32,
+    "activation": "GELU",
+    "architecture": "68 → 32 → 16（Linear+GELU+Linear），末层投影零初始化，两组参数量相同",
+    "grid": 0.05,
+    "zero_init_last": true,
+    "extra_channels": ["offset_x", "offset_y", "offset_z", "strength_diff"],
+    "extra_channel_definition": {
+      "geom": "offset = (原始点坐标 - 所属 5 cm 代表点坐标) / 0.05；strength_diff = 处理后原始点强度 - 代表点强度",
+      "zero": "同形状 4 通道全部置零（只增加额外监督，不带格内几何）"
+    },
+    "backfill": "原始点基础分数 = 所属代表点的原分类分数（origin_segment/inverse 回填），再加残差头输出",
+    "origin_fields": {
+      "required": ["origin_segment", "inverse", "origin_coord", "origin_strength"],
+      "note": "inverse = 原始点 → 代表点行索引（底座评测/F0 用过的名字；也接受 origin_index）；缺字段点名报错，不猜名"
+    },
+    "loss_weights": {"origin_ce": 1.0, "lovasz": 1.0},
+    "label_usage": "原点 CE 用原始点标签；代表点 Lovász 用代表点标签；两组监督来源完全相同，只有附加几何通道不同",
+    "new_layer_lr": 0.002,
+    "methods": ["zero", "geom"],
+    "records_each_epoch": [
+      "每帧原始点/代表点比例",
+      "5 cm 格内单类/多类格比例",
+      "回填后各类支持（原始点）",
+      "回填头残差范数",
+      "两项损失原值与加权值（原点 CE 未加权/格内加权、Lovász 原值/加权）"
+    ],
+    "eval_extra": [
+      "原始点全场 mIoU（原点头 vs 回填头）",
+      "同格多类冲突点上的准确率",
+      "边界召回（1 m 语义边界分层）",
+      "原点头 vs 回填头的净纠错（错转对/对转错）",
+      "锥外指标：不适用（纯点实验无相机视锥）"
+    ]
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean"],
+    "tta": [1, 10],
+    "batch_size": 1,
+    "default_test_aug_count": 1,
+    "take_origin_mapping": "2.5 cm 预采样 inverse + 5 cm 分片 index 累加，回到原始点集",
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1],
+    "backfill_geometry": "回填头的附加几何通道只在恒等几何组上计算（tta=1 即全部；tta=10 时单列恒等组），原点头 TTA 口径不变"
+  },
+  "scene_confusions": true,
+  "protocol_source": {
+    "epochs_batch_seed": "docs/EXPERIMENT_PROPOSALS.md §2.1 纯点 PTv3 表（50 轮、单卡 ×12 全局 12、seed 28024989、随机初始化、按普通验证全场 mIoU 选模）",
+    "optimizer_scheduler_amp": "docs/EXPERIMENT_PROPOSALS.md §2.2 优化段（AdamW wd 0.005、OneCycleLR pct_start 0.04 / div 10 / final 100、block 0.0002 其余 0.002、AMP；新增层按“其余参数组”取 0.002）",
+    "loss": "docs/EXPERIMENT_PROPOSALS.md §3.4 第一行 + §3.6 第 3 条（原点 CE 格内 1/n 加权每格总权重 1、代表点 Lovász、权重各 1）",
+    "augmentation": "docs/EXPERIMENT_PROPOSALS.md §2.2 点增强段 + 作者 base 配置原样（Mix3D 0.8）",
+    "validation": "docs/EXPERIMENT_PROPOSALS.md §2.2 验证段 / §10.2（每轮普通验证、按 mIoU 选最佳、不看第 10 轮暂时落后）",
+    "eval": "docs/EXPERIMENT_PROPOSALS.md §2.2 / §10.2 终评段（6019 帧原始点、单次恒等与十组 TTA、批量 1）",
+    "raw_head": "docs/EXPERIMENT_PROPOSALS.md §3.4 第一行（两同容量逐点头、回填代表点特征、附加通道置零 vs 偏移+强度差、格内 1/n CE、代表点 Lovász、两头同用原点标签）+ §3.6 第 3 条（64 维特征 + 3 维格内偏移 + 1 维强度差、68→32→16、末层零初始化、偏移除以 5 cm）",
+    "baseline_numbers": "reproduction/ptv3/README.md（自训普通验证 78.17、十 TTA 80.62、117,155 次更新）",
+    "record_fields": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮一行、逐类 IoU/TP/FP/FN、场景混淆矩阵、LR 首末极值、耗时与显存；机制证据另写 backfill_stats.jsonl 与 backfill_diagnostics.json）"
+  }
+}

@@ -1,0 +1,243 @@
+{
+  "id": "A01",
+  "title": "AnyUp 图像特征上采样：五方案同权重推理对照（项目模块移植实验，非作者原生 nuScenes 复现）",
+  "kind": "module_transfer_not_official_reproduction",
+  "release_state": "registered_not_implemented",
+  "warning": "本文件登记的是项目模块移植实验：同一已验证 DITR checkpoint、同一冻结 DINOv2-L/14、同一投影口径下的推理期图像特征上采样对照，不是 AnyUp 作者的原生 nuScenes 复现，结论不能外推为 AnyUp 论文结论。",
+  "plan_ref": {
+    "file": "G:/postgraduate/大论文/基线论文复现/20261215_新增基线复现与科研诊断计划.md",
+    "sections": ["§3 A01", "§6.2 统一普通诊断", "§6.3 多模态专用评测", "§7 队列与交付要求"]
+  },
+  "scope": {
+    "training": false,
+    "new_weights": false,
+    "frozen": ["DITR checkpoint", "DINOv2-L/14", "AnyUp anyup_paper.pth"],
+    "note": "先做无训练评测；若后续微调须另立严格匹配对照并单独登记，不并入本协议。"
+  },
+  "fixed_assets": {
+    "ditr_checkpoint": {
+      "requirement": "同一已验证 DITR checkpoint，五个方案共用；必须写出绝对路径与 sha256",
+      "candidates": [
+        {"name": "DITR 作者权重（兼容件 model_best_compat.pth，已复评 82.48 mIoU）", "path_key": "weight", "source": "reproduction/ditr/README.md"},
+        {"name": "EXP-L2 control 末轮权重（paired_mixed_14_2ep，已复评 82.320 mIoU）", "path_key": "l2_control_weight", "source": "experiments/image/large_image_inference/README.md"}
+      ],
+      "chosen": null,
+      "decision": "未决：需 lead 指定二者之一；选定后写入 paths.local.json 的 weight（或运行时 A01_WEIGHT），并把路径与 sha256 追加到 provenance.json",
+      "sha256": null,
+      "verified": false
+    },
+    "ditr_upstream": {
+      "repo": "RWTHVision/ditr",
+      "commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+      "path_key": "ditr_root",
+      "verified": true,
+      "source": "reproduction/ditr/README.md（本项目已登记值；本次未联网复核上游 commit）"
+    },
+    "ditr_config": {
+      "path_key": "config",
+      "requirement": "378×672 的 DITR 配置：测试流水线恰好一个 ImageResize size=[378,672]，ImageNormalize 在 ImageResize 之后",
+      "sha256": null,
+      "verified": false,
+      "note": "现有 large_image_inference/evaluate.py 对上述前提逐条断言并在不满足时显式退出；A01 复用同一前提。"
+    },
+    "dinov2": {
+      "name": "vit_large_patch14_dinov2",
+      "patch": 14,
+      "input_hw": [378, 672],
+      "grid": [27, 48],
+      "channels": 1024,
+      "hf_cache_key": "hf_cache",
+      "offline": "HF_HUB_OFFLINE=1（权重只从 hf_cache 读，不联网）",
+      "verified": true,
+      "source": "experiments/image/_rgb_base/model.py、experiments/image/large_image_inference/paths.py、experiments/fusion/_ditr_base/paths.py"
+    },
+    "anyup": {
+      "repo": "https://github.com/wimmerth/anyup",
+      "commit": "351807a9c4287368732cc247f26c7c81c9139af4",
+      "path_key": "anyup_repo",
+      "commit_key": "anyup_commit",
+      "weight_key": "anyup_paper_weight",
+      "weight_name": "anyup_paper.pth",
+      "weight_url": "https://github.com/wimmerth/anyup/releases/download/checkpoint/anyup_paper.pth",
+      "weight_sha256": "9d035c0f27114a6f32bdd3d8ed93b6cd39dad4b8f8bf94e69fddbfbf022901b2",
+      "weight_size_published": "3.38 MB",
+      "weight_license": "CC-BY-4.0（pyproject.toml）",
+      "verified": true,
+      "sha256_sources": [
+        "GitHub releases expanded_assets/checkpoint（2025-10-14 发布页）",
+        "docs/PROPOSAL_RUNBOOK.md:618-651（项目内已登记同一 SHA）",
+        "scripts/audit_frozen_resources.py（anyup_repo 已登记同一 commit）"
+      ],
+      "not_downloaded": "本机未下载权重、未 clone 仓库；commit 由 git ls-remote 固定，SHA 由发布页与项目 runbook 两处独立核对"
+    }
+  },
+  "anyup_api_verification": {
+    "loader": "torch.hub.load('wimmerth/anyup', 'anyup', use_natten=False, pretrained=True)；项目内等价的本地路径加载为 pointcloud_lab/image_branch.py:399 load_anyup()",
+    "forward": "upsampler(image, features, output_size=None, vis_attn=False, q_chunk_size=None)",
+    "image": "(B,3,H,W) RGB，ImageNet mean/std 归一化",
+    "features": "(B,C,h,w) 任意编码器特征；输出通道数 = 输入 C",
+    "output_size": "(H',W')，默认 = image 的 (H,W)",
+    "grid_constraint": {
+      "verified": true,
+      "conclusion": "官方 API 支持任意整数 output_size（含 37×66），不存在 patch 网格整除要求",
+      "evidence": [
+        "anyup/model.py: upsample() 用 F.adaptive_avg_pool2d(query_encoder(enc_img), output_size=out_size) 得 Q、(h,w) 得 K；V=features",
+        "anyup/layers/attention/attention_masking.py: compute_attention_mask(high_res_h, high_res_w, low_res_h, low_res_w, ratio) 按高/低网格尺寸直接生成 (q,k) 布尔 mask，无整除/对齐断言",
+        "anyup/layers/attention/chunked_attention.py: forward 以 q.shape[-2:] 与 k.shape[-2:] 计算 mask，只要求两者为整数尺寸",
+        "README 明确 output_size 参数可指定任意 (H',W')，并给出 q_chunk_size 省显存"
+      ],
+      "caveat": "window_ratio=0.1 的窗口语义按高/低网格相对位置定义；37×66 与 27×48 的窗口宽度约为 0.1×37≈3.7 个 query 格，属于论文设置之外的几何，需在报告里注明是外推使用"
+    },
+    "feature_dim_agnostic": {
+      "verified": true,
+      "conclusion": "AnyUp 对输入特征通道数 C 无硬编码依赖（1024 维 DINOv2-L 可机械运行），但权重是在 DINOv2 ViT-S/14（384 维）上训练的，属分布外输入",
+      "evidence": "anyup/layers/feature_unification.py: LearnedFeatureUnification 先 depthwise conv 再在 out_channels 维 softmax、最后对 C 取均值；anyup/model.py 中 key_features_encoder 的输入通道由运行时特征决定"
+    },
+    "dependencies": {
+      "python": ">=3.10（pyproject.toml）",
+      "torch": "代码用 torch.nn.RMSNorm（PyTorch ≥2.4 提供）；官方 README 示例环境为 torch==2.9.0 + torchvision==0.24.0",
+      "other": ["timm", "numpy", "matplotlib", "einops", "hydra-core", "rich", "scikit-learn", "tensorboard"],
+      "natten": "可选；A01 走论文版 use_natten=False，不需要安装 NATTEN",
+      "verified": true
+    }
+  },
+  "grids": {
+    "patch": 14,
+    "native": {"image_hw": [378, 672], "feature_grid": [27, 48]},
+    "target": {"image_hw": [518, 924], "feature_grid": [37, 66]},
+    "integer_scale_from_native": false,
+    "scale_factors": [1.3703703703703705, 1.375],
+    "note": "37/27 与 66/48 均非整数；现有 phase4_hooks._wrap_get_image_feat 只接受整数 scale（且要求 patch % scale == 0，patch=14），无法表达 37×66；image_branch.official_anyup_grid 把目标硬编码为 2× 网格（27×48 → 54×96）。因此 37×66 需要新的适配层，属于工程量而非 AnyUp 限制。"
+  },
+  "schemes": [
+    {
+      "id": "a01_native",
+      "name": "A01-NATIVE",
+      "purpose": "基准：原始 378×672 输入、27×48 特征、原始采样",
+      "image_hw": [378, 672],
+      "feature_grid": [27, 48],
+      "feature_source": "冻结 DINOv2-L/14 末层 token（378×672 输入）",
+      "sampling_geometry": "378×672 像素空间、patch 14（项目既有口径）",
+      "backend": "既有 large_image_inference 变体 a_baseline（DITR 自身图像编码 + 投影）",
+      "implemented": false
+    },
+    {
+      "id": "a01_bilinear",
+      "name": "A01-BILINEAR",
+      "purpose": "分辨率/插值对照：把同一 27×48 低分辨率特征双线性插值到 37×66 目标网格",
+      "image_hw": [378, 672],
+      "feature_grid": [37, 66],
+      "feature_source": "冻结 DINOv2-L/14 末层 token（378×672 输入）→ F.interpolate(size=(37,66), mode='bilinear', align_corners=False)",
+      "sampling_geometry": "与 highres/uprgb 同一目标像素空间（518×924，patch 14）",
+      "backend": "待接：需在 DITR 图像特征出口替换 maps 并重设采样几何，不改网络权重",
+      "implemented": false,
+      "prior_art": "phase4_hooks.py:99 b1_grid_2x_linear（2× 双线性，54×96）是同类对照，但目标网格是整数 2×，不能直接用于 37×66"
+    },
+    {
+      "id": "a01_anyup",
+      "name": "A01-ANYUP",
+      "purpose": "作者预训练 AnyUp 以 RGB 引导上采样至同一 37×66 目标网格",
+      "image_hw": [378, 672],
+      "guide_image_hw": [378, 672],
+      "feature_grid": [37, 66],
+      "feature_source": "冻结 DINOv2-L/14 末层 token 27×48 → AnyUp(anyup_paper.pth, use_natten=False, output_size=(37,66)) → 37×66×1024",
+      "sampling_geometry": "与 highres/uprgb 同一目标像素空间（518×924，patch 14）",
+      "backend": "待接：复用 pointcloud_lab.image_branch.load_anyup() + official_anyup_grid() 的调用形式，但目标网格与 guide 分辨率改为本协议值",
+      "implemented": false,
+      "notes": [
+        "guide 图像分辨率与采样坐标空间解耦：q 由 adaptive_avg_pool2d 产生，网格(token) 覆盖整幅 FOV，因此 guide=378×672 + 坐标 518×924/patch14 自洽；若改用 guide=518×924 是另一口径，需单列并记录",
+        "ANYUP 与 BILINEAR 共用同一 27×48 特征；差异包含『RGB 引导』本身（AnyUp 按设计必须输入图像），报告里不得把该差异全部归因于『内容引导算子』",
+        "输入特征为 1024 维 DINOv2-L，超出权重训练时的 384 维 ViT-S 分布，需在结论中标注为跨骨干外推"
+      ]
+    },
+    {
+      "id": "a01_highres",
+      "name": "A01-HIGHRES",
+      "purpose": "真实更细粒度特征参照：原图直接 resize 到 518×924 过 DINOv2-L，得 37×66 token",
+      "image_hw": [518, 924],
+      "feature_grid": [37, 66],
+      "feature_source": "冻结 DINOv2-L/14 末层 token（518×924 输入）",
+      "sampling_geometry": "518×924 像素空间、patch 14",
+      "backend": "既有 large_image_inference 变体 c_direct",
+      "implemented": false,
+      "note": "37×66 下 DINOv2-L 位置编码插值与显存/时延需实测（large_image_inference README 未验证第 7 条）"
+    },
+    {
+      "id": "a01_uprgb",
+      "name": "A01-UPRGB",
+      "purpose": "区分『输入信息』与『Token 数量』：原 378×672 图像插值到 518×924 再编码",
+      "image_hw": [518, 924],
+      "feature_grid": [37, 66],
+      "feature_source": "378×672 → 双三次放大到 518×924（归一化前）→ 冻结 DINOv2-L/14 末层 token",
+      "sampling_geometry": "518×924 像素空间、patch 14",
+      "backend": "既有 large_image_inference 变体 b_upsampled",
+      "implemented": false
+    }
+  ],
+  "conditions": [
+    {"id": "normal_6cam", "definition": "六路全开、无 TTA、clean 图像与标定", "reuse": "large_image_inference 条件 clean", "verified_in_repo": true},
+    {"id": "calibration_yaw_pm3", "definition": "各相机绕 y 轴 ±3°（只改投影坐标，图像不变）", "reuse": "large_image_inference 条件 yaw_m3 / yaw_p3", "verified_in_repo": true},
+    {"id": "fixed_front", "definition": "固定参考前视可见点掩码（六路仍全开，分层统计固定前视/其他相机/均不可见）", "reuse": "项目既有 first_visible_camera / 参考前视掩码定义（configs/experiments/first_visible_camera.json、eval_conditions.py），A01 须核对沿用同一几何 mask", "verified_in_repo": true},
+    {"id": "blur_center_gauss", "definition": "中心高斯模糊：31×31、σ=8、归一化、峰在中心；区域 = 中央半宽半高", "reuse": "experiments/image/rgb_quality_consistency/model.py（该入口定义；A01 接入前需读取并冻结同一实现，不得另写一套）", "verified_in_repo": true},
+    {"id": "blur_motion_lowlight", "definition": "计划 §6.3 另列运动模糊/弱光；A01 是否纳入需决策", "reuse": "项目既有退化定义（待从已实现入口读取确认）", "verified_in_repo": false},
+    {"id": "calibration_tx_0p2", "definition": "tx 0.2 m 平移扰动（计划 §6.3 示例）；A01 主条件只要求 yaw±3°，是否加 tx 需决策", "reuse": "项目既有标定扰动定义（experiments/alignment/geometry_calibration/translation.py）", "verified_in_repo": true}
+  ],
+  "cameras": ["CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_RIGHT", "CAM_BACK", "CAM_BACK_LEFT", "CAM_FRONT_LEFT"],
+  "no_image_condition": "不适用：A01 是图像分支特征上采样实验，五方案都依赖图像特征；不设无图条件。",
+  "evaluation": {
+    "frames": 6019,
+    "split": "nuScenes-lidarseg val（v1.0-trainval）",
+    "single_transform": true,
+    "tta": "无（test_cfg.aug_transform=[[]]，单次恒等变换）",
+    "common_valid_point_set": {
+      "definition": "五个方案在同一帧上取逐方案 image_mask 的交集；NATIVE 的 27×48 与其余四案的 37×66 几何不同，必须在同一原始点集合上报告",
+      "status": "待接：现有 large_image_inference/evaluate.py 不落逐点预测/逐点 mask 缓存（README『本实验不落预测缓存』），无法事后求交集；A01 评测器必须写出或直接计算共同有效点集与逐方案覆盖率"
+    },
+    "metric_space": "所有逐点指标在原始 LiDAR 点（经 inverse 还原、origin_segment 标签）上统计；覆盖率同时报告『投影可见』与『模型实际输入覆盖』两个口径",
+    "seeds": "无随机训练；数据顺序与 set_seed 沿用既有评测（20261101）"
+  },
+  "metrics": {
+    "global": ["mIoU", "mAcc", "OA", "16 类 IoU/Precision/Recall", "TP/FP/FN", "16×16 混淆矩阵", "全部有效点数"],
+    "distance": {"bands": [["range_lt20", 0.0, 20.0], ["range_20_40", 20.0, 40.0], ["range_ge40", 40.0, null]], "definition": "原始 LiDAR 坐标系距离范数"},
+    "small_objects": {"classes": ["pedestrian", "bicycle", "traffic_cone"], "note": "逐类 IoU + 有效点数；不使用估算实例体积"},
+    "geometry": ["语义边界/非边界", "深度突变", "按原始点密度分桶"],
+    "patch_mixed_class_rate": {
+      "definition": "同一 2D patch 内出现多类标注点的比例（27×48 原生 patch 与 37×66 目标 patch 分别统计，patch 像素尺寸随方案几何定义）",
+      "note": "large_image_inference 的 diagnostics.mixed_patch 只算 27×48 原生网格的离线诊断；37×66 及各方案的对照必须新增实现"
+    },
+    "coverage": ["固定参考前视", "其他相机可见", "六路均不可见", "逐相机可见率", "共同有效点集覆盖率"],
+    "efficiency": ["总/可训练参数量", "有效吞吐", "读盘/图像编码/特征上采样/点网络/对应/后处理时间", "端到端时延", "峰值显存"],
+    "mechanism_a01": [
+      "每方案特征网格、特征来源与是否含额外 RGB 引导",
+      "同批点上 BILINEAR vs ANYUP 的边界/远距/小目标差异（净纠错点数、错转他错点数）",
+      "HIGHRES/UPRGB 相对 NATIVE 的 token 数效应与图像信息效应分离",
+      "37×66 相对 27×48 的 DINOv2 位置编码插值影响（同权重）"
+    ]
+  },
+  "reuse_points": {
+    "anyup_model_loading": "pointcloud_lab/image_branch.py:399 load_anyup(resources, initialize)（torch.hub.load local + strict load，要求 anyup_repo 干净且 commit==anyup_commit）",
+    "anyup_call": "pointcloud_lab/image_branch.py:418 official_anyup_grid(model, features, rgb)（当前硬编码 2× 网格 (2h,2w) 与 q_chunk_size=1024）",
+    "image_feature_hook": "pointcloud_lab/phase4_hooks.py:27 _wrap_get_image_feat(image_module, fn, scale)（要求 patch % scale == 0；只支持整数 scale）",
+    "existing_b1_arms": "pointcloud_lab/phase4_methods.py: b1_grid_2x_linear（2× 双线性对照）、b1_anyup_official（官方 AnyUp，直接对照 b1_grid_2x_linear）",
+    "image_level_variants": "experiments/image/large_image_inference/{evaluate.py,paths.py,preprocess.py}（a_baseline=27×48、b_upsampled=UPRGB、c_direct=HIGHRES；含 37×66 投影几何、距离分层、覆盖率、计时与 mixed_patch 诊断）",
+    "projection": "pointcloud_lab/proposal_data.py camera_geometry + LargeImageReader（内参按目标/原始比例换算，偏航只改坐标）",
+    "dino_cache": "configs/paths.local.json 的 hf_cache（HF_HUB_OFFLINE=1）",
+    "shared_utils": "full_training/reproduction/_shared（provenance/write_json、git_head、sha256_file）",
+    "project_history": "records/server_uploads/**/progress.json 多处记录 b1_anyup_official 阻塞原因『缺少本地资源 anyup_repo, anyup_commit, anyup_paper_weight』——该路从未真实跑过"
+  },
+  "blockers": [
+    "五方案共同评测器未实现：现有入口按单方案单次评测写 summary.json，不落逐点预测/掩码，无法计算共同有效点集；模糊/固定前视/覆盖率交集/37×66 patch 混类率都需新实现",
+    "37×66 非整数倍率：既有 _wrap_get_image_feat 只接受整数 scale，官方 official_anyup_grid 硬编码 2×；BILINEAR/ANYUP 接入需新的网格适配（不改 AnyUp 内部）",
+    "DITR 固定 checkpoint 未由 lead 指定（作者权重 vs EXP-L2 control 末轮），其路径/SHA 尚未写入 protocol 与 provenance",
+    "AnyUp 资源（external/anyup 检出 + anyup_paper.pth）在本机不存在；服务器 paths.local.json 是否已写入 anyup_repo/anyup_commit/anyup_paper_weight 未核实（历史回执显示该路一直因缺资源被跳过）",
+    "本机无 nuScenes、无 DITR 源码/权重、无 GPU，任何真实前向与指标都未验证"
+  ],
+  "not_implemented": [
+    "AnyUp 模型内部任何改动或自写上采样替代（禁止）",
+    "eval-* 真实评测（run.sh 默认打印『待接评测器』并退出 3）",
+    "五方案共同有效点集/逐点预测缓存",
+    "37×66 网格适配层与采样几何",
+    "模糊/固定前视/标定偏移条件的接入",
+    "权重下载与外部仓库 clone"
+  ]
+}

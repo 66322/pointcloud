@@ -250,7 +250,7 @@ for method in b9_fresh_lidar autonomy_lite_only; do
 done
 ~~~
 
-冒烟单帧独立协议覆盖两种纯点主干。回执需含有限 loss、点主干有效梯度、语义头更新、严格重载及恢复后成功更新。复核冒烟与资源后将对应短训预览的 `--preview --preview-details` 替换为 `--after "$prior"`。LitePT 尚未就绪时，可改用 `--method b9_fresh_lidar` 单独验证 PTv3 就绪；此时没有主干比较结果。两臂两轮全部训练和评测完成、实际有效更新和保留权重核对后，再单独批准 50 轮预览所示队列并更新 `prior`。后者缺任何一臂时显示整组待补。纯 PTv3 独跑五十轮用 `python -m scripts.prepare_ptv3 --out <新计划.json>`，预览方法见[下一阶段命令](NEXT_PHASE_EXECUTION_PLAN.md#50-epoch-充分训练)。
+冒烟单帧独立协议覆盖两种纯点主干。回执需含有限 loss、点主干有效梯度、语义头更新、严格重载及恢复后成功更新。复核冒烟与资源后将对应短训预览的 `--preview --preview-details` 替换为 `--after "$prior"`。LitePT 尚未就绪时，可改用 `--method b9_fresh_lidar` 单独验证 PTv3 就绪；此时没有主干比较结果。两臂两轮全部训练和评测完成、实际有效更新和保留权重核对后，再单独批准 50 轮预览所示队列并更新 `prior`。后者缺任何一臂时显示整组待补。纯 PTv3 独跑五十轮用 `python -m scripts.prepare_ptv3 --out <新计划.json>`，预览方法见[下一阶段命令](archive/NEXT_PHASE_EXECUTION_PLAN.md#50-epoch-充分训练)。
 
 ### 自主基础网络实验
 
@@ -269,7 +269,7 @@ bash scripts/start_campaign.sh phase5_autonomy_20261202_r01 --plan "$suite" \
   --group STAGE2-FUS-01 --group STAGE4-ARCH-MVP --after "$prior"
 ~~~
 
-`STAGE2-PT-01 --method autonomy_lite_only` 选独立纯 PTv3 与 LitePT-S 两臂。`STAGE4-ARCH-CORE` 单选 A/B/C/C-Fast，复用 MVP 的同协议节点。`STAGE2-FUS-01` 为 B 的共享、单向、双向、梯度隔离和辅助监督。`STAGE4-ARCH-MVP` 包含 C 的点云监督、保护与缺失训练。C-Fast 使用官方 LitePT-S，先取得下文的 LitePT 算子兼容回执。`STAGE4-ARCH-TTA` 和 `STAGE5-ARCH-STF` 共用匹配的训练，分开无 TTA、TTA 和官方 STF 名单。`STAGE2-C-TRANSFER` 将 `autonomy_c0_pt_run` 指向完成的 `b9_fresh_lidar` 训练目录，初始化还要求队列父 ID、固定输入和实际更新回执，按[父权重检查](NEXT_PHASE_EXECUTION_PLAN.md#c0-冻结与联合微调)操作。
+`STAGE2-PT-01 --method autonomy_lite_only` 选独立纯 PTv3 与 LitePT-S 两臂。`STAGE4-ARCH-CORE` 单选 A/B/C/C-Fast，复用 MVP 的同协议节点。`STAGE2-FUS-01` 为 B 的共享、单向、双向、梯度隔离和辅助监督。`STAGE4-ARCH-MVP` 包含 C 的点云监督、保护与缺失训练。C-Fast 使用官方 LitePT-S，先取得下文的 LitePT 算子兼容回执。`STAGE4-ARCH-TTA` 和 `STAGE5-ARCH-STF` 共用匹配的训练，分开无 TTA、TTA 和官方 STF 名单。`STAGE2-C-TRANSFER` 将 `autonomy_c0_pt_run` 指向完成的 `b9_fresh_lidar` 训练目录，初始化还要求队列父 ID、固定输入和实际更新回执，按[父权重检查](archive/NEXT_PHASE_EXECUTION_PLAN.md#c0-冻结与联合微调)操作。
 
 ~~~bash
 python -m pointcloud_lab.unified_runner --mode real_ditr_smoke \
@@ -362,7 +362,7 @@ python -m pointcloud_lab.campaign --plan "$suite" --group EXP-HET-P1-A-10EP \
   --group EXP-HET-P1-C-10EP --preview --preview-details
 ~~~
 
-配置了本机路径时，预览会显示阻塞原因和实际可派发节点。尚未部署数据时，可显式指定一个不存在的 `--paths` 文件查看纯静态矩阵。前序 GPU 队列终态、控制器和登记任务均已退出后，用锁保护一次真实单帧验证。该验证需要兼容 nuScenes 权重、固定 DITR checkout、Pointcept CUDA 环境和数据。检查 `runs/$run/{status,summary}.json` 中的梯度更新、AMP 与严格重载，再选择正式节点。已有同协议结果优先复用。部署时延需要单独测量时，`pointcloud_lab.evaluate --trained-run … --metrics-only` 的无命名条件入口只进行纯点 TTA，须由同一项目 GPU 锁保护。科研队列的 `--het-condition point_only` 在推理后按 RGB 尺寸计算固定参考覆盖，记录的是推理和分层统计合计耗时。[资源记录](RESOURCE_EXPERIMENT_RUNBOOK.md#phase-5-常规资源检查)
+配置了本机路径时，预览会显示阻塞原因和实际可派发节点。尚未部署数据时，可显式指定一个不存在的 `--paths` 文件查看纯静态矩阵。前序 GPU 队列终态、控制器和登记任务均已退出后，用锁保护一次真实单帧验证。该验证需要兼容 nuScenes 权重、固定 DITR checkout、Pointcept CUDA 环境和数据。检查 `runs/$run/{status,summary}.json` 中的梯度更新、AMP 与严格重载，再选择正式节点。已有同协议结果优先复用。部署时延需要单独测量时，`pointcloud_lab.evaluate --trained-run … --metrics-only` 的无命名条件入口只进行纯点 TTA，须由同一项目 GPU 锁保护。科研队列的 `--het-condition point_only` 在推理后按 RGB 尺寸计算固定参考覆盖，记录的是推理和分层统计合计耗时。[资源记录](archive/RESOURCE_EXPERIMENT_RUNBOOK.md#phase-5-常规资源检查)
 
 ~~~bash
 run=phase5_distill_smoke_20261201_r01
@@ -984,7 +984,7 @@ bash scripts/start_proposal.sh clean_fusion_10ep_r01
 bash scripts/start_proposal.sh fusion_with_legacy_10ep_r01 --with-legacy
 ~~~
 
-两种入口选其一。若服务器有上一批在跑，或要读取已完成的十轮产物，在所选命令末尾加 `--after runs/实际批次名`。该目录应是服务器实际存在的上一批。例如已运行过 11 月 8 日的五组，可用 `--after runs/resource_stage1_20261108_r01`。同一对 GPU 用一个活动控制器。新原生队列等上一批终态后，核对训练种子、预算、数据、最后权重和评价条件，按匹配情况补缺。对照缺少有效产物时才重新执行。已有独立的 11 月 1 日 4px、门控、局部注意力等任务保留自己的快照。[旧队列与恢复](CAMPAIGN_RUNBOOK.md)
+两种入口选其一。若服务器有上一批在跑，或要读取已完成的十轮产物，在所选命令末尾加 `--after runs/实际批次名`。该目录应是服务器实际存在的上一批。例如已运行过 11 月 8 日的五组，可用 `--after runs/resource_stage1_20261108_r01`。同一对 GPU 用一个活动控制器。新原生队列等上一批终态后，核对训练种子、预算、数据、最后权重和评价条件，按匹配情况补缺。对照缺少有效产物时才重新执行。已有独立的 11 月 1 日 4px、门控、局部注意力等任务保留自己的快照。[旧队列与恢复](archive/CAMPAIGN_RUNBOOK.md)
 
 单独检验局部对应时选下面的入口，两卡已有批次时同样加 `--after`。这批的三组从同一原权重出发，共用按样本固定的训练抽样，50% 为 clean、25% 为 −3°、25% 为 +3°，图像暗化、点云稀疏和相机掩码均不加入这次额外扰动。其 control 的数据配方有别于正常融合队列，需要独立训练。
 
@@ -1025,7 +1025,7 @@ cat "runs/$run/comparison.csv"
 ~~~bash
 python -m pointcloud_lab.export_record --run "runs/$run" --record "records/experiments/$run/final"
 git pull --ff-only
-git add -- "records/experiments/$run" docs/HANDOFF.md docs/EXPERIMENT_MASTER.md docs/EXPERIMENT_MATRIX.md
+git add -- "records/experiments/$run" docs/HANDOFF.md docs/EXPERIMENTS.md
 git commit -m "Record results for $run"
 git push origin main
 ~~~

@@ -1,0 +1,165 @@
+{
+  "schema": "fusion_invalid_visual_isolation_v1",
+  "id": "fusion_invalid_visual_isolation_50ep",
+  "base_protocol": {
+    "config": "experiments/fusion/_ditr_base/configs/ditr_nuscenes_50ep.json",
+    "id": "ditr_d0_nuscenes_50ep",
+    "note": "下面的 protocol 逐项照抄该文件，本实验不改任何协议常量（50 轮 / 优先单卡 12 / 全局 12 / seed 24549500 / AdamW wd 0.005 / block 0.0002 与其余 0.002 / OneCycle pct_start 0.04 div 10 final_div 100 cos / Mix3D 0.8 / 关闭同步 BN / 整网空权重 + DINOv2-L 冻结 / 6019 帧普通验证每轮 / 普通验证全场 mIoU 选模）。四个组别各自完整 50 轮、互不共享权重，直接对照同协议 D0。"
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "gpus": 1,
+    "global_batch_size": 12,
+    "seed": 24549500,
+    "initial_weight": "empty",
+    "dino": {
+      "name": "vit_large_patch14_dinov2",
+      "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
+      "frozen": true
+    },
+    "optimizer": "AdamW",
+    "weight_decay": 0.005,
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "param_group_keyword": "^(?!.*img_enc).*block",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "anneal_strategy": "cos",
+      "pct_start": 0.04,
+      "div_factor": 10,
+      "final_div_factor": 100,
+      "total_steps": "epochs * 每卡步数（50 轮总步数一次性构建）"
+    },
+    "amp": "上游 cfg.enable_amp（作者配置，不覆盖）",
+    "flash_attention": "上游配置（不覆盖）",
+    "sync_bn": false,
+    "sync_bn_source": "作者 nuScenes 训练日志关闭同步 BN；本实现不调用 convert_sync_batchnorm 且强制 cfg.sync_bn=False",
+    "mix_prob": 0.8,
+    "augmentation": {
+      "point": "上游 data.transforms 原样（绕 z ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、抖动 std 0.005 截断 0.02、Mix3D p=0.8）",
+      "image": "上游 ImageResize 378×672 / ImageColorJitter(0.4,0.4,0.2,0.1) / 水平翻转 / 归一化",
+      "note": "不覆盖任何增强参数，只覆写 mix_prob 并核对"
+    },
+    "workers": 16,
+    "prefetch_factor": 2,
+    "distributed": {
+      "launcher": "torchrun --nproc_per_node=1",
+      "sampler": "DistributedSampler(shuffle=True, drop_last=True)，每轮 set_epoch",
+      "broadcast_buffers": false,
+      "find_unused_parameters": false,
+      "note": "沿用 D0 底座默认值；AMP 跳步若两卡不一致会终止训练"
+    },
+    "validation": {
+      "every_epoch": true,
+      "batch_per_gpu": 1,
+      "augmentation": "identity（[[]]，非 TTA）",
+      "reduce": "torch.distributed.all_reduce 合并混淆矩阵后再算指标",
+      "selection": "六路正常输入的普通验证全场 mIoU 最高；同分保留较早轮",
+      "best_weight": "model/model_best.pth",
+      "resume_weight": "model/model_resume.pth（覆盖式，正常结束后删除）"
+    }
+  },
+  "validation_frames": 6019,
+  "treatments": {
+    "original": {
+      "label": "D0 原赋值 + 原注入（对照）",
+      "pooling": "original",
+      "injection": "all_rows",
+      "note": "池化走上游 forward（无效点占位向量参与 max 归约）；注入时全部行进入 proj_image_feat 且残差加到所有点。只加测量，不改计算"
+    },
+    "masked_max": {
+      "label": "有效掩码最大池化 + 全行投影后无效置零",
+      "pooling": "masked_max",
+      "injection": "all_rows_masked",
+      "note": "池化只在有效点上取 max，空集合置零；注入仍让全部行进入 proj_image_feat，投影后按有效掩码置零（无效行仍参与该层 BN 统计与梯度）"
+    },
+    "valid_rows": {
+      "label": "原赋值/池化 + 只有有效行进投影",
+      "pooling": "original",
+      "injection": "valid_rows",
+      "note": "池化与 original 完全相同；注入时只有有效点进入 proj_image_feat，无效点残差恒为 0，不参与该层 BN 统计与梯度"
+    },
+    "masked_max_valid_rows": {
+      "label": "掩码最大池化 + 只有有效行进投影",
+      "pooling": "masked_max",
+      "injection": "valid_rows",
+      "note": "两处同时改（对应历史 F0 6 轮的做法），用于与拆开的两个单变量组构成 2×2"
+    }
+  },
+  "treatment_axes": {
+    "pooling": ["original", "masked_max"],
+    "injection": ["all_rows", "all_rows_masked", "valid_rows"],
+    "note": "『赋值』只指池化时图像特征的归约方式；四个组别的逐点图像赋值（image_mask + 上游 missing 嵌入）完全相同，这是与历史 F0 valid_isolated（还换了 image_mask/missing）的关键区别。空集合一律置零"
+  },
+  "level_stats": {
+    "levels": 4,
+    "encoder": ["valid_ratio", "contaminated_ratio", "empty_ratio"],
+    "decoder": ["rows", "proj_rows", "valid_ratio", "invalid_res_norm", "invalid_proj_norm", "proj_in_mean", "proj_in_var"],
+    "batch": ["vis_valid_ratio"],
+    "semantics": {
+      "enc.valid_ratio": "进入该级池化的点里自身有有效视觉投影的比例",
+      "enc.contaminated_ratio": "该级簇中『部分子点无效』的簇比例 —— 原赋值下这些簇的池化值含无效占位向量",
+      "enc.empty_ratio": "该级簇中全部子点都无效的比例（修正赋值下这些簇的池化值置零）",
+      "dec.rows": "该级注入的细层点数",
+      "dec.proj_rows": "真正进入 proj_image_feat 的行数（全行注入=rows；只有有效行注入=有效点数）",
+      "dec.valid_ratio": "该级细层点自身有有效投影的比例",
+      "dec.invalid_res_norm": "加到无效点上的残差范数均值（掩码/隔离组按构造为 0；原注入组>0）",
+      "dec.invalid_proj_norm": "置零之前，无效行投影结果的范数均值（只有全行投影组有值；隔离组为空）",
+      "dec.proj_in_mean/var": "进入 proj_image_feat 的输入张量的均值/方差（全体元素），用于判断该层 BN 统计是否被无效行污染",
+      "vis_valid_ratio": "每个训练 batch 里逐点视觉有效占比"
+    },
+    "note": "训练期每步取一次快照，epochs.csv 每轮写该轮按步平均；trajectory.jsonl 每 20 步写当步数值；验证期关闭收集（不混入训练统计）"
+  },
+  "eval": {
+    "conditions": ["clean", "only_front", "none"],
+    "batch": 1,
+    "tta_default": 1,
+    "tta": 10,
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1],
+    "tta_directions": ["original", "flip"],
+    "strata": [
+      "all",
+      "dist_0_20",
+      "dist_20_40",
+      "dist_40_plus",
+      "boundary",
+      "interior",
+      "frustum_in",
+      "frustum_out"
+    ],
+    "distances_m": [0, 20, 40],
+    "point_level": "fragment_list 前向 -> index 累加概率 -> 质量归一化 -> origin_segment/inverse 回填原始点",
+    "single_augmentation": "三条件主表均为单次恒等变换（tta=1）+ 原始点；十组 TTA 只作另列",
+    "skip_vision": "未实现：none 条件仍走上游 get_image_feat（不跳视觉编码），与 D0 一致",
+    "net_correction": {
+      "pairs": ["clean:none", "only_front:none"],
+      "semantics": "pair=A:B，A 为图像条件、B 为参照（none=无图）。错转对= B 判错且 A 判对；对转错= B 判对且 A 判错；净改对=错转对−对转错。按 A 的逐点投影掩码分视锥内/外，并按真值类分列。同一次前向、同一权重、同一原始点",
+      "limitation": "DITR 的 none 条件不是独立纯点头（视觉编码仍前向，点上走 missing 向量）；该口径只回答『同一权重下图像这一路注入的净纠错量』，不能替代同协议无图训练对照"
+    }
+  },
+  "audit": {
+    "flag": "--audit-assignment",
+    "frames": 150,
+    "frame_selection": "cfg.data.test 数据集顺序的前 150 帧（固定，不随机、不按结果挑选）",
+    "weight": "默认 paths.weight（作者兼容权重）；也可 --weight 指向某组 D0/F0′ 的 model_best.pth",
+    "replay": "同一权重、eval 模式、无梯度；每帧跑两次前向（原赋值一次、修正赋值一次），两次的池化索引只依赖坐标，形状一致，按解码调用序号对齐",
+    "tolerance": {"rtol": 1e-04, "atol": 1e-06},
+    "records": [
+      "每级：细层点数、有效点数、有效占比",
+      "原始与修正掩码分歧数（污染簇=部分子点无效、空洞簇=全部子点无效）",
+      "池化后差异（行数、比例、平均/最大绝对差）",
+      "有效特征不同数（有效点注入残差在原/修正赋值下不同的个数）",
+      "无效点残差范数、注入口径一致性检查"
+    ],
+    "conclusion_rule": "全级有效特征不同数为 0 时明确写『赋值修正不改变有效点的有效特征，在此权重上把差异归给赋值无依据』，不输出其他结论；否则报告受影响有效点数与占比。结论只对本次所用权重成立，不外推到其它权重"
+  },
+  "provenance": {
+    "proposal": "docs/EXPERIMENT_PROPOSALS.md §6.1（无效视觉特征隔离：四类干预、只有确认赋值会改变有效特征后才单独拆赋值）",
+    "protocol_doc": "docs/EXPERIMENT_PROPOSALS.md §2.1–2.2（DITR 系列协议）",
+    "records_doc": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮与终评要保留的数值）",
+    "history": "docs/RESEARCH_PLAN.md §23.4（历史 F0 六路 +0.506、13 类上升、20–40 m 与 ≥40 m 约 +0.90/+1.07、前视 +0.127、无图差值 +0.320 区间覆盖零；两组同时改了图像赋值与投影行，不能全归给 BN）",
+    "f0_6ep_code": "experiments/invalid_visual_feature_isolation/real_model.py（历史 6 轮版本，本次不修改它）",
+    "base": "experiments/fusion/_ditr_base/（D0 底座：paths/pipeline/setup/checkpoint/record 直接复用，训练与评测骨架照抄）"
+  }
+}

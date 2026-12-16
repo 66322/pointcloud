@@ -1,0 +1,192 @@
+{
+  "schema": "fusion_scale_division_v1",
+  "id": "fusion_scale_division_50ep",
+  "base_protocol": {
+    "config": "experiments/fusion/_ditr_base/configs/ditr_nuscenes_50ep.json",
+    "id": "ditr_d0_nuscenes_50ep",
+    "note": "下面的 protocol 逐项照抄该文件，本实验不改任何协议常量（50 轮 / 优先单卡 12 / 全局 12 / seed 24549500 / AdamW wd 0.005 / block 0.0002 与其余 0.002 / OneCycle pct_start 0.04 div 10 final_div 100 cos / Mix3D 0.8 / 关闭同步 BN / 整网空权重 + DINOv2-L 冻结 / 6019 帧普通验证每轮 / 普通验证全场 mIoU 选模）。四组各自完整 50 轮、互不共享权重，直接对照同协议 D0。"
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "gpus": 1,
+    "global_batch_size": 12,
+    "seed": 24549500,
+    "initial_weight": "empty",
+    "dino": {
+      "name": "vit_large_patch14_dinov2",
+      "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
+      "frozen": true
+    },
+    "optimizer": "AdamW",
+    "weight_decay": 0.005,
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "param_group_keyword": "^(?!.*img_enc).*block",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "anneal_strategy": "cos",
+      "pct_start": 0.04,
+      "div_factor": 10,
+      "final_div_factor": 100,
+      "total_steps": "epochs * 每卡步数（50 轮总步数一次性构建）"
+    },
+    "amp": "上游 cfg.enable_amp（作者配置，不覆盖）",
+    "flash_attention": "上游配置（不覆盖）",
+    "sync_bn": false,
+    "sync_bn_source": "作者 nuScenes 训练日志关闭同步 BN；本实现不调用 convert_sync_batchnorm 且强制 cfg.sync_bn=False",
+    "mix_prob": 0.8,
+    "augmentation": {
+      "point": "上游 data.transforms 原样（绕 z ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、抖动 std 0.005 截断 0.02、Mix3D p=0.8）",
+      "image": "上游 ImageResize 378×672 / ImageColorJitter(0.4,0.4,0.2,0.1) / 水平翻转 / 归一化",
+      "note": "不覆盖任何增强参数，只覆写 mix_prob 并核对"
+    },
+    "workers": 16,
+    "prefetch_factor": 2,
+    "distributed": {
+      "launcher": "torchrun --nproc_per_node=1",
+      "sampler": "DistributedSampler(shuffle=True, drop_last=True)，每轮 set_epoch",
+      "broadcast_buffers": false,
+      "find_unused_parameters": false,
+      "note": "沿用 D0 底座默认值；AMP 跳步若两卡不一致会终止训练"
+    },
+    "validation": {
+      "every_epoch": true,
+      "batch_per_gpu": 1,
+      "augmentation": "identity（[[]]，非 TTA）",
+      "reduce": "torch.distributed.all_reduce 合并混淆矩阵后再算指标",
+      "selection": "六路正常输入的普通验证全场 mIoU 最高；同分保留较早轮",
+      "best_weight": "model/model_best.pth",
+      "resume_weight": "model/model_resume.pth（覆盖式，正常结束后删除）"
+    }
+  },
+  "validation_frames": 6019,
+  "image": {
+    "patch_size": 14,
+    "resolution": [378, 672],
+    "feature_grid": [27, 48],
+    "views": 6,
+    "source": "docs/EXPERIMENT_PROPOSALS.md §2.2「DITR 原版使用六路 378×672，14 像素图像块，27×48 网格」；训练与评测入口把这个值传给 install(patch_size=...)，并与视觉编码器自报的 patch_size 交叉核对",
+    "note": "本文件只是把协议里已写明的常量登记下来，不覆盖上游图像配置；实际图像尺寸仍由数据给出，两者不符时 train/evaluate 直接报错"
+  },
+  "valid_rows": {
+    "pooling": "masked_max",
+    "injection": "valid_rows_only",
+    "empty_set": "zero",
+    "validity": "image_mask.any(-1) & isfinite(image_coord).all(-1) & 0 <= coord/patch < 特征图",
+    "note": "四组完全相同的有效行处理（对应 §6.1 第二行的『同一有效行处理』与 F0′ 的 masked_max + valid_rows 组合）。空集合一律置零；单行送 BatchNorm 时用 running stats 前向且不更新",
+    "unverified": "上游 assign_image_feat 是否也做同一套图内边界检查未核实；若已做，本次检查是 no-op"
+  },
+  "treatments": {
+    "four_layer": {
+      "label": "原四层注入（对照）",
+      "injected_levels_cm": [40, 20, 10, 5],
+      "finest_mode": "upstream（本点赋值向量）",
+      "note": "40/20/10 cm 用池化到该尺度的图像特征，5 cm 用本点赋值向量；只把投影换成仅有效行"
+    },
+    "coarsest_only": {
+      "label": "只注入最粗层（40 cm）",
+      "injected_levels_cm": [40],
+      "finest_mode": "none（不注入）",
+      "note": "另外三层不注入，残差恒为 0；对应历史『最粗 40 cm 仅留一层 81.59』的层号口径"
+    },
+    "coarse_semantic_fine_detail": {
+      "label": "粗层语义 + 最细层差异项",
+      "injected_levels_cm": [40, 5],
+      "finest_mode": "detail（本点向量 − 40 cm 父格均值）",
+      "note": "40 cm 父格按原帧与相机分开；有效子点跨 ≥2 个视觉块才注入，否则零"
+    },
+    "same_capacity_point": {
+      "label": "同容量直接注入本点向量（隔离差异项与容量）",
+      "injected_levels_cm": [40, 5],
+      "finest_mode": "point（本点赋值向量）",
+      "note": "注入层、投影模块、投影宽度与行集合都与 coarse_semantic_fine_detail 相同，唯一差别是送进投影的张量不是差异项"
+    }
+  },
+  "treatment_axes": {
+    "injected_levels_cm": {
+      "four_layer": [40, 20, 10, 5],
+      "coarsest_only": [40],
+      "coarse_semantic_fine_detail": [40, 5],
+      "same_capacity_point": [40, 5]
+    },
+    "finest_signal": {"four_layer": "point_assigned", "coarsest_only": "none",
+                      "coarse_semantic_fine_detail": "point_minus_parent_mean",
+                      "same_capacity_point": "point_assigned"},
+    "rows": {"four_layer": "每层全部有效行", "coarsest_only": "仅 40 cm 层有效行",
+             "coarse_semantic_fine_detail": "40 cm 全部有效行 + 5 cm 跨块有效行",
+             "same_capacity_point": "40 cm 全部有效行 + 5 cm 跨块有效行"},
+    "note": "参数量四组逐位相同（四个 proj_image_feat 模块都保留，未注入层输出恒零）；投影行数按层记录在 epochs.csv/summary.json 的 dec*_proj_rows，差量由评测对比表汇总"
+  },
+  "parent_cell": {
+    "cell": "40 cm 父格，由 5→10、10→20、20→40 cm 三次池化的 pooling_inverse 逐级复合得到",
+    "group": "父格再按『原帧 × 本点自身最后有效相机』分开",
+    "frame": "unmix3d_offset（Mix3D 时）否则 offset 的分段，与上游 assign_image_feat 划分点集的方式一致",
+    "camera": "按相机列序覆盖赋值后的最后一个有效相机（第 6 路优先），与 §6.2『按上游代码最后有效相机赋值』一致",
+    "cross_block": "同一 (父格, 原帧, 相机) 内的有效子点必须落在 >=2 个不同视觉块（coord/patch 取整的 row*W+col）",
+    "note": "同一视觉块内的子点本点向量与父格均值相同，差异项为 0，因此跨块条件不改变 detail 组在这些行上的语义"
+  },
+  "level_stats": {
+    "levels": 4,
+    "level_names": ["40cm", "20cm", "10cm", "5cm"],
+    "encoder": ["valid_ratio", "contaminated_ratio", "empty_ratio"],
+    "decoder": ["rows", "valid_rows", "proj_rows", "valid_ratio",
+                "res_norm", "input_norm", "gate_ratio", "diff_norm"],
+    "batch": ["vis_valid_ratio"],
+    "semantics": {
+      "enc.valid_ratio": "进入该级池化的点里自身有有效视觉投影的比例",
+      "enc.contaminated_ratio": "该级簇中『部分子点无效』的簇比例（掩码最大池化会忽略这些无效子点）",
+      "enc.empty_ratio": "该级簇中全部子点都无效的比例（这些簇的图像特征被置零）",
+      "dec.rows": "该级注入层的点数",
+      "dec.valid_rows": "该级点数里本点自身有有效投影的个数",
+      "dec.proj_rows": "真正进入 proj_image_feat 的行数（不注入层恒为 0；跨块组为跨块有效行数）",
+      "dec.valid_ratio": "该级有效的点占该级点数的比例",
+      "dec.res_norm": "该级加到点特征上的残差逐行 L2 范数均值（超过 4096 行时取前 4096 行）",
+      "dec.input_norm": "真正进入投影的行（张量）逐行 L2 范数均值（超过 4096 行时取前 4096 行）",
+      "dec.gate_ratio": "跨块门控通过率 = 跨块有效行 / 有效行（只对 detail / point 两组的 5 cm 层有值）",
+      "dec.diff_norm": "差异项（本点向量 − 40 cm 父格均值）逐行 L2 范数均值（只有 detail 组有值；同样按 4096 行上限采样）",
+      "vis_valid_ratio": "每个训练 batch 里逐点视觉有效占比"
+    },
+    "note": "训练期每步取一次快照、epochs.csv 每轮写该轮按步平均；trajectory.jsonl 每 20 步写当步数值；验证期关闭收集（不混入训练统计）。范数类统计设 4096 行上限，是为了避免把整张 N×1024 的视觉特征升 fp32 而产生额外显存峰值；范数均值按行等权，采样只影响抽样误差、不改变定义"
+  },
+  "eval": {
+    "conditions": ["clean", "only_front", "none"],
+    "batch": 1,
+    "tta_default": 1,
+    "tta": 10,
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1],
+    "tta_directions": ["original", "flip"],
+    "strata": [
+      "all",
+      "dist_0_20",
+      "dist_20_40",
+      "dist_40_plus",
+      "boundary",
+      "interior",
+      "thin_object",
+      "non_thin",
+      "frustum_in",
+      "frustum_out"
+    ],
+    "distances_m": [0, 20, 40],
+    "thin_classes": ["bicycle", "motorcycle", "pedestrian", "traffic_cone", "barrier"],
+    "thin_definition": "薄结构按真值类定义（bicycle / motorcycle / pedestrian / traffic_cone / barrier）—— 这五类在 nuScenes 里是细长或小尺寸目标，父格语义占主导时最容易被抹掉。口径由本项目定义，不是作者口径；另保留 1 m 体素语义边界 boundary / interior 作补充",
+    "point_level": "fragment_list 前向 -> index 累加概率 -> 质量归一化 -> origin_segment/inverse 回填原始点",
+    "single_augmentation": "三条件主表均为单次恒等变换（tta=1）+ 原始点；十组 TTA 只作另列",
+    "per_scale": "level_stats 逐帧快照汇总：每层 rows / valid_rows / proj_rows / valid_ratio / res_norm / input_norm / gate_ratio / diff_norm",
+    "skip_vision": "未实现：none 条件仍走上游 get_image_feat（不跳视觉编码），与 D0 一致"
+  },
+  "accounting": {
+    "parameters": "四组都保留四个 proj_image_feat 模块，总参数量逐位相同；install 返回 projection_parameters_total 与 projection_parameters_active（真正接数据的层），两者之差按组记录",
+    "projection_rows": "按层记录 dec*_proj_rows（训练每步/每轮、评测每帧），对比表汇总四组的逐层差量",
+    "note": "行数不同不是实现差异，而是研究设定本身（注入层数/最细层信号）的结果；差异项与容量的分离靠 coarse_semantic_fine_detail − same_capacity_point（同行同容量）与 − coarsest_only（行与容量都不同）两组对照分别承担"
+  },
+  "provenance": {
+    "proposal": "docs/EXPERIMENT_PROPOSALS.md §6.1 第二行（粗层和细层如何分工：同一有效行处理下比较原四层 / 固定最粗 / 粗层语义+最细层差异；40 cm 父格按原帧与相机分开；有效子点跨 ≥2 块时 5 cm 层注入本点向量减父格均值；与相同投影容量直接注入本点对照；记录每尺度投影行、薄结构、远距与吞吐）",
+    "protocol_doc": "docs/EXPERIMENT_PROPOSALS.md §2.1–2.2（DITR 系列协议）",
+    "records_doc": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮与终评要保留的数值；融合方向另要各层有效行、投影次数、锥外是否受损）",
+    "history": "docs/RESEARCH_PLAN.md 实跑层号：最粗 40 cm 仅留一层 81.59、最细 5 cm 仅留一层 79.04；B9 层号不能读成『最细层语义最好』",
+    "base": "experiments/fusion/_ditr_base/（D0 底座：paths/pipeline/setup/checkpoint/record 直接复用，训练与评测骨架照抄）",
+    "reference": "experiments/fusion/invalid_visual_isolation/model.py（掩码最大池化 / 仅有效行投影 / 单行 BN）、experiments/fusion/point_independent_correction/model.py（四层视觉收集与父格映射）"
+  }
+}

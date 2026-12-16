@@ -1,0 +1,117 @@
+{
+  "schema": "large_image_inference_v1",
+  "id": "image_large_image_inference",
+  "title": "§5.1 图像细节、网格与偏航：固定 L2 四层 control 末轮权重的推理期图像输入",
+  "requires_training": false,
+  "research_question": "同一份权重、同一 6019 帧、单次恒等变换，只改推理期图像输入：直接读入 518×924 保留原始细节，是否比先把普通图放大到同一网格更好；偏航下增益是否保持。",
+  "reuse_weights": {
+    "task": "EXP-L2__seed_20261101_control_train",
+    "run": "phase4_full_20261130_r01",
+    "method": "control",
+    "protocol_id": "paired_mixed_14_2ep",
+    "epochs": 2,
+    "file": "model/model_last.pth",
+    "relative_path": "runs/phase4_full_20261130_r01/jobs/EXP-L2__seed_20261101_control_train/model/model_last.pth",
+    "paths_key": "l2_control_weight",
+    "description": "训练回执记录的末轮权重：DITR 兼容权重微调两轮、单卡批量 6、种子 20261101。评测严格加载 state_dict，并在运行时核对 checkpoint 内 lab.method=control 与 lab.protocol.id=paired_mixed_14_2ep。",
+    "receipt": "records/server_uploads/phase4_full_20261130_r01/20261207_031418_207906_UTC/jobs/EXP-L2__seed_20261101_control_train.json"
+  },
+  "baseline_scores": {
+    "note": "六路、单次恒等变换、原始点混淆矩阵；表里写三位小数，回执里的未舍入值见 unrounded_miou_pct。三项直接引用，不重跑。",
+    "clean": {
+      "miou_pct": 82.320,
+      "unrounded_miou_pct": 82.31960834902023,
+      "macc_pct": 90.2599,
+      "oa_pct": 94.7043,
+      "frames": 6019,
+      "labelled_points": 150248550,
+      "receipt": "records/server_uploads/phase4_full_20261130_r01/20261207_031418_207906_UTC/jobs/EXP-L2__seed_20261101_control_clean.json"
+    },
+    "yaw_m3": {
+      "miou_pct": 78.656,
+      "unrounded_miou_pct": 78.65588902376957,
+      "macc_pct": 86.8999,
+      "oa_pct": 94.2586,
+      "frames": 6019,
+      "labelled_points": 150248550,
+      "receipt": "records/server_uploads/phase4_full_20261130_r01/20261209_032036_606805_UTC/jobs/EXP-L2__seed_20261101_control_yaw_m3.json"
+    },
+    "yaw_p3": {
+      "miou_pct": 78.859,
+      "unrounded_miou_pct": 78.85888431990337,
+      "macc_pct": 86.7024,
+      "oa_pct": 94.2430,
+      "frames": 6019,
+      "labelled_points": 150248550,
+      "receipt": "records/server_uploads/phase4_full_20261130_r01/20261209_032036_606805_UTC/jobs/EXP-L2__seed_20261101_control_yaw_p3.json"
+    }
+  },
+  "variants": {
+    "a_baseline": {
+      "image_hw": [378, 672],
+      "construction": "原图直接 resize 到 378×672（上游 ImageResize 原样）",
+      "status": "已有三项，直接引用；本入口只留作口径自检，不是主比较",
+      "grid": [27, 48]
+    },
+    "b_upsampled": {
+      "image_hw": [518, 924],
+      "construction": "先 resize 到 378×672（上游 ImageResize），再在归一化之前双三次放大到 518×924",
+      "status": "新增",
+      "grid": [37, 66]
+    },
+    "c_direct": {
+      "image_hw": [518, 924],
+      "construction": "原图直接 resize 到 518×924（一次重采样，保留原始细节）",
+      "status": "新增",
+      "grid": [37, 66]
+    }
+  },
+  "conditions": {
+    "clean": {"yaw_degrees": 0.0, "definition": "原标定，camera_geometry(..., \"clean\") 覆盖一次坐标"},
+    "yaw_m3": {"yaw_degrees": -3.0, "definition": "各相机坐标系绕 y 轴 -3°，只改投影坐标，图像不变"},
+    "yaw_p3": {"yaw_degrees": 3.0, "definition": "各相机坐标系绕 y 轴 +3°，只改投影坐标，图像不变"}
+  },
+  "target_hw": [518, 924],
+  "baseline_hw": [378, 672],
+  "patch": 14,
+  "grid": [37, 66],
+  "baseline_grid": [27, 48],
+  "validation_frames": 6019,
+  "seed": 20261101,
+  "batch_size": 1,
+  "single_transform": true,
+  "cameras": ["CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_RIGHT", "CAM_BACK",
+              "CAM_BACK_LEFT", "CAM_FRONT_LEFT"],
+  "normalisation": {
+    "rule": "沿用上游 ImageNorm / ImageNormalize 的 mean 与 std；B/C 只改重采样路径，不改归一化，且两次插值都在归一化之前",
+    "runtime": "evaluate.py 运行时从 DITR 配置读取实际 mean/std 并写入 eval/summary.json 的 image_input.normalisation"
+  },
+  "metrics": {
+    "primary": "正常条件下 C − B 的全场 mIoU（原始点混淆矩阵，6019 帧）",
+    "secondary": "(C−B) 在 yaw_m3 与 yaw_p3 的均值减去 (C−B) 在 clean 的值；两个符号分列",
+    "required": ["全场 mIoU / mAcc / OA", "逐类 IoU", "20–40 m 与 ≥40 m 的行人/自行车/交通锥",
+                 "三维距离 [0,20) / [20,40) / ≥40 m 分层", "覆盖率（投影与模型输入两个口径）",
+                 "端到端延迟（读盘/图像编码/点网络/对应分开计时）",
+                 "普通分辨率 27×48 网格下的同块异类点（离线诊断，不进主指标）"],
+    "all_points": "所有有点的点都参与主指标，不因难度丢弃样本"
+  },
+  "protocol_source": [
+    {"item": "研究设计与主比较", "source": "docs/EXPERIMENT_PROPOSALS.md §5.1「图像细节、网格与偏航」表与三条说明"},
+    {"item": "复用权重与三项成绩", "source": "docs/EXPERIMENT_PROPOSALS.md §2.1 表「L2 四层融合对照」行；§5.1 表第一行"},
+    {"item": "旧权重推理不训练、批量 1、6019 帧、单次变换、种子 20261101", "source": "docs/EXPERIMENT_PROPOSALS.md §2.2 表「旧权重推理」行"},
+    {"item": "±3° 是各相机坐标系绕 y 轴的旋转，不是固定像素平移", "source": "docs/EXPERIMENT_PROPOSALS.md §5 共同起点；实现见 pointcloud_lab/proposal_data.py camera_geometry"},
+    {"item": "插值在归一化之前；两条路径同一视野，横纵坐标按实际宽高比例变换；同网格 37×66", "source": "docs/EXPERIMENT_PROPOSALS.md §5.1 第一条要点"},
+    {"item": "主看正常条件下 C−B，再算 ±3° 差值的均值减正常差值，两个符号分列", "source": "docs/EXPERIMENT_PROPOSALS.md §5.1 第二条要点"},
+    {"item": "原始点、批量 1、单次恒等变换、混淆矩阵、距离分层、保留边界定义与分母", "source": "docs/EXPERIMENT_PROPOSALS.md §10.1 第 2、4 条"},
+    {"item": "计时分开读盘、图像编码、点网络、对应，另列端到端", "source": "docs/EXPERIMENT_PROPOSALS.md §10.3 与 §5.1 成本段"},
+    {"item": "两卡安排里 §5.1 与 T0 的 P/V 头共用一张卡、无训练", "source": "docs/EXPERIMENT_PROPOSALS.md §11 表第二行与第一批预算段"},
+    {"item": "旧 B1 同时改训练与推理分辨率，本实验只改推理", "source": "docs/EXPERIMENT_PROPOSALS.md §5.1 首句；§2.2 表"},
+    {"item": "历史 B1 与 L2 的编号关系", "source": "docs/EXPERIMENTS.md「B1 高分辨率与 L2 偏移」行；「局部对应是否胜过原有融合」行（control 82.320）"},
+    {"item": "目录、最小实现与交付要求", "source": "AGENTS.md §5、§7、§10"}
+  ],
+  "known_risks": [
+    "上游 ImageResize / ImageNormalize 是否按本入口假设的顺序出现，需服务器核对（本机无 DITR 源码）",
+    "DINOv2-L 的位置编码插值与显存开销在 37×66=2442 个 token 下需实测",
+    "A 变体复跑若明显偏离 82.320，说明坐标/掩码口径与历史实现不同，见 README「未验证」"
+  ]
+}

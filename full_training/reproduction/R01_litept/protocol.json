@@ -1,0 +1,341 @@
+{
+ "id": "R01",
+ "paper": {
+  "title": "LitePT: Lighter Yet Stronger Point Transformer",
+  "venue": "CVPR 2026 (Highlight)",
+  "arxiv": "https://arxiv.org/abs/2512.13689",
+  "project_page": "https://litept.github.io/"
+ },
+ "repo": "https://github.com/prs-eth/LitePT",
+ "commit": "436d04801c8151faebe66a1b2d368a9711e7e6aa",
+ "commit_checked": "2026-12-15 运行 `git ls-remote https://github.com/prs-eth/LitePT HEAD` 得到 436d04801c8151faebe66a1b2d368a9711e7e6aa；与项目既有登记 pointcloud_lab/point_backbones.py::LITEPT_COMMIT 一致，也与 docs/PROPOSAL_RUNBOOK.md 的固定版本一致。许可 MIT。",
+ "license": "MIT (https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/LICENSE)",
+ "config_path": "configs/nuscenes/semseg-litept-small-v1m1.py",
+ "config_sha256": "9cf4aafc4955cb3356b9ff124fd325a142148a52cd37d113620a47b7a9ca826b",
+ "config_sha256_note": "与 scripts/check_litept_resources.py 已登记的 CONFIG_SHA256 完全一致；本次下载后按 LF 归一化重算仍为该值（7155 字节）。",
+ "default_runtime_path": "configs/_base_/default_runtime.py",
+ "entry_commands": {
+  "author_train": "sh scripts/train.sh -g 4 -d nuscenes -c semseg-litept-small-v1m1 -n semseg-litept-small-v1m1",
+  "author_eval": "export PYTHONPATH=./; python tools/test.py --config-file configs/nuscenes/semseg-litept-small-v1m1.py --num-gpus 4 --options save_path=exp/nuscenes/semseg-litept-small-v1m1 weight=exp/nuscenes/semseg-litept-small-v1m1/model/model_best.pth",
+  "train": "sh scripts/train.sh -g 2 -d nuscenes -c semseg-litept-small-v1m1 -n semseg-litept-small-v1m1",
+  "eval_selftrain": "export PYTHONPATH=./; python tools/test.py --config-file configs/nuscenes/semseg-litept-small-v1m1.py --num-gpus 1 --options save_path=<实验目录> weight=<官方检出>/exp/nuscenes/<实验名>/model/model_best.pth"
+ },
+ "entry_sources": {
+  "author_train": "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/README.md (Training / Semantic segmentation, NuScenes 行)",
+  "author_eval": "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/README.md (Testing / Semantic segmentation)",
+  "train_script": "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/scripts/train.sh",
+  "test_tool": "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/tools/test.py"
+ },
+ "protocol": {
+  "model": {
+   "author": "DefaultSegmentorV2 + LitePT 骨干，LitePT-S：in_channels=4，enc_depths=(2,2,2,6,2)，enc_channels=(36,72,144,252,504)，enc_num_head=(2,4,8,14,28)，enc_patch_size 全 1024，enc_conv=(True,True,True,False,False)，enc_attn=(False,False,False,True,True)，enc_rope_freq 全 100.0；dec_depths=(0,0,0,0)，dec_channels=(72,72,144,252)，dec_num_head=(4,4,8,14)，dec_patch_size 全 1024，dec_conv/dec_attn 全 False；stride=(2,2,2,2)，drop_path=0.3，mlp_ratio=4，qkv_bias=True，shuffle_orders=True，pre_norm=True，enc_mode=False；backbone_out_channels=72，num_classes=16；README 报 12.7M 参数。",
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/README.md"
+   ]
+  },
+  "epochs": {
+   "author": 50,
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py (epoch = 50, eval_epoch = 50)",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/train.py (self.max_epoch = cfg.eval_epoch)",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/defaults.py (cfg.data.train.loop = cfg.epoch // cfg.eval_epoch；assert cfg.epoch % cfg.eval_epoch == 0)"
+   ],
+   "note": "本仓库把 epoch 当总轮数、eval_epoch 当训练循环长度：max_epoch=eval_epoch=50，且 epoch=eval_epoch ⇒ data.train.loop=1，即 50 轮、每轮遍历训练集一次。与 VINO 那种 epoch=5/eval_epoch=1 的复合语义不同。"
+  },
+  "validation_cadence": {
+   "author": "每轮训练后都验证（cfg.evaluate=True，SemSegEvaluator.after_epoch 无条件调用 self.eval()），不是只在第 50 轮验证",
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/hooks/evaluator.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/_base_/default_runtime.py"
+   ]
+  },
+  "batch": {
+   "author": {
+    "global": 12,
+    "per_gpu_on_author_4gpu": 3,
+    "gradient_accumulation_steps": 1,
+    "num_worker_total": 24
+   },
+   "project": {
+    "gpus": 2,
+    "per_gpu": 6,
+    "global": 12,
+    "gradient_accumulation_steps": 1,
+    "num_worker_per_gpu": 12,
+    "note": "H800 两卡保持官方全局 batch 12 ⇒ 每卡 6；DDP rank 数 2≠作者 4，BN/每步样本切分不同，必须登记为硬件适配差异，不能声称与作者 4 卡协议完全相同。"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py (batch_size = 12 # total bs in all gpus；num_worker = 24)",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/defaults.py (cfg.batch_size_per_gpu = cfg.batch_size // world_size；cfg.num_worker_per_gpu = cfg.num_worker // world_size；assert cfg.batch_size % world_size == 0)"
+   ]
+  },
+  "updates": {
+   "author": "官方未公布总更新数；可由每轮 len(train_loader) × 50 从真实日志读出（日志每行给出 [iter/max_iter]）",
+   "project_expected": {
+    "train_frames": 28130,
+    "updates_per_epoch": 2344,
+    "total_updates": 117200,
+    "basis": "drop_last=True 且每卡 batch=6、2 卡 DistributedSampler 补齐到 14065/卡 ⇒ floor(14065/6)=2344；全局 batch 12 时 floor(28130/12)=2344。作者 4 卡（7033/卡，batch 3）同得 2344，故两卡与四卡的优化步数一致。"
+   },
+   "verified_expected": false,
+   "note": "28130 训练帧来自计划文件与项目既有统计，未在本次联网中由官方文件确认；实际值以服务器 info pkl 计数与日志 max_iter 为准。AMP 跳步数官方日志不记录。"
+  },
+  "optimizer": {
+   "author": {
+    "type": "AdamW",
+    "lr": 0.002,
+    "param_dicts": [
+     {
+      "keyword": "block",
+      "lr": 0.0002
+     }
+    ],
+    "weight_decay": 0.005
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/utils/optimizer.py (按 param_dicts[i].keyword 命中参数名分组，未命中的进 lr=cfg.lr 的默认组)"
+   ],
+   "note": "名字含 block 的参数用峰值 0.0002，其余 0.002；日志 Lr 只打印 param_groups[0]（默认组）。"
+  },
+  "scheduler": {
+   "author": {
+    "type": "OneCycleLR",
+    "max_lr": [
+     0.002,
+     0.0002
+    ],
+    "pct_start": 0.04,
+    "anneal_strategy": "cos",
+    "div_factor": 10.0,
+    "final_div_factor": 100.0,
+    "total_steps": "len(train_loader) * eval_epoch"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/train.py (scheduler.total_steps = len(train_loader) * eval_epoch)",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/utils/scheduler.py"
+   ]
+  },
+  "loss": {
+   "author": "CrossEntropyLoss(loss_weight=1.0, ignore_index=-1) + LovaszLoss(mode='multiclass', loss_weight=1.0, ignore_index=-1)；官方 forward 只返回总 loss，不输出 CE/Lovasz 分量",
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/models/default.py"
+   ],
+   "note": "metrics.csv 的 loss_parts 因此在官方日志下只能为空；collect.py 不拆分损失分量。"
+  },
+  "augmentation": {
+   "author": {
+    "mix_prob": 0.8,
+    "train_transforms_in_order": [
+     "RandomRotate(angle=[-1,1], axis='z', center=[0,0,0], p=0.5)",
+     "RandomScale(scale=[0.9,1.1])",
+     "RandomFlip(p=0.5)",
+     "RandomJitter(sigma=0.005, clip=0.02)",
+     "GridSample(grid_size=0.05, hash_type='fnv', mode='train', return_grid_coord=True)",
+     "ToTensor",
+     "Update(keys_dict={'grid_size': 0.05})",
+     "Collect(keys=('coord','grid_coord','segment','grid_size'), feat_keys=('coord','strength'))"
+    ],
+    "no_sphere_crop": true,
+    "feature_channels": "coord(x,y,z) + strength，共 4 通道；strength = 原始强度 / 255"
+   },
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/train.py (collate_fn=point_collate_fn(mix_prob=...))"
+   ],
+   "note": "Mix3D 由 point_collate_fn 在 collate 阶段按 mix_prob 执行，属作者增强；项目适配不改。"
+  },
+  "seed": {
+   "author": null,
+   "author_note": "default_runtime.py 中 seed = None；default_config_parser 在 seed 为 None 时调用 get_random_seed() 生成，写入 <save_path>/config.py 并打印在日志 Config 段。官方未公布作者实跑 seed。",
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/_base_/default_runtime.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/defaults.py (if cfg.seed is None: cfg.seed = get_random_seed())",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/utils/env.py"
+   ],
+   "project": {
+    "seed": 28024989,
+    "status": "待用户确认；这是项目既有纯点协议值，不能标成作者 seed。来源：docs/EXPERIMENT_PROPOSALS.md（LitePT 段）与 ptv3 复现配置。"
+   }
+  },
+  "precision": {
+   "author": "enable_amp = True, amp_dtype = 'float16'（torch.amp.autocast + GradScaler）；sync_bn=False，clip_grad=None",
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/_base_/default_runtime.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/train.py"
+   ]
+  },
+  "model_selection": {
+   "author": "每轮验证 mIoU；CheckpointSaver 在 current_metric_value(mIoU) 超过历史最佳时把 model_last.pth 复制为 model/model_best.pth；训练结束 PreciseEvaluator(test_last=False) 用 model_best 跑 test_cfg。save_freq=3 会另存 epoch_3/6/… 副本（长期只保留 model_best，按项目规范清理）。",
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py (hooks: CheckpointSaver(save_freq=3), PreciseEvaluator(test_last=False))",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/hooks/misc.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/hooks/evaluator.py"
+   ]
+  },
+  "tta": {
+   "author": "精测用 test_cfg：先把整帧按 GridSample(0.025, mode='train', return_inverse=True) 预采样，再按 GridSample(0.05, mode='test', return_grid_coord=True) 体素化；aug_transform 为 10 组：5 个尺度 0.9/0.95/1.0/1.05/1.1 × {不翻转, RandomFlip(p=1)}；各组预测累加后 argmax，最后用 inverse 回填原始点。",
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py (data.test)",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/test.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/README.md (Testing 段)"
+   ],
+   "note": "训练期普通验证是单次变换（data.val 的 GridSample 0.05 mode='train' + return_inverse），与 10 组 TTA 精测必须分开记录；本包 metrics.csv 用 stage 区分。"
+  },
+  "evaluation": {
+   "author": "官方 test split 实为 val（config 中 data.test.split='val'）；16 类统一 learning_map（src/datasets/nuscenes.py），ignore_index=-1；官方评测器输出 mIoU/mAcc/allAcc 与逐类 iou/accuracy。日志每 batch 打印 Test 行，epoch 级一行 'Val result: mIoU/mAcc/allAcc x/y/z.'，随后 16 行 'Class_i-name Result: iou/accuracy x/y'。",
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py (data.test.split = 'val')",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/datasets/nuscenes.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/engines/hooks/evaluator.py"
+   ]
+  },
+  "data": {
+   "author": "nuScenes v1.0-trainval，10 sweeps；data_root='data/nuscenes'，info 文件为 info/nuscenes_infos_10sweeps_{train,val,test}.pkl；raw/lidar 与 raw/lidarseg 通过 data_root/raw 拼接；合法类别 0..15、无效 -1；学习映射见 datasets/nuscenes.py::get_learning_map。",
+   "verified": true,
+   "source": [
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/datasets/nuscenes.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/datasets/preprocessing/nuscenes/preprocess_nuscenes_info.py",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/README.md (Data: 按 Pointcept 方式准备)"
+   ],
+   "project_note": "本项目既有预处理在 /home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR（configs/paths.server.example.json），是否为 10 sweeps 且含 raw/lidarseg 未在本机核实；prepare.py --data-root 会在服务器核对并记录实际帧数。"
+  }
+ },
+ "weights": [
+  {
+   "name": "nuscenes-semseg-litept-small-v1m1/model/model_best.pth",
+   "purpose": "作者权重（仅评测：普通验证 + 作者精测），不参与从零训练",
+   "url": "https://huggingface.co/prs-eth/LitePT/resolve/a8e76e92efbb2061639f5c683968bc5d248ee002/nuscenes-semseg-litept-small-v1m1/model/model_best.pth",
+   "revision": "a8e76e92efbb2061639f5c683968bc5d248ee002",
+   "expected_bytes": 152723619,
+   "expected_sha256": "95f151f6edcfbf315cd06df6afd261f2a2fde300d3c693dd26b1305d642ecc30",
+   "verified": true,
+   "source": [
+    "https://huggingface.co/api/models/prs-eth/LitePT/tree/a8e76e92efbb2061639f5c683968bc5d248ee002/nuscenes-semseg-litept-small-v1m1/model",
+    "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/README.md (Model Zoo, NuScenes 行)",
+    "projects scripts/check_litept_resources.py (已登记同一 identity)"
+   ]
+  }
+ ],
+ "expected_scores": {
+  "value": 82.2,
+  "metric": "nuScenes val mIoU (%)",
+  "kind": "作者参考值，不是本项目实测",
+  "verified": true,
+  "source": "https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/README.md (Model Zoo: LitePT-S / NuScenes / 82.2)",
+  "eval_setting_verified": false,
+  "eval_setting_note": "README 未注明 82.2 是普通验证还是 10 组 TTA 精测；官方训练流程末尾自动跑 PreciseEvaluator（10 组 aug_transform），故很可能是作者精测值。本包把作者权重普通/精测分开复评，用实测区分，不把 82.2 当成本项目自训目标或普通验证参照。"
+ },
+ "stages": [
+  {
+   "id": "R01-AUTHOR-EVAL",
+   "goal": "作者权重同协议复评（普通验证 + 作者精测 10 TTA）",
+   "requires": [
+    "官方检出 @436d048… 且干净",
+    "作者权重下载后通过 scripts/check_litept_resources.py --author-weight 校验",
+    "nuScenes 10sweeps info/raw 数据可用"
+   ],
+   "produces": [
+    "<实验目录>/test_author.log",
+    "<实验目录>/metrics.csv（stage=eval_author）"
+   ],
+   "command": "run.sh eval-author"
+  },
+  {
+   "id": "R01-SELFTRAIN",
+   "goal": "随机初始化完整 50 轮训练（作者协议，两卡适配）",
+   "requires": [
+    "R01 prepare 通过（commit/config/data 一致）",
+    "官方环境：Torch 2.4.1+cu124（或经 ABI 验证的等价环境）、spconv、FlashAttention、PointROPE"
+   ],
+   "produces": [
+    "官方检出 exp/nuscenes/<实验名>/model/model_best.pth",
+    "<实验目录>/console.log",
+    "<实验目录>/metrics.csv（stage=train，50 行逐轮）"
+   ],
+   "command": "run.sh train"
+  },
+  {
+   "id": "R01-BEST-EVAL",
+   "goal": "自训最佳权重普通验证 + 作者精测（10 TTA）",
+   "requires": [
+    "R01-SELFTRAIN 产出的 model_best.pth"
+   ],
+   "produces": [
+    "<实验目录>/test_selftrain.log",
+    "<实验目录>/metrics.csv（stage=eval_selftrain）"
+   ],
+   "command": "run.sh eval-selftrain"
+  }
+ ],
+ "queue": {
+  "note": "只登记阶段 ID、依赖与产物，不新建队列管理框架；沿用项目现有执行层，按真实产物依赖排序。",
+  "order": [
+   "R01-AUTHOR-EVAL",
+   "R01-SELFTRAIN",
+   "R01-BEST-EVAL"
+  ],
+  "parallel_ok": [
+   "R01-AUTHOR-EVAL 与 R01-SELFTRAIN 无互斥依赖（同一张卡上不要同时跑）"
+  ],
+  "gpu": "H800 两卡（物理 0/1），训练用 DDP -g 2；评测单卡"
+ },
+ "resources": {
+  "params": "12.7M（README 报告）",
+  "author_gpus": 4,
+  "project_gpus": 2,
+  "memory_estimate": "作者未公布显存；README 给出 ScanNet 上训练峰值 2.3–2.4 GB（CUDA/纯 PyTorch PointROPE），nuScenes 更长序列会更高，需在 H800 实测后登记，本包不填猜测值。",
+  "gpu_hours_estimate": {
+   "verified": false,
+   "basis": "官方与论文未公布卡时；估算依据只能是实测单步时间 × 名义更新数（2344 步/轮 × 50 轮 = 117200 步）。本机无 GPU，未实测，故不填写数值。"
+  }
+ },
+ "blockers": [
+  {
+   "id": "R01-B1",
+   "item": "官方检出与 CUDA 算子环境未在 H800 验证",
+   "detail": "官方 README 要求 Torch 2.4.1+cu124、spconv-cu124、FlashAttention、CUDA 编译 PointROPE（sm_90）；项目文档记录现用 Torch 2.5.1+cu124，ABI 兼容性须先按 docs/PROPOSAL_RUNBOOK.md 的 LitePT 段验证。",
+   "needs": "独立 conda 环境 + 单帧真实冒烟回执（有限 loss、有效梯度、严格重载）"
+  },
+  {
+   "id": "R01-B2",
+   "item": "作者权重未下载（只登记 URL/SHA）",
+   "detail": "评测前需下载 152,723,619 字节文件并通过 scripts/check_litept_resources.py --author-weight 校验；本包不自动下载。",
+   "needs": "服务器网络 + 校验命令"
+  },
+  {
+   "id": "R01-B3",
+   "item": "服务器数据未核实",
+   "detail": "现有 nuScenes_DITR 预处理是否为 10 sweeps、是否含 raw/lidarseg 与 nuscenes_infos_10sweeps_*.pkl 未核；prepare.py --data-root 会在服务器核对并记录实际帧数。",
+   "needs": "服务器上执行 run.sh prepare（带 NUSCENES_DATA）"
+  },
+  {
+   "id": "R01-B4",
+   "item": "作者 seed 未公布",
+   "detail": "default_runtime.py seed=None（随机并记录）。计划文件拟用 28024989 属项目既有协议值，需用户确认后才能写进训练命令，不能写成作者 seed。",
+   "needs": "用户决策：schema 随机（与作者一致）/ 固定 28024989（便于项目内配对）"
+  }
+ ],
+ "unverified": [
+  "82.2 对应的评测模式（普通 vs 10 TTA）README 未写明，需作者权重实测区分",
+  "28130/6019 帧数来自项目统计，不是官方文件",
+  "显存与卡时无官方数值，未实测"
+ ]
+}

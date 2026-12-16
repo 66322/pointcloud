@@ -1,0 +1,544 @@
+{
+  "schema": "reproduction.conditional_status/1",
+  "generated_at": "2026-12-15",
+  "verification_date": "2026-12-15",
+  "source_plan": "G:/postgraduate/大论文/基线论文复现/20261215_新增基线复现与科研诊断计划.md",
+  "source_sections": ["§1 R09/R10", "§2 R09/R10 说明", "§4 H01–H08", "§7 队列与交付要求", "§8 核验说明与限制"],
+  "companion_readme": "full_training/reproduction/conditional/README.md",
+  "repo_root": "G:/postgraduate/大论文/repos/pointcloud",
+  "verification_method": [
+    "git ls-remote <repo> HEAD 固定各仓库 HEAD（全部为本次实测）",
+    "raw.githubusercontent.com/<repo>/<sha>/<path> 逐文件探测 HTTP 200/404；404 即记为未核实/不存在",
+    "data.jsdelivr.com/v1/packages/gh/<repo>@<sha>?structure=flat 取完整文件树（用于否定性结论）",
+    "huggingface.co/api/models/<org>/<name> 与卡面 raw/main/README.md 核对权重文件、语义与许可",
+    "GitHub releases expanded_assets 核对文件名与发布方 sha256（A01 用；本目录权重多为 Drive/网盘，未取得 SHA）"
+  ],
+  "not_done": [
+    "未 clone 任何仓库、未下载任何权重",
+    "未在 GPU 上执行任何前向/训练/评测",
+    "未查服务器本地资产（本机无 configs/paths.local.json）",
+    "除 H06 卡面明示 cc-by-nc-4.0 外，未逐仓库核对 license 全文",
+    "未读论文 PDF 正文（仅以 README/代码/模型卡为准）"
+  ],
+  "blocker_taxonomy": {
+    "weights_missing": "论文/仓库承诺发布但当前 commit 无权重（有 URL 或有 TODO 占位）",
+    "weights_no_sha": "有下载入口（Google Drive/网盘）但拿不到文件名+SHA-256，无法在服务器固定版本",
+    "downstream_config_unverified": "下游配置/入口路径与 README 不一致或未定位",
+    "weight_config_mapping_unverified": "有权重文件但未核实其键结构与配置的 CheckpointLoader/加载入口匹配",
+    "source_missing": "重定向/现仓库不含论文方法实现",
+    "protocol_mismatch": "论文口径与全监督 16 类 nuScenes 复现不匹配",
+    "env_unavailable": "依赖老 CUDA/torch 栈、自定义算子编译或外置仓库，H100/H800 需独立环境验证",
+    "data_preprocess_cost": "需先产出大规模中间数据（三扫缓存/伪标签/instance 库）",
+    "license_restriction": "许可限制（H06 cc-by-nc-4.0 非商业）",
+    "hardcoded_paths": "官方配置含作者机器绝对路径，需工程适配并记录差异"
+  },
+  "entries": [
+    {
+      "id": "R09",
+      "paper": "HilDA: Hierarchical Distillation with Diffusion for Advancing Self-Supervised LiDAR Pre-training",
+      "venue": "ECCV 2026",
+      "repo": "https://github.com/KTH-RPL/HilDA",
+      "repo_head": "ea4f396568e3f8d474997cecd56b519faec27767",
+      "plan_task": "三扫多层跨模态预训练 → SpUNet 下游适配",
+      "plan_protocol_summary": "100 轮、全局 12、lr .001、AdamW、WD .005、OneCycle .04；三扫 distillation loader；DINOv2 ViT-S/14 教师；预处理 preprocess_nuscenes_3sweeps_info.py --max_sweeps 10 --with_camera；下游 semseg-spunet-v1m1-0-base（50 轮、全局 12、lr .002，但未确认是论文实际下游配置）",
+      "queue_state": "blocked",
+      "blocked_by": ["weights_missing", "downstream_config_unverified", "data_preprocess_cost"],
+      "verified_facts": [
+        {
+          "claim": "预训练配置 configs/distillation/spunet_vits_2layers_noocc_005.py 真实存在；epoch=100、batch_size=12（全局）、lr=0.001、AdamW wd=0.005、OneCycleLR(pct_start=0.04, cos, div10, final_div100)、enable_amp=True；backbone=SpUNet-v1m2_distiller_diffuser3_samples；img_backbone=ViT_dino_multi / dinov2_vit_small_p14 / use_cls=True / n=2；losses=dict(scalr, diffusion=1.0, cls=5)；dataset=NuScenesDataset_distill_3samples（sweep_1/2 的 local+global，0.05 m 网格）",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/KTH-RPL/HilDA/ea4f396568e3f8d474997cecd56b519faec27767/configs/distillation/spunet_vits_2layers_noocc_005.py",
+          "verified": true
+        },
+        {
+          "claim": "README 明确写 \"Weights will be released soon\"（2026-07-05 Code released），仓库没有权重链接",
+          "evidence": "README 原文",
+          "url": "https://raw.githubusercontent.com/KTH-RPL/HilDA/ea4f396568e3f8d474997cecd56b519faec27767/README.md",
+          "verified": true
+        },
+        {
+          "claim": "下游基础配置 configs/nuscenes/semseg-spunet-v1m1-0-base.py 存在：SpUNet-v1m1、50 轮、batch 12、lr .002、WD .005、CE、0.05 m grid、10 组 TTA；但文件内没有任何加载 HilDA 预训练骨干的入口（无 weight=、无 checkpoint hook、无键映射）",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/KTH-RPL/HilDA/ea4f396568e3f8d474997cecd56b519faec27767/configs/nuscenes/semseg-spunet-v1m1-0-base.py",
+          "verified": true
+        },
+        {
+          "claim": "预训练骨干类型（SpUNet-v1m2_distiller_diffuser3_samples）与下游（SpUNet-v1m1）不同，state_dict 键映射未核实；预训练配置的 data.num_classes=32 与 16 类 names 并存，含义待核",
+          "evidence": "对比两份 raw 配置",
+          "url": "https://raw.githubusercontent.com/KTH-RPL/HilDA/ea4f396568e3f8d474997cecd56b519faec27767/configs/distillation/spunet_vits_2layers_noocc_005.py",
+          "verified": true
+        },
+        {
+          "claim": "README 给出的预处理脚本 pointcept/datasets/preprocessing/nuscenes/preprocess_nuscenes_3sweeps_info.py 本次未逐文件探测",
+          "evidence": "README 给出命令，文件存在性待核",
+          "url": "https://raw.githubusercontent.com/KTH-RPL/HilDA/ea4f396568e3f8d474997cecd56b519faec27767/README.md",
+          "verified": false
+        }
+      ],
+      "blockers": [
+        {"code": "weights_missing", "detail": "README 明示权重待发布，无 URL/SHA/文件名"},
+        {"code": "downstream_config_unverified", "detail": "无官方下游加载入口；v1m2_distiller→v1m1 键映射未核实，不能假定可直接加载"},
+        {"code": "data_preprocess_cost", "detail": "需先生成三扫（--max_sweeps 10 --with_camera）预处理缓存；教师 DINOv2-S/14 权重需单独取得"}
+      ],
+      "release_conditions": [
+        "官方发布预训练权重（登记文件名/URL/SHA 与骨干键结构），或书面明确不发布",
+        "给出或审计出 v1m2_distiller→v1m1 的显式键映射并记录缺失/多余键；若为自定加载须标注『项目下游实验』而非精确官方复现",
+        "三扫缓存可生成（磁盘/时间预算）且 DINOv2-S/14 权重就位；单帧前向 + 首个 optimizer 更新冒烟通过"
+      ]
+    },
+    {
+      "id": "R10",
+      "paper": "LOSC: LiDAR Open-voc Segmentation Consolidator",
+      "venue": "3DV 2026 Oral",
+      "repo": "https://github.com/valeoai/LOSC",
+      "repo_head": "26698c1bc3f3427da6f32f01d00cb0abd38eab74",
+      "plan_task": "OpenSeeD 伪标签 + 时空/增强一致性 + ScaLR 初始化 WaffleIron 迭代训练",
+      "plan_protocol_summary": "下游入口 ScaLR/finetune.py；configs/downstream/nuscenes/WI_768_finetune_full.yaml；预训练配置 configs/pretrain/WI_768_pretrain.yaml；教师、增强列表、迭代次数与超参沿用作者协议；开放词汇协议不与全监督 16 类直接排名",
+      "queue_state": "blocked",
+      "blocked_by": ["downstream_config_unverified", "weights_no_sha", "env_unavailable", "data_preprocess_cost"],
+      "verified_facts": [
+        {
+          "claim": "README 给出完整四段流水线：OpenSeeD 零样本 2D 伪标签（demo/nuscenes_semseg.py，OpenSeed_files 拷入 OpenSeeD/demo）→ auto_annotation.py 提升 3D → augmentation_based_consolidation.py 与时空累积（accumulate_nuscenes.py / annotate_from_accumulation_nuscenes.py，nuScenes 分 10 片）→ annotate_from_mix.py 合并 → ScaLR 迭代微调",
+          "evidence": "README 原文",
+          "url": "https://raw.githubusercontent.com/valeoai/LOSC/26698c1bc3f3427da6f32f01d00cb0abd38eab74/README.md",
+          "verified": true
+        },
+        {
+          "claim": "ScaLR/finetune.py 存在且已读：参数含 --config_downstream / --config_pretrain / --pretrained_ckpt / --path_to_labels / --linprob / --fp16 / --multiprocessing-distributed；运行时把 config_pretrain.point_backbone 字段合并进 downstream（size_input/input_features/num_neighbors/voxel_size/depth/dim_proj/nb_channels/nb_class/layernorm/grid_shape/fov）",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/valeoai/LOSC/26698c1bc3f3427da6f32f01d00cb0abd38eab74/ScaLR/finetune.py",
+          "verified": true
+        },
+        {
+          "claim": "ScaLR/configs/pretrain/WI_768_pretrain.yaml 存在：WI 768 通道、depth 48、dim_proj [2,1,0]、grid_shape [[256,256],[256,32],[256,32]]、fov ±64、num_neighbors 16、voxel_size 0.1、max_points 20000、输入 intensity/xyz/radius、nb_class 1024",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/valeoai/LOSC/26698c1bc3f3427da6f32f01d00cb0abd38eab74/ScaLR/configs/pretrain/WI_768_pretrain.yaml",
+          "verified": true
+        },
+        {
+          "claim": "README 指定的下游配置 ScaLR/configs/downstream/nuscenes/WI_768_finetune_full.yaml 在该 commit 为 404；另试 WI_768_finetune.yaml、WI_768_finetune_100p.yaml、WI_768_linprob.yaml 也全部 404 → README 与冻结 commit 内容不一致，真实下游配置路径未定位",
+          "evidence": "raw 探测 HTTP 404（4 个候选路径）",
+          "url": "https://raw.githubusercontent.com/valeoai/LOSC/26698c1bc3f3427da6f32f01d00cb0abd38eab74/ScaLR/configs/downstream/nuscenes/WI_768_finetune_full.yaml",
+          "verified": false
+        },
+        {
+          "claim": "ScaLR 预训练权重 URL 由 LOSC README 与 ScaLR README 共同给出：https://github.com/valeoai/ScaLR/releases/download/v0.1.0/WI_768-DINOv2_ViT_L_14-NS_KI_PD-pretrained.tar.gz（期望落盘 logs/pretraining/WI_768-DINOv2_ViT_L_14-NS_KI_PD/model.pth）；未下载，SHA-256 未取得",
+          "evidence": "两份 README 文本；权重为 tar.gz 二进制，未取得发布方 SHA",
+          "url": "https://raw.githubusercontent.com/valeoai/LOSC/26698c1bc3f3427da6f32f01d00cb0abd38eab74/ScaLR/README.md",
+          "verified": false
+        },
+        {
+          "claim": "LOSC 仓库没有 .gitmodules；ScaLR/ 为树内目录（非子模块），ScaLR/finetune.py 可直接读到",
+          "evidence": ".gitmodules 探测 404 + ScaLR/finetune.py 200",
+          "url": "https://raw.githubusercontent.com/valeoai/LOSC/26698c1bc3f3427da6f32f01d00cb0abd38eab74/.gitmodules",
+          "verified": true
+        },
+        {
+          "claim": "ScaLR 环境要求 pytorch==1.11.0 + cudatoolkit=11.3 + 外置 valeoai/WaffleIron（pip install -e）+ info_datasets.tar.gz；同时需 OpenSeeD + detectron2 与教师权重 model_state_dict_swint_51.2ap.pt",
+          "evidence": "ScaLR README 与 LOSC README 的环境/安装段",
+          "url": "https://raw.githubusercontent.com/valeoai/LOSC/26698c1bc3f3427da6f32f01d00cb0abd38eab74/ScaLR/README.md",
+          "verified": true
+        }
+      ],
+      "blockers": [
+        {"code": "downstream_config_unverified", "detail": "README 的 WI_768_finetune_full.yaml 在该 commit 404；真实下游配置文件名需在服务器 checkout 列目录确认"},
+        {"code": "weights_no_sha", "detail": "ScaLR 预训练权重（tar.gz）与 OpenSeeD 教师权重未取得 SHA；DINOv2 ViT-L 权重来自 fbaipublicfiles"},
+        {"code": "env_unavailable", "detail": "torch 1.11/cu113 + WaffleIron 外置 + OpenSeeD/detectron2，H100/H800 需独立环境"},
+        {"code": "data_preprocess_cost", "detail": "伪标签需覆盖 28130 训练帧 × 多增强 + 10 分片时空累积，算力/存储大"}
+      ],
+      "release_conditions": [
+        "在冻结 commit 的 checkout 内定位真实 config_downstream 路径并登记（或记录与 README 的差异）",
+        "登记 ScaLR 预训练权重与 OpenSeeD 教师权重的 URL + SHA-256（至少预训练权重）",
+        "明确伪标签生成与下游训练的算力/存储预算与产物目录；如只跑子集必须标注为试点而非论文协议",
+        "独立环境冒烟（cu113 轮子或记录适配）与首帧伪标签 + 首个训练更新跑通",
+        "评测口径单独登记（开放词汇 / 16 类映射），不与全监督成绩同表排名"
+      ]
+    },
+    {
+      "id": "H01",
+      "paper": "2DPASS: 2D Priors Assisted Semantic Segmentation on LiDAR Point Clouds",
+      "venue": "ECCV 2022",
+      "repo": "https://github.com/yanx27/2DPASS",
+      "repo_head": "80b8646bbb0dd46ddcee31f531d6f1c45baf35fe",
+      "plan_task": "config/2DPASS-nuscenes.yaml 原版及 --baseline_only 对照；原论文训练配置、作者权重和 num_vote 评测；关注只在训练用图像的收益",
+      "plan_protocol_summary": "原版与 --baseline_only 对照；权重 + num_vote TTA；只用训练阶段图像",
+      "queue_state": "blocked",
+      "blocked_by": ["weights_no_sha", "env_unavailable"],
+      "verified_facts": [
+        {
+          "claim": "真实配置文件为 config/2DPASS-nuscenes.yaml（存在）；README 命令写 config/2DPASS-nuscenese.yaml 为笔误（该路径 404）——以真实文件为准",
+          "evidence": "raw 探测：2DPASS-nuscenes.yaml 200；2DPASS-nuscenese.yaml 404",
+          "url": "https://raw.githubusercontent.com/yanx27/2DPASS/80b8646bbb0dd46ddcee31f531d6f1c45baf35fe/config/2DPASS-nuscenes.yaml",
+          "verified": true
+        },
+        {
+          "claim": "配置已读：max_num_epochs=80、SGD lr=0.24（momentum .9、nesterov、wd 1e-4）、batch_size=8、num_classes=17、2D resize=[400,240] + ImageNet 归一化、lambda_xm=0.05、lambda_lovasz=1、spatial_shape=[1000,1000,70]、scale_list=[2,4,8,16,16,16]、backbone_2d=resnet34（pretrained2d=False）、点范围 [-50,-50,-4]~[50,50,3]、training_size=28130",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/yanx27/2DPASS/80b8646bbb0dd46ddcee31f531d6f1c45baf35fe/config/2DPASS-nuscenes.yaml",
+          "verified": true
+        },
+        {
+          "claim": "main.py 存在且已读：pytorch_lightning + ddp；含 --baseline_only（training without 2D）、--num_vote（TTA 票数；>1 时打开 val 的 rotate/transform 增强）、--test、--pretrain2d、--fine_tune；test 只支持单卡（assert num_gpu == 1）",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/yanx27/2DPASS/80b8646bbb0dd46ddcee31f531d6f1c45baf35fe/main.py",
+          "verified": true
+        },
+        {
+          "claim": "作者权重仅在 README 的 Google Drive 文件夹链接（无逐文件 URL/文件名/SHA）；参考成绩 nuScenes 6scale-128 76.7/TTA 79.6、6scale-256 78.0/TTA 80.5（作者注明含 val 训练 + instance augmentation）",
+          "evidence": "README Model Zoo 段",
+          "url": "https://raw.githubusercontent.com/yanx27/2DPASS/80b8646bbb0dd46ddcee31f531d6f1c45baf35fe/README.md",
+          "verified": false
+        },
+        {
+          "claim": "环境依赖为老 CUDA 栈：pytorch>=1.8、pytorch_lightning==1.3.8、torchmetrics==0.5、spconv-cu111==2.1.16、torch-scatter、torchsparse（可选）",
+          "evidence": "README Requirements 段",
+          "url": "https://raw.githubusercontent.com/yanx27/2DPASS/80b8646bbb0dd46ddcee31f531d6f1c45baf35fe/README.md",
+          "verified": true
+        }
+      ],
+      "blockers": [
+        {"code": "weights_no_sha", "detail": "权重只给 Drive 文件夹，无文件名/SHA；无法在服务器固定版本"},
+        {"code": "env_unavailable", "detail": "spconv-cu111/lightning 1.3.8 老栈，H100/H800 需独立环境验证"}
+      ],
+      "release_conditions": [
+        "Drive 内权重文件名 + SHA-256 登记，或确认无作者权重则只做自训并标注",
+        "独立环境冒烟：单帧前向 + 首个 optimizer 更新 + num_vote=1 验证一次",
+        "明确原版 vs --baseline_only 对照，以及是否沿用 instance augmentation / 训练含 val（影响可比性，必须写明）"
+      ]
+    },
+    {
+      "id": "H02",
+      "paper": "U2MKD: Uni-to-Multi Modal Knowledge Distillation for Bidirectional LiDAR-Camera Semantic Segmentation",
+      "venue": "TPAMI 2024",
+      "repo": "https://github.com/isunLt/U2MKD",
+      "repo_head": "d8dfa691b936ab60feaeeac4c6cfb366825829bc",
+      "plan_task": "train_spformer.py 训练 SphereFormer 教师 → train_lc_nusc_tsd_full.py 学生；先生成 instance 库、下载 SwiftNet ImageNet 权重；关注单模态教师、双向融合及多帧输入",
+      "plan_protocol_summary": "README 使用 25ep/4 sweeps/seed123 命名，实际超参以 yaml 为准",
+      "queue_state": "blocked",
+      "blocked_by": ["weights_no_sha", "env_unavailable", "hardcoded_paths"],
+      "verified_facts": [
+        {
+          "claim": "configs/nuscenes/train/spformer.yaml 存在：train.seed=123、num_epochs=25、batch_size=3、multisweeps.num_sweeps=2、in_channel=4、model.name=spvcnn_spformer、inst_pkl_path 为硬编码绝对路径",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/isunLt/U2MKD/d8dfa691b936ab60feaeeac4c6cfb366825829bc/configs/nuscenes/train/spformer.yaml",
+          "verified": true
+        },
+        {
+          "claim": "configs/nuscenes/train/spformer_tsd_full_ours_star.yaml 存在：num_epochs=50、batch_size=4、num_sweeps=2、im_drop=3、im_cr=0.4、criterion=lovasz+kl+mse（w_kl=w_feat=1.0）、model.cr=1.0/cr_t=2.0；teacher_pretrain 与 imagenet_pretrain 均为硬编码绝对路径（/data2/stf/...、/data/stf/.../resnet18-5c106cde.pth）",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/isunLt/U2MKD/d8dfa691b936ab60feaeeac4c6cfb366825829bc/configs/nuscenes/train/spformer_tsd_full_ours_star.yaml",
+          "verified": true
+        },
+        {
+          "claim": "train_spformer.py 存在且已读：torchpack dist-run、builder.make_dataset/model/criterion/optimizer/scheduler、NuScenesTrainer、MaxSaver('iou/val/vox')、Saver(max_to_keep=1)",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/isunLt/U2MKD/d8dfa691b936ab60feaeeac4c6cfb366825829bc/train_spformer.py",
+          "verified": true
+        },
+        {
+          "claim": "命名与 yaml 不一致已确认：README run-dir 用 ep25/multisweeps4/seed123，而 yaml 为教师 25ep、学生 50ep、2 sweeps（seed 只在教师 yaml 为 123）→ 以 yaml 为准",
+          "evidence": "README 与两份 yaml 对比",
+          "url": "https://raw.githubusercontent.com/isunLt/U2MKD/d8dfa691b936ab60feaeeac4c6cfb366825829bc/README.md",
+          "verified": true
+        },
+        {
+          "claim": "SwiftNet ImageNet 权重仅 Google Drive / 百度网盘链接（无 SHA）；需先跑 prepare_nusc_inst_database.py 生成 instance 库",
+          "evidence": "README Model Preparation 与 Generate Instance Augmentation Database 段",
+          "url": "https://raw.githubusercontent.com/isunLt/U2MKD/d8dfa691b936ab60feaeeac4c6cfb366825829bc/README.md",
+          "verified": false
+        },
+        {
+          "claim": "环境重：torch==1.12.1+cu113、torchpack+openmpi/mpi4py、torchsparse@v1.4.0、spconv-cu114==2.3.6、torch_scatter==2.1.2、torch_geometric==1.7.2、third_party/SparseTransformer（sptr）需编译",
+          "evidence": "README Installation 段",
+          "url": "https://raw.githubusercontent.com/isunLt/U2MKD/d8dfa691b936ab60feaeeac4c6cfb366825829bc/README.md",
+          "verified": true
+        }
+      ],
+      "blockers": [
+        {"code": "weights_no_sha", "detail": "SwiftNet ImageNet 权重只有 Drive/网盘，无 SHA/文件名"},
+        {"code": "env_unavailable", "detail": "torch 1.12.1/cu113 + torchsparse + torchpack/openmpi + spconv + sptr 编译，H100/H800 需独立环境"},
+        {"code": "hardcoded_paths", "detail": "teacher_pretrain / imagenet_pretrain / inst_pkl_path 为作者机器绝对路径，需工程适配并记录差异"},
+        {"code": "weights_missing", "detail": "学生训练依赖教师产物（需先自训 25ep），属派生依赖，必须串行"}
+      ],
+      "release_conditions": [
+        "SwiftNet 权重文件名 + SHA 登记；instance 库可生成",
+        "教师 25ep → 学生 50ep 的串行计划与产物路径（学生读教师 max-iou-val-vox.pt）",
+        "独立环境冒烟（sptr/torchsparse 编译通过、单帧前向 + 首个更新）",
+        "与 R02 Volt 及其它任务依赖隔离，互不阻塞"
+      ]
+    },
+    {
+      "id": "H03",
+      "paper": "UniSeg / OpenPCSeg（原 PJLab-ADG/PCSeg 重定向）",
+      "venue": "论文出处待核（仓库为 OpenPCSeg 代码库）",
+      "repo": "https://github.com/PJLab-ADG/PCSeg (→ https://github.com/BAI-Yeqi/OpenPCSeg)",
+      "repo_head": "305e5f7cdc80d1b51564124f28348f922be3fe63",
+      "plan_task": "先确认历史 commit 的真实 UniSeg nuScenes 训练入口与权重；当前重定向仓库不能仅凭论文名称认定有完整训练实现；验证通过才完整复现",
+      "plan_protocol_summary": "条件任务：仅确认入口与权重后才谈复现",
+      "queue_state": "not_queueable_as_reproduction",
+      "blocked_by": ["source_missing"],
+      "verified_facts": [
+        {
+          "claim": "PJLab-ADG/PCSeg 与 BAI-Yeqi/OpenPCSeg 的 HEAD 相同（305e5f7c…），重定向成立，两者为同一仓库",
+          "evidence": "git ls-remote 两次结果一致",
+          "url": "https://github.com/BAI-Yeqi/OpenPCSeg",
+          "verified": true
+        },
+        {
+          "claim": "完整文件树核实：数据集模块只有 semantickitti / waymo / scribblekitti，无 nuScenes 数据集类（nuscenes 仅有 1pct–50pct split txt）；模型只有 minkunet / cylinder3d / spvcnn / rpvnet / cenet / fidnet / rangenet / salsanext，无 UniSeg；tools/cfgs 下只有 semantic_kitti 与 waymo 配置，无 nuScenes 配置",
+          "evidence": "jsDelivr 包文件清单（完整树）",
+          "url": "https://data.jsdelivr.com/v1/packages/gh/BAI-Yeqi/OpenPCSeg@305e5f7cdc80d1b51564124f28348f922be3fe63?structure=flat",
+          "verified": true
+        },
+        {
+          "claim": "README：Supported Methods 不含 UniSeg；Supported Benchmark 中 nuScenes 未勾选；Upcoming Features 明确写 \"Support NuScenes Dataset\"",
+          "evidence": "README 原文",
+          "url": "https://raw.githubusercontent.com/BAI-Yeqi/OpenPCSeg/305e5f7cdc80d1b51564124f28348f922be3fe63/README.md",
+          "verified": true
+        }
+      ],
+      "blockers": [
+        {"code": "source_missing", "detail": "重定向后的仓库不含 UniSeg 实现，也不含 nuScenes 数据集/配置/权重"},
+        {"code": "downstream_config_unverified", "detail": "历史 commit（重定向前或 PJLab-ADG 老分支）未核到含 UniSeg 的版本"}
+      ],
+      "release_conditions": [
+        "找到真实含 UniSeg 训练代码的仓库或历史 commit（附文件树证据）",
+        "该 commit 内有 nuScenes 训练配置与权重入口",
+        "否则维持不入队，不用论文名称推定实现存在"
+      ]
+    },
+    {
+      "id": "H04",
+      "paper": "PMF / EPMF: Perception-Aware Multi-Sensor Fusion / EPMF",
+      "venue": "ICCV 2021 / TPAMI 2024",
+      "repo": "https://github.com/ICEORY/PMF",
+      "repo_head": "73dc74e57109c3439965761d137ee1e76cd03503",
+      "plan_task": "README 列出 nuScenes 训练配置，但本轮实际目录核查仅发现 nuScenes 评测配置，先确认完整训练入口/历史版本；已公开 EPMF ResNet34 nuScenes 权重可优先复评",
+      "plan_protocol_summary": "优先用已公开 EPMF ResNet34 nuScenes 权重复评；不要用自行移植冒充官方训练",
+      "queue_state": "blocked",
+      "blocked_by": ["weights_no_sha", "env_unavailable"],
+      "verified_facts": [
+        {
+          "claim": "tasks/pmf/config_server_nus.yaml 存在（HTTP 200）——修正旧结论：nuScenes 训练配置确实在仓库中；参数 n_epochs=50、batch_size=[3,3]、lr=0.001、lr_decay=0.99、warmup_epochs=1、AdamW wd=1e-5、base_channels=32、img_backbone=resnet34（imagenet_pretrained=true）、nclasses=17、gamma=0.5、tau=0.7、seed=1、proj 896×1600→512×640",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/ICEORY/PMF/73dc74e57109c3439965761d137ee1e76cd03503/tasks/pmf/config_server_nus.yaml",
+          "verified": true
+        },
+        {
+          "claim": "tasks/pmf/main.py 存在且已读：PMFNet(pcd_channels=5, img_channels=3, ...)、init_distributed_mode、按验证指标保存 best_{metric}_model.pth",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/ICEORY/PMF/73dc74e57109c3439965761d137ee1e76cd03503/tasks/pmf/main.py",
+          "verified": true
+        },
+        {
+          "claim": "README 列出 nuScenes-EPMF-ResNet34 与 SemanticKITTI-PMF-ResNet34 的 Google Drive 文件链接（有 URL，无文件名/SHA）；参考成绩 PMF-ResNet34 nuScenes 76.9、PMF-ResNet50 79.4",
+          "evidence": "README 预训练模型/实验结果段",
+          "url": "https://raw.githubusercontent.com/ICEORY/PMF/73dc74e57109c3439965761d137ee1e76cd03503/README.md",
+          "verified": false
+        },
+        {
+          "claim": "环境：python=3.8 + torch==1.13.1+cu116（无 sm_90 内核），H100/H800 不能直接用",
+          "evidence": "README 环境配置段",
+          "url": "https://raw.githubusercontent.com/ICEORY/PMF/73dc74e57109c3439965761d137ee1e76cd03503/README.md",
+          "verified": true
+        },
+        {
+          "claim": "tasks/pmf/trainer.py、tasks/pmf/run.sh 在 README 中列出，本次未逐文件读取；pcd_channels=5 的具体通道含义待按 dataset 代码核对",
+          "evidence": "README 目录结构 + 未读文件",
+          "url": "https://raw.githubusercontent.com/ICEORY/PMF/73dc74e57109c3439965761d137ee1e76cd03503/README.md",
+          "verified": false
+        }
+      ],
+      "blockers": [
+        {"code": "weights_no_sha", "detail": "权重只给 Drive 链接，无文件名/SHA；EPMF 与 PMF 权重语义需区分"},
+        {"code": "env_unavailable", "detail": "torch 1.13.1+cu116 无 Hopper 内核，需独立环境或换 CUDA 轮子并记录"},
+        {"code": "hardcoded_paths", "detail": "data_root 等路径需按服务器改写（属工程适配）"}
+      ],
+      "release_conditions": [
+        "Drive 权重文件名 + SHA-256 登记，并确认是 EPMF 还是 PMF 权重及其对应 config",
+        "环境冒烟（单帧前向 + 首个更新）与 trainer.py/run.sh 入口核对",
+        "登记 pcd 输入 5 通道含义与 num_vote/KNN 后处理口径"
+      ]
+    },
+    {
+      "id": "H05",
+      "paper": "NCLR: Self-supervised Learning of LiDAR 3D PointClouds via 2D-3D Neural Calibration",
+      "venue": "TPAMI 2025",
+      "repo": "https://github.com/Eaphan/NCLR",
+      "repo_head": "40de8eea555ffce1d47374fdac8c0b2659455a4d",
+      "plan_task": "2D–3D 神经校准预训练及 nuScenes 下游；仓库下游示例 cfg=nuscenes_torchsparse cfg.downstream.max_epochs=30 cfg.downstream.val_interval=5 cfg.downstream.skip_ratio=1；适合分析跨模态对应质量，待核对完整资产后入队",
+      "plan_protocol_summary": "100% 全监督下游 30ep/val5/skip1；另有标签效率设置；预训练用图像，下游纯点",
+      "queue_state": "blocked",
+      "blocked_by": ["weights_missing", "env_unavailable", "protocol_mismatch"],
+      "verified_facts": [
+        {
+          "claim": "cfgs/pretrain_ns_minkunet.yaml 存在：NuscenesDataset、IMG 224×416、POINT_CLOUD_RANGE ±51.2/-3~1、VOXEL_SIZE 0.1、MinkUNet34、COLLATE=collate_torchsparse、IN_CHANNELS=1、BATCH_SIZE_PER_GPU=10、NUM_EPOCHS=50、AdamW(lr=0.001, wd=0.001)；另有 pretrain_ns_spconv.yaml、pretrain_ns_spvcnn.yaml",
+          "evidence": "raw 文件读取（HTTP 200）+ jsDelivr 文件树",
+          "url": "https://raw.githubusercontent.com/Eaphan/NCLR/40de8eea555ffce1d47374fdac8c0b2659455a4d/cfgs/pretrain_ns_minkunet.yaml",
+          "verified": true
+        },
+        {
+          "claim": "下游入口 downstream/train_downstream_semseg.py 与配置 downstream/configs/cfg/nuscenes_torchsparse.yaml、nuscenes_minkowski.yaml 均存在；裸写 downstream/cfgs/... 会 404（hydra 入口为 downstream/configs/config.yaml）",
+          "evidence": "jsDelivr 完整文件树",
+          "url": "https://data.jsdelivr.com/v1/packages/gh/Eaphan/NCLR@40de8eea555ffce1d47374fdac8c0b2659455a4d?structure=flat",
+          "verified": true
+        },
+        {
+          "claim": "README 下游命令：100% 用 cfg.downstream.max_epochs=30 val_interval=5 skip_ratio=1；另有 50%/10%/1%/0.1% 标签比例（论文主线是标签效率）；100% 行 NCLR 72.7 vs Random init 71.2",
+          "evidence": "README 原文",
+          "url": "https://raw.githubusercontent.com/Eaphan/NCLR/40de8eea555ffce1d47374fdac8c0b2659455a4d/README.md",
+          "verified": true
+        },
+        {
+          "claim": "预训练权重全部缺失：README「Pre-trained models」三处链接均为 (todo)，TODO 列表 \"Add pre-trained weights\" 未勾选",
+          "evidence": "README 原文",
+          "url": "https://raw.githubusercontent.com/Eaphan/NCLR/40de8eea555ffce1d47374fdac8c0b2659455a4d/README.md",
+          "verified": true
+        }
+      ],
+      "blockers": [
+        {"code": "weights_missing", "detail": "README 三处预训练权重均为 (todo)，无 URL/SHA"},
+        {"code": "env_unavailable", "detail": "MinkowskiEngine / torchsparse 等自定义算子（仓库带 Dockerfile），需独立环境"},
+        {"code": "protocol_mismatch", "detail": "论文主线是标签效率（0.1%–100%），与全监督 16 类排名口径需分开登记；预训练用图像、下游纯点，输入口径需分账"}
+      ],
+      "release_conditions": [
+        "预训练权重发布（登记 URL/SHA），或明确自训预训练并另立预算与登记",
+        "独立环境冒烟（MinkowskiEngine 或 torchsparse 编译通过 + 单帧前向 + 首个更新）",
+        "协议登记：100% 全监督与标签效率分表；预训练用图像与下游纯点分开记账"
+      ]
+    },
+    {
+      "id": "H06",
+      "paper": "Concerto: Joint 2D-3D Self-Supervised Learning Emerges Spatial Representations",
+      "venue": "NeurIPS 2025",
+      "repo": "https://github.com/Pointcept/Pointcept（与 R07 Utonia 同一 checkout）",
+      "repo_head": "77f87abe69bf098ebccf3e9b08400963954af6ac",
+      "plan_task": "已存在 configs/concerto/semseg-ptv3-large-v1m1-nuscenes-5a-lin.py 及 withcolornormal 版本；官方预训练权重做下游线性探测，输入和预训练域需分账",
+      "plan_protocol_summary": "冻结骨干线性探测（5a-lin）；color+normal 输入；预训练域与输入需单独记录",
+      "queue_state": "blocked",
+      "blocked_by": ["weight_config_mapping_unverified", "license_restriction"],
+      "verified_facts": [
+        {
+          "claim": "configs/concerto/semseg-ptv3-large-v1m1-nuscenes-5a-lin.py 存在且已读：PT-v3m2、in_channels=9、freeze_backbone=True、epoch=50、batch_size=64、AdamW(lr=0.002, block 0.0002)、wd=0.005、OneCycle(pct_start=0.04, div10, final_div100)、grid_size=0.01、NuScenesColorNormalDataset（color+normal）、10 组 TTA；hook CheckpointLoader(keywords='module.student.backbone', replacement='module.backbone')",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/Pointcept/Pointcept/77f87abe69bf098ebccf3e9b08400963954af6ac/configs/concerto/semseg-ptv3-large-v1m1-nuscenes-5a-lin.py",
+          "verified": true
+        },
+        {
+          "claim": "configs/concerto/semseg-ptv3-large-v1m1-nuscenes-5a-withcolornormal-lin.py 存在（计划提到的 withcolornormal 版本属实）",
+          "evidence": "jsDelivr 完整文件树",
+          "url": "https://data.jsdelivr.com/v1/packages/gh/Pointcept/Pointcept@77f87abe69bf098ebccf3e9b08400963954af6ac?structure=flat",
+          "verified": true
+        },
+        {
+          "claim": "HF Pointcept/Concerto 存在，文件含 concerto_tiny/small/base/large.pth、concerto_base_origin.pth、concerto_base_siglip.pth、concerto_large_outdoor.pth、concerto_large_linear_prob_head_sc.pth、pretrain-concerto-v1m1-2-large-video.pth；license=cc-by-nc-4.0",
+          "evidence": "HF API 返回文件列表与 tags",
+          "url": "https://huggingface.co/api/models/Pointcept/Concerto",
+          "verified": true
+        },
+        {
+          "claim": "HF 卡面说明：默认 large/base/small/tiny 是下一工作 Utonia 的预发布版（可无 color/normal，缺失置零）；原始 Concerto 是 concerto_base_origin.pth；concerto_large_outdoor.pth 为『outdoor pretraining weight using similar recipe』",
+          "evidence": "HF 模型卡 README",
+          "url": "https://huggingface.co/Pointcept/Concerto/raw/main/README.md",
+          "verified": true
+        },
+        {
+          "claim": "未核实：哪个 .pth 与 5a-lin 的 CheckpointLoader 键（module.student.backbone）匹配；用 concerto_large.pth（Utonia 预发布版）会误标为 Concerto；concerto_large_outdoor 的预训练语料是否含 nuScenes 未核实（泄漏风险）",
+          "evidence": "卡面未给出与 5a-lin 的对应关系；未读 pointcept/models/concerto/README.md 全文",
+          "url": "https://huggingface.co/Pointcept/Concerto/raw/main/README.md",
+          "verified": false
+        }
+      ],
+      "blockers": [
+        {"code": "weight_config_mapping_unverified", "detail": "权重文件与 5a-lin 的 CheckpointLoader 键/预训练域对应关系未核实"},
+        {"code": "license_restriction", "detail": "Concerto 权重 license 为 cc-by-nc-4.0（非商业），需确认本项目使用范围"},
+        {"code": "protocol_mismatch", "detail": "输入含 color+normal，不能称纯点；与 DITR 输入口径不同"}
+      ],
+      "release_conditions": [
+        "逐文件核对 checkpoint 键结构与 5a-lin 期望（记录缺失/多余键），确认所用权重不是 Utonia 预发布版",
+        "写明所选权重的预训练语料域与 nuScenes 重叠情况（泄漏分账）",
+        "确认 cc-by-nc-4.0 可用于本项目，或放弃该权重",
+        "决定 5a-lin 与 withcolornormal 两版各跑哪一组"
+      ]
+    },
+    {
+      "id": "H07",
+      "paper": "MuDDoS: Improving Multimodal Distillation for 3D Semantic Segmentation under Domain Shift",
+      "venue": "BMVC 2025",
+      "repo": "https://github.com/valeoai/muddos",
+      "repo_head": "f6c2bac61763b8bb9a8e59b7005303be2bae4377",
+      "plan_task": "作为域迁移补充，先核对纯 nuScenes 条件是否有论文对应指标；不默认加入需要其他数据集的完整域迁移任务",
+      "plan_protocol_summary": "跨域 UDA（ns→sk 等）+ 自训练；nuScenes 作为源域的训练配置存在",
+      "queue_state": "not_queueable_as_reproduction",
+      "blocked_by": ["protocol_mismatch", "env_unavailable", "weights_no_sha"],
+      "verified_facts": [
+        {
+          "claim": "README 任务是域迁移（UDA）：联合多模态蒸馏（--dataset merged_datasets_ns_sk 等）→ 源域训练 → 自训练（--setting ns2sk）；四种 setting 均为跨域",
+          "evidence": "README 原文",
+          "url": "https://raw.githubusercontent.com/valeoai/muddos/f6c2bac61763b8bb9a8e59b7005303be2bae4377/README.md",
+          "verified": true
+        },
+        {
+          "claim": "configs/source_training/nuscenes/WI_768_linprob_no_intensity.yaml 存在：classif.nb_class=16、batch_size=8、max_points=20000、lr=.001、wd=.003、max_epoch=10、epoch_warmup=1、layer_decay=null、lovasz=1.0；入口带 --mlp_classif --linprob",
+          "evidence": "raw 文件读取（HTTP 200）",
+          "url": "https://raw.githubusercontent.com/valeoai/muddos/f6c2bac61763b8bb9a8e59b7005303be2bae4377/configs/source_training/nuscenes/WI_768_linprob_no_intensity.yaml",
+          "verified": true
+        },
+        {
+          "claim": "权重 WI-48-768（DINOv2 ViT-L/14 蒸馏，ns+SemKITTI）为 Google Drive 链接（无 SHA）；README 要求 clone valeoai/muddos_dev，而当前仓库为 valeoai/muddos（命名不一致）",
+          "evidence": "README Available models / Installation 段",
+          "url": "https://raw.githubusercontent.com/valeoai/muddos/f6c2bac61763b8bb9a8e59b7005303be2bae4377/README.md",
+          "verified": true
+        },
+        {
+          "claim": "纯 nuScenes（无域迁移）是否有论文对应表项：README 未提供，未核对论文 PDF → 待核实",
+          "evidence": "README 仅展示域迁移 setting",
+          "url": "https://raw.githubusercontent.com/valeoai/muddos/f6c2bac61763b8bb9a8e59b7005303be2bae4377/README.md",
+          "verified": false
+        }
+      ],
+      "blockers": [
+        {"code": "protocol_mismatch", "detail": "论文口径是跨域 UDA，纯 nuScenes 无对应指标；不能当全监督 16 类基线复现"},
+        {"code": "env_unavailable", "detail": "torch 1.11.0 + cu113 + 外置 WaffleIron + info_datasets.tar.gz"},
+        {"code": "weights_no_sha", "detail": "权重仅 Drive 链接，无 SHA"}
+      ],
+      "release_conditions": [
+        "从论文正文确认是否存在 nuScenes-only 表项（有则按论文协议登记；无则明确不纳入复现）",
+        "若只做『nuScenes 源域全监督』，登记为项目自定任务并标注非论文复现",
+        "环境与权重 SHA 就位"
+      ]
+    },
+    {
+      "id": "H08",
+      "paper": "Sonata（Pointcept 基础模型）",
+      "venue": "待核（Pointcept 项目）",
+      "repo": "https://github.com/Pointcept/Pointcept（与 R07 Utonia 同一 checkout）",
+      "repo_head": "77f87abe69bf098ebccf3e9b08400963954af6ac",
+      "plan_task": "已有基础模型权重可用；本轮未核实原生 nuScenes 下游配置，先列为接口核验任务，不直接安排完整复现",
+      "plan_protocol_summary": "接口核验：先确认是否有原生 nuScenes 下游配置/协议；否则需项目自定并标注",
+      "queue_state": "blocked",
+      "blocked_by": ["downstream_config_unverified"],
+      "verified_facts": [
+        {
+          "claim": "HF Pointcept/Sonata 存在，文件 sonata.pth、sonata_20251024.pth，license MIT（计划所说『基础模型权重可用』属实）",
+          "evidence": "HF API 返回",
+          "url": "https://huggingface.co/api/models/Pointcept/Sonata",
+          "verified": true
+        },
+        {
+          "claim": "完整文件树核实：configs/sonata/ 下全部是 scannet / scannet200 / scannetpp / s3dis / aeo 的 pretrain-/semseg-/insseg- 配置，无任何 nuScenes 配置；configs/nuscenes/ 下也无 sonata 项；仅有 configs/scannet/semseg-pt-v3m2-0-sonata-scratch.py 与 pointcept/models/sonata/README.md",
+          "evidence": "jsDelivr 完整文件树",
+          "url": "https://data.jsdelivr.com/v1/packages/gh/Pointcept/Pointcept@77f87abe69bf098ebccf3e9b08400963954af6ac?structure=flat",
+          "verified": true
+        }
+      ],
+      "blockers": [
+        {"code": "downstream_config_unverified", "detail": "无原生 nuScenes 下游配置/协议；只能做项目自定下游"}
+      ],
+      "release_conditions": [
+        "官方或 pointcept/models/sonata/README.md 给出 nuScenes 下游配置与选模/评测协议",
+        "若需自建配置：必须标注『项目自定下游实验，非 Sonata 官方复现』，并与 R07 Utonia 输入口径分开登记"
+      ]
+    }
+  ]
+}

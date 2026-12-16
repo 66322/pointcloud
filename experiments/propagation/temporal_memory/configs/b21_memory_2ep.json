@@ -1,0 +1,25 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b21_temporal_memory_2ep",
+  "question": "单帧模型加历史记忆是否有效（EMA / 跨帧注意力）？",
+  "arm": "ema_memory",
+  "control": "single_frame",
+  "arms": [
+    "single_frame",
+    "ema_memory",
+    "temporal_attn"
+  ],
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B21 线；内部协议 2 轮初筛、单种子 20261101；mock 中场景 token 固定、帧间位姿为单位阵"
+}
