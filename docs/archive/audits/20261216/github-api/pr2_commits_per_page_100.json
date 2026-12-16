@@ -579,12 +579,12 @@
     "commit": {
       "author": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-03T12:30:27Z"
       },
       "committer": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-03T12:30:27Z"
       },
       "message": "Add diagnostic PointOps neighbor backend for research methods",
@@ -661,12 +661,12 @@
     "commit": {
       "author": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-03T12:30:29Z"
       },
       "committer": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-03T12:30:29Z"
       },
       "message": "Report research mechanism evidence in real training and evaluation",
@@ -743,12 +743,12 @@
     "commit": {
       "author": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-03T12:32:53Z"
       },
       "committer": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-03T12:32:53Z"
       },
       "message": "Qualify research training and authorize isolated maintenance runs",
@@ -825,12 +825,12 @@
     "commit": {
       "author": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-03T12:32:56Z"
       },
       "committer": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-03T12:32:56Z"
       },
       "message": "Record r03 research qualification and maintenance commands",
@@ -907,12 +907,12 @@
     "commit": {
       "author": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-04T02:55:22Z"
       },
       "committer": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-04T02:55:22Z"
       },
       "message": "Admit registered numeric GPU diagnostics in research maintenance windows",
@@ -989,12 +989,12 @@
     "commit": {
       "author": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-04T03:24:29Z"
       },
       "committer": {
         "name": "Codex",
-        "email": "codex@openai.com",
+        "email": "<redacted-email>",
         "date": "2026-12-04T03:24:29Z"
       },
       "message": "Validate research maintenance execution from plan to evidence",
@@ -1071,12 +1071,12 @@
     "commit": {
       "author": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T04:45:08Z"
       },
       "committer": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T04:45:08Z"
       },
       "message": "Isolate training configuration from upstream runtime builders",
@@ -1113,12 +1113,12 @@
     "commit": {
       "author": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T04:46:29Z"
       },
       "committer": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T04:46:29Z"
       },
       "message": "Select registered first-update pilots and document clean deployment",
@@ -1155,12 +1155,12 @@
     "commit": {
       "author": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T05:28:12Z"
       },
       "committer": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T05:28:12Z"
       },
       "message": "Document native Pointcept PTv3 nuScenes reproduction",
@@ -1197,12 +1197,12 @@
     "commit": {
       "author": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T08:01:22Z"
       },
       "committer": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T08:01:22Z"
       },
       "message": "Continue native PTv3 and research queues through a verified maintenance handoff",
@@ -1239,12 +1239,12 @@
     "commit": {
       "author": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T08:01:47Z"
       },
       "committer": {
         "name": "unknown",
-        "email": "zhaizexin@360.cn",
+        "email": "<redacted-email>",
         "date": "2026-12-04T08:01:47Z"
       },
       "message": "Analyze and archive 24 hours of verified L2 results",

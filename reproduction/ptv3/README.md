@@ -52,7 +52,7 @@ PointTransformerV3 官方 nuScenes 单帧语义分割（纯点 XYZI、16 类 mIo
 上面两个权重复评都由**官方复现运行器**执行，该运行器的代码和它强制的校验常量如下
 （历史提交 `9c08646` 与 `a08b953` 可查：
 `pointcloud_lab/official_ptv3.py` 与 `pointcloud_lab/official_ptv3_identity.py`；
-**未迁入当前分支**，因为它需要固定 Pointcept 源码、GPU 与权重，本机无法验证）：
+**已回补当前候选分支**；完整运行仍需固定 Pointcept 源码、GPU 与权重，本机无法验证）：
 
 | 项 | 值 |
 |---|---|
@@ -66,7 +66,7 @@ PointTransformerV3 官方 nuScenes 单帧语义分割（纯点 XYZI、16 类 mIo
 
 这些常量是"结果可追溯"的一部分：改动任一项都不再是同一个复现。
 分支另有一个 `official_ptv3_identity.py`（单张 identity 增强的再评测），
-用于把"训练期普通验证"和"十 TTA 终评"之间的距离量化；它同样未迁入本分支。
+用于把"训练期普通验证"和"十 TTA 终评"之间的距离量化；它已回补当前候选分支，尚未在本轮真实环境验证。
 
 **78.17% 是训练期普通验证（单次前向），不能与 80.62% 的十 TTA 终评作同协议差距。**
 若要量化这一差距，应使用分支上的 `official_ptv3_identity.py` 做"单张 identity 增强"再评测，

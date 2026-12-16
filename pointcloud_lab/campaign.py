@@ -657,6 +657,19 @@ def main():
         parser.error("--preview-details requires --preview")
     if not args.out and not args.preview:
         parser.error("--out is required for an actual run")
+    # These files were imported as historical evidence from a different execution
+    # tree.  The current method registry and scheduler are not compatible with them.
+    # Keep preview available for inspection; never silently dispatch the old plans.
+    historical = {
+        "research_model_r02.json", "research_continuation_r03.json", "research_methods_r04.json",
+        "research_region_fusion.json", "r03_independent_gate.json", "r03_metric_local.json",
+        "r03_metric_offset.json", "r04_calibration_covariance.json", "r04_factored_gate.json",
+        "r04_observation_state.json", "r04_pixel_detail.json", "r04_range_context.json",
+        "r04_token_template.json", "research_redesign_202612.json", "research_adaptation_202612.json",
+        "research_adaptation_proposal_202612.json", "phase4_research_priority_20261206.json",
+    }
+    if not args.resume and not args.preview and Path(args.plan).name in historical:
+        parser.error("historical plan is not compatible with this entry; see configs/training/README.md")
     source_plan = Path(args.out) / "plan.json" if args.resume else args.plan
     plan = read_json(source_plan)
     if plan.get("schema") == "phase4_suite_v1":

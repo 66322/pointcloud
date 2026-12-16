@@ -1,3 +1,5 @@
+> **后续核验（2026-12-16）**：远端已有 22 个归档标签（原 19 分支及三个候选/审查分支），独立镜像逐项核对 SHA 并读取代表性源码和回执；[清单与证据](../audits/cleanup_20261216/REMOTE_ARCHIVE_MANIFEST.tsv)。下文是清理前时点快照；其原本机备份当前不可访问，以下验证为原执行者记录，非本次独立复核。
+
 # 分支归档索引（清理前 19 个远端分支）
 
 > 记录时间：2026-12-16 16:40–18:30（Asia/Shanghai）。**清理前远端**（`https://github.com/66322/pointcloud`）共 19 个分支、0 个 tag、0 个 ruleset、仅 1 个协作者（66322）；本索引记录每个分支的完整 SHA、提交时间、与旧 `main@5e0092f` 的关系、归档标签与去向。
@@ -67,7 +69,7 @@
 | `github_claude/pointcloud` 6 个未提交修改 | docs/HANDOFF.md + 5 代码文件（补丁 285 行，SHA-256 `8b071ffa…`） | 5 代码文件已回补 main；HANDOFF 12-09 增量归档；补丁/文件/`pointcloud.zip` 在备份；工作区未改动 |
 | `pointcloud-redesign-202612` 4 个未跟踪文件 | `AGENTS.new.md`、`EXPERIMENTS.yaml`、`scripts/check_manifest.py`、`scripts/run_all.py` | 归档于 `docs/archive/r03/redesign_worktree_untracked/` + 备份 tar；未接入 main（与现行规则/用户决定冲突，`cmd` 为 TODO；`check_manifest` 四数思路可后续重写） |
 | 主仓库 11 个 unreachable commits | `git fsck --unreachable`（7 个 r01 重写残留树相同、`326e729`、`f7db49f`、`b612a63`、`e61912a` 均为可达提交的更早草稿） | **仅备份**（本地 `.git` tar；备份 `local-work/local-git/pointcloud-git-dir-20261216.tar.gz`）；无独立新资产，不建 main 引用 |
-| 工作树 | `.work/review-codex20261213`（`871b7fd`）、`C:/Users/zhaizexin/.codex/worktrees/redesign-202612/pointcloud`（`6bb5182`） | 均干净且提交可达；无需动作；不删除用户工作树 |
+| 工作树 | `.work/review-codex20261213`（`871b7fd`）、`<redacted-user-path>/.codex/worktrees/redesign-202612/pointcloud`（`6bb5182`） | 均干净且提交可达；无需动作；不删除用户工作树 |
 
 ## 4. PR refs（备份中）
 
@@ -117,4 +119,4 @@ PR 头分支与对应分支 tip 相同；PR merge ref 是 GitHub 生成的测试
 2. 备份验证通过（已完成，见 §5）；`main` 已更新为整理后提交并记录完整 SHA。
 3. PR #1–#3 已按 [PR_HISTORY.md](PR_HISTORY.md) 处置（或用户明确同意后关闭）。
 4. 远端 SHA 再次复查，与 2026-12-16 16:40 记录一致；若发现其他 AI/电脑/服务器的新提交，先保存并检查新成果，不直接覆盖。
-5. 删除顺序：先删 `codex/*`、`deepseek/*` 等命名空间下旧分支，再创建顶层 `codex`、`deepseek`；`gemini` 旧分支在确认其内容已入 main 后重初始化（非快进更新，需在已备份、已授权且远端 SHA 未变时用安全方式）。
+5. 删除顺序：先删 `codex/*`、`deepseek/*` 等命名空间下旧分支，再创建顶层 `codex`、`deepseek`；`gemini` 当前旧 tip 是候选祖先，可快进；正式处理仍须用户授权并复核远端 SHA，禁止强推。

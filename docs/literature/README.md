@@ -10,7 +10,6 @@
 | Pass2 常规/精读 | RULES、SCHEMA、目标 ID 记录、PROTOCOLS、对应模板；必要时查真实论文与项目 | cards/ID.md（批准前放批次目录）、字段修订建议 |
 | 专题创新查重 | RULES §6、SEARCH_QUERIES、相关卡片/原文、RESEARCH_NOTES | 证据矩阵与可证伪假设，不执行实验 |
 | 合并 | SCHEMA §3、两索引、覆盖与分层指标、日志、已批准批次 | 稳定 ID、可审阅 diff、校验 |
-
 | 看综合结论/规划/审计 | EXECUTIVE_SUMMARY、LITERATURE_SURVEY_REPORT、RESEARCH_SYNTHESIS、METHOD_COMPARISON、BASELINE_CANDIDATES、RESEARCH_OPPORTUNITIES；规划与审计见 `docs/audits/` |
 
 ## v2.2 相对 v2.1 的关键变化
@@ -39,7 +38,7 @@
 
 ## v2.2 沉淀与校验
 
-- 19 条正式/候选英文字段索引、15 条候选/历史线索、80 覆盖单元、18 行覆盖指标、19 条 backlog、21 条召回集；批次数 3。
+- 25 条正式英文字段索引、15 条候选/历史线索、80 覆盖单元、18 行覆盖指标、19 条 backlog、21 条召回集；批次数 3。
 - `scripts/validate.py` 与 `scripts/test_validate.py` 仅结构校验，需 Python 标准库；不联网。
 
 ## 工具最小集与降级

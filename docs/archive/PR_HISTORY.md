@@ -67,7 +67,7 @@
 |---|---|---|
 | #1 | close as superseded | 基点 `3efd466` 落后 main 14、`mergeable=dirty`；r01 内容已被 r02/r03 继承；相机布局与审计文档已按 [R03_REDESIGN_SOURCE_INDEX.md](R03_REDESIGN_SOURCE_INDEX.md) 评估/归档；完整历史见 `archive/pre-cleanup-20261216/codex/next-stage-code-dev-r01`。 |
 | #2 | close as superseded | 为 r01→r03 中间 base，无独立于 r03 的提交；r03 链完整包含 r02；归档标签 `archive/pre-cleanup-20261216/codex/research-model-dev-r02`；机制实现与回执去向见上表 §3。 |
-| #3 | close as superseded | r03 链与 12-09/12-12 执行 provenance 以 `archive/pre-cleanup-20261216/codex/redesign-202612-implementation`（`9c08646`）为准；机制已由 `experiments/` 独立重实现、回执在 `records/server_uploads/redesign_simple_20261210_024032/`、分析在 `records/analyses/redesign_20261213_*.csv`；r03 独有文档/配置/分析/审计已并入 main；独有代码由 `archive/pre-cleanup-20261216/codex/claude-research-continuation-r03` 保存；后续研究按 12-14 后完整训练/四支独立规则推进。 |
+| #3 | close as superseded | r03 链与 12-09/12-12 回执记录的冻结源码快照为 `archive/pre-cleanup-20261216/codex/redesign-202612-implementation`（`9c08646`）；dirty 工作区与上游差异未归档，实际导入代码待核实；机制已由 `experiments/` 独立重实现、回执在 `records/server_uploads/redesign_simple_20261210_024032/`、分析在 `records/analyses/redesign_20261213_*.csv`；r03 独有文档/配置/分析/审计已并入 main；独有代码由 `archive/pre-cleanup-20261216/codex/claude-research-continuation-r03` 保存；后续研究按 12-14 后完整训练/四支独立规则推进。 |
 
 **关闭后仍需保留**：`archive/pre-cleanup-20261216/codex/*`（5 个）标签、本地备份与 bundle、PR 页面与讨论（无评论，但保留正文与链接）、本文件与 `records/` 原始回执。**不得删除 `9c08646` / `b98446e` 的可达性**（`docs/EXPERIMENTS.md`、`docs/RESEARCH_PLAN.md`、审计文档引用它们作为 provenance）。
 

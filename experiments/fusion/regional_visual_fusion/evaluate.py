@@ -23,6 +23,8 @@ def main():
     parser.add_argument("--gpu", default="0")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    if args.backend != "mock":
+        parser.error("upstream evaluation is not implemented here; use the documented real-data evaluation entry")
 
     state = torch.load(args.checkpoint, map_location="cpu")
     config, arm = state["config"], state["arm"]
@@ -32,6 +34,7 @@ def main():
 
     batches = rt.mock_batches(config, config["seed"] + 991)
     metrics = rt.evaluate_batches(network, batches, args.batches)
+    metrics.update({"backend": "mock", "data_source": "synthetic", "synthetic_data": True, "valid_scientific_result": False})
     metrics.update({"experiment": "regional_visual_fusion", "arm": arm,
                     "note": "mock 后端数字只证明链路连通，不是科研结果"})
     rt.write_json(Path(args.out) / "metrics.json", metrics)

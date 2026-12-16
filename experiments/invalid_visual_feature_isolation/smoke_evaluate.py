@@ -64,6 +64,8 @@ def main():
     parser.add_argument("--gpu", default="0")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    if args.backend != "mock":
+        parser.error("upstream evaluation is not implemented here; use the documented real-data evaluation entry")
 
     state = torch.load(args.checkpoint, map_location="cpu")
     config = state["config"]
@@ -92,6 +94,7 @@ def main():
             matrix += confusion(logits.argmax(-1), data["segment"]).cpu()
 
     metrics = scores(matrix)
+    metrics.update({"backend": "mock", "data_source": "synthetic", "synthetic_data": True, "valid_scientific_result": False})
     metrics.update({"experiment": "invalid_visual_feature_isolation", "treatment": treatment,
                     "checkpoint": str(args.checkpoint), "batches": args.batches,
                     "note": "mock 后端的数字只证明链路连通，不是科研结果" if args.backend == "mock" else ""})

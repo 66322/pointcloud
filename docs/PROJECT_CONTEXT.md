@@ -1,3 +1,5 @@
+> **最新决定（2026-12-16）**：先深入分析历史方案、实际源码、训练过程与评测、记录及文献，再重写科研方案。历史队列仅作待审资产，未授权训练。正常读取和推送自身授权分支允许；main 合入、正式远端清理、服务器与训练须用户单独授权。详见 [当前状态](STATUS.md)。
+
 # 项目长期研究上下文（PROJECT_CONTEXT）
 
 > 面向新接手本项目的 AI / 研究者。本文只保留长期有效的背景、决策、资产与证据边界；当前状态见 [STATUS.md](STATUS.md)，方案深度要求见 [DEPTH_STANDARD.md](DEPTH_STANDARD.md)，实验总表见 [EXPERIMENTS.md](EXPERIMENTS.md)，复现总表见 [REPRODUCTION.md](REPRODUCTION.md)。
@@ -14,7 +16,7 @@
 - **主基准任务**：nuScenes-lidarseg 16 类三维逐点语义分割。点云始终可用，RGB 为辅助；评测覆盖正常六路、固定单前视、相机缺失/临时掉线、图像退化（暗/模糊/稀疏）、外参偏移（±1°/±3° yaw、0.20 m 平移）、有限覆盖与跨库（SemanticKITTI、SemanticSTF）（`docs/research/redesign_202612/`、`codex20261213@d0b0c09:docs/FOUR_BRANCH_RESEARCH.md`）。
 - **既有起点与开放范围**：开题三项（图像分支 F1、点云分支 F2、融合 F3；另有对应 A、质量 Q、缺失 M 作为历史索引）与 DITR（冻结 DINOv2-L + PTv3）是起点，**不是最终锁定**。2026-12-02 起规则明确：纯图像、纯点云、融合结构、DITR 内部机制、自主网络均可独立研究；编码器/解码器/采样/池化/特征提取/训练与推理策略均可成为研究对象（`main@5e0092f:AGENTS.md` §1）。
 - **总体研究主线（2026-12-13 讨论稿定稿方向）**：把完整纯点预测放在中心；图像有两种可独立验证的价值——训练时教点云学到更好表征、部署时为可靠匹配点修正判断；“训练时学习、部署纯点”“局部视觉修正”“六路深度融合”可分别研究（`codex20261213@d0b0c09:docs/FOUR_BRANCH_RESEARCH.md` §01）。
-- **时间与产出边界**：本清理轮（2026-12-16）本地已完成核查、备份、整合与文档整理；**未经用户集中确认不得 push、不得改远端分支/PR/设置、不得访问服务器或启动训练、不得删除权重/日志**。目标稳态：远端仅保留 `main`、`codex`、`gemini`、`deepseek`、`claude`；整理后的 main 为唯一正式科研资产与知识来源（用户 2026-12-16 清理要求，见 [STATUS.md](STATUS.md) 与 [PROJECT_CLEANUP_REPORT_20261216.md](archive/PROJECT_CLEANUP_REPORT_20261216.md)）。远端清理待用户集中确认。
+- **时间与产出边界**：本清理轮（2026-12-16）本地已完成核查、备份、整合与文档整理；**正常推送授权分支与创建 PR 允许；main 合入、正式清理及服务器操作须单独授权，不得删除权重/日志**。目标稳态：远端仅保留 `main`、`codex`、`gemini`、`deepseek`、`claude`；整理后的 main 为唯一正式科研资产与知识来源（用户 2026-12-16 清理要求，见 [STATUS.md](STATUS.md) 与 [PROJECT_CLEANUP_REPORT_20261216.md](archive/PROJECT_CLEANUP_REPORT_20261216.md)）。远端清理待用户集中确认。
 
 ### 编号与术语速查（历史索引，保留旧名不改写）
 
@@ -34,7 +36,7 @@
 5. **完整训练原则**：2026-12-14 起新训练按所选直接基线完成全部轮次或步数；第 2/6/10/20 轮只作过程观察，**禁止以短训排名提前筛选**；历史 2/6/10 轮结果保留并标实际条件（`codex20261213@d0b0c09:AGENTS.md` §3、`docs/EXPERIMENT_PROPOSALS.md` §1）。
 6. **Batch/Seed 不再跨任务强制统一**：历史项目内部实验 Batch 6/seed 20261101 保留其实际条件；论文复现按作者协议（如 PTv3 单卡 12、seed 28024989；DITR 50 轮、seed 24549500）；新任务候选种子/周期/结构逐项审核（`docs/EXPERIMENT_PROPOSALS.md` §2.1）。
 7. **权重与记录纪律**：自定义实验长期只保留验证最佳 `model_best.pth`；训练期覆盖式 `model_resume.pth` 仅用于恢复，正常结束且确认最佳权重/记录落盘后删除本次恢复权重；评测读 `model_best.pth`，不读带优化器状态的恢复文件；不默认保存每轮权重/所有断点；不自动删除服务器历史权重。长期记录实际配置、每轮主辅损失与真实 LR、耗时、验证指标与逐类混淆、最佳轮/成绩、终评与逐类、必要参数/显存/吞吐、代码位置、命令、权重路径、结论与局限；不保存逐点预测、大中间特征、重复日志（`AGENTS.md` §4）。
-8. **只在自己的工作分支改动**：不得擅自动他人工作区、不合入 main、不 push、不做破坏性 Git 操作；服务器只用授权 GPU（当前两张 H100，物理 0/1）与授权目录，新建文件限定 `/home/jovyan/zzx/`；不搬数据/权重/凭据（`AGENTS.md` §4、§8、§9）。
+8. **只在自己的工作分支改动**：不得擅自动他人工作区、不合入 main、不做破坏性 Git 操作；正常推送自己的授权分支允许；服务器只用授权 GPU（当前两张 H100，物理 0/1）与授权目录，新建文件限定 `/home/jovyan/zzx/`；不搬数据/权重/凭据（`AGENTS.md` §4、§8、§9）。
 9. **不把 AI 行为约束实现成程序**：不做自动审批系统、协议认证、实验准入机制、模拟攻防、多层 SHA 校验等；保留真实训练需要的 loss/梯度有限性、参数更新、断点恢复、标签/维度验证（`AGENTS.md` §1、§7）。
 10. **多 AI 独立复检（2026-12-16 用户决定）**：执行 AI 不能仅凭自身检查认定重要任务完成；重要科研任务/成果（实验方案与实现、训练评测结果、分析与审计、文献调研、重要文档整合、项目清理与资产迁移、影响论文结论或 `main` 的变更）须由**未执行该任务的另一 AI**基于实际证据独立复检，再由用户决定是否合入 `main`；复检通过不等于自动合入。执行 AI 提供候选分支/提交、证据入口、可复现命令、已知风险与未验证项；复检 AI 不直接改执行者分支/`main`，以评论/审查文档/自建审查分支提交"阻断/建议/已核实/无法核实"结论；双方意见留档。当前清理候选正处该阶段（`cleanup-review-20261216` / Draft PR #4）；复检与最终授权前不更新 main、不关旧 PR、不删旧分支（`AGENTS.md` §2.1、§9、§10.7）。
 10. **记录与报告诚实**：正负结果都保留；未验证不得标完成；不以测试通过数、代码行数、文档数量替代科研进展；写清“改了什么/验证了什么/没验证什么/下一步”（`AGENTS.md` §10）。
@@ -94,11 +96,11 @@
 
 - **main 历史系列（11 月–12 月 11 日）**：多路线/Phase 4（695 冻结项）/Phase 5（1,383 静态节点）/连续窗口；B1–B37、C01–C26、EXP-*、STAGE*、P201–P248 等；自主 Plan A/B/C；DITR 性能诊断；相机覆盖与 HET 专项；有效池化、质量、传播、时序诊断；作者权重 82.48 复评、PTv3 自训 80.62。归档 234 项正式评测、574 份回执（`main@5e0092f:records/`、`docs/EXPERIMENT_MASTER.md`、`docs/HANDOFF.md`）；**HANDOFF/EXPERIMENT_MASTER 停在 12-05，已过时**。
 - **r01/r02/r03 与 PR #1–#3**：r01 5 commits、r02 = r01+18、r03 = r02+37（相对 main ahead 50 / behind 4；merge-base `ab9f30e`）；PR #1（r01→main）、#2（r02→r01）、#3（r03→r02）均 open draft、无评论/审查，PR #1 mergeable=dirty。**未整支合并**；r03 含 Claude 恢复工作区（`recovery/*`）、`20261205_methods_r04.md`、`20261206_antigravity_mapping.md`、R04 条件与维护记录、VINO 预检等。研究文档/配置/分析已整合入 main；r02/r03 机制在 `experiments/` 有等价重实现（见 [R03_REDESIGN_SOURCE_INDEX.md](archive/R03_REDESIGN_SOURCE_INDEX.md) §4）；独有代码以 tag 保存。PR 处置建议 close-as-superseded，待用户确认（[PR_HISTORY.md](archive/PR_HISTORY.md)）。
-- **redesign 两兄弟分支**：`codex/redesign-202612-implementation`（+3 独有：legacy reuse、DITR 差异与有效优化器、直接运行/科学对照分离）与 `codex/redesign-202612-mechanisms`（+4 独有：语义槽/子块解码等）；共享 r03 全部 50 commits + redesign 文档/代码（`redesign.py`、`anchorup.py`、`subpatch.py`、`proposal_model.py`、`region_correspondence.py`、`local_slots.py` 等）。两者互不为祖先；12-11/12-13 实跑回执以 `9c08646` 为 provenance，分析在 `records/analyses/redesign_20261213_*.csv`；**无完整训练结果**，mech 语义槽/子块无回执。`IMPLEMENTATION.md`、`DECEMBER_TASK_IDS.txt`、更新版 README 已并入 `docs/research/redesign_202612/`，独有代码以 tag 保存。
+- **redesign 两兄弟分支**：`codex/redesign-202612-implementation`（+3 独有：legacy reuse、DITR 差异与有效优化器、直接运行/科学对照分离）与 `codex/redesign-202612-mechanisms`（+4 独有：语义槽/子块解码等）；共享 r03 全部 50 commits + redesign 文档/代码（`redesign.py`、`anchorup.py`、`subpatch.py`、`proposal_model.py`、`region_correspondence.py`、`local_slots.py` 等）。两者互不为祖先；12-11/12-13 回执记录 `9c08646` 冻结快照，工作区及上游 dirty 差异未附，实际导入内容待核，分析在 `records/analyses/redesign_20261213_*.csv`；**无完整训练结果**，mech 语义槽/子块无回执。`IMPLEMENTATION.md`、`DECEMBER_TASK_IDS.txt`、更新版 README 已并入 `docs/research/redesign_202612/`，独有代码以 tag 保存。
 - **deepseek/refactor**：在 `360e7ec` 上 60 个 round2/3 重构 commits（ahead 69、behind main 1）；建立 `experiments/`、`reproduction/`、`docs/STATUS.md`、`EXPERIMENTS.md`、`REPRODUCTION.md`、`RESEARCH_PLAN.md`、`RESEARCH_CHARTER.md`、`EXPERIMENT_PROPOSALS.md`、`EXECUTION_LAYER.md`、`ACCEPTANCE.md`；收录 12 月 13 日 129 项队列分析、历史 535/574 回执总表、F0/P1 真实入口；18 守卫/72 断言、mock 端到端验收（`ACCEPTANCE.md`）。注意：`STATUS` 为 12-11 观察，队列状态已过时；`experiments/` 多数为 mock 占位。
 - **deepseek/full-training**：`a4a3a11` + 15 commits（ahead 84、behind main 1）；7 个独有（12-15）：`§4.1/§4.2` 图像（多层等容量+语义细节+块内 RGB/打乱坐标对照）、`§5.2` 对应两解法（3×7 候选+细偏移 / 相机系坐标回归+Kabsch，7 条件验证与截断误差选模）、`§4.4` 深度辅助三组、`§6.1` 粗细分工四组、R01–R08/A01 复现队列、STATUS 第二批；8 个与 `codex20261213` 共享（含 `f134259`、`9dfcff9` 等）。
 - **codex20261213**：在共享链上 +13 独有 commits（12-15）：仅本地 ViT 权重的 DITR 探针、H800 单卡探针与 DITR 断点续训修复（`699587d`、`b35b7f1`）、四方向可复现基线计划、作者结果与诊断、训练阶段/服务器输出路径盘点、与完整 DeepSeek 分支对账、假设→服务器就绪映射、整合完整 DeepSeek 实验实现、批量调度与 AnyUp 评测、服务器 preflight、缺资源跳过与重试、后台准备资产与冻结学生依赖修复、排队匹配的单次 DITR 基线评测（`d0b0c09`）。`full_training/docs/` 含 `STATUS`、`EXPERIMENT_PROPOSALS`（12-15 修订）、`EXPERIMENT_EXECUTION_GUIDE`、`NEW_BASELINE_QUEUE`、`BASELINE_REPRODUCTIONS_2026`、`BASELINE_PAPER_EVIDENCE_2026`、`SERVER_BATCH`。
-- **gemini**：`main@5e0092f` + 3 commits（12-16）：`docs/literature/` v2.2 体系（RULES/SCHEMA/INDEX/BACKLOG/COVERAGE/22 张卡 + B01–B03 批次 + 6 份综合报告）、`THESIS_IMPROVEMENT_ROADMAP_20261216`、`CODE_EXPERIMENT_FORENSIC_AUDIT_20261216`（与本地 `代码与方案审计/` 同名文件逐字节一致，已 diff）。**其数值/结论基于 main 截至 12-11 的 234 项评测 + 文献**；其“单 seed/Batch 6/2ep 微调”建议部分已过时（见 §12 矛盾项）。
+- **gemini**：`main@5e0092f` + 3 commits（12-16）：`docs/literature/` v2.2 体系（RULES/SCHEMA/INDEX/BACKLOG/COVERAGE/24 份卡片文件 + B01–B03 批次 + 6 份综合报告）、`THESIS_IMPROVEMENT_ROADMAP_20261216`、`CODE_EXPERIMENT_FORENSIC_AUDIT_20261216`（与本地 `代码与方案审计/` 同名文件逐字节一致，已 diff）。**其数值/结论基于 main 截至 12-11 的 234 项评测 + 文献**；其“单 seed/Batch 6/2ep 微调”建议部分已过时（见 §12 矛盾项）。
 - **survey/\***：7 个分支全为 main 祖先，内容已全部在 main，无独有提交（`branch_graph.md`）。
 - **recovery/\***：`recovery/claude-applied-20261204`（1dd9cb9，恢复 Claude 工作区于 97caeb2）与 `recovery/claude-local-20261204`（2b2fb4b，归档补丁未应用），behind main 10；对应 r03 的 Claude 恢复记录。**本地未同步资产处置**：`deepseek/refactor` 本地 3 个未推送 commits（`7283ca2`、`42036cd`、`839b0ec`）已 cherry-pick 合入整理后 main；`github_claude/pointcloud` 的 6 个未提交修改中，5 个代码文件与 `recovery/claude-applied-20261204@1dd9cb9` 相同，**已回补进 main**（`pointcloud_lab/{metrics,phase4_methods,proposal_model,training_protocol}.py` + `tests/test_proposal.py`，测试通过）；`docs/HANDOFF.md` 的 12-09 增量归档为 `docs/archive/HANDOFF_20261209_delta.md`（补丁/文件/zip 在备份；工作区未改动）；redesign worktree 4 个未跟踪文件归档于 `docs/archive/r03/redesign_worktree_untracked/`；主仓库 11 个 unreachable commits 仅保留于本地 `.git` 备份（无独立新成果，见恢复报告）。
 
@@ -136,7 +138,7 @@
 |---|---|---|---|---|
 | EXP-L2 九组 vs L2 control | 77.38–79.25 vs 82.32，全线 −3.1~−4.9 | 九组拆掉 DITR 四级预训练注入，只训 2 轮随机单级 64 维头；control 保留四级 | 机制对照必须同底座单变量；组内以 p_center 为基准 | `gemini@4fa9a01:docs/literature/CODE_EXPERIMENT_FORENSIC_AUDIT_20261216.md` §2.4、§3；`docs/RESEARCH_PLAN.md` §23 |
 | b15_static_evidential / b15_complement | 69.59/69.79，−12.5 | 拆四级融合 + 随机线性头 + 2 轮 + 0.99 截断/梯度畸变 + 未收敛噪声门控目标 | 证据理论/不确定性方向未被否定；须在强底座/独立点底座重设计 | 同上 §3 悬案 1 |
-| b1_local_hires_dino | 82.25 < 自身对照 82.53 | 每相机仅裁 1 块 112×112 孤立送入 DINO 后硬覆盖，丢全局上下文/位置尺度并造接缝 | 局部高分/上采样路线未被否定；需重叠/全图锚点/残差融合对照 | 同上 §3 悬案 3；`代码与方案审计/研究方案与代码实现一致性复核_20261216.md` |
+| b1_local_hires_dino | 82.25 < 自身对照 82.53 | 每相机仅裁 1 块 112×112 孤立送入 DINO 后硬覆盖，丢全局上下文/位置尺度并造接缝 | 局部高分/上采样路线未被否定；需重叠/全图锚点/残差融合对照 | 同上 §3 悬案 3；`docs/audits/RESEARCH_IMPLEMENTATION_CONSISTENCY_20261216.md` |
 | b2_multilayer | 82.03，−0.20 | 仅 2 标量、softmax 初始化 0.5/0.5，首步硬混中层特征休克已适应末层的投影层 | 新增分支应零初始化残差/恒等起步 | 同上 |
 | b4 LoRA/Adapter | 82.41/82.35（仅 +0.18/+0.12） | 新模块挂 `img_enc.blocks.*` 被 `img_enc\|block` 正则误压 10× LR（2e-5），只训 2 轮 | 参数分组按实际模块核对；记录每组 LR/模块名/参数量 | 同上 §3 悬案 4、§5.1 |
 | local_attention | 82.23 == ctrl | 仅 4 维原始 XYZI 作 Query + `tanh(alpha=0)` 使 Q/K 首步梯度为 0 | 匹配 Query 用含几何邻域语义的浅层点特征；避免死门鞍点（可用中心偏置如 +3 或末层零初始化） | 同上；`研究方案与代码实现一致性复核`（“非零梯度非通用规则”的修正） |
@@ -212,7 +214,7 @@
 8. **数据与资产缺口**：R01 LitePT 作者日志采集器漏行；R08 VINO 解析首条损失误当轮均值（保留原件重采即可）；服务器 `litept_repro` 旧运行未盘点；SemanticKITTI/SemanticSTF/新基线权重/数据待下载与核对；`184→129` 计划差额需服务器侧恢复计划清单。
 9. **历史证据缺口**：PTv3 自训第 2/6/10/20/最佳轮日志缺；12 月短训缺逐轮验证与实测 LR；旧运行环境未提交差异文件未附；28 项评测无场景矩阵；旧 129 队列中 7 项沿用旧训练未确认、3 项 M1 偏移未达条件（不重训补表）。
 10. **服务器实时状态未知**：本轮未访问服务器；12-15 后是否有 D0/F0/新队列运行结果、是否有未同步权重/日志未知；所有“运行中/最新”须以新回执为准。
-11. **清理与合入决策（本地已完成，远端待用户确认）**：PR #1–#3 建议 close-as-superseded；r01/r02/r03/redesign 未整支合并，文档/配置/分析已并入、代码由 tag 保存；deepseek/refactor 被 codex20261213 包含，codex20261213 与 full-training 已合入；本地 3 个未推送 commits 已合入；Claude 脏补丁/11 个 unreachable/redesign 未跟踪文件已归档或备份；文档体系已统一。远端 push/删分支/关 PR/建五分支待用户集中确认。
+11. **清理与合入决策（本地已完成，远端待用户确认）**：PR #1–#3 建议 close-as-superseded；r01/r02/r03/redesign 未整支合并，文档/配置/分析已并入、代码由 tag 保存；deepseek/refactor 被 codex20261213 包含，codex20261213 与 full-training 已合入；本地 3 个未推送 commits 已合入；Claude 脏补丁/11 个 unreachable/redesign 未跟踪文件已归档或备份；文档体系已统一。普通授权分支 push 允许；正式合入、删分支/关 PR/建五分支待用户集中确认。
 
 ## 12. 分支间矛盾与易混点（本轮核对发现，须保留双方来源）
 
@@ -251,7 +253,7 @@
 | **全程训练 + 四支独立**：两张 H100，时间和方案数量不设上限；点云可独立对点云；图像/对应/融合各选直接基线；沿各自完整轮次或步数，组内种子一致；**撤回第 6 或第 10 轮收尾的提议**；每轮保留损失、实测 LR、验证 mIoU、类别错误，非分割任务记对应主指标 | 12-14 | 首次写入 `f134259`（2026-12-14）；`deepseek/full-training@e0406ca:docs/STATUS.md` 与 `codex20261213@d0b0c09:docs/STATUS.md`：“**12 月 14 日用户决定**……撤回第 6 或第 10 轮收尾的提议。每轮保留损失、实测学习率、验证 mIoU 和类别错误”；详见 `docs/EXPERIMENT_PROPOSALS.md#reporting`、`AGENTS.md` §3 |
 | 协议来源：PTv3 自训 50 轮/seed 28024989；DITR nuScenes 50 轮/24549500、SemanticKITTI 50 轮/32226192；历史 20261101 无跨组通用含义；论文最终成绩与自训正式评测同口径比较 | 12-14 | 同上 `docs/STATUS.md`“协议来源” |
 | 12-15 授权：复用已有 `codex20261213` 分支，新增内容只放 `full_training/`；手动服务器实测；不启动正式训练/不排队/不删历史权重；DITR 按显卡适配卡数批量（先单卡 12 试，作者双卡各 6 保留为来源，D0/F0/F 直接比较保持同布局） | 12-15 | `9dfcff9`（2026-12-15）；`codex20261213@d0b0c09:full_training/docs/STATUS.md`：“授权边界”“**12 月 15 日硬件决定**” |
-| 清理轮边界（只读本地、不 push/不改远端/不访问服务器/不启动训练/不删权重日志）；最终远端仅保留 `main/codex/gemini/deepseek/claude`，四工作分支初始化时与整理后 main 指向同一提交；main 为唯一正式科研资产与知识来源；重要研究方案/设置调整需用户确认；正式远端操作前集中提交审核 | 12-16 | 2026-12-16 用户清理任务说明（本轮本地执行依据；已写入 `docs/archive/PROJECT_CLEANUP_REPORT_20261216.md` 与 `docs/archive/DECISION_LOG.md`；远端清理待用户确认） |
+| 清理轮旧边界（原先只读本地、不 push；后经用户授权正常分支协作，仍不访问服务器、不启动训练、不删权重日志）；最终远端仅保留 `main/codex/gemini/deepseek/claude`，四工作分支初始化时与整理后 main 指向同一提交；main 为唯一正式科研资产与知识来源；重要研究方案/设置调整需用户确认；正式远端操作前集中提交审核 | 12-16 | 2026-12-16 用户清理任务说明（本轮本地执行依据；已写入 `docs/archive/PROJECT_CLEANUP_REPORT_20261216.md` 与 `docs/archive/DECISION_LOG.md`；远端清理待用户确认） |
 | **新增独立审查阶段 + 多 AI 独立复检原则**：本地整合完成后不直接执行远端清理；创建临时远端审查分支 `cleanup-review-20261216` 并推候选、开 Draft PR #4 → `main` 供其他 AI 独立复检；**复检期间禁止**更新/合并 main、关闭 PR #1–#3、删除/重设旧分支、修改仓库权限/main 保护、删除备份、启动服务器训练；原 19 分支与 3 PR 保留供对照；临时审查分支不属于最终五分支，复检/修复/正式整合后删除；以后重要科研任务均采用多 AI 独立复检（执行 AI 不能仅凭自身检查认定完成；其他 AI 基于实际证据复检；用户决定是否合入 main） | 12-16（18:25 决策） | 2026-12-16 用户指示（本文件 §2 第 10 条、`AGENTS.md` §2.1、`docs/archive/DECISION_LOG.md`、`docs/archive/REVIEW_GUIDE.md`、`docs/STATUS.md`）；旧 PR 最终仍按 superseded 关闭（用户已定原则，待复检后执行）；main 保护最终采用 `enforce_admins=true`（待正式阶段执行） |
 | 其他长期原则（研究问题与方案分离、不锁定 DITR/开题网络、参数量/实验数不等于价值、短训不能否定方向、图像/点云/跨模态/融合可独立研究等） | 12-02 起逐步明确 | `main@5e0092f:AGENTS.md` §1、§3；`codex20261213@d0b0c09:AGENTS.md` |
 
@@ -260,8 +262,8 @@
 1. `AGENTS.md` → `README.md` → [STATUS.md](STATUS.md) → 本文。先知道当前能做什么、不能做什么、最新证据时间。
 2. [DEPTH_STANDARD.md](DEPTH_STANDARD.md)：方案深度与训练分析标准（写方案前必读）。
 3. [EXPERIMENTS.md](EXPERIMENTS.md)、[REPRODUCTION.md](REPRODUCTION.md)、`docs/RESEARCH_PLAN.md`（先读 §23 12-13 复盘、§24 12-14 短训能告诉什么与作者曲线，再看历史章节）。
-4. `docs/FOUR_BRANCH_RESEARCH.md`（四支各 10 问 + 2 设计，12-14 修订）与 `docs/EXPERIMENT_PROPOSALS.md`（完整周期方案与协议；12-15 修订版在 `full_training/docs/EXPERIMENT_PROPOSALS.md`）。
-5. `docs/literature/README.md` → `RULES.md` → `SCHEMA.md` → `EXECUTIVE_SUMMARY.md` → `RESEARCH_SYNTHESIS.md` → 相关主题卡/批次（B01–B03）；再读 `THESIS_IMPROVEMENT_ROADMAP_20261216.md`、`RESEARCH_OPPORTUNITIES.md`、`CODE_EXPERIMENT_FORENSIC_AUDIT_20261216.md`（注意 §12 矛盾项与 12-14 后规则）。
+4. `docs/FOUR_BRANCH_RESEARCH.md`（四支各 10 问 + 2 设计，12-14 修订）与 `docs/EXPERIMENT_PROPOSALS.md`（唯一现行阅读入口，含 12-15 修订；全部仍待审）。
+5. `docs/literature/README.md` → `RULES.md` → `SCHEMA.md` → `EXECUTIVE_SUMMARY.md` → `RESEARCH_SYNTHESIS.md` → 相关主题卡/批次（B01–B03）；再读 `docs/audits/THESIS_IMPROVEMENT_ROADMAP_20261216.md`、`docs/literature/RESEARCH_OPPORTUNITIES.md`、`docs/audits/CODE_EXPERIMENT_FORENSIC_AUDIT_20261216.md`（注意 §12 矛盾项与 12-14 后规则）。
 6. `records/analyses/` 的关键 CSV 与 `records/experiments/` 批次 README；需要原始证据时查 `records/server_uploads/` 的 `run_id/观察时间/jobs/`。
 7. 代码：`main` 的 `pointcloud_lab/` 与 `configs/`；`full_training/`（`codex20261213@d0b0c09`，与 `deepseek/full-training@e0406ca` 对照）的 `experiments/`、`reproduction/` 与各 README；改动前先读对应 README 与 `EXPERIMENT_EXECUTION_GUIDE.md`。
 8. 追溯/归档：`docs/archive/`（清理报告、分支归档索引、PR 历史、资产迁移索引、r03/redesign 源码索引、旧 HANDOFF/MASTER/MATRIX）、`docs/audits/`（现行审计与复核）、`docs/research/`（历史研究设计：`redesign_202612/`、`autonomous_baseline_202612/`、`literature_202611/`、`sensor_heterogeneity_202611/` 及 r03 历史研究记录）、`docs/archive/audits/20261216/`（本轮各专项报告与明细 CSV）。

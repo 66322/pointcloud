@@ -1,3 +1,5 @@
+> **复现与候选入口**：[PTv3 自训与作者权重复评](../reproduction/ptv3/README.md) · [DITR 作者权重复评](../reproduction/ditr/README.md) · [R01–R08/A01 历史候选](../full_training/docs/NEW_BASELINE_QUEUE.md)。候选和缺失日志不等于已完成独立训练。
+
 # REPRODUCTION — 论文复现总表
 
 > 只登记**已实际发生**的复现与评测；候选未批准前不写入"已复现"。

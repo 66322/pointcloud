@@ -148,7 +148,7 @@
 | 位置 | HEAD | 状态 | 可达性 | 处置 |
 |---|---|---|---|---|
 | `.work/review-codex20261213` | `871b7fd`（detached） | `git status --porcelain --branch` 仅 `## HEAD (no branch)`（干净） | 本地 `cleanup/integration-20261216`、`origin/codex20261213`、`origin/deepseek/full-training` 可达（`git branch -a --contains 871b7fd`） | 无需数据保护；清理后可按需 `git worktree remove`/`prune`；其中 `871b7fd` 是 12-14 规划文档版本，内容随 codex 分支保留 |
-| `C:/Users/zhaizexin/.codex/worktrees/redesign-202612/pointcloud` | `6bb5182`（detached） | 干净 | `origin/codex/redesign-202612-implementation`、`origin/codex/redesign-202612-mechanisms` 可达 | 同上；无独立资产 |
+| `<redacted-user-path>/.codex/worktrees/redesign-202612/pointcloud` | `6bb5182`（detached） | 干净 | `origin/codex/redesign-202612-implementation`、`origin/codex/redesign-202612-mechanisms` 可达 | 同上；无独立资产 |
 | `D:/大论文/pointcloud-integration-20261216`（新发现，briefing 之后创建） | `12c07a5`/`c740b2c`，本地 `cleanup/integration-20261216`（ahead origin/main 106，含恢复提交） | 非本任务范围，未动 | 本地新建集成分支 | 提示：这是当前集成工作区，清理/删除 worktree 时勿误删；由 lead/integrator 处理 |
 
 - 补充：`pointcloud` 本地 `git worktree list` 还列出 `pointcloud-next-stage-r01`、`pointcloud-perf-20261202`、`pointcloud-redesign-202612`、`pointcloud-research-model-r02`；均非本任务，未动。
@@ -225,7 +225,7 @@
 - 未发现：`configs/paths.local.json`（本地不存在；main 只有 `configs/paths.server.example.json`/占位示例，无凭据；服务器/其他电脑另行生成）、`.env`、`.netrc`、`.git-credentials`（`~/.git-credentials` 不存在）、`*.pem/*.key`、`credentials*`。
 - 远端 URL：`pointcloud`、`github_claude`、`gthub_deepseek`、`pointcloud-redesign`、`.work/review` 均 `https://github.com/66322/pointcloud.git`，无内嵌凭据；`ditr_repo`/`VINO` 为公开上游 HTTPS。`.git/config` 只含公共 URL 与分支映射；`~` 未发现凭据文件。
 - `_dsh_bootstrap/ponytail/benchmarks/.env.example` 为示例文件（非真实凭据），不在 pointcloud 仓库。
-- 提醒：备份目录 `local-work/local-git/*` 与 `github_claude/pointcloud.zip` 内含 `.git` 与本地提交身份（`zhaizexin@360.cn`、`66322` noreply、本机路径），属备份资料，**不得推送到公开仓库**（非密钥，但含个人/机器信息）；`pointcloud.zip` 中 `.git/config` 亦只有公共 URL。
+- 提醒：备份目录 `local-work/local-git/*` 与 `github_claude/pointcloud.zip` 内含 `.git` 与本地提交身份（`<redacted-email>`、`66322` noreply、本机路径），属备份资料，**不得推送到公开仓库**（非密钥，但含个人/机器信息）；`pointcloud.zip` 中 `.git/config` 亦只有公共 URL。
 
 ---
 

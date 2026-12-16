@@ -55,7 +55,7 @@ python scripts/test_validate.py
 
 ## 4. 召回回归测试（`RECALL_TEST_SET.csv`）
 
-- 21 条已知真实论文；19 条在 B01 实际枚举的来源中被找到。
+- B01 时点：21 条已知真实论文中 19 条在 B01 枚举来源中找到；B03 补齐后当前回归集为 21/21。
 - v2.1 单关键词门控会放行 18/19（**漏 PointCNN++: Performant Convolution on Native Points**）；v2.2 三路召回 19/19。
 - 未找到的 2 条（MSCD/PR 2026、FLARES/WACV 2026）是因为**这两个渠道没被枚举**，属覆盖缺口，不是门控问题 —— 已写入 BACKLOG。
 - 复现：`python batches/2026-12-15-B02/_work/build_recall.py`（读 B01 缓存，不联网）。

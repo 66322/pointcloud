@@ -1,3 +1,5 @@
+> **逐项追溯入口**：[95 项训练、源码与评测依赖清单](audits/cleanup_20261216/CODEX_TRAINING_TRACE_95_20261216.csv)；[来源分组与缺证](audits/cleanup_20261216/EVIDENCE_GAPS.md)。冻结快照不是 dirty 工作区及上游实际文件的充分证明。
+
 # EXPERIMENTS — 科研实验总表
 
 > [按批次去重的 288 项评测](../records/analyses/evaluation_evidence_20261214.csv) · [训练长度与作者曲线](RESEARCH_PLAN.md#full-evidence) · [四支完整训练设计](EXPERIMENT_PROPOSALS.md)。本表只计项目实跑。
@@ -47,7 +49,7 @@
 
 | 要判断的改动 | 支持该比较的已知记录 | 不能直接推出的结论 |
 |---|---|---|
-| P1 局部中心化 | [同批原始组训练](../records/server_uploads/redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train.json) 73.906。中心化对等容量逐点为 74.223 − 74.281 = −0.058 | 对原始组有增益不能说明中心化起效。后两组的实际训练配置仍待完整回执确认 |
+| P1 局部中心化 | [同批原始组训练](../records/server_uploads/redesign_simple_20261210_024032/20261211_070203_087007_UTC/jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train.json) 73.906。中心化对等容量逐点为 74.223 − 74.281 = −0.058 | 对原始组有增益不能说明中心化起效。后两组已按 §6 核对为随机初始化；与原始组比较仍需保持协议及执行证据边界 |
 | 同名纯点模型 | [B33 原始组](../records/server_uploads/continuous_r01_window/20261205_070113_254149_UTC/jobs/EXP-R02-B33-PTV3__b9_fresh_lidar_train.json) 两轮 62.994 与 P1 十轮 73.906 的任务名尾部相同 | 两次独立训练，不能拼为学习曲线，均不能代表 PTv3 官方 50 轮中的一次验证 |
 | F0 视觉隔离 | 隔离组对原赋值组，正常 +0.506。两者都用了有效最大池化 | 赋值方式与投影行同时变化，不能分配给单一因素 |
 | M1 增强和一致性 | 仅增强对原图，模糊下 +0.911。加一致性对仅增强，模糊下 +0.245 | 两个增量对应不同问题。若量专项保护，还要扣除各自的正常增量 |
@@ -205,10 +207,10 @@ train 38 / eval 91；completed 26（**训练 7、评测 19**）、running 2、bl
 | T1 训练适应曲线 | 历史版本 `9c08646` 有 20 轮同调度、2/5/10 轮存档的方案，比较 control / p_reject / p_imgdepth。未见完成回执 |
 | R03/R04 方法 | 本批共 21 项评测。R03 门控 2、米制偏移 3，R04 协方差 6、像素细化 4、解码路由 6。详见 §3.1。L2 的 p 系列不能代填缺失对照 |
 | Visual Placebo / 逐场景诊断 | 旧分支 `redesign.visual_placebo` / `scene_metrics`，未迁移 |
-| 语义槽 / 子块解码 | 旧分支真实实现；12 月队列未注册 |
-| VINO 在线残差 | 旧分支 `vino_fusion.py`，未迁移 |
+| 语义槽 / 子块解码 | 旧分支实现，未见服务器训练回执；当前有局部迁移的模拟原型，SPCD 整网结构不同 |
+| VINO 在线残差 | 旧执行版在历史 `vino_fusion.py`；当前仅有 `experiments/fusion/vino_online_residual` 模拟原型，未完成真实验证 |
 | 中间轮次评测 | 历史未留存证据（PTv3 阶段成绩同） |
-| 官方 PTv3 执行器 | 历史提交 `9c08646`、`a08b953` 中可查 |
+| 官方 PTv3 执行器 | 历史提交 `9c08646`、`a08b953` 中可查；`pointcloud_lab/official_ptv3.py` 与 `official_ptv3_identity.py` 已回补候选，真实 GPU 与上游待验证 |
 | B11/B26/B29 | 无实现 |
 | B18 MoFe / B20 校准 / B32 层路由 / B16–B17 | 当前分支仅有部分机制或尚未接线。B34、B7、B15 的历史结果见 §2 |
 
