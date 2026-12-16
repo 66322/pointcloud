@@ -1,0 +1,29 @@
+{
+  "experiment_id": "IMG-FREQ-02-03",
+  "title": "3D Depth-Barrier Content-Adaptive Frequency Fusion & Spatial-Freq Deblur on Full 4-Stage DITR",
+  "design_doc": "docs/research/redesign_v2_20261217/02_image_frequency_guidance_design.md",
+  "status": "implemented_locally_verified_pending_server_approval",
+  "direct_baseline": "D0 (full_training/experiments/fusion/_ditr_base, 50ep, seed=24549500, full 4-stage DITR)",
+  "protocol": {
+    "dataset": "nuScenes-lidarseg 6-camera 16-class",
+    "epochs": 50,
+    "global_batch_size": 12,
+    "preferred_layout": "1xH100 batch 12 (fallback 2xH100 batch 6, matched within group)",
+    "seed": 24549500,
+    "optimizer": "AdamW",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "param_group_keyword": "^(?!.*img_enc).*block",
+    "new_module_registration": "model.lab_freq_fusion (receives peak max_lr=0.002, NOT trapped by block regex)",
+    "scheduler": "OneCycleLR (pct_start=0.04, div_factor=10, final_div_factor=100)",
+    "eval_protocols": ["single_pass_raw_points", "official_10_tta"],
+    "eval_conditions": ["clean", "only_front", "none", "blur", "motion_blur", "dark", "yaw_p3", "yaw_m3"]
+  },
+  "arms": [
+    {"mode": "content_alpf", "upsample_2x": false, "role": "Pure-PyTorch ALPF/AHPF + Offset without LiDAR depth barrier"},
+    {"mode": "depth_barrier_alpf", "upsample_2x": false, "role": "Pre-lowpass 3D LiDAR depth-discontinuity barrier"},
+    {"mode": "shuffled_depth_alpf", "upsample_2x": false, "role": "Negative control: spatially permuted valid depths"},
+    {"mode": "parallel_wavelet_depth_barrier", "upsample_2x": true, "role": "Pre-encoding Haar Wavelet HF + 2x Depth-Barrier ALPF/AHPF"},
+    {"mode": "spatial_freq_deblur", "upsample_2x": false, "role": "IMG-FREQ-03: 2D Spatial-Freq Token Residual + band-split consistency (under 50% degradation exposure)"}
+  ]
+}
