@@ -2,11 +2,11 @@
 
 > **范围**：GitHub `66322/pointcloud`（清理前 19 个分支、3 个开放 Draft PR、无 tag/ruleset）；本地全部可访问 clone/worktree/未推送/未提交资产；不访问服务器、不启动训练、不删除任何服务器权重/日志/数据。
 >
-> **执行状态**：**本地阶段（核查、备份、恢复验证、整合、文档建设、验证）已完成**；**远端阶段（推送归档标签、更新 main、关闭 PR #1–#3、删除旧分支、初始化五分支、配置保护）尚未执行，等待用户集中确认**。本报告 §14 为待执行计划。
+> **执行状态**：**本地阶段（核查、备份、恢复验证、整合、文档建设、验证）已完成**；**当前进入多 AI 独立复检阶段**：候选版本已推送到临时分支 `cleanup-review-20261216`，并创建 **Draft PR #4 → `main`**（https://github.com/66322/pointcloud/pull/4 ）供其他 AI 独立复检（[REVIEW_GUIDE.md](REVIEW_GUIDE.md)）。**复检完成并经用户最终授权前**：不更新/合并 `main`、不关闭 PR #1–#3、不删除/重设旧分支、不修改仓库权限/main 保护、不删备份、不启动服务器训练；远端仍为原 19 个分支 + 3 个 open draft PR。**正式远端阶段（推送归档标签、更新 main、关闭 PR #1–#3、删除旧分支、初始化五分支、配置保护）尚未执行**，见 §14。
 >
-> **整合提交**：本地分支 `cleanup/integration-20261216`；合并提交 `12c07a5`（codex20261213）、`9b31dd3`（full-training）、`f45ac9f`（gemini）、cherry-pick `8f1644b`/`d188d33`/`c740b2c`（本地未推送 3 提交），其上为文档/资产/恢复补丁/归档整理提交。最终整理提交由标签 `baseline/post-cleanup-20261216` 标识（待远端执行时创建/推送；本地已创建）。`main` 原历史 `5e0092f` 为第一父链祖先，未 force push、未重写。
+> **整合提交与候选分支**：本地分支 `cleanup/integration-20261216`；合并提交 `12c07a5`（codex20261213）、`9b31dd3`（full-training）、`f45ac9f`（gemini）、cherry-pick `8f1644b`/`d188d33`/`c740b2c`（本地未推送 3 提交），其上为文档/资产/恢复补丁/归档整理提交（`e26b2b0`）与清单小修（`61524e1`）。**候选版本**已推送至临时分支 `cleanup-review-20261216`；初始候选 `61524e1`，加入独立复检指南/AGENTS §2.1 等后的候选 tip 以 PR #4 head SHA 与 `git ls-remote origin refs/heads/cleanup-review-20261216` 为准。本地标签 `baseline/post-cleanup-20261216` 指向当前候选 tip（**未推送**）；归档标签 `archive/pre-cleanup-20261216/*`（**未推送**，仅在本地与备份镜像）。`main` 原历史 `5e0092f` 为第一父链祖先，未 force push、未重写。
 >
-> **配套文件**：[BRANCH_ARCHIVE_INDEX.md](BRANCH_ARCHIVE_INDEX.md)（19 分支完整 SHA/标签/去向/恢复验证）、[ASSET_MIGRATION_INDEX.csv](ASSET_MIGRATION_INDEX.csv)（清理前后对应表）、[PR_HISTORY.md](PR_HISTORY.md)、[DECISION_LOG.md](DECISION_LOG.md)、[R03_REDESIGN_SOURCE_INDEX.md](R03_REDESIGN_SOURCE_INDEX.md)、[MIGRATION_INDEX.md](MIGRATION_INDEX.md)；7 份专项报告与明细 CSV 在 [audits/20261216/reports/](audits/20261216/reports/)。**本报告 §14 执行计划需用户确认后才能实施。**
+> **配套文件**：[REVIEW_GUIDE.md](REVIEW_GUIDE.md)（独立复检入口/清单/已知缺口）、[BRANCH_ARCHIVE_INDEX.md](BRANCH_ARCHIVE_INDEX.md)（19 分支完整 SHA/标签/去向/恢复验证）、[ASSET_MIGRATION_INDEX.csv](ASSET_MIGRATION_INDEX.csv)（清理前后对应表）、[PR_HISTORY.md](PR_HISTORY.md)、[DECISION_LOG.md](DECISION_LOG.md)、[R03_REDESIGN_SOURCE_INDEX.md](R03_REDESIGN_SOURCE_INDEX.md)、[MIGRATION_INDEX.md](MIGRATION_INDEX.md)；7 份专项报告与明细 CSV 在 [audits/20261216/reports/](audits/20261216/reports/)。**本报告 §14 执行计划需先完成独立复检并经用户最终授权后才能实施。**
 
 ---
 
@@ -16,9 +16,10 @@
 2. **备份与恢复验证通过**：仓库外 `D:\大论文\pointcloud-backup-20261216\`（1.1 GB）：远端完整镜像（19 分支 + 19 归档标签 + 6 PR refs）、3 个 bundle、3 个本地 `.git` tar、未提交补丁/文件、`github_claude` zip、根目录分析文档；fsck/bundle verify/独立目录恢复/关键文件读取/patch apply/unreachable 抽检全部通过。
 3. **整理后 main（本地）**：以 `main@5e0092f` 历史为基础，合入 `codex20261213`（含 `deepseek/refactor` + `full_training` 整合版 + 13 独有）、`deepseek/full-training`（作为祖先记录）、`gemini`（文献库）、本地未推送 3 提交；补入 r03/redesign 文档、配置、记录、分析；回补 12-04 Claude 恢复 5 文件；统一文档体系（AGENTS/README/PROJECT_CONTEXT/STATUS/DEPTH_STANDARD/EXPERIMENTS/REPRODUCTION/literature/audits/archive）。
 4. **历史资产去向**：19 分支无遗漏——7 个 survey 为旧 main 祖先；gemini/codex20261213/full-training 已合入；r01/r02/r03/redesign 文档/配置/分析已并入、独有代码由归档标签保存并有[文件级索引](R03_REDESIGN_SOURCE_INDEX.md)；recovery 12-04 补丁已回补；本地未推送/脏工作区/未跟踪/unreachable 已归档或备份。
-5. **PR 建议**：不整支合并，按"已被本次整合取代（superseded）"关闭（**待用户确认**）；替换映射与说明见 [PR_HISTORY.md](PR_HISTORY.md)。
-6. **验证**：Python `compileall` 通过；`git diff --check` 通过；`pytest tests/test_method_registry_consistency.py tests/test_proposal.py` → **21 passed**（含回补的 2 项新测试）；本地 3 提交 15 项测试通过（专项报告）；文献库 `validate.py` 全 PASS、`test_validate.py` 15/15；Markdown 相对链接自查 58 文件/705 处 → 修复 632+ 处，剩余 19 处为外部/归档引用（见 §12）；无新增 >2MB 异常文件（仅历史数据 CSV）；未发现凭据/密钥；未启动训练/未访问服务器。
-7. **未决**：远端执行（§14）；完整周期实验全部未开始/未回传；若干数据缺口与待核实项（§13）；r03/redesign 独有代码未整树合入（用户允许的标签+索引方案，理由见 §6）。
+5. **PR 处置**：用户已定原则——三个旧 PR 均不整支合并、最终按"已被本次整合取代（superseded）"关闭；**当前不关闭、不删对应分支**，保留开放供独立复检对照，待复检完成与用户最终授权后执行。替换映射与说明见 [PR_HISTORY.md](PR_HISTORY.md)。
+6. **验证**：Python `compileall` 通过；`git diff --check` 仅历史导入文件的尾部空白/空行；`pytest tests/test_method_registry_consistency.py tests/test_proposal.py` → **21 passed**（含回补的 2 项新测试）；本地 3 提交 15 项测试通过（专项报告）；文献库 `validate.py` 全 PASS、`test_validate.py` 15/15；Markdown 相对链接自查 58 文件/705 处 → 修复 632+ 处，剩余 **7 处（5 文件）**均为外部/历史引用（见 §12）；无新增 >2MB 异常文件（仅历史数据 CSV）；未发现凭据/密钥；未启动训练/未访问服务器。
+7. **独立复检阶段（2026-12-16 18:25 起）**：候选分支 `cleanup-review-20261216` + Draft PR #4；AGENTS/README/PROJECT_CONTEXT/STATUS/DECISION_LOG/PR_HISTORY 已纳入"多 AI 独立复检"原则；复检 AI 按 [REVIEW_GUIDE.md](REVIEW_GUIDE.md) 核对，执行 AI 逐项回应/修复，用户最终决定是否正式清理。**复检前未更新 main、未关旧 PR、未删旧分支、未改保护、未删备份、未启动服务器训练。**
+8. **未决**：独立复检与正式远端执行（§14）；完整周期实验全部未开始/未回传；若干数据缺口与待核实项（§13）；r03/redesign 独有代码未整树合入（用户允许的标签+索引方案，理由见 §6；请复检 AI 判断是否满足去向要求）。
 
 ---
 
@@ -144,6 +145,7 @@
 
 ## 11. AI 上下文管理体系
 
+- **多 AI 独立复检（2026-12-16 新增，AGENTS §2.1/§9/§10.7/§12）**：执行 AI 不能仅凭自身检查认定重要任务完成；重要科研任务/成果须由未执行该任务的另一 AI 基于实际证据独立复检，再由用户决定是否合入 main；复检通过不等于自动合入。执行 AI 提供候选分支/提交、证据入口、可复现命令、已知风险与未验证项；复检 AI 以评论/review/审查文档/自建审查分支提交"阻断/建议/已核实/无法核实"结论；意见与回应留档。**当前清理候选正处该阶段（`cleanup-review-20261216` / Draft PR #4）；复检前不更新 main、不关旧 PR、不删旧分支。**
 - `AGENTS.md`（184 行）：五分支协作（main 唯一正式；各 AI 只改自己分支；PR 要求；临时分支卫生；合入须用户同意）；用户决定优先；研究问题—方案分离；不锁 DITR/网络；四支独立；完整训练/组内种子/硬件适配；12 项方案；复现五条；反误删/11 维；服务器/资源安全；记录/证据/权重；文件唯一职责；备份/恢复/红线；收尾检查。来源映射在 [audits/20261216/reports/docs.md](audits/20261216/reports/docs.md) 与清理报告。
 - `PROJECT_CONTEXT.md`（~270 行）：14 项长期上下文，含证据分级、关键数字与证据边界、失败/误实现/教训、设计选择、确认/待定/被否假设、开放问题、证据索引、用户决定原文、新 AI 阅读顺序。
 - `STATUS.md`（~150 行）：只写当下——研究阶段、可用版本/入口、最新服务器证据观察时间、清理轮完成/待办、现行决定、待审计划、阻塞/风险、下一步、现在不做什么。
@@ -159,7 +161,7 @@
   - 本地 3 提交测试（专项报告）：`test_teacher_relation_pairs.py`(4) + `test_frozen_student_heads.py`(3) = 7 passed；`test_evaluate_image_resize.py` + `test_experiment_entry_args.py` = 8 passed；均 CPU/合成。
   - 文献：`validate.py` canonical/B01/B02/B03 PASS；`test_validate.py` 15/15。
   - `git diff --check` 通过；未发现新增 >2MB 异常文件（>2MB 的仅历史数据 CSV：`docs/literature/batches/2026-12-15-B03/enumerated_titles.csv`、`records/analyses/experiment_code_coverage.csv`）；凭据/私钥/令牌扫描未发现（`.claude/settings.local.json` 仅 Bash 白名单；备份 zip/tar 未入 Git）。
-  - Markdown 相对链接检查：修复前 58 文件/705 处断链 → 修复 632+ 处 → 剩余 19 处，均为：外部/归档引用（`../../../../ditr_f66d1da_cpu_contract/...`、`full_training/reproduction/R07_utonia/README.md` 的本地计划路径、`docs/archive/audits/20261216/reports/docs.md` 的 `../drafts/AGENTS.md`）、r03 归档文档指向旧代码（已加归档说明/改指索引）、`docs/research/autonomous_baseline_202612/08...` 的截断示例链接。**无新文档断链**（所有新增 README/归档/审计链接均解析）。
+  - Markdown 相对链接检查：修复前 58 文件/705 处断链 → 修复 632+ 处 → 剩余 **7 处（5 文件）**，均为：外部/归档引用——`docs/research/autonomous_baseline_202612/{00,02,08}_...md` 指向 `../../../../ditr_f66d1da_cpu_contract/...`（4 处，外部 DITR 本地检出）、`full_training/reproduction/R07_utonia/README.md` 指向本地 `基线论文复现/...` 计划文件（1 处）、`docs/archive/audits/20261216/reports/docs.md` 指向 `../drafts/AGENTS.md`（1 处，报告原文工作路径）、`docs/research/autonomous_baseline_202612/08...` 的截断示例链接（1 处）。r03 归档文档指向旧代码的链接已改指 `R03_REDESIGN_SOURCE_INDEX.md`；中文 URL 编码链接已改回可解析中文路径。**无新文档断链**（所有新增 README/归档/审计链接均解析）。
   - **未验证/未运行**：完整 `pytest` 全量（81+ 测试；依赖/耗时；未跑）；真实 CUDA/AMP/GPU 前向与训练；`full_training/scripts` 真实启动；R01–R08 需要的外部环境；`check_manifest.py`/`run_all.py` 未实跑；服务器状态。
 - **风险**：`experiments/` 部分迁移版为原型/未接线（README 已标）；`full_training/` 与根 `experiments/` 两套目录并存（已分工/互链，扁平化留后续）；`pointcloud_lab/` 中 `select_tokens.py` 删除（refactor 已论证零引用并在档）；旧文档中指向历史分支/旧路径的链接为历史引用。
 
@@ -173,6 +175,8 @@
 - 未核实：`c0cdabe` 来源；`paired_bootstrap_scene_miou` 旧版是否曾接线；R01–R08 作者权重/协议细节；12-15 探针实际命令/配置；文献 B03 13+2 patches 内容逐条评审。
 
 ## 14. 正式合入、分支删除及初始化计划（待用户确认；不自动执行）
+
+> **当前状态（2026-12-16 18:25 起）**：本阶段已按用户指示**暂停在独立复检**——候选版本在临时分支 `cleanup-review-20261216`、Draft PR #4（→ `main`）；原 19 分支与 3 个 open PR 保留；**未更新 main、未关闭 PR、未删旧分支、未改保护、未删备份、未启动训练**。本 §14 的正式执行需：①其他 AI 完成独立复检；②执行 AI 回应/修复；③用户最终授权。用户已定：PR #1–#3 最终 close-as-superseded；main 保护最终 `enforce_admins=true`；`cleanup-review-20261216` 为临时分支，复检/修复/正式整合后删除。
 
 **前置核查（执行当天）**：
 1. `git ls-remote --heads origin` / API 复查 19 分支 SHA 仍等于 [BRANCH_ARCHIVE_INDEX.md](BRANCH_ARCHIVE_INDEX.md) 记录；检查是否有新提交/PR/协作者变化。若有新提交：先 fetch 保存新增提交、评估并入，不得直接覆盖。
@@ -190,8 +194,8 @@ git --git-dir=D:/大论文/pointcloud-backup-20261216/mirror/pointcloud.git \
   push https://github.com/66322/pointcloud.git \
   'refs/tags/archive/pre-cleanup-20261216/*:refs/tags/archive/pre-cleanup-20261216/*'
 git ls-remote --tags origin | grep 'archive/pre-cleanup-20261216/'
-# 2) 更新 main（快进，非 force；保留原历史）
-git push origin cleanup/integration-20261216:refs/heads/main
+# 2) 更新 main（快进，非 force；保留原历史）——使用复检/修复后的候选分支 tip
+git push origin cleanup-review-20261216:refs/heads/main
 # 3) 创建并推送清理后基线标签（本地已建，指向整理后提交）
 git push origin refs/tags/baseline/post-cleanup-20261216
 # 4) 关闭 PR #1/#2/#3（API，先评论说明/替代映射，再 PATCH state=closed；不得标 merged）
@@ -206,10 +210,12 @@ git push origin <baseline_sha>:refs/heads/codex
 git push origin <baseline_sha>:refs/heads/deepseek
 git push origin <baseline_sha>:refs/heads/claude
 git push origin <baseline_sha>:refs/heads/gemini   # 快进；若远端 gemini 被他人推进则先核查
-# 7) 最终核验：远端仅 main/codex/gemini/deepseek/claude，四工作分支 SHA == main SHA
-# 8) 配置 main 保护（需用户确认；当前无 protection/ruleset）
+# 7) 删除临时审查分支 cleanup-review-20261216（正式整合完成后；PR #4 转为 merged 或按用户决定关闭并保留记录）
+git push origin --delete cleanup-review-20261216
+# 8) 最终核验：远端仅 main/codex/gemini/deepseek/claude，四工作分支 SHA == main SHA；归档标签 19 个仍在
+# 9) 配置 main 保护（用户已选 enforce_admins=true；当前无 protection/ruleset；待正式阶段执行）
 ```
-**main 保护建议（API；仓库当前无保护）**：启用 classic protection 或 ruleset——禁止 force push、禁止删除、要求 PR 合并（`required_approving_review_count` 建议 1；仅一个账号时可设 0 并由用户手动把关）、`enforce_admins` 按用户意愿；**不修改仓库所有者/协作者/可见性/安全设置**。注意：唯一 collaborator 是用户账号 66322，AI 使用同一凭据，保护只能防止误操作/未经授权推送，不能区分 AI 与用户；`enforce_admins=true` 时用户也须走 PR（可按需调整）。
+**main 保护（API；仓库当前无保护；用户 2026-12-16 已选 `enforce_admins=true`，正式阶段执行）**：启用 classic protection 或 ruleset——禁止 force push、禁止删除、要求 PR 合并、`enforce_admins=true`（含管理员也须走 PR）；`required_approving_review_count` 仅有一个账号时设 0（否则无法满足）；**不修改仓库所有者/协作者/可见性/安全设置**。注意：唯一 collaborator 是用户账号 66322，AI 使用同一凭据，保护只能防止误操作/未经授权推送，不能区分 AI 与用户；`enforce_admins=true` 时用户也须通过 PR 合并。
 **PR 关闭说明**：见 [PR_HISTORY.md](PR_HISTORY.md) §4；关闭后把执行时间/链接回填 §5 执行记录。
 **不删除**：备份目录、归档标签、`refs/pull/*`（若 API 保留）、仓库历史；不删除用户 worktree/本地 clone；不强制覆盖 `gemini`（用快进；若远端被推进则先保存新提交）。
 
@@ -259,14 +265,14 @@ git push origin <baseline_sha>:refs/heads/gemini   # 快进；若远端 gemini �
 完成实质工作后更新对应记录/EXPERIMENTS/STATUS 并提交到自己的分支；PR 说明按 AGENTS.md §9。
 ```
 
-## 附录 C：验收核对（对照用户 18 项，正式远端清理后复核）
+## 附录 C：验收核对（对照用户 18 项；当前为"候选/待独立复检"，正式远端清理后复核）
 
 | # | 验收项 | 本地状态（2026-12-16） | 远端执行后 |
 |---|---|---|---|
 | 1 | 远端仅 main/codex/gemini/deepseek/claude | 待执行 | §14 后核验 |
 | 2 | 四分支与 main 同 SHA | 待执行 | §14 后核验 |
 | 3 | 旧分支提交可追溯 | 归档标签 + 镜像 + bundle + 恢复验证通过 | 标签推送后按 SHA 核验 |
-| 4 | 三个 PR 妥善处理 | 事实/去向/说明已备；**未关闭** | 关闭并回填 |
+| 4 | 三个 PR 妥善处理 | 事实/去向/说明已备；**未关闭**（用户决定保留供独立复检对照；最终 superseded） | 复检+最终授权后关闭并回填 |
 | 5 | main 未 force 重写 | 是（合并/快进；5e0092f 为祖先） | 推送为快进 |
 | 6 | 实验记录/结果/配置/源码有索引 | 是（EXPERIMENTS/REPRODUCTION/records/R03 索引） | 同 |
 | 7 | 文献成果保留 | 是（docs/literature + research 冻结 + 审计） | 同 |
@@ -282,4 +288,4 @@ git push origin <baseline_sha>:refs/heads/gemini   # 快进；若远端 gemini �
 | 17 | 遗漏可从历史恢复 | 是（§15） | 同 |
 | 18 | 未确认/未验证事项已记录 | 是（§13/STATUS） | 同 |
 
-**用户下一步**：审阅本报告与 [PR_HISTORY.md](PR_HISTORY.md) 处置方案 → 确认是否执行 §14（或调整五分支命名/保护策略/PR 处置）→ 执行后按附录 C 复核并回填 PR 关闭记录/只读核验。
+**当前阶段（2026-12-16 18:25 起）**：候选版本已推至临时分支 `cleanup-review-20261216`，Draft PR #4 待其他 AI 独立复检（[REVIEW_GUIDE.md](REVIEW_GUIDE.md)）；执行 AI 的自查/测试仅作候选材料。**用户下一步**：安排另一 AI 按审查指南独立复检 → 执行 AI 逐项回应/修复并留档 → 用户最终决定是否进入正式清理（§14）→ 正式执行后按附录 C 复核、关闭 PR #1–#3 并回填记录、删除 `cleanup-review-20261216` 临时分支。

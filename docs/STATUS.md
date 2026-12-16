@@ -2,7 +2,7 @@
 
 > 只写“现在是什么状态、接下来做什么”。长期背景见 [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md)，历史复盘见 [RESEARCH_PLAN.md](RESEARCH_PLAN.md) 与 `records/`，不在此追加流水。
 >
-> **日期**：2026-12-16。**性质**：项目清理轮状态快照。**本地**已完成核查、备份、整合与文档建设；**远端**（push 整理后 main、推送历史归档标签、关闭 PR #1–#3、删除旧分支、初始化五个分支、配置 main 保护）**尚未执行，等待用户集中确认**，见 [PROJECT_CLEANUP_REPORT_20261216.md](archive/PROJECT_CLEANUP_REPORT_20261216.md) §14。
+> **日期**：2026-12-16。**性质**：项目清理轮状态快照。**本地**已完成核查、备份、整合与文档建设；**当前阶段 = 多 AI 独立复检**：候选版本已推送到临时分支 `cleanup-review-20261216`，并创建 Draft PR #4（→ `main`）供其他 AI 独立复检（[REVIEW_GUIDE.md](archive/REVIEW_GUIDE.md)）。**复检完成并经用户最终授权前**：不更新/合并 `main`、不关闭 PR #1–#3、不删除/重设旧分支、不修改仓库保护、不删备份、不启动服务器训练；远端仍为 19 分支 + 3 个 open draft PR。正式清理计划见 [PROJECT_CLEANUP_REPORT_20261216.md](archive/PROJECT_CLEANUP_REPORT_20261216.md) §14。
 >
 > **非实时声明**：全部服务器数字来自既有回执与文档记录，不是实时状态。旧 PID、`running`、旧进度、旧回执时间均不代表当前服务器；本轮未访问服务器、未查询 GPU、未收到 12-15 之后的新回执。
 
@@ -12,18 +12,19 @@
 - **已确认的基线事实**：PTv3 自训 50 轮完成（普通验证最佳 78.17 / 10-TTA 终评 80.62 / 作者权重同协议 80.31）；DITR 作者权重本机复评 82.48；DITR 独立全程 D0 **尚未完成**（仅 12-15 三更新/两验证帧探针）；历史 95 次完成训练中 94 次为 2/6/10 轮短训，只作线索。
 - **代码**：四支完整训练实现与 R01–R08/A01 新基线队列代码已在 `full_training/`；整理后 `main` 以 `codex20261213@d0b0c09` 为基线并合入 `main@5e0092f`、`deepseek/full-training`、`gemini` 与本地 3 个未推送提交（`7283ca2`、`42036cd`、`839b0ec`）；**尚无完整周期新结果**。
 - **用户边界**：正式训练/排队/服务器操作由用户执行；新实验按 [EXPERIMENT_PROPOSALS.md](EXPERIMENT_PROPOSALS.md) 与 [full_training/docs/EXPERIMENT_PROPOSALS.md](../full_training/docs/EXPERIMENT_PROPOSALS.md) 审核后推进。
+- **多 AI 独立复检（2026-12-16 用户决定）**：执行 AI 不能仅凭自身检查认定重要任务完成；重要成果须由另一 AI 基于实际证据独立复检，用户决定是否合入。当前清理候选正处此阶段；复检通过不等于自动合入（[AGENTS.md](../AGENTS.md) §2.1）。
 
 ## 2. 当前可用版本与入口
 
 | 版本/资产 | 位置 | 说明 |
 |---|---|---|
-| 整理后的 `main` | 本文件所在提交；本地基线标签 `baseline/post-cleanup-20261216` | 唯一正式科研资产与知识来源：`experiments/`、`full_training/`、`reproduction/`、`docs/{EXPERIMENTS,REPRODUCTION,RESEARCH_PLAN,EXPERIMENT_PROPOSALS,PROJECT_CONTEXT,DEPTH_STANDARD,STATUS}.md`、`docs/literature/`、`docs/audits/`、`records/`、`configs/`、`pointcloud_lab/`。**远端 main 尚未更新**（仍为 `5e0092f`），待用户确认后推送。 |
+| 整理候选 `cleanup-review-20261216` | 临时审查分支（Draft PR #4 → `main`）；初始候选 `61524e1`，本文件所在提交为最新候选 tip（完整 SHA 见 PR #4 head 与执行汇报）；本地基线标签 `baseline/post-cleanup-20261216` | 候选版本内容：`experiments/`、`full_training/`、`reproduction/`、`docs/{EXPERIMENTS,REPRODUCTION,RESEARCH_PLAN,EXPERIMENT_PROPOSALS,PROJECT_CONTEXT,DEPTH_STANDARD,STATUS}.md`、`docs/literature/`、`docs/audits/`、`docs/archive/`、`records/`、`configs/`、`pointcloud_lab/`。**远端 `main` 尚未更新**（仍为 `5e0092f`）；候选不是最终五分支。 |
 | 历史分支归档 | 本地标签 `archive/pre-cleanup-20261216/<branch>`（19 个，指向 2026-12-16 16:40 核实的原分支完整 SHA）；备份 `D:\大论文\pointcloud-backup-20261216\` | 19 个旧远端分支的提交/资产全部可恢复；标签**尚未 push**。映射见 [BRANCH_ARCHIVE_INDEX.md](archive/BRANCH_ARCHIVE_INDEX.md)。 |
 | `codex20261213` | `d0b0c09`（已合入 main） | 原 ahead 90 / behind 1；含 `deepseek/refactor` 全部 + 8 共享 + 13 独有；其 `full_training/` 为 12-15 最新整合版。 |
 | `deepseek/full-training` | `e0406ca`（已合入；内容以 codex 更新版为准） | 原 ahead 84 / behind 1；7 个 12-15 独有提交的内容已由 codex `49ec79e` 整合并经后续修复。 |
 | `deepseek/refactor` | `a4a3a11`（被 codex20261213 包含） | `experiments/`、`reproduction/`、`docs/STATUS|EXPERIMENTS|REPRODUCTION` 体系的起点。 |
 | `gemini` | `4fa9a01`（已合入；`docs/literature/` 整体进入 main） | v2.2 文献库 + B01–B03 + 24 张卡 + 6 综合报告。 |
-| `r01/r02/r03` | `bb47f39` / `a08b953` / `b98446e`（归档标签） | PR #1/#2/#3 均 open draft、无评论/审查；未整支合并；研究文档/配置/分析已并入，独有代码以 tag 保存；PR 待用户确认后 close-as-superseded。 |
+| `r01/r02/r03` | `bb47f39` / `a08b953` / `b98446e`（归档标签） | PR #1/#2/#3 均 open draft、无评论/审查；未整支合并；研究文档/配置/分析已并入，独有代码以 tag 保存；**目前保留开放供独立复检对照**；最终按 superseded 关闭（用户已定原则），待复检与最终授权后执行。 |
 | `redesign-impl` / `redesign-mech` | `9c08646` / `0c2fc36`（归档标签） | 12-11/12-13 回执的 provenance（`9c08646`）；`IMPLEMENTATION.md`、`DECEMBER_TASK_IDS.txt`、更新版 README 已并入；独有代码以 tag 保存。 |
 | `recovery/*` | `1dd9cb9` / `2b2fb4b`（归档标签） | Claude 工作区恢复/补丁归档；本地未提交补丁见备份与恢复报告。 |
 | `survey/*`（7 个） | 归档标签 | 全为旧 main 祖先，内容已全部在 main。 |
@@ -51,8 +52,9 @@
 2. 备份与恢复验证：远端 19 分支镜像 + archive 标签 + PR refs、3 个 bundle、本地 `.git`/未同步资产/分析文档；fsck、bundle verify、独立目录恢复、关键文件读取、patch apply、unreachable 抽检全部通过。
 3. 整合：在独立本地 worktree `cleanup/integration-20261216` 以 `main@5e0092f` 为历史基础，合入 `codex20261213`、`deepseek/full-training`、`gemini`，cherry-pick 本地 3 个未推送提交；补齐 r03/redesign 的研究文档/配置/分析/记录与本地 12-16 审计；重建统一文档体系与归档索引。
 4. 报告：`docs/archive/PROJECT_CLEANUP_REPORT_20261216.md`、`BRANCH_ARCHIVE_INDEX.md`、`ASSET_MIGRATION_INDEX.csv`、`PR_HISTORY.md`、`DECISION_LOG.md`、`R03_REDESIGN_SOURCE_INDEX.md`、`MIGRATION_INDEX.md`；7 份专项报告与明细 CSV 在 `docs/archive/audits/20261216/`。
+5. **复检准备**：2026-12-16 18:25 复核远端未变化（19 分支 SHA 与清理前清单一致、0 tag、3 个 open draft PR、无新 PR/评论）；核实候选（初始 `61524e1`）覆盖清理前远端资产：`main`/`gemini`/`codex20261213`/`deepseek/*`/7 个 `survey/*` 为祖先；r01/r02/r03/redesign/recovery 的 **docs/configs/records 缺失数 = 0**，仅旧 `pointcloud_lab/scripts/tests` 代码由归档标签保存；补丁另存 `docs/archive/r03/patches/`。已推送临时分支 `cleanup-review-20261216` 并创建 Draft PR #4；新增 `docs/archive/REVIEW_GUIDE.md` 与 AGENTS §2.1 多 AI 独立复检原则。
 
-**待用户集中确认后执行（远端/不可逆）**：见 §8 第 6 项与清理报告 §14。**当前未做任何远端写操作**。
+**当前只执行了授权动作**：创建并推送临时审查分支 `cleanup-review-20261216`、创建 Draft PR #4、追加复检文档。**未更新/合并 main、未关闭/合并 PR #1–#3、未删除/重设旧分支、未修改仓库权限/protection、未删备份、未启动服务器训练**。正式远端清理见 §8 第 6 项与清理报告 §14，须待独立复检与用户最终授权。
 
 ## 5. 已完成（本地，截至本轮）
 
@@ -65,7 +67,8 @@
 
 ## 6. 未完成 / 待办
 
-- **远端执行（待用户确认）**：推送归档标签 → 更新 `main`（正常合并/推送，不 force）→ 推送 `baseline/post-cleanup-20261216` → 关闭 PR #1–#3 并写明替代映射 → 删除 19 个旧分支（包括命名空间冲突的 `codex/*`、`deepseek/*` 旧分支）→ 创建/初始化 `codex`/`gemini`/`deepseek`/`claude` 指向整理后 main → 配置 main 保护（禁 force push/删除，PR 审核）。详见清理报告 §14–§15。
+- **独立复检（当前阶段）**：其他 AI 按 [REVIEW_GUIDE.md](archive/REVIEW_GUIDE.md) 对 `cleanup-review-20261216` / Draft PR #4 做基于实际证据的独立复检；执行 AI 逐项回应/修复并留档；形成复检结论（阻断/建议/已核实/无法核实）后交用户。**未经用户进一步确认，不执行正式远端清理。**
+- **正式远端清理（待复检 + 用户最终授权）**：推送归档标签 → 更新 `main`（快进/正常合并，不 force）→ 推送 `baseline/post-cleanup-20261216` → 关闭 PR #1–#3 并写明替代映射 → 删除旧分支（含 `cleanup-review-20261216` 与 19 个旧分支；先处理 `codex/*`/`deepseek/*` 命名空间）→ 创建/初始化 `codex`/`gemini`/`deepseek`/`claude` 指向整理后 main → 配置 main 保护（用户已选 `enforce_admins=true`；本轮未改）。详见清理报告 §14–§15。
 - **科研数据缺口**（不重训补表）：`184→129` 计划差额（需服务器侧清单）；PTv3 自训第 2/6/10/20/最佳轮日志；12 月短训逐轮验证与实测 LR；旧运行环境未提交差异（`lab_git=c0cdabe`）；28/73 评测无场景矩阵；DITR 82.48 的 TTA 数；R01 采集器漏行、R08 损失解析（已由 codex 修复，仍需从原日志重采）；H800 探针 `probe.json` 原件；服务器 `litept_repro` 旧运行盘点。
 - **科研**：所有完整周期实验（D0、LitePT-S、E/U、F、F-Spatial、图像频率/上采样、对应、教师、跨库）尚未开始或结果未回传。
 - **治理**：`codex`/`gemini`/`deepseek`/`claude` 工作分支初始化后，各 AI 需按 `AGENTS.md` §9 执行；`docs/literature/` 的 README/VALIDATION/CHANGELOG 陈旧文案、B03 patches（13+2）待用户批准；`COVERAGE.csv` 状态更新待决定。
@@ -84,7 +87,7 @@
 3. **本地一致性复核的两项优先重设计**：① 图像频率受控差异（同层/同分辨率、内容自适应核 vs 固定核、深度边界阻断、同初始化 `x+βR`）；② 融合“注入后 3D 空间传播”对照（逐点臂 vs 空间臂，链路/容量/曝光匹配）——见 `docs/audits/RESEARCH_IMPLEMENTATION_CONSISTENCY_20261216.md`。
 4. **gemini 路线图 / 144 项审查的候选动作**：`docs/audits/THESIS_IMPROVEMENT_ROADMAP_20261216.md`、`docs/audits/点云144项实验审查与排程_20261216.md`。**注意**：路线图中单 seed/Batch6/2ep 微调等操作建议早于 12-14 决定，已不适用；零训练诊断（D-1 bootstrap、M0 安慰剂、CORR-UPC-0、A01 补评）可作候选，须按 12-14 后规则重写后提交。
 5. **开放决策**（`full_training/docs/STATUS.md`）：EMA `model_best_raw.pth` 终评后是否删；回填头选模用普通验证还是原始点；LitePT-S/JPT 作者实跑 seed 缺失时用官方入口自动 seed；开跑前核对服务器 `ptv3_config` 与历史占据 `raw_root`；`server_paths.json` 待填资源键。
-6. **清理轮远端处置**：见 §6 与清理报告 §14；需用户确认后执行。
+6. **清理轮远端处置**：当前先做独立复检（Draft PR #4）；复检与修复完成、用户最终授权后再执行正式清理（清理报告 §14）。用户已明确：PR #1–#3 最终按 superseded 关闭，但**现在不关闭、不删对应分支**；main 保护采用 `enforce_admins=true`（待正式阶段执行）。
 7. **文献 B03 patches**：13 条 INDEX + 2 条 CANDIDATES 升级待用户逐条批准；`COVERAGE.csv` 状态是否更新待决定。
 
 ## 9. 真实阻塞与风险
@@ -104,12 +107,13 @@
 2. **完整周期首批（按用户选择）**：D0 独立 50 轮（含 `D0-eval` 10-TTA 与 `D0-eval-single` 单次）+ F0 四组（或先 E/U 纯点线）——对应 12-15 已排队任务；LitePT-S 50 轮复现（R01）待立项批准；RangeRet 作 SemanticKITTI 次级。
 3. **机制裁决**：F-MLP vs F-Spatial（自适应 3D 空间传播）；频率受控对照（内容自适应核/深度边界阻断，先 A01 离线与同槽对照）；对应 §5.3 接入 DITR；图像教师 T1–T3；M1 扩展多退化一致性（作候选）。
 4. **收尾扩展**：LitePT-S/S* 的多模态解码器角色检验；跨库（SK/STF）与双侧可靠性；PointCNN++ 浅层替换；再按证据决定是否组合成论文主网络。
-5. **清理收尾**：用户会审清理报告 → 执行远端五分支清理 → 各 AI 从新 main 工作分支启动 → 再启动新周期实验。
+5. **清理收尾**：其他 AI 独立复检 Draft PR #4 → 执行 AI 回应/修复 → 用户最终授权 → 执行远端五分支清理 / 关闭旧 PR / 删旧分支 / 配置保护 → 各 AI 从新 main 工作分支启动 → 再启动新周期实验。
 
 ## 11. 现在不做什么
 
 - 未获用户明确授权：不访问/操作服务器，不启动训练/排队/停止进程，不删权重/日志/回执。
-- 未获用户集中确认：不 push、不改远端分支/PR/设置、不关闭 PR、不合并/覆盖远端 main、不做破坏性 Git 操作。
+- 当前除已授权的审查分支/PR/复检文档外：不 push 到其他分支、不改远端旧分支/PR/设置、不关闭 PR #1–#3、不合并/更新 main、不删除旧分支、不改 main 保护、不做破坏性 Git 操作。
+- 不把执行者自查/测试通过当作最终验收；不把"复检通过"当作"用户已批准合入"。
 - 不把短训成绩与 50 轮/作者权重复评混排；不把 12-15 探针写成结果；不把 12-11/12-13 回执当实时；不把 R01–R08/A01 写成已复现。
 - 不为补历史表格重训；不重复已完成且匹配的复现；不新建审批/资格系统；不把 mock/占位目录当可运行实验。
 
@@ -119,3 +123,4 @@
 - 实验/复现：[EXPERIMENTS.md](EXPERIMENTS.md) · [REPRODUCTION.md](REPRODUCTION.md) · [RESEARCH_PLAN.md](RESEARCH_PLAN.md) · [EXPERIMENT_PROPOSALS.md](EXPERIMENT_PROPOSALS.md) · [full_training/](../full_training/)
 - 文献：[literature/README.md](literature/README.md) · 审计：[audits/README.md](audits/README.md) · 专题研究：`research/` · 历史与归档：[archive/README.md](archive/README.md) · 原始记录：[../records/](../records/)
 - 清理：[PROJECT_CLEANUP_REPORT_20261216.md](archive/PROJECT_CLEANUP_REPORT_20261216.md) · [BRANCH_ARCHIVE_INDEX.md](archive/BRANCH_ARCHIVE_INDEX.md) · [PR_HISTORY.md](archive/PR_HISTORY.md) · [ASSET_MIGRATION_INDEX.csv](archive/ASSET_MIGRATION_INDEX.csv)
+- 独立复检：[REVIEW_GUIDE.md](archive/REVIEW_GUIDE.md) · [Draft PR #4](https://github.com/66322/pointcloud/pull/4) · 分支 `cleanup-review-20261216`

@@ -16,10 +16,12 @@
 | 2026-12-15 | 新基线复现补充：第一批优先审核 nuScenes 的 LitePT-S、SemanticKITTI 的 RangeRet；基线保留作者协议，卡数和批量随硬件调整 | “第一批优先审核 nuScenes 的 LitePT-S、SemanticKITTI 的 RangeRet……基线保留作者协议，卡数和批量随硬件调整。” | `codex20261213@d0b0c09:full_training/docs/STATUS.md`、`BASELINE_REPRODUCTIONS_2026.md` |
 | 2026-12-16 | **项目清理/治理目标**：本地先核查、备份、整合；正式远端操作前集中审核；最终远端只保留 `main`、`codex`、`gemini`、`deepseek`、`claude`；四工作分支初始化时与整理后 main 同提交；main 为唯一正式科研资产与知识来源；历史分支以 `archive/pre-cleanup-20261216/<branch>` 标签与备份保留；各 AI 只在自己的工作分支工作，未经用户明确同意不得合入 main | 本次清理任务说明（见 [PROJECT_CLEANUP_REPORT_20261216.md](PROJECT_CLEANUP_REPORT_20261216.md) 与 [../STATUS.md](../STATUS.md) §4、§8） | 2026-12-16 用户任务说明；本轮本地执行依据 |
 | 2026-12-16 | 清理轮本地整合完成（不改变科研设置）：`codex20261213` + `deepseek/full-training` + `gemini` + 本地 3 个未推送提交合入整理后 main；`r01/r02/r03/redesign-*` 文档/配置/分析并入、代码以 tag 保存；12-04 Claude 恢复补丁 5 文件回补（使 main 文档与实现一致）；本地新审计/144 项审查纳入 `docs/audits/` | 详见 [PROJECT_CLEANUP_REPORT_20261216.md](PROJECT_CLEANUP_REPORT_20261216.md) §5–§9 | 2026-12-16 清理整合提交（`baseline/post-cleanup-20261216`） |
+| 2026-12-16 18:25 | **新增独立审查阶段 + 多 AI 独立复检原则**：不直接执行正式远端清理；候选推送临时分支 `cleanup-review-20261216`、开 Draft PR #4 → `main` 供其他 AI 独立复检；**复检期间**禁止更新/合并 main、关闭 PR #1–#3、删除/重设旧分支、改权限/main 保护、删备份、启动服务器训练；原 19 分支与 3 PR 保留对照；临时审查分支不属于最终五分支，复检/修复/正式整合后删除；**以后重要科研任务必须多 AI 独立复检**——执行 AI 不能仅凭自身检查认定任务完成；其他 AI 基于实际证据复检；用户决定是否合入 main；复检通过不等于自动合入 | 用户 2026-12-16 18:25 指示：①创建临时审查分支并推候选；②创建 Draft PR；③确保报告/索引/PR 方案/备份验证/上下文文档/代码可经审查分支访问；④提供链接与候选 SHA；⑤把多 AI 独立复检纳入 AGENTS 及相关文档；禁止项见左栏；原 PR 最终仍按 superseded 关闭（待复检后）；main 保护最终 `enforce_admins=true`（待正式阶段） | 写入 [../STATUS.md](../STATUS.md)、[REVIEW_GUIDE.md](REVIEW_GUIDE.md)、[../../../AGENTS.md](../../AGENTS.md) §2.1、[../PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md) §2/§14、[PR_HISTORY.md](PR_HISTORY.md)、[PROJECT_CLEANUP_REPORT_20261216.md](PROJECT_CLEANUP_REPORT_20261216.md)；Draft PR #4 |
 
 ## 仍待用户拍板（不要当作已决定）
 
 - 清理后远端执行顺序与最终五分支（见 [PROJECT_CLEANUP_REPORT_20261216.md](PROJECT_CLEANUP_REPORT_20261216.md) §14）。
+- **独立复检结论与正式清理授权**：Draft PR #4 复检（阻断/建议/已核实/无法核实）完成后，由用户决定是否进入正式清理（推归档标签、更新 main、关闭 PR #1–#3、删旧分支、初始化五分支、配置保护）。
 - 完整周期四支方案的具体上机范围与对照（`docs/EXPERIMENT_PROPOSALS.md`、`full_training/docs/EXPERIMENT_PROPOSALS.md`）。
 - 新基线 R01–R08/A01 的立项批准与优先级（`full_training/docs/NEW_BASELINE_QUEUE.md`）。
 - 12-16 一致性复核的两项优先重设计（图像频率受控对照、融合空间注入后传播对照）。

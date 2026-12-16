@@ -7,6 +7,7 @@
 | 文件 | 内容 |
 |---|---|
 | [PROJECT_CLEANUP_REPORT_20261216.md](PROJECT_CLEANUP_REPORT_20261216.md) | 清理报告（核查、备份、整合、文档、验证、未决问题、正式执行计划、恢复方法） |
+| [REVIEW_GUIDE.md](REVIEW_GUIDE.md) | 独立复检指南（候选分支 `cleanup-review-20261216` / Draft PR #4 入口、核对清单、已知缺口、报告方式）；**先读** |
 | [BRANCH_ARCHIVE_INDEX.md](BRANCH_ARCHIVE_INDEX.md) | 清理前 19 个远端分支的完整 SHA、归档标签与去向；备份/恢复验证；未覆盖范围 |
 | [ASSET_MIGRATION_INDEX.csv](ASSET_MIGRATION_INDEX.csv) | 重要资产清理前后对应表（去向、动作、证据状态） |
 | [PR_HISTORY.md](PR_HISTORY.md) | PR #1/#2/#3 事实、成果去向、建议处置（close as superseded）与执行记录 |

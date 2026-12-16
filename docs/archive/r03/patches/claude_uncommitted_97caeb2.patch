@@ -1,0 +1,244 @@
+diff --git a/pointcloud_lab/metrics.py b/pointcloud_lab/metrics.py
+index 9f47ed4..cf56862 100644
+--- a/pointcloud_lab/metrics.py
++++ b/pointcloud_lab/metrics.py
+@@ -62,3 +62,53 @@ def bootstrap_scene_miou(scene_confusions, repeats=500, seed=20261101):
+         cm = arrays[rng.integers(0, len(arrays), len(arrays))].sum(0)
+         values.append(scores(cm)["miou_fixed16_pct"])
+     return np.percentile(values, [2.5, 97.5]).tolist()
++
++
++def paired_bootstrap_scene_miou(reference, candidate, repeats=500, seed=20261101):
++    """Paired cluster bootstrap over scenes for the candidate-minus-reference gap.
++
++    Resampling the same scenes for both arms removes the scene-difficulty variance
++    that dominates an unpaired comparison, so the interval is on the paired gap
++    rather than on either absolute score.
++    """
++    a, b = np.asarray(reference), np.asarray(candidate)
++    if a.shape != b.shape or a.ndim != 3 or len(a) < 2 or repeats < 1:
++        return None
++    rng = np.random.default_rng(seed)
++    values = []
++    for _ in range(repeats):
++        picks = rng.integers(0, len(a), len(a))
++        values.append(scores(b[picks].sum(0))["miou_fixed16_pct"]
++                      - scores(a[picks].sum(0))["miou_fixed16_pct"])
++    return np.percentile(values, [2.5, 97.5]).tolist()
++
++
++def dump_scene_confusions(scene_confusions):
++    """Flatten per-scene matrices into a JSON-safe, order-stable mapping."""
++    return {str(name): np.asarray(cm).ravel().astype(np.int64).tolist()
++            for name, cm in sorted(scene_confusions.items())}
++
++
++def load_scene_confusions(payload, classes=16):
++    """Read flattened per-scene matrices back; None when the payload is unusable."""
++    if not isinstance(payload, dict) or not payload:
++        return None
++    matrices = []
++    for name in sorted(payload):
++        values = payload[name]
++        if not isinstance(values, (list, tuple)) or len(values) != classes * classes:
++            return None
++        matrices.append(np.asarray(values, dtype=np.int64).reshape(classes, classes))
++    return matrices
++
++
++def paired_scene_scenes(left, right, classes=16):
++    """Align two flattened per-scene payloads on their shared scene names."""
++    if not isinstance(left, dict) or not isinstance(right, dict):
++        return None
++    shared = sorted(set(left) & set(right))
++    if len(shared) < 2:
++        return None
++    a = load_scene_confusions({name: left[name] for name in shared}, classes)
++    b = load_scene_confusions({name: right[name] for name in shared}, classes)
++    return None if a is None or b is None else (a, b)
+diff --git a/pointcloud_lab/phase4_methods.py b/pointcloud_lab/phase4_methods.py
+index 2722a4f..1b8be04 100644
+--- a/pointcloud_lab/phase4_methods.py
++++ b/pointcloud_lab/phase4_methods.py
+@@ -174,6 +174,7 @@ DIRECT_CONTROLS = {
+     "b27_cross_ptv3_dinov2": "b8_cross_ptv3_dinov2",
+     "b27_cross_litept_dinov2": "b8_cross_litept_dinov2",
+     "p_offset": "p_center",
++    "p_offset_metric": "p_offset",
+     "p_calib_aux": "p_center",
+     "p_calib_se3": "p_calib_aux",
+     "p_calib_oracle": "p_calib_se3",
+diff --git a/pointcloud_lab/proposal_model.py b/pointcloud_lab/proposal_model.py
+index ab240b6..7c01ba2 100644
+--- a/pointcloud_lab/proposal_model.py
++++ b/pointcloud_lab/proposal_model.py
+@@ -13,6 +13,14 @@ NEIGHBORS = {"p_neighbor", "p_prior", "p_distill"}
+ PRIOR = {"p_prior", "p_distill"}
+ CENTER = {"p_center", *CALIBRATION_METHODS}
+ LEARNED_CALIBRATION = {"p_calib_aux", "p_calib_se3"}
++# Metric-equivalent kernels. The registered anchor grid is expressed in DINOv2
++# patch tokens, so its physical size grows with depth (0.29 m at 10 m, 1.46 m at
++# 50 m for the 672x378, patch-14 geometry). These methods resample the same
++# physical neighbourhood at every depth instead.
++METRIC_KERNEL = {"p_offset_metric"}
++METRIC_RADIUS_M = .5      # physical search radius held constant across depth
++METRIC_GAIN = 34.         # focal length / patch size for the registered geometry
++METRIC_SCALE_RANGE = (.25, 2.)
+ 
+ 
+ def local_structure(xyz, points=None):
+@@ -103,7 +111,7 @@ class ProposalFusion(nn.Module):
+         active = {"visual", "detail", "inject"} if method != "p_lidar" else set()
+         if method not in {"p_lidar", *CENTER}:
+             active |= {"query", "offset"}
+-        if method not in {"p_lidar", "p_offset", *CENTER}:
++        if method not in {"p_lidar", "p_offset", *METRIC_KERNEL, *CENTER}:
+             active.add("geometry")
+         if method in LEARNED_CALIBRATION:
+             from .extrinsic_calibration import CameraCalibrator
+@@ -134,7 +142,16 @@ class ProposalFusion(nn.Module):
+         delta = self.offset(p).float().reshape(-1, 5, 2).tanh()
+         # Preserve the center as a valid candidate even near an image boundary.
+         delta = torch.cat((torch.zeros_like(delta[:, :1]), delta[:, 1:]), dim=1)
+-        samples = xy[:, None] + self.anchors + delta
++        anchors = self.anchors
++        if self.method in METRIC_KERNEL:
++            # One token spans z * patch / f metres, so a fixed physical radius of
++            # METRIC_RADIUS_M maps to rho * f / (patch * z) tokens. Near points get
++            # a wider token neighbourhood, far points a sub-token one, instead of
++            # the registered grid that widens with depth.
++            scale = (METRIC_RADIUS_M * METRIC_GAIN / z.clamp_min(.5)).clamp(*METRIC_SCALE_RANGE)
++            anchors = anchors * scale[:, None, None]
++            delta = delta * scale[:, None, None]
++        samples = xy[:, None] + anchors + delta
+         pix = (samples + .5).floor().long()
+         valid = ((pix[..., 0] >= 0) & (pix[..., 0] < w)
+                  & (pix[..., 1] >= 0) & (pix[..., 1] < h))
+@@ -143,7 +160,7 @@ class ProposalFusion(nn.Module):
+         values = grid_values(grid, samples)
+         score = (F.normalize(self.query(p).float(), dim=-1)[:, None]
+                  * F.normalize(values, dim=-1)).sum(-1) * 5
+-        if self.method != "p_offset":
++        if self.method not in {"p_offset", *METRIC_KERNEL}:
+             sample_depth = depths[pix[..., 1].clamp(0, h - 1) * w + pix[..., 0].clamp(0, w - 1)]
+             known = sample_depth.isfinite()
+             diff = (z[:, None] - torch.where(known, sample_depth, z[:, None])).abs()
+@@ -201,6 +218,7 @@ class ProposalFusion(nn.Module):
+                 if self.method == "p_shared":
+                     gates = gates.mean(1, keepdim=True).expand(-1, 2)
+                 incoming, outgoing = gates.float().split(1, dim=1)
++            returned = None
+             if self.method in BIDIRECTIONAL:
+                 pix = (center + .5).floor().long()
+                 cells = pix[:, 1].clamp(0, h - 1) * w + pix[:, 0].clamp(0, w - 1)
+@@ -208,11 +226,17 @@ class ProposalFusion(nn.Module):
+                 summed = values.new_zeros(h * w, values.shape[1]).index_add(0, cells, values)
+                 counts = torch.bincount(cells, minlength=h * w).clamp_min(1)
+                 message = (summed / counts[:, None]).T.reshape(-1, h, w)
+-                visual = visual + (grid_values(message, samples) * weights[..., None]).sum(1)
++                returned = (grid_values(message, samples) * weights[..., None]).sum(1)
+                 counters[2] = counters[2] + outgoing.detach().sum()
+             if self.method in QUALITY_GATES:
+                 visual = visual * incoming
+                 counters[1] = counters[1] + incoming.detach().sum()
++            if returned is not None:
++                # The point->image message is point evidence routed back through the
++                # image grid, governed by the outgoing gate alone. Scaling it by the
++                # image->point gate too would multiply two sigmoids and collapse the
++                # reverse direction into the forward gate.
++                visual = visual + returned
+             if self.method in NEIGHBORS:
+                 pose_weight = self.pose_gate(pose[primary[idx], camera, 1:]).sigmoid()
+                 visual = visual * torch.where(neighbor[idx, None], pose_weight, 1.)
+diff --git a/pointcloud_lab/training_protocol.py b/pointcloud_lab/training_protocol.py
+index dd9962f..87cb314 100644
+--- a/pointcloud_lab/training_protocol.py
++++ b/pointcloud_lab/training_protocol.py
+@@ -5,7 +5,8 @@ from .phase4_methods import (LIDAR_DISTILL_METHODS, BACKBONE_METHODS, BLOCKED_ME
+ from .eval_conditions import HET_COVERAGE_LEVELS
+ 
+ CALIBRATION_METHODS = ("p_calib_aux", "p_calib_se3", "p_calib_oracle")
+-PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_geom", "p_imgdepth", "p_reject", "p_oneway",
++PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_offset_metric", "p_geom", "p_imgdepth",
++                    "p_reject", "p_oneway",
+                     "p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", *CALIBRATION_METHODS)
+ 
+ METHODS = ("control", "gate", "mean", "camera_dropout",
+diff --git a/tests/test_proposal.py b/tests/test_proposal.py
+index f6cb9f3..c421cc8 100644
+--- a/tests/test_proposal.py
++++ b/tests/test_proposal.py
+@@ -18,7 +18,7 @@ from pointcloud_lab.proposal_data import (
+     RING, camera_geometry, configure_fields, retained_indices, route_groups, training_condition,
+ )
+ from pointcloud_lab.proposal_metrics import describe, evaluate_predictions
+-from pointcloud_lab.proposal_model import ProposalFusion
++from pointcloud_lab.proposal_model import BIDIRECTIONAL, ProposalFusion
+ from pointcloud_lab.proposal_model import encode_views
+ from pointcloud_lab.proposal_record import snapshot
+ from pointcloud_lab.proposal_queue import DEFAULT_PLAN, command, report, schedule
+@@ -209,6 +209,64 @@ class FusionChecks(unittest.TestCase):
+                     log = head.diagnostics()
+                     self.assertAlmostEqual(log["mean_image_to_point"], log["mean_point_to_image"])
+ 
++    def test_metric_kernel_holds_a_physical_radius_across_depth(self):
++        """The metric variant must shrink its token neighbourhood as depth grows."""
++        torch.manual_seed(7)
++        grid = torch.randn(8, 16, 16)
++        xy = torch.zeros(4, 2)
++        z = torch.tensor([5., 10., 20., 50.])
++        p = torch.zeros(4, 8)
++        no_neighbor = torch.zeros(4, dtype=torch.bool)
++
++        reference = ProposalFusion("p_offset", 6, 8, 5).eval()
++        fixed, _, _ = reference.candidates(p, grid, xy, z, None, no_neighbor, None)
++        fixed_spread = (fixed - xy[:, None]).norm(dim=-1).max(-1).values
++        self.assertTrue(torch.allclose(fixed_spread, fixed_spread[:1].expand(4)))
++
++        head = ProposalFusion("p_offset_metric", 6, 8, 5).eval()
++        samples, _, _ = head.candidates(p, grid, xy, z, None, no_neighbor, None)
++        spread = (samples - xy[:, None]).norm(dim=-1).max(-1).values
++        self.assertTrue(torch.all(spread[1:] < spread[:-1]), spread.tolist())
++        # 0.5 m at 10 m maps to roughly 1.7 tokens, so half the registered grid.
++        self.assertAlmostEqual(spread[1].item() / fixed_spread[1].item(), 1.7, places=1)
++        # The variant must differ from the registered grid only through the kernel.
++        self.assertEqual(head.geometry[0].weight.requires_grad, False)
++        self.assertEqual(head.offset.weight.requires_grad, True)
++        self.assertEqual(reference.geometry[0].weight.requires_grad, False)
++
++    def test_point_to_image_message_is_not_scaled_by_the_incoming_gate(self):
++        """A closed image->point gate must not silence the point->image return path."""
++
++        class FixedGates(nn.Module):
++            def __init__(self, incoming, outgoing):
++                super().__init__()
++                self.register_buffer("raw", torch.tensor([[incoming, outgoing]]))
++
++            def forward(self, values):
++                return self.raw.expand(len(values), 2)
++
++        data = tensor_batch()
++        maps = torch.randn(1, 6, 6, 4, 4)
++        for method in sorted(BIDIRECTIONAL):
++            with self.subTest(method=method):
++                head = ProposalFusion(method, 6, 8, 5).eval()
++                head.gates = FixedGates(-20., 20.)  # incoming ~ 0, outgoing ~ 1
++                p = torch.randn(12, 8)
++                with torch.no_grad():
++                    out, fallback, _ = head(p, data, maps, 4)
++                visible = ~fallback
++                self.assertTrue(visible.any())
++                # Under a closed incoming gate the return message still reaches the
++                # point, so the residual stays on the scale of the injected feature.
++                # Chaining both gates multiplies them and collapses it to ~1e-8.
++                delta = (out[visible] - p[visible]).abs().max().item()
++                self.assertGreater(delta, 1e-3)
++                # The bidirectional parameters stay reachable through the return path.
++                head.zero_grad()
++                p_grad = p.clone().requires_grad_(True)
++                head(p_grad, data, maps, 4)[0].square().mean().backward()
++                self.assertGreater(head.to_image.weight.grad.abs().sum().item(), 1e-6)
++
+     def test_missing_view_invariance_eligible_neighbors_and_zero_observation(self):
+         data = tensor_batch()
+         data["lab_keep"][0, 0] = False

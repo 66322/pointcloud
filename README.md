@@ -2,7 +2,7 @@
 
 项目以 nuScenes-lidarseg 三维逐点语义分割为主基准，研究**激光点云为主、图像为辅助**的语义分割：纯点云、图像、跨模态对应、融合与鲁棒性/效率可各自独立立题，DITR（冻结 DINOv2 + PTv3）与自主网络是起点和比较底座，不是预先锁定的终点。目标是以可解释、可验证、对照充分的贡献支撑硕士学位论文；SOTA 仅作外部参照。两台电脑与服务器通过 GitHub 共享计划、代码和轻量证据；**`main` 是唯一正式科研资产与知识来源**。
 
-> **2026-12-16 清理轮**：本地已完成 19 个远端历史分支的核查、备份、恢复验证与整合，整理后的 `main` 合并了 `codex20261213`、`deepseek/full-training`、`gemini` 与本地未推送的 3 个提交，并重建统一文档体系。**远端清理（推送归档标签与整理后 main、关闭 PR #1–#3、删除旧分支、初始化 `codex`/`gemini`/`deepseek`/`claude`）待用户集中确认后执行**；计划与验收见 [清理报告](docs/archive/PROJECT_CLEANUP_REPORT_20261216.md)、[分支归档索引](docs/archive/BRANCH_ARCHIVE_INDEX.md)、[资产迁移索引](docs/archive/ASSET_MIGRATION_INDEX.csv)。
+> **2026-12-16 清理轮**：本地已完成 19 个远端历史分支的核查、备份、恢复验证与整合，候选版本合并了 `codex20261213`、`deepseek/full-training`、`gemini` 与本地未推送的 3 个提交，并重建统一文档体系。**当前进入多 AI 独立复检阶段**：候选版本推送到临时分支 `cleanup-review-20261216`，并以 Draft PR #4 提交给其他 AI 独立复检（[审查指南](docs/archive/REVIEW_GUIDE.md)）。**复检完成并经用户最终授权前：不更新/合并 `main`、不关闭 PR #1–#3、不删除旧分支、不修改仓库保护、不删备份、不启动服务器训练**；远端仍保留原 19 个分支与 3 个历史 PR，供清理前后对照。正式清理计划见 [清理报告](docs/archive/PROJECT_CLEANUP_REPORT_20261216.md) §14、[分支归档索引](docs/archive/BRANCH_ARCHIVE_INDEX.md)、[资产迁移索引](docs/archive/ASSET_MIGRATION_INDEX.csv)。
 
 ## 从这里开始
 
@@ -19,6 +19,7 @@
 | 查原始回执、批次总结、跨实验分析 | [records/server_uploads/](records/server_uploads/README.md) · [records/experiments/](records/experiments/README.md) · [records/analyses/](records/analyses/) |
 | 看/改科研方案代码与完整训练代码 | [experiments/README.md](experiments/README.md) · [full_training/README.md](full_training/README.md) · [reproduction/](reproduction/) |
 | 清理/备份/恢复与历史分支追溯 | [清理报告](docs/archive/PROJECT_CLEANUP_REPORT_20261216.md) · [分支归档索引](docs/archive/BRANCH_ARCHIVE_INDEX.md) · [PR 历史](docs/archive/PR_HISTORY.md) · [r03/redesign 源码索引](docs/archive/R03_REDESIGN_SOURCE_INDEX.md) |
+| **独立复检**（候选版本、证据入口、核对清单） | [docs/archive/REVIEW_GUIDE.md](docs/archive/REVIEW_GUIDE.md) · [Draft PR #4](https://github.com/66322/pointcloud/pull/4) · [AGENTS.md](AGENTS.md) §2.1（多 AI 独立复检原则） |
 | 代码运行入口 | [full_training/docs/SERVER_BATCH.md](full_training/docs/SERVER_BATCH.md) · [full_training/docs/EXPERIMENT_EXECUTION_GUIDE.md](full_training/docs/EXPERIMENT_EXECUTION_GUIDE.md) · [docs/PROPOSAL_RUNBOOK.md](docs/PROPOSAL_RUNBOOK.md) · [docs/PTV3_OFFICIAL_PARITY_AUDIT.md](docs/PTV3_OFFICIAL_PARITY_AUDIT.md) |
 
 ## 当前关键事实（截至 2026-12-16，旧回执非实时）
