@@ -1,6 +1,6 @@
 # 四个分支的完整训练实验
 
-本目录位于 `codex20261213` 分支，基于本机 DeepSeek 提交 `38df2f5` 的新实验，包含 12 月 15 日的代码修订。原有实验和历史记录仍在外层。新增或修改本批代码时只在本目录工作，保留仓库根目录的 `pointcloud_lab`、`configs` 和记录供读取。保留整个仓库，用本目录作为下面命令的工作目录。
+本目录已随 2026-12-16 清理整合入 `main`，代码基线为原 `codex20261213@d0b0c09` 的 `full_training/`（已包含 `deepseek/full-training@e0406ca` 的 7 个提交内容与 12 月 15 日服务器验证/续训修复；合并时冲突采用 codex 更新版）。原有实验和历史记录仍在外层。新增或修改本批代码时只在本目录工作，保留仓库根目录的 `pointcloud_lab`、`configs` 和记录供读取。保留整个仓库，用本目录作为下面命令的工作目录。
 
 [实验方案与判断依据](docs/EXPERIMENT_PROPOSALS.md) · [实现范围与待开发项](docs/STATUS.md) · [新增基线复现队列](docs/NEW_BASELINE_QUEUE.md) · [DITR 入口说明](experiments/fusion/_ditr_base/README.md)
 
@@ -56,4 +56,4 @@ RUNS_DIR=/home/jovyan/zzx/pointcloud/runs/tmp bash scripts/run_ditr_d0.sh probe 
 
 ## 交给 DeepSeek
 
-先读仓库根目录的 [AGENTS.md](../AGENTS.md) 和本目录的[进度](docs/STATUS.md)。只续写已明确的 §4.1 RGB 多层、语义与细节对照及 §5.2 学习式对应。沿用同组已修订的入口。没有明确数据、网络或对照的项目先补方案。不要自行改变种子、缩短训练、添加重复测试、启动服务器任务或推送。对照组缺项、实际改动和待实测内容写回同一份进度表。
+先读仓库根目录的 [AGENTS.md](../AGENTS.md) 和本目录的[进度](docs/STATUS.md)。只续写已明确的 §4.1 RGB 多层、语义与细节对照及 §5.2 学习式对应。沿用同组已修订的入口。没有明确数据、网络或对照的项目先补方案。不要自行改变种子、缩短训练、添加重复测试或启动服务器任务。新增内容先提交到负责的 AI 工作分支，经用户审核同意后才合入 `main`（见 [AGENTS.md](../AGENTS.md) §9）。对照组缺项、实际改动和待实测内容写回同一份进度表。

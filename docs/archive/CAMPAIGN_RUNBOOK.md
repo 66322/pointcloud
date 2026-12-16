@@ -5,7 +5,7 @@
 两轮clean已有11组结果，valid_pool/both训练失败；具体结果见[总表](EXPERIMENT_MASTER.md)和[交接记录](../HANDOFF.md)。
 
 机器重启后的两项验证已经重新排队、完成并接续；保持当前队列，不重复执行下面的首次启动命令。
-[重启记录与恢复边界](../records/analyses/campaign_restart_20261102.md)
+[重启记录与恢复边界](../../records/analyses/campaign_restart_20261102.md)
 
 ## 首次启动历史（当前r01已启动）
 
@@ -26,7 +26,7 @@ bash scripts/start_campaign.sh multi_route_20261101_r01 \
 
 ## 固定计划数量（不是完成数）
 
-固定计划：[multi_route_queue.json](../configs/training/multi_route_queue.json)。
+固定计划：[multi_route_queue.json](../../configs/training/multi_route_queue.json)。
 共50个任务节点，其中旧四组正常完成时复用8个节点，实际新增：
 
 | 类别 | 数量 | 预算与用途 |
@@ -138,7 +138,7 @@ tail -n 15 runs/_launch/multi_route_20261101_r01/resume_console.log
 cat runs/multi_route_20261101_r01/report.md
 ~~~
 
-仅控制器退出而子进程仍存活时，可对同一批次执行以下入口。整机重启导致子进程消失时，原入口会把未完成项判为failed，必须先按[恢复记录](../records/analyses/campaign_restart_20261102.md)核对、保留输出并明确重排，不能直接承诺逐帧续算：
+仅控制器退出而子进程仍存活时，可对同一批次执行以下入口。整机重启导致子进程消失时，原入口会把未完成项判为failed，必须先按[恢复记录](../../records/analyses/campaign_restart_20261102.md)核对、保留输出并明确重排，不能直接承诺逐帧续算：
 
 ~~~bash
 bash scripts/resume_campaign.sh multi_route_20261101_r01

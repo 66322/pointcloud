@@ -2,7 +2,7 @@
 
 **2026-11-02更新：四组r02已全部完成，结束于北京时间00:50:19。**
 control82.20%、gate82.21%、mean82.47%、camera_dropout82.04%；前两项成功更新9371/9372，后两项各9371。
-[结果依据](../records/experiments/finetune_stage1_20261101_r02/README.md) · [当前交接](../HANDOFF.md)。
+[结果依据](../../records/experiments/finetune_stage1_20261101_r02/README.md) · [当前交接](../HANDOFF.md)。
 
 原推理r02也已完成：mean82.64%、first82.55%。多路线r01已复用这四组的8个节点并继续运行，不重复启动旧批次。
 本页保留训练协议与历史操作；优化器适配r01失败和修复见原记录，本地测试不代替服务器结果。

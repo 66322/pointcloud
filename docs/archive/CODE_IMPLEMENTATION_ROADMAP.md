@@ -2,9 +2,9 @@
 
 ## 2026-12-04 证据驱动的执行优先级
 
-当前暂不扩展模型代码。先真实数值诊断，再纯点PTv3/B33/B34冒烟与匹配4训4评，保留C0权重。PointOps保持诊断用途，正式路径用SciPy。r03实际实现/维护修复在Draft PR #2 ab0dd777，尚未合入main；服务器独立检出CPU预检已通过，H800尚未验证。恢复Phase4后优先取得L2 Control、P-Reject/P-Prior及ImgDepth结果，保留Offset优先候选与其他分支的独立研究价值。训练Batch Size专项暂停；下文历史安排不覆盖该决定。 [阶段分析](../records/analyses/phase4_l2_review_20261204.md)
+当前暂不扩展模型代码。先真实数值诊断，再纯点PTv3/B33/B34冒烟与匹配4训4评，保留C0权重。PointOps保持诊断用途，正式路径用SciPy。r03实际实现/维护修复在Draft PR #2 ab0dd777，尚未合入main；服务器独立检出CPU预检已通过，H800尚未验证。恢复Phase4后优先取得L2 Control、P-Reject/P-Prior及ImgDepth结果，保留Offset优先候选与其他分支的独立研究价值。训练Batch Size专项暂停；下文历史安排不覆盖该决定。 [阶段分析](../../records/analyses/phase4_l2_review_20261204.md)
 
-2026-12-03。以本轮审计的 GitHub `main` 和冻结回执为依据。顺序先处理会导致结论不可信的路径，再做真实数据可执行验证和外部依赖，最后补新的科学机制。原覆盖审计之后按以下增量继续实施，冻结主队列不变。 [覆盖报告](CODE_COVERAGE_AUDIT.md) · [逐 ID 清单](../records/analyses/experiment_code_coverage.csv)
+2026-12-03。以本轮审计的 GitHub `main` 和冻结回执为依据。顺序先处理会导致结论不可信的路径，再做真实数据可执行验证和外部依赖，最后补新的科学机制。原覆盖审计之后按以下增量继续实施，冻结主队列不变。 [覆盖报告](CODE_COVERAGE_AUDIT.md) · [逐 ID 清单](../../records/analyses/experiment_code_coverage.csv)
 
 ## 本批实现与放行顺序
 
@@ -49,7 +49,7 @@ python -m pointcloud_lab.eval_study preview
 | 3 | 六个评测条件的 Fragment/Multi-frame 臂 | `eval_study_worker.verify_batch_contract`、`evaluate.main`、固定上游 Point 序列化及 SerializedPooling | 保留现有拒绝门。只有能按分片复现各级排列及注意力合同才接真 B>1。先对照单增强与完整 TTA 的原始点和混淆矩阵，保持每分片随机序列化，而后测性能 |
 | 4 | `STAGE2-CORR-01`、`b12_dynamic`、`p_calib_se3` | `phase4_sampling`、`extrinsic_calibration.CameraCalibrator`、`proposal_metrics.stream_extrinsic_scores` | 合成外参扰动已有控制，先收真 CUDA 梯度和任务分层。有真值的车辆外参漂移另登记，不套用合成结论 |
 
-[首步与视觉数值实现](../pointcloud_lab/first_update.py) · [C0 入口](../pointcloud_lab/autonomous.py#L225) · [批量评测守卫](../pointcloud_lab/eval_study_worker.py)
+[首步与视觉数值实现](../../pointcloud_lab/first_update.py) · [C0 入口](../../pointcloud_lab/autonomous.py#L225) · [批量评测守卫](../../pointcloud_lab/eval_study_worker.py)
 
 ## P1 外部资源补齐后可用的 B 类路线
 
@@ -63,7 +63,7 @@ python -m pointcloud_lab.eval_study preview
 | SemanticSTF、SemanticKITTI | `semanticstf.validation_tokens`、`proposal_metrics.stream_semanticstf`、`semantic_kitti_benchmark.main` | 任意子集与正式 250 帧、共同九类和原生 19 类分开。KITTI 先核原生标定、前图、兼容权重和统一点集，真实天气不替代受控退化 |
 | 跟踪与历史预测，B22/OVERLAP | `tracked_motion.read_tracking`、`ordered_memory.evaluate`、`run_diagnostics.overlap_gain` | 使用已有匹配预测和可审计的因果跟踪，先不做重复训练。检查逐帧来源、轮数和 TTA，几何覆盖与实际分割分列 |
 
-[固定版本及文件清单](research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) · [资源审读脚本](../scripts/audit_frozen_resources.py)
+[固定版本及文件清单](../research/autonomous_baseline_202612/13_execution_and_resources_20261202.md) · [资源审读脚本](../../scripts/audit_frozen_resources.py)
 
 ## P2 新实现按独立问题递进
 

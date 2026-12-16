@@ -1,0 +1,36 @@
+# EXPERIMENTS.yaml —— 人写的实验清单。条目数量由人决定，AI 不得增删合并。
+#
+# 自检: python scripts/check_manifest.py
+#
+# 字段:
+#   id        本轮的唯一编号
+#   run_id    对应 runs/<run_id>/
+#   protocol  该 run 用的套件配置；declared（计划单元数）由它展开
+#   cmd       ★ 人核实过的原样命令。脚本不自己拼命令，只执行这一条。
+#             没核实就留空或写 TODO，自检会点名，run_all 会跳过它。
+#   env       可选，环境变量（例如 CUDA_VISIBLE_DEVICES）
+#   note      AI 只能改这一栏
+#
+# 为什么要 cmd 字段: 「计划入口」和「实际执行入口」必须是同一条字符串。
+# 让脚本按字段拼命令 = 又造一个可能对不上的入口。
+
+experiments:
+  # ---- 历史批次：只登记，禁止重跑 ----
+  # - id: H01
+  #   run_id: <历史 run_id>
+  #   protocol: configs/training/stage1.json
+  #   cmd: python -m pointcloud_lab.run_training --paths configs/paths.local.json --out runs/<run_id> --protocol configs/training/stage1.json
+  #   note: 2ep 机制初筛，control 82.48%
+
+  # ---- 待执行（↓ 示例；cmd 需你按真实入口填好并本地跑通一次）----
+  - id: X01
+    run_id: x01_redesign_202612
+    protocol: configs/training/research_redesign_202612.json
+    cmd: "TODO 填核实过的入口命令"
+    note: REDESIGN 套件（stages schema）；未执行
+
+  - id: X02
+    run_id: x02_b1_b25
+    protocol: configs/training/phase4_b1_b25_suite.json
+    cmd: "TODO 填核实过的入口命令"
+    note: B1–B25 套件（stages schema）；未执行

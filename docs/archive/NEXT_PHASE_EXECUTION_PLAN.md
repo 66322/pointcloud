@@ -1,6 +1,6 @@
 # 下一阶段实验执行计划
 
-服务器执行须另获批准，使用独立检出及独立运行目录。当前 Phase 4 冻结任务继续执行。现有 Phase 5 训练控制器要求 `--after` 指向实际前序项目批次的终态回执，再按项目锁准入。评测效率专项的授权维护排空适用其自身流程。本计划不使用该专项的权限启动训练。 [复用及锁检查](../pointcloud_lab/phase4_campaign.py#L737) · [PTv3 核验](../PTV3_OFFICIAL_PARITY_AUDIT.md)
+服务器执行须另获批准，使用独立检出及独立运行目录。当前 Phase 4 冻结任务继续执行。现有 Phase 5 训练控制器要求 `--after` 指向实际前序项目批次的终态回执，再按项目锁准入。评测效率专项的授权维护排空适用其自身流程。本计划不使用该专项的权限启动训练。 [复用及锁检查](../../pointcloud_lab/phase4_campaign.py#L737) · [PTv3 核验](../PTV3_OFFICIAL_PARITY_AUDIT.md)
 
 ## P0　基础可靠性
 
@@ -8,11 +8,11 @@
 
 | 任务 | mIoU | 尝试 / 成功 / AMP 跳步 | 处理 |
 |---|---:|---:|---|
-| `EXP-L1__screen_control_clean` | 82.58% | 46880 / 46861 / 19 | 保留 10 轮项目多模态锚点。 [评测回执](../records/server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-L1__screen_control_clean.json) · [训练回执](../records/server_uploads/phase4_full_20261130_r01/20261202_024308_180188_UTC/jobs/EXP-L1__screen_control_train.json) |
-| `EXP-L-RECOVERY__medium_gate_clean` | 82.52% | 46880 / 46861 / 19 | 保留 Gate 现有结果。 [评测回执](../records/server_uploads/phase4_full_20261130_r01/20261203_022306_437729_UTC/jobs/EXP-L-RECOVERY__medium_gate_clean.json) · [训练回执](../records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/jobs/EXP-L-RECOVERY__medium_gate_train.json) |
-| `EXP-L-RECOVERY__medium_center_select_clean` | 82.40% | 46880 / 46862 / 18 | 保留 Center Select 现有结果。 [评测回执](../records/server_uploads/phase4_full_20261130_r01/20261203_022306_437729_UTC/jobs/EXP-L-RECOVERY__medium_center_select_clean.json) · [训练回执](../records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/jobs/EXP-L-RECOVERY__medium_center_select_train.json) |
+| `EXP-L1__screen_control_clean` | 82.58% | 46880 / 46861 / 19 | 保留 10 轮项目多模态锚点。 [评测回执](../../records/server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/jobs/EXP-L1__screen_control_clean.json) · [训练回执](../../records/server_uploads/phase4_full_20261130_r01/20261202_024308_180188_UTC/jobs/EXP-L1__screen_control_train.json) |
+| `EXP-L-RECOVERY__medium_gate_clean` | 82.52% | 46880 / 46861 / 19 | 保留 Gate 现有结果。 [评测回执](../../records/server_uploads/phase4_full_20261130_r01/20261203_022306_437729_UTC/jobs/EXP-L-RECOVERY__medium_gate_clean.json) · [训练回执](../../records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/jobs/EXP-L-RECOVERY__medium_gate_train.json) |
+| `EXP-L-RECOVERY__medium_center_select_clean` | 82.40% | 46880 / 46862 / 18 | 保留 Center Select 现有结果。 [评测回执](../../records/server_uploads/phase4_full_20261130_r01/20261203_022306_437729_UTC/jobs/EXP-L-RECOVERY__medium_center_select_clean.json) · [训练回执](../../records/server_uploads/phase4_full_20261130_r01/20261202_130054_162070_UTC/jobs/EXP-L-RECOVERY__medium_center_select_train.json) |
 
-这三个 clean 点估计未给出 Gate 或 Center Select 超过 Control 的证据。后续候选按匹配权重、预算、评测点集及缺模态或边界条件的实际结果选入。当前无需重复训练三组。已归档快照不是当前资源空闲证明。 [冻结结果索引](../records/experiments/phase4_full_20261130_r01/README.md)
+这三个 clean 点估计未给出 Gate 或 Center Select 超过 Control 的证据。后续候选按匹配权重、预算、评测点集及缺模态或边界条件的实际结果选入。当前无需重复训练三组。已归档快照不是当前资源空闲证明。 [冻结结果索引](../../records/experiments/phase4_full_20261130_r01/README.md)
 
 | 条目 | 直接对照与唯一主要变化 | 放行证据 |
 |---|---|---|
@@ -94,7 +94,7 @@ P2 从 P0 的真实首步和 P1 的独立基线资格取得放行证据。先前
 | 3 | `STAGE4-ARCH-CORE`，然后按需补 `STAGE4-ARCH-MVP` | CORE 的四臂是同预算随机点初始化的 A、B、C、C-Fast。A 使用 `autonomy_a_fresh` 与第 1 步继承初始化分开登记。B 用已验证的单方向对照筛选双向。C 验证纯点输出及可选视觉修正，要求同权重零有效视觉路径与独立点头一致。C-Fast 与 C 公平比较时只更换 LitePT-S 点主干。未通过 LitePT 原件/CUDA 资格时用 `--method autonomy_c` 只选 A/C 或另选 B 的配对。 |
 | 4 | 竞争候选组合 | CORE 与 MVP 的共同 4 训、20 评完全复用。只在已完成的单机制配对中选择有实际比较证据的候选，以相同 direct control、seed、训练预算及原点协议先做小规模组合。附加辅助头、梯度保护、图像缺失训练作为独立增量。 |
 
-A/B/C 的训练路径不同，ARCH 组给出架构竞争结果，单机制归因以各自配对为依据。优先从共享控制、单向、双向、零视觉 / 有视觉残差等有可追踪作用链的比较入手。clean 之外另看原始点集上的缺模态、覆盖分层及按类代价。当前不指定最终架构。 [原矩阵](EXPERIMENT_MATRIX.md) · [Phase 5 阶段定义](../configs/training/phase5_heterogeneous_suite.json)
+A/B/C 的训练路径不同，ARCH 组给出架构竞争结果，单机制归因以各自配对为依据。优先从共享控制、单向、双向、零视觉 / 有视觉残差等有可追踪作用链的比较入手。clean 之外另看原始点集上的缺模态、覆盖分层及按类代价。当前不指定最终架构。 [原矩阵](EXPERIMENT_MATRIX.md) · [Phase 5 阶段定义](../../configs/training/phase5_heterogeneous_suite.json)
 
 ## GPU 0/1 与恢复
 
@@ -109,7 +109,7 @@ A/B/C 的训练路径不同，ARCH 组给出架构竞争结果，单机制归因
 
 ### 独立数值诊断及后续补跑
 
-`STAGE1-DIAG-05` 保留有效池化五臂。 `STAGE1-DIAG-05-VISUAL` 保留 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only 和 B23 两组的冻结/当前十臂。最新已归档快照的 74 项风险行离线复查仍全为 pending。该快照不是服务器当前状态。两套诊断的真实回执应各自收集。首步配对不能覆盖所有旧任务输入，不自动重跑既有节点。 [74 项映射](../records/analyses/phase4_invalid_visual_risk_20261203.md)
+`STAGE1-DIAG-05` 保留有效池化五臂。 `STAGE1-DIAG-05-VISUAL` 保留 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only 和 B23 两组的冻结/当前十臂。最新已归档快照的 74 项风险行离线复查仍全为 pending。该快照不是服务器当前状态。两套诊断的真实回执应各自收集。首步配对不能覆盖所有旧任务输入，不自动重跑既有节点。 [74 项映射](../../records/analyses/phase4_invalid_visual_risk_20261203.md)
 
 ~~~bash
 python -m scripts.check_visual_risk_queue --queue "$prior/queue.json"

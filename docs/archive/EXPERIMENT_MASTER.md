@@ -6,28 +6,28 @@
 
 | 研究方向 | 做了什么 / 直接对照 | 代表结果（mIoU%，不同协议分账） | 分析与下一步 | 完整记录 |
 |---|---|---|---|---|
-| 基线复现 | DITR；PTv3作者权重及单卡50轮 | DITR82.48；PTv3 10 TTA80.31；自训普通验证78.17 | 作者复评成功；自训10 TTA待回执 | [连续窗口](../records/experiments/continuous_r01_window/README.md)、[DITR](../records/experiments/view_assignment_fullval_20261101_r02/README.md) |
-| 多视角融合 | 同权重last/first/mean，微调均值及中心选择 | 同权重82.48/82.55/82.64；历史两轮82.20→82.47；十轮82.58→82.70 | 小幅正向，核查重叠点与计算代价 | [原权重](../records/experiments/view_assignment_fullval_20261101_r02/README.md)、[早期多路线](../records/experiments/multi_route_20261101_r01/README.md)、[Phase4](../records/experiments/phase4_full_20261130_r01/README.md) |
-| 图像特征与取样 | Bilinear、局部均值/注意力、中心权重 | 历史两轮control82.20，bilinear82.36，local_average81.86，local_attention82.21；Phase4 +4px双线性+0.15pp | 未证实额外抗偏移；保留其他视觉增强竞争方案 | [早期多路线](../records/experiments/multi_route_20261101_r01/README.md)、[Phase4](../records/experiments/phase4_full_20261130_r01/README.md) |
-| 点云几何与边界 | 随机纯点、B33绝对、相对、B34边界 | 两轮62.99/63.25/62.89/63.04 | Absolute+0.26pp；单种子，B34代价高，待专项分层 | [连续窗口](../records/experiments/continuous_r01_window/README.md) |
-| 跨模态对应 | L2 Center/Offset/Geom/ImgDepth | 两轮77.3772/78.3921/78.7109/78.7564；Offset±3°比Center约+1.39/+1.41pp | Offset保留；Geom额外相对抗扰动未证实；ImgDepth补扰动 | [L2](../records/analyses/phase4_l2_review_20261204.md)、[补充](../records/analyses/phase4_l2_followup_20261204.md) |
-| 模态质量与交互 | Oneway/Asym，暗化、模糊、稀疏等 | clean79.0943→79.2491；五条件差约0.14–0.16pp | 未见明显额外抗退化优势；保留独立门控和质量分解 | [L2](../records/analyses/phase4_l2_review_20261204.md) |
-| 缺图训练 | Control及相机dropout | 十轮uniform：6路82.58→82.03，0路37.27→73.29；历史2轮3路60.79→73.13 | 鲁棒性收益及正常精度代价；匹配纯点比较仍需充分训练 | [Phase4](../records/experiments/phase4_full_20261130_r01/README.md)、[早期缺失](../records/experiments/multi_route_20261101_r01/README.md) |
-| 蒸馏与后备 | Asym/Distill，Prior待 | none67.3632/67.2923；中远距约+1.81pp | 非直接对照，不能归因蒸馏，补Prior | [L2补充](../records/analyses/phase4_l2_followup_20261204.md) |
-| 自主网络 | A随机点骨干+冻结预训练视觉，与两轮纯点参照 | 六路79.43、三路64.53、随机1路42.89、前视39.38；纯点62.99 | 整体+16.44pp，单路严重退化；补A none/B/C及同结构缺图训练 | [连续窗口](../records/experiments/continuous_r01_window/README.md) |
-| 注入层级与传播 | D0同权重层级干预，D2/D3/D4、时序EMA、实例大小 | D0最细级影响大（24帧）；三路EMA+2.22pp，动态代理类误分增1066 | 区分干预和重训；查固定盲区、时序误差、代价 | [Phase4诊断](../records/experiments/phase4_full_20261130_r01/README.md) |
-| 多数据集与布局 | SemanticKITTI首帧、SemanticSTF 250帧几何覆盖 | 原始点16.18%（SK单帧）、7.91%（STF），不是分割分数 | 输入契约已验证，正式跨库训评待 | [SK](../records/experiments/het_p2_sk_native_frame08_20261201/README.md)、[STF](../records/experiments/het_d1_semanticstf_val_20261201/README.md) |
-| 数值与效率 | CSR旧版首步、视觉路径对照、吞吐 | 旧CSR两臂首步非有限；Control及十视觉诊断完成 | 保留负例与修复血缘，74风险逐项准入；效率与精度分账 | [连续窗口](../records/experiments/continuous_r01_window/README.md)、[风险表](../records/analyses/phase4_invalid_visual_risk_20261203.md) |
+| 基线复现 | DITR；PTv3作者权重及单卡50轮 | DITR82.48；PTv3 10 TTA80.31；自训普通验证78.17 | 作者复评成功；自训10 TTA待回执 | [连续窗口](../../records/experiments/continuous_r01_window/README.md)、[DITR](../../records/experiments/view_assignment_fullval_20261101_r02/README.md) |
+| 多视角融合 | 同权重last/first/mean，微调均值及中心选择 | 同权重82.48/82.55/82.64；历史两轮82.20→82.47；十轮82.58→82.70 | 小幅正向，核查重叠点与计算代价 | [原权重](../../records/experiments/view_assignment_fullval_20261101_r02/README.md)、[早期多路线](../../records/experiments/multi_route_20261101_r01/README.md)、[Phase4](../../records/experiments/phase4_full_20261130_r01/README.md) |
+| 图像特征与取样 | Bilinear、局部均值/注意力、中心权重 | 历史两轮control82.20，bilinear82.36，local_average81.86，local_attention82.21；Phase4 +4px双线性+0.15pp | 未证实额外抗偏移；保留其他视觉增强竞争方案 | [早期多路线](../../records/experiments/multi_route_20261101_r01/README.md)、[Phase4](../../records/experiments/phase4_full_20261130_r01/README.md) |
+| 点云几何与边界 | 随机纯点、B33绝对、相对、B34边界 | 两轮62.99/63.25/62.89/63.04 | Absolute+0.26pp；单种子，B34代价高，待专项分层 | [连续窗口](../../records/experiments/continuous_r01_window/README.md) |
+| 跨模态对应 | L2 Center/Offset/Geom/ImgDepth | 两轮77.3772/78.3921/78.7109/78.7564；Offset±3°比Center约+1.39/+1.41pp | Offset保留；Geom额外相对抗扰动未证实；ImgDepth补扰动 | [L2](../../records/analyses/phase4_l2_review_20261204.md)、[补充](../../records/analyses/phase4_l2_followup_20261204.md) |
+| 模态质量与交互 | Oneway/Asym，暗化、模糊、稀疏等 | clean79.0943→79.2491；五条件差约0.14–0.16pp | 未见明显额外抗退化优势；保留独立门控和质量分解 | [L2](../../records/analyses/phase4_l2_review_20261204.md) |
+| 缺图训练 | Control及相机dropout | 十轮uniform：6路82.58→82.03，0路37.27→73.29；历史2轮3路60.79→73.13 | 鲁棒性收益及正常精度代价；匹配纯点比较仍需充分训练 | [Phase4](../../records/experiments/phase4_full_20261130_r01/README.md)、[早期缺失](../../records/experiments/multi_route_20261101_r01/README.md) |
+| 蒸馏与后备 | Asym/Distill，Prior待 | none67.3632/67.2923；中远距约+1.81pp | 非直接对照，不能归因蒸馏，补Prior | [L2补充](../../records/analyses/phase4_l2_followup_20261204.md) |
+| 自主网络 | A随机点骨干+冻结预训练视觉，与两轮纯点参照 | 六路79.43、三路64.53、随机1路42.89、前视39.38；纯点62.99 | 整体+16.44pp，单路严重退化；补A none/B/C及同结构缺图训练 | [连续窗口](../../records/experiments/continuous_r01_window/README.md) |
+| 注入层级与传播 | D0同权重层级干预，D2/D3/D4、时序EMA、实例大小 | D0最细级影响大（24帧）；三路EMA+2.22pp，动态代理类误分增1066 | 区分干预和重训；查固定盲区、时序误差、代价 | [Phase4诊断](../../records/experiments/phase4_full_20261130_r01/README.md) |
+| 多数据集与布局 | SemanticKITTI首帧、SemanticSTF 250帧几何覆盖 | 原始点16.18%（SK单帧）、7.91%（STF），不是分割分数 | 输入契约已验证，正式跨库训评待 | [SK](../../records/experiments/het_p2_sk_native_frame08_20261201/README.md)、[STF](../../records/experiments/het_d1_semanticstf_val_20261201/README.md) |
+| 数值与效率 | CSR旧版首步、视觉路径对照、吞吐 | 旧CSR两臂首步非有限；Control及十视觉诊断完成 | 保留负例与修复血缘，74风险逐项准入；效率与精度分账 | [连续窗口](../../records/experiments/continuous_r01_window/README.md)、[风险表](../../records/analyses/phase4_invalid_visual_risk_20261203.md) |
 
 ### 尚未完成（不计作已验证成果）
 
-Phase4 163/695完成（23训91评49诊断）、526待、2失败、4阻塞，15:01:05+08稳定观察仍暂停。连续窗口27/58完成、2运行、2失败、27待。Phase5尚无启动回执。[冻结回执](../records/server_uploads/phase4_full_20261130_r01/20261205_070105_656114_UTC/progress.json) · [窗口回执](../records/server_uploads/continuous_r01_window/20261205_070113_254149_UTC/progress.json)。
+Phase4 163/695完成（23训91评49诊断）、526待、2失败、4阻塞，15:01:05+08稳定观察仍暂停。连续窗口27/58完成、2运行、2失败、27待。Phase5尚无启动回执。[冻结回执](../../records/server_uploads/phase4_full_20261130_r01/20261205_070105_656114_UTC/progress.json) · [窗口回执](../../records/server_uploads/continuous_r01_window/20261205_070113_254149_UTC/progress.json)。
 
 [Draft PR3 0d7f779](https://github.com/66322/pointcloud/tree/0d7f77938b5e2880e520d4957b375d52bc5b6e73) r03/r04去重21训98评，VINO6训12评，代码及CPU资格不等于正式H800结果；[开发矩阵](https://github.com/66322/pointcloud/blob/0d7f77938b5e2880e520d4957b375d52bc5b6e73/docs/EXPERIMENT_MATRIX.md)。
 
 ### 更新规则
 
-本主题索引维护当前有效代表结果、限制、具体下一步、证据链接，不再只堆叠日期。每次新回执更新对应主题行和批次README：目的、方法/对照、协议、结果、逐类/专项、分析、限制、下一步。详查[批次报告目录](../records/experiments/README.md)、[执行矩阵](EXPERIMENT_MATRIX.md)、[交接](../HANDOFF.md)。保留历史负结果和不同协议，不提前锁定论文主线。
+本主题索引维护当前有效代表结果、限制、具体下一步、证据链接，不再只堆叠日期。每次新回执更新对应主题行和批次README：目的、方法/对照、协议、结果、逐类/专项、分析、限制、下一步。详查[批次报告目录](../../records/experiments/README.md)、[执行矩阵](EXPERIMENT_MATRIX.md)、[交接](../HANDOFF.md)。保留历史负结果和不同协议，不提前锁定论文主线。
 
 ---
 
@@ -35,7 +35,7 @@ Phase4 163/695完成（23训91评49诊断）、526待、2失败、4阻塞，15:0
 
 ## 2026-12-04 L2阶段证据与下一步
 
-最新稳定回执为11:06:32+08:00，161/695完成（23训89评49诊断），新增6训35评。L2同预算Offset相对Center clean +1.01pp，±3°平均下降3.50 vs3.89pp；Geom绝对更高但未显示额外相对抗扰动优势。Asym相对Oneway五条件仅+0.14–0.16pp；Distill对Asym描述性比较clean −0.74pp，直接P-Prior仍待。Asym全缺图67.36%。L2 Control尚未完成，不以历史L1作直接因果对照。先完成真实数值诊断与独立纯点锚点，保留其他候选；固定Batch6、单seed，训练Batch Size专项暂停。 [复盘及原始证据](../records/analyses/phase4_l2_review_20261204.md)
+最新稳定回执为11:06:32+08:00，161/695完成（23训89评49诊断），新增6训35评。L2同预算Offset相对Center clean +1.01pp，±3°平均下降3.50 vs3.89pp；Geom绝对更高但未显示额外相对抗扰动优势。Asym相对Oneway五条件仅+0.14–0.16pp；Distill对Asym描述性比较clean −0.74pp，直接P-Prior仍待。Asym全缺图67.36%。L2 Control尚未完成，不以历史L1作直接因果对照。先完成真实数值诊断与独立纯点锚点，保留其他候选；固定Batch6、单seed，训练Batch Size专项暂停。 [复盘及原始证据](../../records/analyses/phase4_l2_review_20261204.md)
 
 ## 2026-12-03 下一批可执行代码
 
@@ -47,9 +47,9 @@ Phase4 163/695完成（23训91评49诊断）、526待、2失败、4阻塞，15:0
 
 ## 2026-12-03 调研整合与风险验收
 
-新增 P201–P248、C27–C42 及五专题八方案均已保留。现有分支独立研究有各自对照资格。以已有研究改进、跨域迁移和任务适配为候选，按同协议的总体、类别、边界、鲁棒性、效率与代价决定方向。0.5、0.8、1.0、1.5 pp 等为阶段参考。组合方案先验证单因素。 [五专题](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md) · [增量映射](research/autonomous_baseline_202612/15_incremental_evidence_20261203.md)
+新增 P201–P248、C27–C42 及五专题八方案均已保留。现有分支独立研究有各自对照资格。以已有研究改进、跨域迁移和任务适配为候选，按同协议的总体、类别、边界、鲁棒性、效率与代价决定方向。0.5、0.8、1.0、1.5 pp 等为阶段参考。组合方案先验证单因素。 [五专题](../research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md) · [增量映射](../research/autonomous_baseline_202612/15_incremental_evidence_20261203.md)
 
-冻结旧视觉路径的 74 项在最新快照均待执行。已回传的独立实现成绩继续引用原回执。保留 Gate/Center clean 回收、有效池化首步、视觉风险代表性核查、独立纯点锚点。Batch Size 专项结果可更新后续批次的批量，固定历史协议按各自预算解释。 [风险与后续补跑条件](../records/analyses/phase4_invalid_visual_risk_20261203.md) · [专项手册](../BATCH_STUDY_RUNBOOK.md)
+冻结旧视觉路径的 74 项在最新快照均待执行。已回传的独立实现成绩继续引用原回执。保留 Gate/Center clean 回收、有效池化首步、视觉风险代表性核查、独立纯点锚点。Batch Size 专项结果可更新后续批次的批量，固定历史协议按各自预算解释。 [风险与后续补跑条件](../../records/analyses/phase4_invalid_visual_risk_20261203.md) · [专项手册](../BATCH_STUDY_RUNBOOK.md)
 
 B12 Dynamic 的插值反传隔离已通过 CPU 合成回归。后续 `STAGE1-DIAG-05-VISUAL` 比较 B12 Dynamic、B13 Min Pool 3×3、B14 Semantic Only、B23 Valid Mean、B23 Attention 的同输入冻结/修复配对，默认只做首个真实更新尝试。原 Control 和有效池化仍走 `STAGE1-DIAG-05`。两组真实 CUDA 与 AMP 数值结论待回执。 [方案和判读](../PROPOSAL_RUNBOOK.md#视觉候选数值验证)
 
@@ -57,29 +57,29 @@ B12 Dynamic 的插值反传隔离已通过 CPU 合成回归。后续 `STAGE1-DIA
 
 硕士论文以明确的问题、可解释的改动和同协议结果为目标。DITR、自主融合、图像或点云分支及训练策略都可作为候选。SOTA、最新模型和首次提出的问题作为文献参照。性能收益可来自逐类、边界、小目标、缺图、跨库或效率，需同时登记代价与退化。
 
-正式最新来源仍为北京时间 2026-12-02 21:00:54 的冻结回执。已复核 104 项完成和 6 项失败/阻塞原件，正式评测通过 31 组匹配差值。Gate / Center Select 十轮 clean 待回执。十轮缺图收益与正常六路代价、两轮 Center/Bilinear 类别变化、最细级视觉注入、校准和时序的证据边界见原批次分析。 [逐项报告与结构化导出](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-03-逐项证据复核)
+正式最新来源仍为北京时间 2026-12-02 21:00:54 的冻结回执。已复核 104 项完成和 6 项失败/阻塞原件，正式评测通过 31 组匹配差值。Gate / Center Select 十轮 clean 待回执。十轮缺图收益与正常六路代价、两轮 Center/Bilinear 类别变化、最细级视觉注入、校准和时序的证据边界见原批次分析。 [逐项报告与结构化导出](../../records/experiments/phase4_full_20261130_r01/README.md#2026-12-03-逐项证据复核)
 
 先解决有效池化的 CUDA 首步证据并保留独立纯点对照。下一批按矩阵复用同条件产物。Batch Size 专项在第一波自然结束后先测吞吐，再用新 Batch 6 Control 和 2～3 个候选完成同轮数精度比较。方法和训练预算按具体证据调整。 [成熟度与去重](EXPERIMENT_MATRIX.md) · [Batch Size 专项](../BATCH_STUDY_RUNBOOK.md)
 
 ## 2026-12-02 21:00:54 最新 Phase 4 回执与下轮研究
 
-Gate 和 Center Select 的十轮训练均已完成，两个 clean 评测正在运行。该次冻结快照共有 695 项，104 完成、2 运行、583 等待、2 失败、4 阻塞。两项失败仍为 `valid_pool` 和 `valid_both` 两轮训练。clean mIoU 待正式回执。 [批次分析与原始证据](../records/experiments/phase4_full_20261130_r01/README.md) · [2026-12-02 深化调研与 8 项证伪设计](research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md)
+Gate 和 Center Select 的十轮训练均已完成，两个 clean 评测正在运行。该次冻结快照共有 695 项，104 完成、2 运行、583 等待、2 失败、4 阻塞。两项失败仍为 `valid_pool` 和 `valid_both` 两轮训练。clean mIoU 待正式回执。 [批次分析与原始证据](../../records/experiments/phase4_full_20261130_r01/README.md) · [2026-12-02 深化调研与 8 项证伪设计](../research/autonomous_baseline_202612/14_deep_research_five_themes_20261202.md)
 
 下一轮先验证独立从零 PTv3/LitePT-S 和有效池化首批。纯点匹配固定相同 nuScenes 划分、点增强、seed 20261101、Batch 6、预算与评价，主变量为点主干。初筛沿用两轮，另备可选 50 轮配对。有效池化固定原两轮协议与权重，主变量为 masked Max 后端，实际仅诊断首批。A/B/C/C-Fast 的局部对照分别留档，架构选择待匹配实验。服务器性能诊断暂缓。 [统一矩阵](EXPERIMENT_MATRIX.md#2026-12-02-独立纯点对照与首步正确性) · [执行与首步门槛](../PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
 
 ## 2026-12-02 DITR 训练与 TTA 性能诊断
 
-先区分主机同步、动态点云算子、DINO/跨模态采样和评测 TTA 管线。固定完整 nuScenes、兼容原权重、seed 20261101、同方法、Batch 6 和 40 步预热。120–200 步普通吞吐提供直接对照，5–20 步模块、算子和时间线另采。评测固定有序 token、六路及全部 TTA fragments。活动队列保持原设置，专项还没有服务器测量。 [已核查实现、证据与单变量计划](research/ditr_performance_20261202.md) · [独立执行命令](../DITR_PERFORMANCE_RUNBOOK.md)
+先区分主机同步、动态点云算子、DINO/跨模态采样和评测 TTA 管线。固定完整 nuScenes、兼容原权重、seed 20261101、同方法、Batch 6 和 40 步预热。120–200 步普通吞吐提供直接对照，5–20 步模块、算子和时间线另采。评测固定有序 token、六路及全部 TTA fragments。活动队列保持原设置，专项还没有服务器测量。 [已核查实现、证据与单变量计划](../research/ditr_performance_20261202.md) · [独立执行命令](../DITR_PERFORMANCE_RUNBOOK.md)
 
-首组 Gate 在授权维护窗口中使用可核实的冻结 loader 设置，16/2 按独立资源条件登记。先测普通吞吐、模块和 Nsight Systems，算子疑点再用 PyTorch Profiler。 [维护操作](../PHASE4_MAINTENANCE_RUNBOOK.md) · [Gate 协议差异](research/ditr_maintenance_20261202.md)
+首组 Gate 在授权维护窗口中使用可核实的冻结 loader 设置，16/2 按独立资源条件登记。先测普通吞吐、模块和 Nsight Systems，算子疑点再用 PyTorch Profiler。 [维护操作](../PHASE4_MAINTENANCE_RUNBOOK.md) · [Gate 协议差异](../research/ditr_maintenance_20261202.md)
 
 ## 2026-12-02 16:56:35 正式回执：两轮缺图与投影偏移
 
-正式原件已上传：695 项中 102 完成（49 诊断、13 训、40 评），2 运行、585 等待、2 失败、4 阻塞。两轮 RECOVERY +4px：control 82.0385、bilinear 82.1887、local_attention 82.0810；双线性净收益 +0.1502 pp 与 clean +0.15 接近，局部注意力弱正 +0.0426 pp，单向弱扰动和不同 clean/stream 指标实现限制结论。两轮 0 路 control/camera/whole=36.3690/61.8755/64.6100；3 路=60.4983/73.0468/73.7980；1 路=48.6607/66.8035/68.2705；6 路=82.23/81.95/82.37。与十轮分预算记录，逐类无图差异指向类别依赖诊断，待独立纯点与解码/融合隔离。当前 gate/center 十轮各至 24320/21780 步（总46880），无新增失败，新池化仍待独立 CUDA/AMP。冻结队列不变。[正式原件](../records/server_uploads/phase4_full_20261130_r01/20261202_085635_757129_UTC/progress.json) · [分析](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-165635-正式回执两轮缺图与投影偏移)。
+正式原件已上传：695 项中 102 完成（49 诊断、13 训、40 评），2 运行、585 等待、2 失败、4 阻塞。两轮 RECOVERY +4px：control 82.0385、bilinear 82.1887、local_attention 82.0810；双线性净收益 +0.1502 pp 与 clean +0.15 接近，局部注意力弱正 +0.0426 pp，单向弱扰动和不同 clean/stream 指标实现限制结论。两轮 0 路 control/camera/whole=36.3690/61.8755/64.6100；3 路=60.4983/73.0468/73.7980；1 路=48.6607/66.8035/68.2705；6 路=82.23/81.95/82.37。与十轮分预算记录，逐类无图差异指向类别依赖诊断，待独立纯点与解码/融合隔离。当前 gate/center 十轮各至 24320/21780 步（总46880），无新增失败，新池化仍待独立 CUDA/AMP。冻结队列不变。[正式原件](../../records/server_uploads/phase4_full_20261130_r01/20261202_085635_757129_UTC/progress.json) · [分析](../../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-165635-正式回执两轮缺图与投影偏移)。
 
 ## 2026-12-02 下午用户回传进度
 
-用户下午约 16:54（北京时间，回传时刻而非精确查询时刻）报告 695 项中 102 完成、0 复用、2 运行、585 等待、2 失败、4 阻塞；其中 49 诊断、13 训练、40 正式评测完成。比上午原件新增 8 评，未提供新增指标。GPU 0/1 分别运行 `EXP-L-RECOVERY__medium_gate_train` 和 `EXP-L-RECOVERY__medium_center_select_train`（十轮），步数未知。原池化失败及依赖状态不变，继续冻结队列；等结构化回执再作同协议结果分析。最新正式上传仍为 10:43:08。 [用户回传记录](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-下午用户回传进度)
+用户下午约 16:54（北京时间，回传时刻而非精确查询时刻）报告 695 项中 102 完成、0 复用、2 运行、585 等待、2 失败、4 阻塞；其中 49 诊断、13 训练、40 正式评测完成。比上午原件新增 8 评，未提供新增指标。GPU 0/1 分别运行 `EXP-L-RECOVERY__medium_gate_train` 和 `EXP-L-RECOVERY__medium_center_select_train`（十轮），步数未知。原池化失败及依赖状态不变，继续冻结队列；等结构化回执再作同协议结果分析。最新正式上传仍为 10:43:08。 [用户回传记录](../../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-下午用户回传进度)
 
 ## 以研究问题组织实验
 
@@ -94,7 +94,7 @@ Gate 和 Center Select 的十轮训练均已完成，两个 clean 评测正在�
 | L4 方法深化 | 候选的哪个局限能由单一改动改善 | 用父版本和等容量/等信息控制检验机制指标，同时记录 clean、退化和代价 |
 | L5 充分验证 | 效果是否在充分训练、不同条件及不同数据集成立 | 匹配收敛轨迹和更新预算、独立消融、异构数据及无 TTA 部署效率。独立种子复核按项目既定规则安排 |
 
-L0–L5 是任务所回答的问题层次。L4 可以有代码和配置而尚无现场验证；L5 需在同协议比较上支持结论。历史 `EXP-L1` 是实验名。下表的 L2 为直接相关的作者方案或查阅对象，状态见矩阵；作者成绩、作者权重、项目启发式适配、等初始化短训、同协议充分训练各自注明。DITR 82.48% 是已有全量原权重验证，PTv3 80.40%、DITR 作者 PTv3 79.90%、D-DITR 80.90%、LitePT-S 82.20% 为各自公开 nuScenes Val 协议，后者的任务、训练和 TTA 依据原文或官方表登记。 [项目基线和公开参照](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-补充公开纯点云参照及失败日志) · [LitePT 官方模型及协议](https://litept.github.io/) · [LitePT-S nuScenes 官方权重表](https://huggingface.co/yuanwenyue/LitePT/blob/140bb5dd9bf5c4dd02913256b632ff25c1c00ef6/README.md)
+L0–L5 是任务所回答的问题层次。L4 可以有代码和配置而尚无现场验证；L5 需在同协议比较上支持结论。历史 `EXP-L1` 是实验名。下表的 L2 为直接相关的作者方案或查阅对象，状态见矩阵；作者成绩、作者权重、项目启发式适配、等初始化短训、同协议充分训练各自注明。DITR 82.48% 是已有全量原权重验证，PTv3 80.40%、DITR 作者 PTv3 79.90%、D-DITR 80.90%、LitePT-S 82.20% 为各自公开 nuScenes Val 协议，后者的任务、训练和 TTA 依据原文或官方表登记。 [项目基线和公开参照](../../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-补充公开纯点云参照及失败日志) · [LitePT 官方模型及协议](https://litept.github.io/) · [LitePT-S nuScenes 官方权重表](https://huggingface.co/yuanwenyue/LitePT/blob/140bb5dd9bf5c4dd02913256b632ff25c1c00ef6/README.md)
 
 ### 历史四类实验的研究问题总表
 
@@ -143,7 +143,7 @@ L0–L5 是任务所回答的问题层次。L4 可以有代码和配置而尚无
 | HET | A-3/F1-1/F2-1/M-1–4 共用 HET-D0/D1/D2、P1-A/B/C、P2-SK/OCC/WAYMO/INDOOR、P3 及 STAGE5。已复用 STF 250 帧覆盖与 SK 08 原生首帧 | nuScenes 先固定点集和实际覆盖率，再做 SK 原生 19 类、STF 9 共同类零样本等。按数据、相机方向、密度、标签、姿态、天气分别记协议；覆盖曲线以实际有效点分母为准 |
 | EFF | F1-1/F2-1/F3-2/Q-2/M-2/M-5 共用 B26–B29、`EXP-EFF-1/2/4/5`。EFF-3 跟 B1 共用训练 | 实测读图/编码/投影/融合调用、无 TTA batch 1 稳态延迟、峰值显存及同机训练吞吐。缓存需输入/几何/增强一致且场景因果，量化跳算代价及尾部退化 |
 
-[既有调研和证据目录](research/literature_202611/README.md) · [25 项源码细节及 15 个 DITR 环节](research/autonomous_baseline_202612/08_ditr_audit_and_existing_expts.md) · [异构协议](research/sensor_heterogeneity_202611/PHASE5.md) · [候选、执行及证据来源](EXPERIMENT_MATRIX.md#问题到运行与证据的索引)
+[既有调研和证据目录](../research/literature_202611/README.md) · [25 项源码细节及 15 个 DITR 环节](../research/autonomous_baseline_202612/08_ditr_audit_and_existing_expts.md) · [异构协议](../research/sensor_heterogeneity_202611/PHASE5.md) · [候选、执行及证据来源](EXPERIMENT_MATRIX.md#问题到运行与证据的索引)
 
 ### 结果如何驱动版本演进
 
@@ -171,17 +171,17 @@ L0–L5 是任务所回答的问题层次。L4 可以有代码和配置而尚无
 | 先做 | M-1/2/3 · PanDA AMD、MoBaNet MCRM、SimMLM、ConD、D-DITR、CleverDistiller、STARS | 拆开遮挡抽样、错点筛选、类别均衡、梯度隔离和蒸馏正则；定位需要未标目标域/教师训练的前提，列出同覆盖、同学生与监督点对照。 [PanDA 原文](https://openaccess.thecvf.com/content/CVPR2026/html/Pan_PanDA_Unsupervised_Domain_Adaptation_for_Multimodal_3D_Panoptic_Segmentation_in_CVPR_2026_paper.html) · [SimMLM 原文](https://openaccess.thecvf.com/content/ICCV2025/papers/Li_SimMLM_A_Simple_Framework_for_Multi-modal_Learning_with_Missing_Modality_ICCV_2025_paper.pdf) |
 | 随对应证据推进 | M-4/5、T、HET、EFF · SPCNet/EZ-SP、DAPL/IGLOSS、空间缓存、Point-MoE/SNAP、MuDDoS、D3CTTA/GeoID | 对比聚类是否需要 RGB/标注、原型是否使用测试折标签、在线学习是否因果；核对分组归一化、标签映射、动作真值、计算跳过和覆盖门槛。给出可运行输入及无许可数据时的待办 |
 
-调研入口合并参考自主基线 01/01b–11、主线 01–20、异构 01–09/PHASE5 及两份历史开发方案。工程和证据仍由原有配置及回执管理。 [自主基线专题](research/autonomous_baseline_202612/README.md) · [异构专题](research/sensor_heterogeneity_202611/README.md)
+调研入口合并参考自主基线 01/01b–11、主线 01–20、异构 01–09/PHASE5 及两份历史开发方案。工程和证据仍由原有配置及回执管理。 [自主基线专题](../research/autonomous_baseline_202612/README.md) · [异构专题](../research/sensor_heterogeneity_202611/README.md)
 
 ## 2026-12-02 公开参考基线及失败日志补充
 
-暂用PTv3原论文80.40%、DITR作者复现79.90%作为公开Val参考；D-DITR 80.90%为视觉蒸馏后纯点推理参考。十轮uniform无图73.29%，低于前两者7.11/6.61pp，属跨协议差值，不是同预算因果结果。保留独立纯点云对照计划，实测完成后再比较。用户提供的valid_pool/both两项子日志均为 `Non-finite first training loss`（冻结train.py:252），失败类型已明确，首个异常算子待定位。原回执失败/阻塞状态不变；新批次核验修复，不操作活动队列。[公开来源及日志摘录](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-补充公开纯点云参照及失败日志)
+暂用PTv3原论文80.40%、DITR作者复现79.90%作为公开Val参考；D-DITR 80.90%为视觉蒸馏后纯点推理参考。十轮uniform无图73.29%，低于前两者7.11/6.61pp，属跨协议差值，不是同预算因果结果。保留独立纯点云对照计划，实测完成后再比较。用户提供的valid_pool/both两项子日志均为 `Non-finite first training loss`（冻结train.py:252），失败类型已明确，首个异常算子待定位。原回执失败/阻塞状态不变；新批次核验修复，不操作活动队列。[公开来源及日志摘录](../../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-补充公开纯点云参照及失败日志)
 
 ## 2026-12-02 10:43:08 最新服务器回执（北京时间）
 
 695项：94完成、2运行、593等待、2失败、4依赖阻塞；比12月1日新增37完成（9训28评）。十轮L1已收齐6路及四种dropout的3/1/0路：control 82.58/61.53/49.63/37.27，uniform 82.03/77.31/74.62/73.29；half三路77.34。单种子、固定相机子集，独立纯点云对照待测。RECOVERY两轮control82.23、bilinear82.38、center_select82.52、gate82.24、local_attention82.23；两项有效池化训练退出1，四项依赖阻塞，异常原因待子日志。当前Phase4占用65.01 GiB，较此前手工25.73 GiB约增39.28 GiB（非精确日增），可用3.98 TiB。下一步只读查看valid_pool/both日志，核验新实现后独立后续批次补跑；继续冻结队列，保留现有实验及单种子协议。最新静态Phase5库存1364（另见下文），不是已派发任务。
 
-[原始回执](../records/server_uploads/phase4_full_20261130_r01/20261202_024308_180188_UTC/progress.json) · [完整成绩、解释、失败及存储分析](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-104308北京时间第二次服务器结构化回执)
+[原始回执](../../records/server_uploads/phase4_full_20261130_r01/20261202_024308_180188_UTC/progress.json) · [完整成绩、解释、失败及存储分析](../../records/experiments/phase4_full_20261130_r01/README.md#2026-12-02-104308北京时间第二次服务器结构化回执)
 
 ## 单模态迁移与独立机制验证
 
@@ -189,9 +189,9 @@ L0–L5 是任务所回答的问题层次。L4 可以有代码和配置而尚无
 
 ## 存储管理与独立传播机制
 
-B30 在同 K 下检验边界门的独立贡献，B31 测量初始错误被修正或强化的条件。联合路线的交互量用四臂差值估计。EXP-EFF-1 分列权重置零、跳过融合投影、跳过 DINO 编码和跳过 RGB 读取。方法仍处于独立候选验证阶段。 [最新调研](research/literature_202611/18_four_track_innovation_and_empirical_synthesis.md) · [执行矩阵](EXPERIMENT_MATRIX.md#b30b31-与效率续做)
+B30 在同 K 下检验边界门的独立贡献，B31 测量初始错误被修正或强化的条件。联合路线的交互量用四臂差值估计。EXP-EFF-1 分列权重置零、跳过融合投影、跳过 DINO 编码和跳过 RGB 读取。方法仍处于独立候选验证阶段。 [最新调研](../research/literature_202611/18_four_track_innovation_and_empirical_synthesis.md) · [执行矩阵](EXPERIMENT_MATRIX.md#b30b31-与效率续做)
 
-用户提供的 Phase 4 存储观测已归档，观测时间未知。回执新增按需实占快照与容量预测，断点只读预览保留现有归档和依赖限制。后续常规训练后评估优先流式保留指标，预测缓存用于登记的逐点分析。 [存储证据](../records/experiments/phase4_full_20261130_r01/README.md#用户提供的服务器存储观测)
+用户提供的 Phase 4 存储观测已归档，观测时间未知。回执新增按需实占快照与容量预测，断点只读预览保留现有归档和依赖限制。后续常规训练后评估优先流式保留指标，预测缓存用于登记的逐点分析。 [存储证据](../../records/experiments/phase4_full_20261130_r01/README.md#用户提供的服务器存储观测)
 
 ## 12 月 1 日执行准备与证据核查
 
@@ -210,7 +210,7 @@ B30 在同 K 下检验边界门的独立贡献，B31 测量初始错误被修正
 | TIME-ONLINE / T | 322 帧 EMA 一/三路+1.82/+2.22 pp，Fast weights 略负；类别硬保护存在收益损失 | B21/B22 运动保护、同协议全量对照 |
 | L1 / 资源 | 4 个十轮使用16/2、batch 6；19–20 次 AMP 跳步；clean 6019 帧 | 等两组训练及缺视角结果；真实稳态取数与 GPU 采样 |
 
-[原始上传](../records/server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/progress.json) · [详细分析](../records/experiments/phase4_full_20261130_r01/README.md#2026-12-01-161813北京时间服务器结构化回执补充)。57/695 完成；诊断与正式训练协议分开，不重复登记为新的运行。
+[原始上传](../../records/server_uploads/phase4_full_20261130_r01/20261201_081813_942693_UTC/progress.json) · [详细分析](../../records/experiments/phase4_full_20261130_r01/README.md#2026-12-01-161813北京时间服务器结构化回执补充)。57/695 完成；诊断与正式训练协议分开，不重复登记为新的运行。
 
 ## 12 月 1 日 Phase 4 十轮干净输入与前置诊断
 
@@ -220,31 +220,31 @@ B30 在同 K 下检验边界门的独立贡献，B31 测量初始错误被修正
 | EXP-D0 / D2 | 原权重诊断中，关闭视觉 31.89%。0 级在单级保留时最高，单独移除 0 级时分数最低。中心 RGB 干预分数低于类区域干预。 | 按同一分区的原图、TTA、配对点和受扰范围计算细项差值。 |
 | EXP-D3 / B-TIME-ONLINE | D3 留出场景从六路 80.48% 降到零路 31.51%。TIME-ONLINE 四个相机数条件均显示完成。 | D3 的 ECE/NLL 配对和时序各策略相对无记忆对照的结果待获取。 |
 
-回执中 57/695 项完成。十轮正常输入与缺视角各用对应条件的 control。诊断权重与诊断场景子集各自沿用其协议。[阶段回执](../records/experiments/phase4_full_20261130_r01/README.md)
+回执中 57/695 项完成。十轮正常输入与缺视角各用对应条件的 control。诊断权重与诊断场景子集各自沿用其协议。[阶段回执](../../records/experiments/phase4_full_20261130_r01/README.md)
 
 ## 12 月 1 日 深化机制与部署效率
 
 B30 检验单独改变传播门控能否抑制跨边界退化，B31 检验同帧可信类别原型能否补远距盲区，B27 先试项目几何区域再做骨干和区域的 2×2。每个固定前视对照使用相同点集和独立预算，比较语义边界代理、深度跳变、远距及小目标分层。两轮与十轮各合并 15 训、105 评。仅历史兼容结果可复用，真实胜负待回执。
 
-EFF-1 在相同权重比较六路、遮蔽及实际视觉跳过，另列独立纯点基线和蒸馏。EFF-2 先纳入投影占用和按视图跳算，EFF-4 等待真实有序连续帧的特征缓存与跳算集成。EFF-3 沿用 B1 体系加入官方 DiveUp，无独立重复赛马。[登记设计](research/literature_202611/17_deep_mechanisms_propagation_and_open_problems.md#本轮实现协议) · [执行状态](EXPERIMENT_MATRIX.md#2026-12-01-新增机制与效率)
+EFF-1 在相同权重比较六路、遮蔽及实际视觉跳过，另列独立纯点基线和蒸馏。EFF-2 先纳入投影占用和按视图跳算，EFF-4 等待真实有序连续帧的特征缓存与跳算集成。EFF-3 沿用 B1 体系加入官方 DiveUp，无独立重复赛马。[登记设计](../research/literature_202611/17_deep_mechanisms_propagation_and_open_problems.md#本轮实现协议) · [执行状态](EXPERIMENT_MATRIX.md#2026-12-01-新增机制与效率)
 
 ## 12 月 1 日 Phase 5 异构传感器与有限视觉覆盖
 
-在同一批原始点比较固定前视、随机一路、全六路训练以及独立 PTv3。记录各条件几何覆盖、全点、固定参考盲区、距离、方位和逐类指标。先用已有权重评方向和视角子集，再用两个训练预算层次核对。传播、独立点云能力保护、因果历史和覆盖率–蒸馏曲线按单机制设计推进。[七个问题与实验编号](research/sensor_heterogeneity_202611/PHASE5.md#问题与实验编号)
+在同一批原始点比较固定前视、随机一路、全六路训练以及独立 PTv3。记录各条件几何覆盖、全点、固定参考盲区、距离、方位和逐类指标。先用已有权重评方向和视角子集，再用两个训练预算层次核对。传播、独立点云能力保护、因果历史和覆盖率–蒸馏曲线按单机制设计推进。[七个问题与实验编号](../research/sensor_heterogeneity_202611/PHASE5.md#问题与实验编号)
 
-SemanticSTF 验证 250 帧的本地 CPU 前视覆盖为 7.91%（全点）、8.80%（有效标签）和 9.62%（九共同类）。nuScenes 全量覆盖及新增 GPU 性能待实际回执。保留 100 帧和 6,019 帧历史结果的各自协议。[原始统计](../records/experiments/het_d1_semanticstf_val_20261201/README.md) · [实现状态](EXPERIMENT_MATRIX.md#2026-12-01-phase-5-接续)
+SemanticSTF 验证 250 帧的本地 CPU 前视覆盖为 7.91%（全点）、8.80%（有效标签）和 9.62%（九共同类）。nuScenes 全量覆盖及新增 GPU 性能待实际回执。保留 100 帧和 6,019 帧历史结果的各自协议。[原始统计](../../records/experiments/het_d1_semanticstf_val_20261201/README.md) · [实现状态](EXPERIMENT_MATRIX.md#2026-12-01-phase-5-接续)
 
-续做登记 P1-B 的 12 组单机制对照以及 P1-C 的五个覆盖级别和纯点部署。在共享固定前视控制、匹配机制和点云基线后，两轮合并 A/B/C 静态展开 35 训、149 评。阶段性归档与 GPU 成绩由各单项终态记录。SemanticKITTI 目前有官方首帧真实数据读取及投影结果，完整序列验证等数据和服务器回执。[首帧回执](../records/experiments/het_p2_sk_native_frame08_20261201/README.md) · [启动命令](../PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
+续做登记 P1-B 的 12 组单机制对照以及 P1-C 的五个覆盖级别和纯点部署。在共享固定前视控制、匹配机制和点云基线后，两轮合并 A/B/C 静态展开 35 训、149 评。阶段性归档与 GPU 成绩由各单项终态记录。SemanticKITTI 目前有官方首帧真实数据读取及投影结果，完整序列验证等数据和服务器回执。[首帧回执](../../records/experiments/het_p2_sk_native_frame08_20261201/README.md) · [启动命令](../PROPOSAL_RUNBOOK.md#phase-5-机制对照与逐项回执)
 
-本地复审在模拟 DITR 验证 B6 的 KNN/LaCT 会在更新后改变同一盲区的特征和 logits，B19 独立解码器仅在缺失条件参与，B21 只读历史允许视角。蒸馏学生部署前向无 RGB，固定几何参考点的评价仍单独读取图像尺寸。当前未取得新 mIoU 或新双卡吞吐。十轮 A/C 合并为 21 训、39 评。[派发、预览和证据索引](../records/analyses/phase5_phase4_reuse_20261201.md#本地派发与行为复审)
+本地复审在模拟 DITR 验证 B6 的 KNN/LaCT 会在更新后改变同一盲区的特征和 logits，B19 独立解码器仅在缺失条件参与，B21 只读历史允许视角。蒸馏学生部署前向无 RGB，固定几何参考点的评价仍单独读取图像尺寸。当前未取得新 mIoU 或新双卡吞吐。十轮 A/C 合并为 21 训、39 评。[派发、预览和证据索引](../../records/analyses/phase5_phase4_reuse_20261201.md#本地派发与行为复审)
 
-> **第三阶段科研深化与统一实验蓝图（2026-11-30）**：在保留下述所有历史基线、两轮/十轮配置与既有回执的前提下，已完成基于 61 篇文献与 `B1–B25` 突破方向库的六阶段统一实验设计，详见 [研究问题与方案总表](research/literature_202611/12_research_problems_and_master_table.md) 与 [统一六阶段实验体系](research/literature_202611/15_unified_experiment_system_and_plan.md)。当前仅更新规划文档，未修改训练代码或启动服务器任务。
+> **第三阶段科研深化与统一实验蓝图（2026-11-30）**：在保留下述所有历史基线、两轮/十轮配置与既有回执的前提下，已完成基于 61 篇文献与 `B1–B25` 突破方向库的六阶段统一实验设计，详见 [研究问题与方案总表](../research/literature_202611/12_research_problems_and_master_table.md) 与 [统一六阶段实验体系](../research/literature_202611/15_unified_experiment_system_and_plan.md)。当前仅更新规划文档，未修改训练代码或启动服务器任务。
 
 ## 11 月 30 日第四阶段代码复审
 
 新版训练、推理和严格重载共用固定 DITR 接口。已修复损失自比、9 候选截断、假遮挡、未执行证据融合、零系数视角输出和无效视觉注入。兼容实验保留共同种子 20261101。更换骨干、分辨率或训练输入分布使用各自直接对照。
 
-本地集成状态、各 B 方案边界和真实验证缺项见 [实验矩阵](EXPERIMENT_MATRIX.md#2026-11-30-第四阶段代码复审) 与 [方法登记](../pointcloud_lab/experiment_registry.py)。统一队列及检查按 [第四阶段运行手册](../PROPOSAL_RUNBOOK.md#第四阶段统一队列与验证) 执行。历史基线和负结果仍从原回执读取。
+本地集成状态、各 B 方案边界和真实验证缺项见 [实验矩阵](EXPERIMENT_MATRIX.md#2026-11-30-第四阶段代码复审) 与 [方法登记](../../pointcloud_lab/experiment_registry.py)。统一队列及检查按 [第四阶段运行手册](../PROPOSAL_RUNBOOK.md#第四阶段统一队列与验证) 执行。历史基线和负结果仍从原回执读取。
 
 接续批次的 EXP-D0/D2/D3/D4 与 EXP-L-RECOVERY 已进入统一队列。新增点云、对应和视觉 Adapter 子方案按两轮机制摸底、登记十轮对照及 B8 五十轮骨干训练配置。正式训练待 Linux 执行和回执。详见 [当前诊断及历史补跑](EXPERIMENT_MATRIX.md#诊断队列和回执)。
 
@@ -277,7 +277,7 @@ EXP-B-SE3 比较已知合成外参偏移下的固定中心、局部偏移、等�
 | 可靠对应 | 相同解码后注入位置的局部候选与中心采样如何？ | 单种子，各两轮；含原多级 DITR 参照，三次训练与九次评测；新成绩待回传 |
 | 质量与缺失 | 定位哪个方向分享了有用信息，辨别同帧选视角与历史新增观测 | 门控与同帧路由已有原型。时间邻近的几何可行性可先查；时序融合效果待验证 |
 
-[实验问题与论文依据](research/20261126_proposal_experiments.md) · [运行与记录](../PROPOSAL_RUNBOOK.md)
+[实验问题与论文依据](../research/20261126_proposal_experiments.md) · [运行与记录](../PROPOSAL_RUNBOOK.md)
 
 **2026-11-08 开发更新。** [首批资源执行安排](RESOURCE_EXPERIMENT_RUNBOOK.md)
 已落实 N000/M0/M1/M11/M2 五组十轮入口，含 5 次训练、20 次完整评测的固定上限。
@@ -288,7 +288,7 @@ EXP-B-SE3 比较已知合成外参偏移下的固定中心、局部偏移、等�
 
 更新日期：2026-11-02。来源是用户回传的服务器日志/报告/两份最终summary JSON；最近带时间的完成事件为北京时间14:15:23，随后确认下一批START。未直连服务器，不把回执中的running写成实时保证。
 
-换电脑先读[HANDOFF](../HANDOFF.md)。数值依据按批次存放在[records/experiments](../records/experiments/README.md)，运行手册中的历史命令不代表需要重跑。
+换电脑先读[HANDOFF](../HANDOFF.md)。数值依据按批次存放在[records/experiments](../../records/experiments/README.md)，运行手册中的历史命令不代表需要重跑。
 
 ## 共同协议与已有基础
 
@@ -300,7 +300,7 @@ EXP-B-SE3 比较已知合成外参偏移下的固定中心、局部偏移、等�
 - 成功更新/AMP跳步与计划迭代分开记录。所有运行只用GPU0/1、独立输出、nohup。
 - 接受已有基线，新路径一次确认可运行后直接实验；不重复基线、20/100帧关卡或例行SHA检查。
 
-旧100帧/全量离线诊断已结束，其84.3997%/81.7190%受原始标签20映射错误影响，撤回为有效指标。纯几何统计与标签相关统计分开看，不要求重跑旧诊断。[更正](../records/analyses/diagnostic_mapping_correction_20261101.md)
+旧100帧/全量离线诊断已结束，其84.3997%/81.7190%受原始标签20映射错误影响，撤回为有效指标。纯几何统计与标签相关统计分开看，不要求重跑旧诊断。[更正](../../records/analyses/diagnostic_mapping_correction_20261101.md)
 
 ## 1. 无需训练的推理对照：已完成
 
@@ -310,7 +310,7 @@ EXP-B-SE3 比较已知合成外参偏移下的固定中心、局部偏移、等�
 | VIEW-MEAN | 有效多视图均值是否优于后视图覆盖 | 82.64 | +0.16 |
 | VIEW-FIRST | 首有效视图选择是否影响重叠点预测 | 82.55 | +0.07 |
 
-r02于2026-11-01 19:38:55 completed，原权重/原TTA/完整6019帧。mean/first的mAcc为90.06/89.94%，OA和逐类尚待回传。单次小幅差异保留为线索，不重跑完整val追分。[批次依据](../records/experiments/view_assignment_fullval_20261101_r02/README.md)
+r02于2026-11-01 19:38:55 completed，原权重/原TTA/完整6019帧。mean/first的mAcc为90.06/89.94%，OA和逐类尚待回传。单次小幅差异保留为线索，不重跑完整val追分。[批次依据](../../records/experiments/view_assignment_fullval_20261101_r02/README.md)
 
 ## 2. 同预算两轮训练与clean验证
 
@@ -336,7 +336,7 @@ control/gate/mean/camera_dropout均完成9376次计划迭代，成功optimizer�
 
 normal-input观察：mean/中心选择/中心加权/整组dropout/bilinear分别较同预算control高0.27/0.26/0.22/0.21/0.16pp。control比历史基线低0.28pp；当前全部两轮clean结果未超过82.48%，不把相对训练control的恢复写成已刷新历史最佳。gate与local_attention各+0.01pp不足以建立稳定优势；短训负结果也不证明整条研究路线无效。
 
-[四组微调证据](../records/experiments/finetune_stage1_20261101_r02/README.md) · [多路线证据/CSV](../records/experiments/multi_route_20261101_r01/README.md)
+[四组微调证据](../../records/experiments/finetune_stage1_20261101_r02/README.md) · [多路线证据/CSV](../../records/experiments/multi_route_20261101_r01/README.md)
 
 ## 3. 缺相机配对验证：部分完成
 
@@ -354,7 +354,7 @@ normal-input观察：mean/中心选择/中心加权/整组dropout/bilinear分别
 - 零相机证据不等于另训的纯LiDAR模型，也不能据仍读取/编码图像的实现宣称计算加速。
 - 已收到两份完整16类summary：control零路36.80/44.59/85.42，dropout三路73.13/81.12/93.68（mIoU/mAcc/OA，%）。
 
-[逐类结果及来源](../records/experiments/multi_route_20261101_r01/README.md)
+[逐类结果及来源](../../records/experiments/multi_route_20261101_r01/README.md)
 
 ## 4. 投影偏移评价：已排队，尚无结果
 
@@ -375,7 +375,7 @@ control/bilinear/local_attention三个两轮模型，各在resize后横向+4px�
 - 随后确认：GPU1启动robust_camera_dropout_cam1（PID100312），GPU0启动robust_camera_dropout_cam0（PID100432）。这是回执时刻状态，不是实时查询。
 - 10:24快照counts为reused8/completed16/failed2/blocked4/running2/pending18；之后未收到完整queue.json，不把旧计数当最新。
 
-[恢复记录与原恢复脚本边界](../records/analyses/campaign_restart_20261102.md)
+[恢复记录与原恢复脚本边界](../../records/analyses/campaign_restart_20261102.md)
 
 ## 7. 每条路线需要补齐的证据
 
@@ -394,10 +394,10 @@ control/bilinear/local_attention三个两轮模型，各在resize后横向+4px�
 
 本次是用户服务器回执整理，不是完整export_record导出或独立重跑。尚缺多数逐类/有效配置/实际快照commit、更新与AMP统计、runtime和显存。记录提交commit不能冒充实验执行commit。
 
-两机开发/服务器先git pull --ff-only；不force push。运行使用已保存代码快照，拉取文档不改变排队任务。大权重、预测、数据、大日志和凭据不提交。[同步约定](GITHUB_SYNC.md) · [描述性校核](../records/analyses/results_interpretation_20261102.md)
+两机开发/服务器先git pull --ff-only；不force push。运行使用已保存代码快照，拉取文档不改变排队任务。大权重、预测、数据、大日志和凭据不提交。[同步约定](GITHUB_SYNC.md) · [描述性校核](../../records/analyses/results_interpretation_20261102.md)
 
 ## 9. 自主基线与阶段实验
 
-研究问题是同预算下，点云结构、交互结构和图像选择各贡献多少，以及全模态和无图表现如何取舍。A0 保留官方 DITR。A1 只更新反池化稀疏特征，分别登记同权重与微调。A2、A3、A4、A5 关联 B25/B33、B13/B23、B1–B5/UNI-1、B8/EFF-5。B、C 和 C-Fast 的首批独立训练与短训配置已进入现有派发器。官方权重、同初始化、随机点云主干和充分训练分别登记。组合以单因素证据为依据。 [研究协议](research/autonomous_baseline_202612/11_phased_experiment_master_plan.md) · [当前状态](EXPERIMENT_MATRIX.md#自主基础网络竞争实验)
+研究问题是同预算下，点云结构、交互结构和图像选择各贡献多少，以及全模态和无图表现如何取舍。A0 保留官方 DITR。A1 只更新反池化稀疏特征，分别登记同权重与微调。A2、A3、A4、A5 关联 B25/B33、B13/B23、B1–B5/UNI-1、B8/EFF-5。B、C 和 C-Fast 的首批独立训练与短训配置已进入现有派发器。官方权重、同初始化、随机点云主干和充分训练分别登记。组合以单因素证据为依据。 [研究协议](../research/autonomous_baseline_202612/11_phased_experiment_master_plan.md) · [当前状态](EXPERIMENT_MATRIX.md#自主基础网络竞争实验)
 
 研究问题允许并列解法和 DITR 内部改进。每条路线同时衡量精度、鲁棒性、泛化、效率、机制差异、问题价值与证据。覆盖曲线用于检验相对收益如何变化。新增分组及其配对条件见现有 [统一矩阵](EXPERIMENT_MATRIX.md#竞争方案补齐与静态去重)。历史证据保持原协议，合并节点与真实可复用成绩分别核对。

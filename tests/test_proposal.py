@@ -18,7 +18,7 @@ from pointcloud_lab.proposal_data import (
     RING, camera_geometry, configure_fields, retained_indices, route_groups, training_condition,
 )
 from pointcloud_lab.proposal_metrics import describe, evaluate_predictions
-from pointcloud_lab.proposal_model import ProposalFusion
+from pointcloud_lab.proposal_model import BIDIRECTIONAL, ProposalFusion
 from pointcloud_lab.proposal_model import encode_views
 from pointcloud_lab.proposal_record import snapshot
 from pointcloud_lab.proposal_queue import DEFAULT_PLAN, command, report, schedule
@@ -208,6 +208,64 @@ class FusionChecks(unittest.TestCase):
                         head(p, data, maps, 4)
                     log = head.diagnostics()
                     self.assertAlmostEqual(log["mean_image_to_point"], log["mean_point_to_image"])
+
+    def test_metric_kernel_holds_a_physical_radius_across_depth(self):
+        """The metric variant must shrink its token neighbourhood as depth grows."""
+        torch.manual_seed(7)
+        grid = torch.randn(8, 16, 16)
+        xy = torch.zeros(4, 2)
+        z = torch.tensor([5., 10., 20., 50.])
+        p = torch.zeros(4, 8)
+        no_neighbor = torch.zeros(4, dtype=torch.bool)
+
+        reference = ProposalFusion("p_offset", 6, 8, 5).eval()
+        fixed, _, _ = reference.candidates(p, grid, xy, z, None, no_neighbor, None)
+        fixed_spread = (fixed - xy[:, None]).norm(dim=-1).max(-1).values
+        self.assertTrue(torch.allclose(fixed_spread, fixed_spread[:1].expand(4)))
+
+        head = ProposalFusion("p_offset_metric", 6, 8, 5).eval()
+        samples, _, _ = head.candidates(p, grid, xy, z, None, no_neighbor, None)
+        spread = (samples - xy[:, None]).norm(dim=-1).max(-1).values
+        self.assertTrue(torch.all(spread[1:] < spread[:-1]), spread.tolist())
+        # 0.5 m at 10 m maps to roughly 1.7 tokens, so half the registered grid.
+        self.assertAlmostEqual(spread[1].item() / fixed_spread[1].item(), 1.7, places=1)
+        # The variant must differ from the registered grid only through the kernel.
+        self.assertEqual(head.geometry[0].weight.requires_grad, False)
+        self.assertEqual(head.offset.weight.requires_grad, True)
+        self.assertEqual(reference.geometry[0].weight.requires_grad, False)
+
+    def test_point_to_image_message_is_not_scaled_by_the_incoming_gate(self):
+        """A closed image->point gate must not silence the point->image return path."""
+
+        class FixedGates(nn.Module):
+            def __init__(self, incoming, outgoing):
+                super().__init__()
+                self.register_buffer("raw", torch.tensor([[incoming, outgoing]]))
+
+            def forward(self, values):
+                return self.raw.expand(len(values), 2)
+
+        data = tensor_batch()
+        maps = torch.randn(1, 6, 6, 4, 4)
+        for method in sorted(BIDIRECTIONAL):
+            with self.subTest(method=method):
+                head = ProposalFusion(method, 6, 8, 5).eval()
+                head.gates = FixedGates(-20., 20.)  # incoming ~ 0, outgoing ~ 1
+                p = torch.randn(12, 8)
+                with torch.no_grad():
+                    out, fallback, _ = head(p, data, maps, 4)
+                visible = ~fallback
+                self.assertTrue(visible.any())
+                # Under a closed incoming gate the return message still reaches the
+                # point, so the residual stays on the scale of the injected feature.
+                # Chaining both gates multiplies them and collapses it to ~1e-8.
+                delta = (out[visible] - p[visible]).abs().max().item()
+                self.assertGreater(delta, 1e-3)
+                # The bidirectional parameters stay reachable through the return path.
+                head.zero_grad()
+                p_grad = p.clone().requires_grad_(True)
+                head(p_grad, data, maps, 4)[0].square().mean().backward()
+                self.assertGreater(head.to_image.weight.grad.abs().sum().item(), 1e-6)
 
     def test_missing_view_invariance_eligible_neighbors_and_zero_observation(self):
         data = tensor_batch()

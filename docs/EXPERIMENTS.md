@@ -169,7 +169,7 @@ train 38 / eval 91；completed 26（**训练 7、评测 19**）、running 2、bl
 |---|---|
 | 回执文件 | 574（去重后 535。39 份为同一 run_id 和任务的其他版本） |
 | 唯一 completed 训练 | **95**，点骨干随机 **24**，沿用已有权重 **71**。随机点骨干可同时加载预训练视觉编码器 |
-| 唯一 completed 评测 | **271**，全部有 mIoU。4 条由[早期逐类补件](../records/analyses/continuous_r01_window_metrics_20261205_070649_791366_UTC.json)及 README 补齐，P1 已用本次大摘要统计 |
+| 唯一 completed 评测 | **271**，全部有 mIoU。4 条由[早期逐类补件](../records/analyses/continuous_r01_window_metrics_20261205_070649_791366_UTC.json)及 README 补齐，P1 由本次大摘要补齐（合计 5 条原缺 mIoU） |
 | completed 诊断 | 61（CPU 22 / GPU 17 / diag_eval 22） |
 | blocked / failed / reused | 101 / 4 / 3 |
 | 训练失败 | `EXP-L-RECOVERY__screen_valid_both_train`、`screen_valid_pool_train`（两批重复上传合并为 2 个 job，根因未查实） |
@@ -236,11 +236,17 @@ FRESH_POINT_METHODS = frozenset({..., *PURE_DETAIL_METHODS})   # train.py 对 FR
 - **184 → 129**：仓库无 184 项清单，无法逐条对齐。可核对的结构事实：12 月 suite 8 个 stage 中
   3 个完全未注册（M0-Placebo、I1-Subpatch、P1-Semantic-Slots），历史复用组只注册 64/更多。
   需服务器只读导出恢复计划后回传。
-- **5 份评测回执原缺 mIoU 已补齐**（`metric_source` 列注明来源）：4 条来自
+- **5 条评测回执原缺 mIoU 已补齐**（`metric_source` 列注明来源）：4 条来自
   `records/experiments/continuous_r01_window/README.md`（62.99/63.25/62.89/63.04），
   1 条为 P1 `b9_fresh_lidar` 早期用户实测，现已有服务器逐类和场景原件。
 - **PTv3 阶段成绩**：尚未取得历史日志证据，不宣称服务器上一定不存在。
-- **P1 `pointwise`/`lss` 初始化**：待回执 provenance 确认。
+- **P1 `pointwise`/`lss` 初始化**：已按 §6 更正为随机初始化（与 `b9_fresh_lidar` 同组），不再列为待确认；旧稿“待回执确认”已撤。
+
+## 7.1 历史分支 r03/redesign 独有资产与 12-04 恢复实现
+
+- r03/redesign 独有记录与分析已并入：`records/analyses/claude_review_20261205.md`、`phase4_l2_24h_20261204.md`、`phase4_research_20261209.md`、`core_research_catalog_20261206.csv`；`records/experiments/continuous_r01_window/{review_metrics_20261206.json,README.md}`；`records/experiments/phase4_full_20261130_r01/{receipts/recovery_20261206.reported.json,README.md}`；`records/analyses/experiment_code_coverage.csv`（r03 超集版）。**不重复计入**本表 574 回执/535 去重项/288 评测（多数为同一批回执的补充分析或旧快照）。
+- 12-04 Claude 恢复的 5 文件实现已回补 main（`paired_bootstrap_scene_miou`/`paired_scene_scenes`/`p_offset_metric`/返回门修复，见 `tests/test_proposal.py`）；r03 的演进版（`p_offset_metric_local`、协方差、标定焦距等）与其余独有代码在归档标签，索引见 [archive/R03_REDESIGN_SOURCE_INDEX.md](archive/R03_REDESIGN_SOURCE_INDEX.md)。
+- 12-11/12-13 实跑回执的 provenance 为 `9c08646`（redesign-impl）与 `lab_git=c0cdabe` dirty（差异未上传）；引用旧结果时保留原 SHA，不声称可由新 main 逐行复现。
 
 ## 8. 复用与计算开销（按 12 月 11 日快照）
 

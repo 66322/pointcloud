@@ -38,9 +38,10 @@
 
 | 对象 | 结果 |
 |---|---|
-| 规范库（canonical） | PASS（25 index / 15 candidates / 80 coverage / 3 coverage-metrics / 12 backlog / 21 recall-set） |
+| 规范库（canonical） | PASS（25 index / 15 candidates / 80 coverage / 18 coverage-metrics / 19 backlog / 21 recall-set） |
 | `batches/2026-12-15-B01`（legacy v2.1） | PASS，输出标注 `schema_version=2.1 (legacy)` |
 | `batches/2026-12-15-B02`（v2.2 revision） | PASS；1830 raw / 1830 screened；decided=103、undecided=1727；49 staged index + 8 candidates |
+| `batches/2026-12-15-B03`（v2.2 pass1） | PASS；646 raw / 646 screened；decided=53、undecided=593；8 staged index + 3 candidates；13 条 WARN（12 FAIL OpenAlex 429 + 1 OK 无 raw hit） |
 
 复现命令（UTF-8 模式，Windows 中文环境必需）：
 
@@ -65,3 +66,9 @@ python scripts/test_validate.py
 - `COVERAGE.csv` 状态未更新（仍为 B01 前的 80 行）；覆盖数字只新增在 `COVERAGE_METRICS.csv`，且是**单批口径**。
 - 未合并任何记录；`patches.md` 31 处建议仍待用户逐项批准（VERIFIED 24 / PARTIAL 6 / NOT_VERIFIED 1）。
 - 校验器不能发现"论文题名与内容不符"或"编造引用"；本批所有文献事实仍依赖所列来源链接人工复核。
+
+
+## 2026-12-16 复跑记录（清理整合时）
+
+- 在副本上复跑：`validate.py` canonical、B01(legacy)、B02、B03 全部 PASS；`test_validate.py` 15/15。
+- 未合并 B03 patches；`COVERAGE.csv` 状态未更新；仅结构校验，不代表事实核验或覆盖完成。

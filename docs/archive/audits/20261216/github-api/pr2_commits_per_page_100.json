@@ -1,0 +1,1278 @@
+[
+  {
+    "sha": "1230f442f69750ede0cf1aeae18a36cee64d74d6",
+    "node_id": "C_kwDOVPc8LdoAKDEyMzBmNDQyZjY5NzUwZWRlMGNmMWFlYWUxOGEzNmNlZTY0ZDc0ZDY",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:33Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:33Z"
+      },
+      "message": "feat: add boundary contrast to independent PTv3",
+      "tree": {
+        "sha": "9b1cc5dcc4ac4395bd5d31acf93f7a947e293d17",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/9b1cc5dcc4ac4395bd5d31acf93f7a947e293d17"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/1230f442f69750ede0cf1aeae18a36cee64d74d6",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/1230f442f69750ede0cf1aeae18a36cee64d74d6",
+    "html_url": "https://github.com/66322/pointcloud/commit/1230f442f69750ede0cf1aeae18a36cee64d74d6",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/1230f442f69750ede0cf1aeae18a36cee64d74d6/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/bb47f391d0d59e12a7edb88500de66646e0b5a58",
+        "html_url": "https://github.com/66322/pointcloud/commit/bb47f391d0d59e12a7edb88500de66646e0b5a58"
+      }
+    ]
+  },
+  {
+    "sha": "fbeedc1694921d3da80f798b5803c666b72afd34",
+    "node_id": "C_kwDOVPc8LdoAKGZiZWVkYzE2OTQ5MjFkM2RhODBmNzk4YjU4MDNjNjY2YjcyYWZkMzQ",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:38Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:38Z"
+      },
+      "message": "feat: add absolute and relative geometry to pure PTv3",
+      "tree": {
+        "sha": "d40bb31e0440f0531c104518fe6d9ba1f6d00b96",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/d40bb31e0440f0531c104518fe6d9ba1f6d00b96"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/fbeedc1694921d3da80f798b5803c666b72afd34",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/fbeedc1694921d3da80f798b5803c666b72afd34",
+    "html_url": "https://github.com/66322/pointcloud/commit/fbeedc1694921d3da80f798b5803c666b72afd34",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/fbeedc1694921d3da80f798b5803c666b72afd34/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "1230f442f69750ede0cf1aeae18a36cee64d74d6",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/1230f442f69750ede0cf1aeae18a36cee64d74d6",
+        "html_url": "https://github.com/66322/pointcloud/commit/1230f442f69750ede0cf1aeae18a36cee64d74d6"
+      }
+    ]
+  },
+  {
+    "sha": "92969df1bac132d5fcdc59170a297833d2eabe2f",
+    "node_id": "C_kwDOVPc8LdoAKDkyOTY5ZGYxYmFjMTMyZDVmY2RjNTkxNzBhMjk3ODMzZDJlYWJlMmY",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:43Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:43Z"
+      },
+      "message": "feat: add C0-qualified PMM with a detached full-image teacher",
+      "tree": {
+        "sha": "2950865733763650f7140e404b5955d228bcb868",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/2950865733763650f7140e404b5955d228bcb868"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/92969df1bac132d5fcdc59170a297833d2eabe2f",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/92969df1bac132d5fcdc59170a297833d2eabe2f",
+    "html_url": "https://github.com/66322/pointcloud/commit/92969df1bac132d5fcdc59170a297833d2eabe2f",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/92969df1bac132d5fcdc59170a297833d2eabe2f/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "fbeedc1694921d3da80f798b5803c666b72afd34",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/fbeedc1694921d3da80f798b5803c666b72afd34",
+        "html_url": "https://github.com/66322/pointcloud/commit/fbeedc1694921d3da80f798b5803c666b72afd34"
+      }
+    ]
+  },
+  {
+    "sha": "05a880d7abc64087658a1145f01fef80a1a9e4d7",
+    "node_id": "C_kwDOVPc8LdoAKDA1YTg4MGQ3YWJjNjQwODc2NThhMTE0NWYwMWZlZjgwYTFhOWU0ZDc",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:49Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:49Z"
+      },
+      "message": "feat: propagate valid visual evidence within each LiDAR frame",
+      "tree": {
+        "sha": "5e6de644e833564c44491a2ee1b7cd33ed0c34cc",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/5e6de644e833564c44491a2ee1b7cd33ed0c34cc"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/05a880d7abc64087658a1145f01fef80a1a9e4d7",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/05a880d7abc64087658a1145f01fef80a1a9e4d7",
+    "html_url": "https://github.com/66322/pointcloud/commit/05a880d7abc64087658a1145f01fef80a1a9e4d7",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/05a880d7abc64087658a1145f01fef80a1a9e4d7/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "92969df1bac132d5fcdc59170a297833d2eabe2f",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/92969df1bac132d5fcdc59170a297833d2eabe2f",
+        "html_url": "https://github.com/66322/pointcloud/commit/92969df1bac132d5fcdc59170a297833d2eabe2f"
+      }
+    ]
+  },
+  {
+    "sha": "32b19c279034003c044b48295cb74788fb0d1c70",
+    "node_id": "C_kwDOVPc8LdoAKDMyYjE5YzI3OTAzNDAwM2MwNDRiNDgyOTVjYjc0Nzg4ZmIwZDFjNzA",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:57Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:28:57Z"
+      },
+      "message": "feat: wire pinned author AnchorUp into DITR token restoration",
+      "tree": {
+        "sha": "56be15a503c3b5889f533088030142bac493c087",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/56be15a503c3b5889f533088030142bac493c087"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/32b19c279034003c044b48295cb74788fb0d1c70",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/32b19c279034003c044b48295cb74788fb0d1c70",
+    "html_url": "https://github.com/66322/pointcloud/commit/32b19c279034003c044b48295cb74788fb0d1c70",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/32b19c279034003c044b48295cb74788fb0d1c70/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "05a880d7abc64087658a1145f01fef80a1a9e4d7",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/05a880d7abc64087658a1145f01fef80a1a9e4d7",
+        "html_url": "https://github.com/66322/pointcloud/commit/05a880d7abc64087658a1145f01fef80a1a9e4d7"
+      }
+    ]
+  },
+  {
+    "sha": "27c2077136ce8f62942abdecace7889af06676f5",
+    "node_id": "C_kwDOVPc8LdoAKDI3YzIwNzcxMzZjZThmNjI5NDJhYmRlY2FjZTc4ODlhZjA2Njc2ZjU",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:29:02Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:29:02Z"
+      },
+      "message": "feat: guard FreqFusion residuals at projection depth boundaries",
+      "tree": {
+        "sha": "f66e516852fb585db3bcf2464da3c2e2da63710a",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/f66e516852fb585db3bcf2464da3c2e2da63710a"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/27c2077136ce8f62942abdecace7889af06676f5",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/27c2077136ce8f62942abdecace7889af06676f5",
+    "html_url": "https://github.com/66322/pointcloud/commit/27c2077136ce8f62942abdecace7889af06676f5",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/27c2077136ce8f62942abdecace7889af06676f5/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "32b19c279034003c044b48295cb74788fb0d1c70",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/32b19c279034003c044b48295cb74788fb0d1c70",
+        "html_url": "https://github.com/66322/pointcloud/commit/32b19c279034003c044b48295cb74788fb0d1c70"
+      }
+    ]
+  },
+  {
+    "sha": "354a0ac3887477e2327f11d2f0886e6a6c07f581",
+    "node_id": "C_kwDOVPc8LdoAKDM1NGEwYWMzODg3NDc3ZTIzMjdmMTFkMmYwODg2ZTZhNmMwN2Y1ODE",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:29:29Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@users.noreply.github.com",
+        "date": "2026-12-03T11:29:29Z"
+      },
+      "message": "docs: record r02 matched experiments, resource checks and handoff",
+      "tree": {
+        "sha": "2457df7afc3a48763b49904ae2aed366606379c1",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/2457df7afc3a48763b49904ae2aed366606379c1"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/354a0ac3887477e2327f11d2f0886e6a6c07f581",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/354a0ac3887477e2327f11d2f0886e6a6c07f581",
+    "html_url": "https://github.com/66322/pointcloud/commit/354a0ac3887477e2327f11d2f0886e6a6c07f581",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/354a0ac3887477e2327f11d2f0886e6a6c07f581/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "27c2077136ce8f62942abdecace7889af06676f5",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/27c2077136ce8f62942abdecace7889af06676f5",
+        "html_url": "https://github.com/66322/pointcloud/commit/27c2077136ce8f62942abdecace7889af06676f5"
+      }
+    ]
+  },
+  {
+    "sha": "635709e7339c076521c2f4db1e599a16c9fdb62f",
+    "node_id": "C_kwDOVPc8LdoAKDYzNTcwOWU3MzM5YzA3NjUyMWMyZjRkYjFlNTk5YTE2YzlmZGI2MmY",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-03T12:30:27Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-03T12:30:27Z"
+      },
+      "message": "Add diagnostic PointOps neighbor backend for research methods",
+      "tree": {
+        "sha": "66fe587899a4dc409bf91f2d405c0ee1087aab70",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/66fe587899a4dc409bf91f2d405c0ee1087aab70"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/635709e7339c076521c2f4db1e599a16c9fdb62f",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/635709e7339c076521c2f4db1e599a16c9fdb62f",
+    "html_url": "https://github.com/66322/pointcloud/commit/635709e7339c076521c2f4db1e599a16c9fdb62f",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/635709e7339c076521c2f4db1e599a16c9fdb62f/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "354a0ac3887477e2327f11d2f0886e6a6c07f581",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/354a0ac3887477e2327f11d2f0886e6a6c07f581",
+        "html_url": "https://github.com/66322/pointcloud/commit/354a0ac3887477e2327f11d2f0886e6a6c07f581"
+      }
+    ]
+  },
+  {
+    "sha": "79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+    "node_id": "C_kwDOVPc8LdoAKDc5YzBlYmQ2Zjk0MTNkMzlkYjFmZmY0MmRmYWE5NzBhMmU3NDkyNDQ",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-03T12:30:29Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-03T12:30:29Z"
+      },
+      "message": "Report research mechanism evidence in real training and evaluation",
+      "tree": {
+        "sha": "55953e678fbbab75d9f1c556b1a071b6c6e95b5c",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/55953e678fbbab75d9f1c556b1a071b6c6e95b5c"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+    "html_url": "https://github.com/66322/pointcloud/commit/79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/79c0ebd6f9413d39db1fff42dfaa970a2e749244/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "635709e7339c076521c2f4db1e599a16c9fdb62f",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/635709e7339c076521c2f4db1e599a16c9fdb62f",
+        "html_url": "https://github.com/66322/pointcloud/commit/635709e7339c076521c2f4db1e599a16c9fdb62f"
+      }
+    ]
+  },
+  {
+    "sha": "3bf064788b09fb812b78be488272ef6b1c2b5631",
+    "node_id": "C_kwDOVPc8LdoAKDNiZjA2NDc4OGIwOWZiODEyYjc4YmU0ODgyNzJlZjZiMWMyYjU2MzE",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-03T12:32:53Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-03T12:32:53Z"
+      },
+      "message": "Qualify research training and authorize isolated maintenance runs",
+      "tree": {
+        "sha": "a3ffa9722ff0c12fc1e8090817ce9b3a63b9d66d",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/a3ffa9722ff0c12fc1e8090817ce9b3a63b9d66d"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/3bf064788b09fb812b78be488272ef6b1c2b5631",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/3bf064788b09fb812b78be488272ef6b1c2b5631",
+    "html_url": "https://github.com/66322/pointcloud/commit/3bf064788b09fb812b78be488272ef6b1c2b5631",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/3bf064788b09fb812b78be488272ef6b1c2b5631/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+        "html_url": "https://github.com/66322/pointcloud/commit/79c0ebd6f9413d39db1fff42dfaa970a2e749244"
+      }
+    ]
+  },
+  {
+    "sha": "23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+    "node_id": "C_kwDOVPc8LdoAKDIzYzkzNzQ5NzdjNzQzN2RhZDgxZmE5Y2ExZTE4ZDU5ZDkxMGI5YmQ",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-03T12:32:56Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-03T12:32:56Z"
+      },
+      "message": "Record r03 research qualification and maintenance commands",
+      "tree": {
+        "sha": "18162d6c08f12199e5b7daba253ecc6e1a0afa55",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/18162d6c08f12199e5b7daba253ecc6e1a0afa55"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+    "html_url": "https://github.com/66322/pointcloud/commit/23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/23c9374977c7437dad81fa9ca1e18d59d910b9bd/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "3bf064788b09fb812b78be488272ef6b1c2b5631",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/3bf064788b09fb812b78be488272ef6b1c2b5631",
+        "html_url": "https://github.com/66322/pointcloud/commit/3bf064788b09fb812b78be488272ef6b1c2b5631"
+      }
+    ]
+  },
+  {
+    "sha": "ab0dd777f204965428692b17fa1bc9450e2fa3be",
+    "node_id": "C_kwDOVPc8LdoAKGFiMGRkNzc3ZjIwNDk2NTQyODY5MmIxN2ZhMWJjOTQ1MGUyZmEzYmU",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-04T02:55:22Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-04T02:55:22Z"
+      },
+      "message": "Admit registered numeric GPU diagnostics in research maintenance windows",
+      "tree": {
+        "sha": "72dc0afba02038ed71b9882ad038e18a61ff9910",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/72dc0afba02038ed71b9882ad038e18a61ff9910"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/ab0dd777f204965428692b17fa1bc9450e2fa3be",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/ab0dd777f204965428692b17fa1bc9450e2fa3be",
+    "html_url": "https://github.com/66322/pointcloud/commit/ab0dd777f204965428692b17fa1bc9450e2fa3be",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/ab0dd777f204965428692b17fa1bc9450e2fa3be/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+        "html_url": "https://github.com/66322/pointcloud/commit/23c9374977c7437dad81fa9ca1e18d59d910b9bd"
+      }
+    ]
+  },
+  {
+    "sha": "ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+    "node_id": "C_kwDOVPc8LdoAKGFiM2E0Y2Q0NWY0YTIwYjMyYzkwYmMwN2VlMmRkMzBmZTc1ZTEzY2I",
+    "commit": {
+      "author": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-04T03:24:29Z"
+      },
+      "committer": {
+        "name": "Codex",
+        "email": "codex@openai.com",
+        "date": "2026-12-04T03:24:29Z"
+      },
+      "message": "Validate research maintenance execution from plan to evidence",
+      "tree": {
+        "sha": "f4d79cf94966b6421c95c5d7bd34bb7febf03f82",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/f4d79cf94966b6421c95c5d7bd34bb7febf03f82"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+    "html_url": "https://github.com/66322/pointcloud/commit/ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb/comments",
+    "author": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "codex",
+      "id": 267193182,
+      "node_id": "U_kgDOD-0LXg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/267193182?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/codex",
+      "html_url": "https://github.com/codex",
+      "followers_url": "https://api.github.com/users/codex/followers",
+      "following_url": "https://api.github.com/users/codex/following{/other_user}",
+      "gists_url": "https://api.github.com/users/codex/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/codex/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/codex/subscriptions",
+      "organizations_url": "https://api.github.com/users/codex/orgs",
+      "repos_url": "https://api.github.com/users/codex/repos",
+      "events_url": "https://api.github.com/users/codex/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/codex/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "ab0dd777f204965428692b17fa1bc9450e2fa3be",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/ab0dd777f204965428692b17fa1bc9450e2fa3be",
+        "html_url": "https://github.com/66322/pointcloud/commit/ab0dd777f204965428692b17fa1bc9450e2fa3be"
+      }
+    ]
+  },
+  {
+    "sha": "d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+    "node_id": "C_kwDOVPc8LdoAKGQ3MTBkZGI1N2FjMjliYjgwNWRhYjcxYmM5ZWE2MzhhMmRiZGU0YWI",
+    "commit": {
+      "author": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T04:45:08Z"
+      },
+      "committer": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T04:45:08Z"
+      },
+      "message": "Isolate training configuration from upstream runtime builders",
+      "tree": {
+        "sha": "48dd69f50e954a20b9e2edd062a046c2ef582548",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/48dd69f50e954a20b9e2edd062a046c2ef582548"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+    "html_url": "https://github.com/66322/pointcloud/commit/d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/d710ddb57ac29bb805dab71bc9ea638a2dbde4ab/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+        "html_url": "https://github.com/66322/pointcloud/commit/ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb"
+      }
+    ]
+  },
+  {
+    "sha": "3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+    "node_id": "C_kwDOVPc8LdoAKDNkNmFjNGQyZmFkMGRhOTU3Yjc4MWZhOWEzNzc4NDI4ZDU3Zjg0MmM",
+    "commit": {
+      "author": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T04:46:29Z"
+      },
+      "committer": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T04:46:29Z"
+      },
+      "message": "Select registered first-update pilots and document clean deployment",
+      "tree": {
+        "sha": "3f1ce79e2718735a458fd840963a476138b53c74",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/3f1ce79e2718735a458fd840963a476138b53c74"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+    "html_url": "https://github.com/66322/pointcloud/commit/3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/3d6ac4d2fad0da957b781fa9a3778428d57f842c/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+        "html_url": "https://github.com/66322/pointcloud/commit/d710ddb57ac29bb805dab71bc9ea638a2dbde4ab"
+      }
+    ]
+  },
+  {
+    "sha": "f8ab4c61763307a7fc6445452f358d188253da80",
+    "node_id": "C_kwDOVPc8LdoAKGY4YWI0YzYxNzYzMzA3YTdmYzY0NDU0NTJmMzU4ZDE4ODI1M2RhODA",
+    "commit": {
+      "author": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T05:28:12Z"
+      },
+      "committer": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T05:28:12Z"
+      },
+      "message": "Document native Pointcept PTv3 nuScenes reproduction",
+      "tree": {
+        "sha": "18e2d5c91913d3ae5e42618ce05f341692d80ef9",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/18e2d5c91913d3ae5e42618ce05f341692d80ef9"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/f8ab4c61763307a7fc6445452f358d188253da80",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/f8ab4c61763307a7fc6445452f358d188253da80",
+    "html_url": "https://github.com/66322/pointcloud/commit/f8ab4c61763307a7fc6445452f358d188253da80",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/f8ab4c61763307a7fc6445452f358d188253da80/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+        "html_url": "https://github.com/66322/pointcloud/commit/3d6ac4d2fad0da957b781fa9a3778428d57f842c"
+      }
+    ]
+  },
+  {
+    "sha": "8682e5c0d78f734153c6e9a0a47152301ee8960a",
+    "node_id": "C_kwDOVPc8LdoAKDg2ODJlNWMwZDc4ZjczNDE1M2M2ZTlhMGE0NzE1MjMwMWVlODk2MGE",
+    "commit": {
+      "author": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T08:01:22Z"
+      },
+      "committer": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T08:01:22Z"
+      },
+      "message": "Continue native PTv3 and research queues through a verified maintenance handoff",
+      "tree": {
+        "sha": "8f66734beed33caf957e2dc1a2947049b571ae43",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/8f66734beed33caf957e2dc1a2947049b571ae43"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/8682e5c0d78f734153c6e9a0a47152301ee8960a",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/8682e5c0d78f734153c6e9a0a47152301ee8960a",
+    "html_url": "https://github.com/66322/pointcloud/commit/8682e5c0d78f734153c6e9a0a47152301ee8960a",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/8682e5c0d78f734153c6e9a0a47152301ee8960a/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "f8ab4c61763307a7fc6445452f358d188253da80",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/f8ab4c61763307a7fc6445452f358d188253da80",
+        "html_url": "https://github.com/66322/pointcloud/commit/f8ab4c61763307a7fc6445452f358d188253da80"
+      }
+    ]
+  },
+  {
+    "sha": "a08b953cd283a02583550ba5bb57b5c316db39ad",
+    "node_id": "C_kwDOVPc8LdoAKGEwOGI5NTNjZDI4M2EwMjU4MzU1MGJhNWJiNTdiNWMzMTZkYjM5YWQ",
+    "commit": {
+      "author": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T08:01:47Z"
+      },
+      "committer": {
+        "name": "unknown",
+        "email": "zhaizexin@360.cn",
+        "date": "2026-12-04T08:01:47Z"
+      },
+      "message": "Analyze and archive 24 hours of verified L2 results",
+      "tree": {
+        "sha": "9f363eac2c27c71919639834c5d52fd03d0bc1f5",
+        "url": "https://api.github.com/repos/66322/pointcloud/git/trees/9f363eac2c27c71919639834c5d52fd03d0bc1f5"
+      },
+      "url": "https://api.github.com/repos/66322/pointcloud/git/commits/a08b953cd283a02583550ba5bb57b5c316db39ad",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/66322/pointcloud/commits/a08b953cd283a02583550ba5bb57b5c316db39ad",
+    "html_url": "https://github.com/66322/pointcloud/commit/a08b953cd283a02583550ba5bb57b5c316db39ad",
+    "comments_url": "https://api.github.com/repos/66322/pointcloud/commits/a08b953cd283a02583550ba5bb57b5c316db39ad/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "8682e5c0d78f734153c6e9a0a47152301ee8960a",
+        "url": "https://api.github.com/repos/66322/pointcloud/commits/8682e5c0d78f734153c6e9a0a47152301ee8960a",
+        "html_url": "https://github.com/66322/pointcloud/commit/8682e5c0d78f734153c6e9a0a47152301ee8960a"
+      }
+    ]
+  }
+]

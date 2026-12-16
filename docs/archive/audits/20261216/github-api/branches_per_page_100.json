@@ -1,0 +1,401 @@
+[
+  {
+    "name": "codex/claude-research-continuation-r03",
+    "commit": {
+      "sha": "b98446ea3ee096bb32d92601c8fea989f3adbb84",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/b98446ea3ee096bb32d92601c8fea989f3adbb84"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/codex/claude-research-continuation-r03/protection"
+  },
+  {
+    "name": "codex/next-stage-code-dev-r01",
+    "commit": {
+      "sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/bb47f391d0d59e12a7edb88500de66646e0b5a58"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/codex/next-stage-code-dev-r01/protection"
+  },
+  {
+    "name": "codex/redesign-202612-implementation",
+    "commit": {
+      "sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/9c08646c5c7102ab59e3ab9d1aca6c65ea59a636"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/codex/redesign-202612-implementation/protection"
+  },
+  {
+    "name": "codex/redesign-202612-mechanisms",
+    "commit": {
+      "sha": "0c2fc36db252a4edf40fca1932ee93b61bbe9565",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/0c2fc36db252a4edf40fca1932ee93b61bbe9565"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/codex/redesign-202612-mechanisms/protection"
+  },
+  {
+    "name": "codex/research-model-dev-r02",
+    "commit": {
+      "sha": "a08b953cd283a02583550ba5bb57b5c316db39ad",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/a08b953cd283a02583550ba5bb57b5c316db39ad"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/codex/research-model-dev-r02/protection"
+  },
+  {
+    "name": "codex20261213",
+    "commit": {
+      "sha": "d0b0c092b6af996beab51f22cfff232c5c41eba5",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/d0b0c092b6af996beab51f22cfff232c5c41eba5"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/codex20261213/protection"
+  },
+  {
+    "name": "deepseek/full-training",
+    "commit": {
+      "sha": "e0406ca9b578c82aec59b0dd980eae8791e4d161",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/e0406ca9b578c82aec59b0dd980eae8791e4d161"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/deepseek/full-training/protection"
+  },
+  {
+    "name": "deepseek/refactor",
+    "commit": {
+      "sha": "a4a3a11edc051c700285addaa6ba6b68d5711743",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/a4a3a11edc051c700285addaa6ba6b68d5711743"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/deepseek/refactor/protection"
+  },
+  {
+    "name": "gemini",
+    "commit": {
+      "sha": "4fa9a01b138b2fff53a3cea258d57dbdd1db4ac1",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/4fa9a01b138b2fff53a3cea258d57dbdd1db4ac1"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/gemini/protection"
+  },
+  {
+    "name": "main",
+    "commit": {
+      "sha": "5e0092fdf52940ffcc8e6f259947505d29c5ddf2",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/5e0092fdf52940ffcc8e6f259947505d29c5ddf2"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/main/protection"
+  },
+  {
+    "name": "recovery/claude-applied-20261204",
+    "commit": {
+      "sha": "1dd9cb9445a9dc3f0fac7113ec22a8649e78a7bf",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/1dd9cb9445a9dc3f0fac7113ec22a8649e78a7bf"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/recovery/claude-applied-20261204/protection"
+  },
+  {
+    "name": "recovery/claude-local-20261204",
+    "commit": {
+      "sha": "2b2fb4b34c961199c36eef385c699444f901db3f",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/2b2fb4b34c961199c36eef385c699444f901db3f"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/recovery/claude-local-20261204/protection"
+  },
+  {
+    "name": "survey/autonomous-baseline-202612",
+    "commit": {
+      "sha": "03e8cb03712d198f4cdb6206b3705735f39a4227",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/03e8cb03712d198f4cdb6206b3705735f39a4227"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/survey/autonomous-baseline-202612/protection"
+  },
+  {
+    "name": "survey/deep-fusion-efficiency-202612",
+    "commit": {
+      "sha": "b94398da3a2eb7a38e8ba2b9caabeee85f9b2bfa",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/b94398da3a2eb7a38e8ba2b9caabeee85f9b2bfa"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/survey/deep-fusion-efficiency-202612/protection"
+  },
+  {
+    "name": "survey/eval-rules-revision-202612",
+    "commit": {
+      "sha": "4ca7b596619cb52e895320182d09b350bf6c828b",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/4ca7b596619cb52e895320182d09b350bf6c828b"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/survey/eval-rules-revision-202612/protection"
+  },
+  {
+    "name": "survey/four-track-fusion-202612",
+    "commit": {
+      "sha": "c8ce0ec6584b5dd2fae168f60fecb2a665d52b9e",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/c8ce0ec6584b5dd2fae168f60fecb2a665d52b9e"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/survey/four-track-fusion-202612/protection"
+  },
+  {
+    "name": "survey/heterogeneous-sensor-fov",
+    "commit": {
+      "sha": "7c153aa4dc3f5c3ce661e390df7aaa73a91c6a2d",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/7c153aa4dc3f5c3ce661e390df7aaa73a91c6a2d"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/survey/heterogeneous-sensor-fov/protection"
+  },
+  {
+    "name": "survey/research-deepening-20261202",
+    "commit": {
+      "sha": "26c489100016e1b26a6839e2b203cefd38b97583",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/26c489100016e1b26a6839e2b203cefd38b97583"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/survey/research-deepening-20261202/protection"
+  },
+  {
+    "name": "survey/unimodal-transfer-202612",
+    "commit": {
+      "sha": "a0cafbe27793b93dcadd101c0c7a70c53001f86e",
+      "url": "https://api.github.com/repos/66322/pointcloud/commits/a0cafbe27793b93dcadd101c0c7a70c53001f86e"
+    },
+    "protected": false,
+    "protection": {
+      "enabled": false,
+      "required_status_checks": {
+        "enforcement_level": "off",
+        "contexts": [
+
+        ],
+        "checks": [
+
+        ]
+      }
+    },
+    "protection_url": "https://api.github.com/repos/66322/pointcloud/branches/survey/unimodal-transfer-202612/protection"
+  }
+]

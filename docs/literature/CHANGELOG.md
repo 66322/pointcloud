@@ -1,5 +1,13 @@
 # 文献库变更日志
 
+## 2026-12-15 B03 与 2026-12-16 综合报告/审计（清理整合时补记）
+
+- 新增 B03 批次：CVPR 2025 / ICCV 2025 / WACV 2026 全量目录枚举 6,403 条；12 刊 Crossref 回补 300 条；646 raw/screened，staged 8+3；13+2 条 patches 待用户批准（未改 INDEX/CANDIDATES/COVERAGE）。
+- 新增 22 文件阅读/核验卡（15 张 L3/L4、5 张 L2、2 份 L1；含 B02 两张重核卡，B02 原件保留）；新增 6 份综合报告（EXECUTIVE_SUMMARY、LITERATURE_SURVEY_REPORT、RESEARCH_SYNTHESIS、METHOD_COMPARISON、BASELINE_CANDIDATES、RESEARCH_OPPORTUNITIES）。
+- `THESIS_IMPROVEMENT_ROADMAP_20261216`（`60d841f`）与 `CODE_EXPERIMENT_FORENSIC_AUDIT_20261216`（`4fa9a01`）：清理后在 `main` 中移至 `docs/audits/`，与本目录分离；本地新增《研究方案与代码实现一致性复核_20261216》同目录并存。
+- 验收：`validate.py` 全 PASS、`test_validate.py` 15/15、召回 21/21。
+
+
 ## 2026-12-15 v2.2
 
 - v2.1 全量快照保留于 `archive/v2.1/`（23 个文件，含 RULES/SCHEMA/VENUES/SEARCH_QUERIES/validate.py/模板/索引）。本次未改动 INDEX、CANDIDATES、COVERAGE 与 B01 批次原始文件。

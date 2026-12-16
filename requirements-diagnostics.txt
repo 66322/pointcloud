@@ -3,5 +3,5 @@ numpy>=1.23
 Pillow>=9
 # 数据管道实际会惰性 import（原先未声明）：phase4_data / proposal_data / raw_cache / training_data
 opencv-python-headless>=4.5
-# scripts/check_manifest.py 读取 EXPERIMENTS.yaml（实验清单）需要
+# 部分实验配置/清单读取使用 PyYAML；服务器环境已有 torch/timm/scipy/pytest 等训练依赖，不在此重装
 PyYAML>=6

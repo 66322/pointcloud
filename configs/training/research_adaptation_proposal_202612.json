@@ -1,0 +1,33 @@
+{
+  "schema": "proposal_v1",
+  "id": "redesign_t1_matched_horizon",
+  "seeds": [20261101],
+  "protocol": {
+    "id": "paired_mixed_adaptation_20ep",
+    "epochs": 20,
+    "checkpoint_epochs": [2, 5, 10],
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "proposal_inputs": true,
+    "proposal_training": "mixed",
+    "methods": ["control", "p_reject", "p_imgdepth"]
+  },
+  "groups": {
+    "matched": {
+      "methods": ["control", "p_reject", "p_imgdepth"],
+      "conditions": ["yaw_p3", "blur"]
+    }
+  },
+  "external_methods": [],
+  "contrasts": [
+    {"id": "reject", "method": "p_reject", "reference": "control", "conditions": ["clean", "yaw_p3", "blur"]},
+    {"id": "image_depth", "method": "p_imgdepth", "reference": "control", "conditions": ["clean", "yaw_p3", "blur"]}
+  ],
+  "scene_confusions": true
+}

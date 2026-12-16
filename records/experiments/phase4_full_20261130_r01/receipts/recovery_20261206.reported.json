@@ -1,0 +1,56 @@
+{
+  "source": "user-reported restoration and training log snapshot",
+  "source_status": "reported; no corresponding server-uploaded progress or terminal metrics",
+  "run_id": "phase4_full_20261130_r01",
+  "restored_at": "2026-12-06T16:24:00+08:00",
+  "observed_at": "2026-12-06T16:32:00+08:00",
+  "runtime_commit": "5f27cc9a61fa18f704c4795b60927e8087c033b4",
+  "checkout": "/home/jovyan/zzx/pointcloud/workspace/recovery/20261206",
+  "run_directory": "/home/jovyan/zzx/pointcloud/runs/phase4_full_20261130_r01",
+  "selection": {
+    "stage": "priority_pool",
+    "train": 29,
+    "eval": 76,
+    "total": 105,
+    "physical_gpus": [
+      0,
+      1
+    ],
+    "dynamic_dispatch": true,
+    "stop_after_pool": true,
+    "stops_at_first_review": false,
+    "phase5_auto_start": false
+  },
+  "reported_preflight": [
+    "dispatch",
+    "maintenance release",
+    "task definitions",
+    "initial resource audit"
+  ],
+  "training": [
+    {
+      "physical_gpu": 0,
+      "method": "L2 Control",
+      "pid": 2912476,
+      "completed_steps_observed": 380,
+      "total_planned_steps": 9376,
+      "steady_seconds_per_step_approx": 0.484,
+      "h2d_ms": 2.56,
+      "data_wait": "near zero",
+      "notes": "No numerical anomaly observed in supplied excerpt"
+    },
+    {
+      "physical_gpu": 1,
+      "method": "b1_input_518",
+      "pid": 2912483,
+      "completed_steps_observed": 240,
+      "total_planned_steps": 9376,
+      "steady_seconds_per_step_approx": 0.727,
+      "h2d_ms": 4.4,
+      "data_wait": "near zero",
+      "notes": "First actual optimizer update observed; DINO frozen/eval"
+    }
+  ],
+  "comparison": "0.727 / 0.484 - 1 ≈ 50%; training input protocols differ. Compare against the registered shared screen Control for a resolution attribution.",
+  "terminal_results": null
+}

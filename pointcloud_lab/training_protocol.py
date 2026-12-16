@@ -5,7 +5,8 @@ from .phase4_methods import (LIDAR_DISTILL_METHODS, BACKBONE_METHODS, BLOCKED_ME
 from .eval_conditions import HET_COVERAGE_LEVELS
 
 CALIBRATION_METHODS = ("p_calib_aux", "p_calib_se3", "p_calib_oracle")
-PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_geom", "p_imgdepth", "p_reject", "p_oneway",
+PROPOSAL_METHODS = ("control", "p_lidar", "p_center", "p_offset", "p_offset_metric", "p_geom", "p_imgdepth",
+                    "p_reject", "p_oneway",
                     "p_shared", "p_blind", "p_asym", "p_neighbor", "p_prior", "p_distill", *CALIBRATION_METHODS)
 
 METHODS = ("control", "gate", "mean", "camera_dropout",

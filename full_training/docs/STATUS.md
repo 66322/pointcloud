@@ -20,15 +20,15 @@
 
 ## 当前任务数与可分析记录
 
-DeepSeek 实现已同步到 `codex20261213` 的 `full_training/`，保留 12 月 15 日已核实的训练和续训修复。服务器返回 `DINO ready 1024`，正式 DINOv2 缓存已核实。两卡运行方式和所需资源见[服务器批次](SERVER_BATCH.md)。
+DeepSeek 实现已整合入整理后 `main` 的 `full_training/`（原 `codex20261213@d0b0c09` 版本，包含 `deepseek/full-training@e0406ca` 内容与 12 月 15 日已核实的训练和续训修复）。服务器返回 `DINO ready 1024`，正式 DINOv2 缓存已核实。两卡运行方式和所需资源见[服务器批次](SERVER_BATCH.md)。
 
 每个实验的研究问题、直接对照、是否可做正式评测以及首轮要核查的项目，见[各实验要回答的问题与上机方式](EXPERIMENT_EXECUTION_GUIDE.md)。
 
-**代码清单以 `deepseek/full-training@e0406ca` 为准。** `experiments/` 有 24 个方案目录，包括 3 个共享底座、18 个其他带训练入口的方案和 3 个纯评测方案。按共享对照复用计数，四支有 **47 个训练位置，另有 2 个依赖 T3 权重的位置**。复现有 **15 个默认训练阶段，展开 Utonia 的可选输入后为 21 个**。因此代码口径下四支和复现合计 **68 个训练位置**，T3 两头与 GeoID 测试时适应另行登记。该数用于科研清点，实际上机范围按资源、完整运行证据及已确认的对照决定。 [DeepSeek 完整目录与提交](https://github.com/66322/pointcloud/tree/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training)
+**代码清单以整理后 `main` 的 `full_training/`（原 `codex20261213@d0b0c09` 整合版）为准**；合并前 `deepseek/full-training@e0406ca` 的 7 个独有提交内容已由 `49ec79e` 整合并经后续修复，`e0406ca` 仅作历史归档 SHA。`experiments/` 有 24 个方案目录，包括 3 个共享底座、18 个其他带训练入口的方案和 3 个纯评测方案。按共享对照复用计数，四支有 **47 个训练位置，另有 2 个依赖 T3 权重的位置**。复现有 **15 个默认训练阶段，展开 Utonia 的可选输入后为 21 个**。因此代码口径下四支和复现合计 **68 个训练位置**，T3 两头与 GeoID 测试时适应另行登记。该数用于科研清点，实际上机范围按资源、完整运行证据及已确认的对照决定。
 
 ### 新增基线队列
 
-`reproduction/` 有 9 个实验包（R01–R08 与 A01），另有一份条件登记和一个公共工具目录。先查 GitHub `main@5e0092f`，再查 `codex20261213@b35b7f1` 的服务器记录，未核到新增基线的完训回执。服务器可能还有未同步结果，已有 `litept_repro` 优先盘点。 [DeepSeek 队列和各包入口](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/docs/NEW_BASELINE_QUEUE.md)
+`reproduction/` 有 9 个实验包（R01–R08 与 A01），另有一份条件登记和一个公共工具目录。先查整理后 `main` 的 `records/`（含原 `main@5e0092f` 与 `codex20261213` 回执），未核到新增基线的完训回执。服务器可能还有未同步结果，已有 `litept_repro` 优先盘点。 [队列和各包入口](NEW_BASELINE_QUEUE.md)
 
 | 编号 | 需要训练的阶段 | 数量 | 复用或前置资源 |
 |---|---|---:|---|
@@ -55,11 +55,11 @@ DeepSeek 实现已同步到 `codex20261213` 的 `full_training/`，保留 12 月
 | 融合 | 12 | D0 1，F0 四组 4，独立点头 F 1，尺度分工 4，冻结 T0 的纯点与图像修正头 2 |
 | **四支训练位置合计** | **47** | 冻结 T3 的纯点与图像修正头共 2 个条件位置，等待 T3 权重 |
 
-账面 47 组复用 `rgb_depth_aux/main` 和 `rgb_quality_consistency/clean` 的 RGB 底座。P0′ 可按需使用同实现 PTv3 入口，已有 P0 的普通验证最佳 **78.17** 和十 TTA **80.62** 继续按原协议复用。F0 `original` 与 D0 目前各占一个位置，只有真实同协议记录证实等价后才合用。D0 默认单卡 12，显式 `NPROC=2` 时双卡各 6。 [DeepSeek 四支开发清单](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/docs/STATUS.md)
+账面 47 组复用 `rgb_depth_aux/main` 和 `rgb_quality_consistency/clean` 的 RGB 底座。P0′ 可按需使用同实现 PTv3 入口，已有 P0 的普通验证最佳 **78.17** 和十 TTA **80.62** 继续按原协议复用。F0 `original` 与 D0 目前各占一个位置，只有真实同协议记录证实等价后才合用。D0 默认单卡 12，显式 `NPROC=2` 时双卡各 6。
 
 几何标定、大图推理、跨库迁移是 `experiments/` 的三个纯评测包。A01 有五种评测方案，项目侧的共同有效点集和 37×66 网格接入仍待落实。评测次数跟随各自的权重、输入条件和评测协议。 [A01 项目入口](https://github.com/66322/pointcloud/tree/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/reproduction/A01_anyup)
 
-H800 已通过的 D0/F0 各三次更新和两帧验证来自 `codex20261213` 的 `699587d`。`b35b7f1` 补了续训修复。DeepSeek 的 `e0406ca` 从共同祖先 `9dfcff9` 之后独立开发，服务器验证和后续代码汇合需保留这两项修复。RangeRet、JPT、D-DITR、Pixio 等见[扩展候选](BASELINE_REPRODUCTIONS_2026.md)。
+H800 已通过的 D0/F0 各三次更新和两帧验证来自 `699587d`。`b35b7f1` 补了续训修复；两项修复已包含在整理后 main 的 `full_training/` 中（合并采用 codex 更新版）。DeepSeek 的 `e0406ca` 从共同祖先 `9dfcff9` 之后独立开发，其 7 个独有提交内容已由 `49ec79e` 整合。RangeRet、JPT、D-DITR、Pixio 等见[扩展候选](BASELINE_REPRODUCTIONS_2026.md)。
 
 ### 指标与原件在哪里
 
@@ -71,15 +71,15 @@ H800 已通过的 D0/F0 各三次更新和两帧验证来自 `codex20261213` 的
 | 新基线运行 | 各包的 `protocol.json`、`provenance.json`、作者原始 `train.log` / `console.log` 与独立评测日志，逐轮 `metrics.csv` | 锁定提交、实际配置、输入、初始化、批量/梯度累积、原协议终评。需用实际日志校对逐轮数据和终评类型 |
 | 论文数据 | [作者结果、逐类 IoU 与腐蚀分项](BASELINE_PAPER_EVIDENCE_2026.md) | 查论文来源、作者权重、评测条件和能回答的科研问题 |
 
-DeepSeek 后增的五个模块都接有各自的记录。RGB 特征、深度和模糊一致性保留逐轮 CSV、逐类和场景汇总。学习式匹配的 `epochs.csv` 记录七种验证条件、拒绝率及重投影误差，按全点截断平均误差选模。尺度分工的 `epochs.csv` 和终评 `summary.json` 保存逐层投影行数，并按薄结构、距离与覆盖条件评估。 [五个模块的代码与 README](https://github.com/66322/pointcloud/tree/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/experiments)
+DeepSeek 后增的五个模块都接有各自的记录。RGB 特征、深度和模糊一致性保留逐轮 CSV、逐类和场景汇总。学习式匹配的 `epochs.csv` 记录七种验证条件、拒绝率及重投影误差，按全点截断平均误差选模。尺度分工的 `epochs.csv` 和终评 `summary.json` 保存逐层投影行数，并按薄结构、距离与覆盖条件评估。 [五个模块的代码与 README](../experiments)
 
-**新基线记录有两处已知需要修正。** R01 的采集器对部分行从行首匹配，作者日志带时间戳时会漏掉逐轮记录。R08 当前解析的是每轮第一条匹配的损失，把它当轮均值会误导分析。保留原日志，修正后从原件重采即可。各包的公共诊断字段还要核对真实产物。正式回传只取配置和轻量指标，作者权重、训练权重和大型原始结果留在服务器。 [R01 采集代码](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/reproduction/R01_litept/collect.py)、[R08 采集代码](https://github.com/66322/pointcloud/blob/e0406ca9b578c82aec59b0dd980eae8791e4d161/full_training/reproduction/R08_vino/collect.py)
+**新基线记录有两处已知需要修正（codex 版已修解析代码，仍需从原日志重采）。** R01 的采集器原对部分行从行首匹配，作者日志带时间戳时会漏掉逐轮记录；R08 原解析每轮第一条匹配的损失当轮均值。整理后 main 采用 `codex20261213` 的修复版 `collect.py`（时间戳前缀剥离、R08 正则与逐轮解析），但旧回执仍须按原日志重采，不能用旧解析结果下结论。保留原日志，修正后从原件重采即可。各包的公共诊断字段还要核对真实产物。正式回传只取配置和轻量指标，作者权重、训练权重和大型原始结果留在服务器。 [R01 采集代码](../reproduction/R01_litept/collect.py)、[R08 采集代码](../reproduction/R08_vino/collect.py)
 
 新任务的训练、临时解压、代码检出和回执工作副本归入[服务器目录](../README.md#服务器目录)。先按现有路径运行和定位历史原件，整理旧目录时按任务引用逐个处理。
 
 ## 12 月 15 日 · 全量实验代码开发（DeepSeek）
 
-**授权边界**　开发与单卡适配。用户要求复用已有 `codex20261213` 分支，新增内容只放在 `full_training/`。由用户手动在服务器实测，不启动正式训练、不排队、不删历史权重。按 [EXPERIMENT_PROPOSALS.md](EXPERIMENT_PROPOSALS.md) 已给出目的/算法/对照/协议的方案实现；仅提出研究角度的留在 FOUR_BRANCH_RESEARCH.md 作候选。
+**授权边界（2026-12-15 当时决定；清理后仍有效的是“不自动启动/不排队/不删历史权重”，分支流程按新规则）**　12-15 用户要求复用已有 `codex20261213` 分支、新增内容只放在 `full_training/`；由用户手动在服务器实测，不启动正式训练、不排队、不删历史权重。2026-12-16 清理后 `full_training/` 已合入 `main`，后续新增按 `AGENTS.md` §9 在各 AI 工作分支进行并须用户同意后合入。按 [EXPERIMENT_PROPOSALS.md](EXPERIMENT_PROPOSALS.md) 已给出目的/算法/对照/协议的方案实现；仅提出研究角度的留在 [../../docs/FOUR_BRANCH_RESEARCH.md](../../docs/FOUR_BRANCH_RESEARCH.md) 作候选。
 
 **12 月 15 日硬件决定**　DITR 根据显卡实际能力适配卡数与批量。nuScenes 先单卡试 12，另一张卡可独立开发验证。作者双卡各 6 保留为来源与可选布局。D0、F0、F 直接比较时保持同一布局。启动命令见 [D0 说明](../experiments/fusion/_ditr_base/README.md)。
 
@@ -98,7 +98,7 @@ DeepSeek 后增的五个模块都接有各自的记录。RGB 特征、深度和�
 
 ### Codex 服务器验证分支的代码范围与审阅结果
 
-这一节对应 `codex20261213` 的服务器验证版本。下表记录该版本的 19 个目录。完整 DeepSeek 分支的 24 个目录按上面的[当前任务数](#current-runs)核算。对照选择和历史结果的解释以[本轮修订](EXPERIMENT_PROPOSALS.md#review-1215)为准。
+这一节对应 `codex20261213` 的服务器验证版本（历史）。下表记录该版本的 19 个目录。合并后的 24 个目录按上面的[当前任务数](#current-runs)核算。对照选择和历史结果的解释以[本轮修订](EXPERIMENT_PROPOSALS.md#review-1215)为准。
 
 - **训练与选模**　修正训练态 PTv3 只返回 loss 时取不到 logits、DDP 入口缺引用及统计汇总。D0、无效视觉隔离及独立修正沿作者 `data.val` 选模。`data.test` 分片回填的原始点成绩另列。实际学习率在调度前读取。点云底座与 RGB 底座按轮保存 `scenes/epoch_NNN.npz`，保留最新 `scene_confusion.npz`。
 - **机制**　E 复用原 MLP，避免重复计算，按点与每个摘要质心的逐轴绝对偏移打分。E 的摘要和 U 的分组从 `unmix3d_offset` 和实际池化映射恢复原帧，已混帧的格不再追加相应残差。这不能消除原骨干已混入的上下文。回填训练使用原始逆映射与批内偏移，评测两头使用相同增强和全部分片。
@@ -157,7 +157,7 @@ DeepSeek 后增的五个模块都接有各自的记录。RGB 特征、深度和�
 
 ## GitHub 轻量记录同步
 
-服务器记录同步到 [codex20261213](https://github.com/66322/pointcloud/tree/codex20261213)。[终端记录](../../records/experiments/redesign_simple_20261210_024032/20261213_terminal.txt)和[当时的对照](../../records/analyses/redesign_20261213_reported.csv)保留供追溯。实际来源、时间和训练设置以服务器原件为准。
+服务器记录已随清理整合入 `main`（原 12-13 记录在 `codex20261213`）。[终端记录](../../records/experiments/redesign_simple_20261210_024032/20261213_terminal.txt)和[当时的对照](../../records/analyses/redesign_20261213_reported.csv)保留供追溯。实际来源、时间和训练设置以服务器原件为准。
 
 **本批已经上传。** 下列为后续同类采集的示例。在 `pointcloud/runs/sync/` 内的同步副本用目标运行的绝对路径。[采集脚本](../../scripts/collect_server_receipts.py)只用 CPU 和 Python 标准库，读取带 `queue.json` 的旧批量队列，写入同步副本的 `records/server_uploads/<run_id>/<UTC 时间>/`。R01–R08 各自从作者日志采集，上传时选择该次运行的轻量指标和实际配置。
 
@@ -167,7 +167,7 @@ dest=$(python scripts/collect_server_receipts.py --research --run "$run") &&
 git status --short -- "$dest"
 ```
 
-- `progress.json` 的 `research_counts` 汇总实际收到的配置、轨迹、逐类评测及阻塞原因数量。`terminal_evidence` 按任务定位原件，未变化的回执可引用之前的时间目录。只将本次生成的目录推到 `codex20261213`。
+- `progress.json` 的 `research_counts` 汇总实际收到的配置、轨迹、逐类评测及阻塞原因数量。`terminal_evidence` 按任务定位原件，未变化的回执可引用之前的时间目录。只将本次生成的目录提交到负责的 AI 工作分支（或经用户批准后合入 `main`），不直接推 `main`。
 - `blocked.json` 单列阻塞说明、依赖状态、原条件和已有的按场景判断结果。原因取队列或任务状态的脱敏摘录，未提供时留空。查看是否有未通过阈值、历史复用缺证或依赖未完成等情况，区分实际运行异常。
 - `jobs/` 中的 `planned_protocol` 来自批次配置，实际训练看 `experiment.json` 和 `provenance.json`。`training_samples` 保存 `trajectory.jsonl` 中已记录的轮次、步数、损失及可用的学习率等字段。旧版通常每 20 步采样。没有记录的学习率或验证成绩不反推，采样损失均值不视为全轮均值。
 - 评测保留已有的逐类 IoU、混淆矩阵、分组、同权重点头对比、投影行数、耗时和场景混淆矩阵。大于 2 MB 的汇总只提取统计字段，纯点参考视角保留六路与仅前视。数据、权重、逐点预测和整份训练日志留在服务器。收到新回执后按 `run_id + job_id` 对照，不重复累计。

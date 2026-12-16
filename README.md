@@ -1,31 +1,68 @@
-# 点云与图像协同语义分割
+# 点云与图像语义分割 · 硕士论文研究
 
-以 nuScenes-lidarseg 为主，独立研究点云分割、图像分割、点图对应和融合。全场三维任务考察固定前视和无图时点云能否独立工作。**方案待用户审核。** 两张 H100 可供后续研究，重构版本的真实训练仍未验证。
+项目以 nuScenes-lidarseg 三维逐点语义分割为主基准，研究**激光点云为主、图像为辅助**的语义分割：纯点云、图像、跨模态对应、融合与鲁棒性/效率可各自独立立题，DITR（冻结 DINOv2 + PTv3）与自主网络是起点和比较底座，不是预先锁定的终点。目标是以可解释、可验证、对照充分的贡献支撑硕士学位论文；SOTA 仅作外部参照。两台电脑与服务器通过 GitHub 共享计划、代码和轻量证据；**`main` 是唯一正式科研资产与知识来源**。
 
-本分支 `codex20261213` 基于 `deepseek/refactor` 的 `a4a3a11`，只同步研究方案和轻量证据。服务器旧实验按原批次执行版本解读，不能用本分支的同名原型解释。
+> **2026-12-16 清理轮**：本地已完成 19 个远端历史分支的核查、备份、恢复验证与整合，整理后的 `main` 合并了 `codex20261213`、`deepseek/full-training`、`gemini` 与本地未推送的 3 个提交，并重建统一文档体系。**远端清理（推送归档标签与整理后 main、关闭 PR #1–#3、删除旧分支、初始化 `codex`/`gemini`/`deepseek`/`claude`）待用户集中确认后执行**；计划与验收见 [清理报告](docs/archive/PROJECT_CLEANUP_REPORT_20261216.md)、[分支归档索引](docs/archive/BRANCH_ARCHIVE_INDEX.md)、[资产迁移索引](docs/archive/ASSET_MIGRATION_INDEX.csv)。
 
-## 从这里接手
+## 从这里开始
 
-1. **[当前决定与项目进度](docs/STATUS.md)**　先查哪些已经确认、哪些只是候选。服务器回执以 GitHub main 为先，终端补充另列。协作约定在 [AGENTS.md](AGENTS.md)。
-2. **[论文复现](docs/REPRODUCTION.md)**　区分作者公布值、作者权重复评、自训阶段验证与正式评测。[PTv3](reproduction/ptv3/README.md) 已自训并完成十 TTA，mIoU 80.62%。[DITR](reproduction/ditr/README.md) 当前 82.48% 来自作者权重复评。
-3. **[已做实验与直接对照](docs/EXPERIMENTS.md)**　先按研究问题找同组参照、实跑设置和负结果，再判断能否复用。相同模型名可能对应不同批次。
-4. **[给 DeepSeek 的完整训练设计](docs/EXPERIMENT_PROPOSALS.md)**　[纯点](docs/EXPERIMENT_PROPOSALS.md#point) · [图像](docs/EXPERIMENT_PROPOSALS.md#image) · [对应](docs/EXPERIMENT_PROPOSALS.md#alignment) · [融合](docs/EXPERIMENT_PROPOSALS.md#fusion) · [每轮记录](docs/EXPERIMENT_PROPOSALS.md#reporting)。更多研究角度与论文见[讨论稿](docs/FOUR_BRANCH_RESEARCH.md)。
-
-## 12 月 14 日的研究决定
-
-各分支独立选择直接基线，组内保持种子一致，按所选方法完整训练。时间和方案数量不设上限。旧 2、6、10 轮只作参考。用户审核具体实验后再实现。[全部 288 项评测](records/analyses/evaluation_evidence_20261214.csv)中有 284 项来自短训。[第 24 节复盘](docs/RESEARCH_PLAN.md#full-evidence)区分项目自训与[三份作者公开训练记录](records/analyses/author_training_curves_20261214.csv)。
-
-## 12 月 13 日的实验结论
-
-[服务器原件](records/server_uploads/redesign_simple_20261210_024032/20261213_140602_220858_UTC/progress.json)已收到。30 次训练、73 次评测、23 项阻塞与 3 项复用逐项对应。[第 23 节复盘](docs/RESEARCH_PLAN.md#evidence-1213)给出训练轨迹、逐类误差、场景区间与选题调整。F0 隔离组合使六路提高 0.506 个百分点。M1 模糊增强在模糊下提高 0.911。区域融合加细节在前视锥内提高 1.222，锥外下降 3.554。优先分开检验训练时图像监督和推理时局部修正。
-
-## 需要查原件时
-
-| 要找的内容 | 入口 |
+| 要做的事 | 入口 |
 |---|---|
-| 训练、评测与权重 | [逐任务回执](records/analyses/all_job_receipts.csv) · [原 234 项评测](records/analyses/four_branch_evidence_20261212.csv) · [本批训练](records/analyses/redesign_20261213_epochs.csv) · [本批逐类](records/analyses/redesign_20261213_evaluations.csv) · [配对差值](records/analyses/redesign_20261213_comparisons.csv) |
-| 真实代码与原型 | [实现范围](experiments/README.md) · [视觉有效性隔离 F0](experiments/invalid_visual_feature_isolation/) · [纯点局部结构 P1](experiments/point/local_structure_residual/) |
-| 复算与结论边界 | [执行版本核对](docs/RESEARCH_PLAN.md) · [相机覆盖分区](records/analyses/camera_coverage_effects_20261213.csv) · [逐类对照](records/analyses/branch_class_effects_20261213.csv) · [条件对照](records/analyses/paired_condition_effects_20261212.csv) |
-| 资料与旧方案 | [论文调研](docs/research/) · [历史批次](records/experiments/README.md) · [过往计划和操作手册](docs/archive/) |
+| **接手前必读**（长期 AI 行为规范） | [AGENTS.md](AGENTS.md) |
+| 快速恢复长期科研上下文（背景/路线/发现/失败/假设/证据索引/阅读顺序） | [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) |
+| 看**当前状态**、有效决定、待办与阻塞 | [docs/STATUS.md](docs/STATUS.md) |
+| 写方案前看**深度与训练过程分析标准** | [docs/DEPTH_STANDARD.md](docs/DEPTH_STANDARD.md) |
+| 查做过什么实验、对照、结果与限制 | [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) · [docs/REPRODUCTION.md](docs/REPRODUCTION.md) · [历史复盘 docs/RESEARCH_PLAN.md](docs/RESEARCH_PLAN.md) |
+| 看/提完整训练方案与实现级规格 | [docs/EXPERIMENT_PROPOSALS.md](docs/EXPERIMENT_PROPOSALS.md) · [full_training/docs/](full_training/docs/) |
+| 查文献（唯一活跃库 v2.2）与历史调研 | [docs/literature/README.md](docs/literature/README.md) · [docs/research/README.md](docs/research/README.md) |
+| 看现行审计/复核与历史分析 | [docs/audits/README.md](docs/audits/README.md) · [docs/archive/README.md](docs/archive/README.md) |
+| 查原始回执、批次总结、跨实验分析 | [records/server_uploads/](records/server_uploads/README.md) · [records/experiments/](records/experiments/README.md) · [records/analyses/](records/analyses/) |
+| 看/改科研方案代码与完整训练代码 | [experiments/README.md](experiments/README.md) · [full_training/README.md](full_training/README.md) · [reproduction/](reproduction/) |
+| 清理/备份/恢复与历史分支追溯 | [清理报告](docs/archive/PROJECT_CLEANUP_REPORT_20261216.md) · [分支归档索引](docs/archive/BRANCH_ARCHIVE_INDEX.md) · [PR 历史](docs/archive/PR_HISTORY.md) · [r03/redesign 源码索引](docs/archive/R03_REDESIGN_SOURCE_INDEX.md) |
+| 代码运行入口 | [full_training/docs/SERVER_BATCH.md](full_training/docs/SERVER_BATCH.md) · [full_training/docs/EXPERIMENT_EXECUTION_GUIDE.md](full_training/docs/EXPERIMENT_EXECUTION_GUIDE.md) · [docs/PROPOSAL_RUNBOOK.md](docs/PROPOSAL_RUNBOOK.md) · [docs/PTV3_OFFICIAL_PARITY_AUDIT.md](docs/PTV3_OFFICIAL_PARITY_AUDIT.md) |
 
-历史队列仅用于追溯。服务器保存真实数据和权重，仓库保存设计、配置、实现与轻量记录。
+## 当前关键事实（截至 2026-12-16，旧回执非实时）
+
+- **完整训练**：2026-12-14 用户决定新训练按所选直接基线完成全部轮次/步数；四支各自选直接基线；组内种子一致；撤回“第 6/10 轮收尾”；Batch/Seed 不再跨任务强制统一（历史 Batch 6/20261101 只保留为实际历史配置）。详见 [DECISION_LOG.md](docs/archive/DECISION_LOG.md)。
+- **已有锚点**：PTv3 自训 50 轮完成（普通验证最佳 78.17 / 10-TTA 终评 80.62；作者权重同协议 80.31）；DITR 作者权重本机复评 82.48（TTA 次数待核实）；DITR 独立全程 D0 **尚未完成**（仅 12-15 H800 三更新/两帧探针，非精度结果）。
+- **历史短训**：95 次完成训练中 94 次为 2/6/10 轮；288 条评测中 284 条来自短训。短训只作过程观察与线索，**不得用于最终排名或淘汰方向**，也不得与 50 轮/作者权重复评混排。
+- **已实现待上机**：四支完整训练实验（`full_training/experiments/`，24 个方案目录）与 R01–R08/A01 新基线复现队列（`full_training/reproduction/`，15 默认/21 展开训练阶段）均**尚无完训回执**。
+- **执行 provenance**：12-11/12-13 回执由 `9c08646`（redesign-impl）执行，`lab_git=c0cdabe` 工作区有未上传差异；历史代码以归档标签保存，不能声称 12-13 结果可由新 main 代码逐行复现。
+
+## 目录导航
+
+```
+pointcloud/
+├── README.md  AGENTS.md
+├── docs/
+│   ├── PROJECT_CONTEXT.md STATUS.md DEPTH_STANDARD.md
+│   ├── EXPERIMENTS.md REPRODUCTION.md RESEARCH_PLAN.md EXPERIMENT_PROPOSALS.md
+│   ├── RESEARCH_CHARTER.md FOUR_BRANCH_RESEARCH.md 运行手册与数据流文档
+│   ├── literature/   唯一活跃文献库 v2.2（规则/索引/批次/卡片/校验）
+│   ├── research/     历史专题研究（literature_202611、autonomous_baseline_202612、redesign_202612、sensor_heterogeneity_202611）
+│   ├── audits/       现行审计/复核/路线图/144 项审查
+│   └── archive/      清理报告、分支/PR/资产索引、旧 HANDOFF/MASTER/MATRIX、r03 归档、历史审计/会议
+├── records/          experiments/ server_uploads/ analyses/  ← 轻量原始回执与分析（数值依据）
+├── experiments/      按研究问题组织的独立实验目录（README/配置/训练/评测）
+├── reproduction/     论文复现（PTv3、DITR 记录与入口；新基线 R01–R08/A01 在 full_training/reproduction/）
+├── full_training/    四支完整训练实验（自含 README/docs/experiments/reproduction/scripts）
+├── configs/ pointcloud_lab/ scripts/ tests/  ← 历史与共享实现、配置、入口、测试
+```
+
+## 五个长期分支
+
+| 分支 | 角色 |
+|---|---|
+| `main` | 唯一正式科研资产与知识来源；只经用户明确同意后更新 |
+| `codex` | Codex 独立工作分支 |
+| `gemini` | Gemini / Antigravity 独立工作分支（文献、调研、审计） |
+| `deepseek` | DeepSeek 独立工作分支（重构、完整训练实现等） |
+| `claude` | Claude 独立工作分支（恢复、机制对照等） |
+
+四个工作分支初始化时与整理后的 `main` 指向同一提交；各自从该提交出发独立工作，**不得擅自合并他人分支或合入 `main`**；成果经 Draft PR 与用户审核后合入。历史 19 个分支的提交由归档标签 `archive/pre-cleanup-20261216/<branch>` 与本地完整备份保留，映射见 [BRANCH_ARCHIVE_INDEX.md](docs/archive/BRANCH_ARCHIVE_INDEX.md)。
+
+## 约定要点
+
+- 数据、权重、逐点预测、缓存、凭据、完整大日志**不入 Git**；GitHub 只放代码、配置、轻量记录与索引。机器路径放忽略提交的 `configs/paths.local.json`。
+- 未经验证不得标“已证实/有效”；短训、作者权重、独立完整训练、普通验证、正式评测与 TTA 分列；原始回执优先于汇总。
+- 研究记录更新规则、服务器授权边界与收尾检查见 [AGENTS.md](AGENTS.md) §6–§8、§12；证据分级与训练过程分析标准见 [DEPTH_STANDARD.md](docs/DEPTH_STANDARD.md)。

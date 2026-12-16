@@ -1,0 +1,68 @@
+{
+  "schema": "proposal_v1",
+  "id": "r04_range_context",
+  "seeds": [
+    20261101
+  ],
+  "control_method": "p_center",
+  "protocol": {
+    "id": "paired_mixed_14_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "proposal_inputs": true,
+    "methods": [
+      "p_center",
+      "p_context_fixed",
+      "p_context_adaptive"
+    ],
+    "proposal_training": "mixed"
+  },
+  "groups": {
+    "matched": {
+      "methods": [
+        "p_center",
+        "p_context_fixed",
+        "p_context_adaptive"
+      ],
+      "conditions": [
+        "sparse",
+        "only_front",
+        "none"
+      ]
+    }
+  },
+  "external_methods": [],
+  "contrasts": [
+    {
+      "id": "context",
+      "method": "p_context_fixed",
+      "reference": "p_center",
+      "conditions": [
+        "clean",
+        "sparse",
+        "only_front",
+        "none"
+      ]
+    },
+    {
+      "id": "range_density",
+      "method": "p_context_adaptive",
+      "reference": "p_context_fixed",
+      "conditions": [
+        "clean",
+        "sparse",
+        "only_front",
+        "none"
+      ]
+    }
+  ],
+  "scene_confusions": true,
+  "report_registered_contrasts": true
+}
