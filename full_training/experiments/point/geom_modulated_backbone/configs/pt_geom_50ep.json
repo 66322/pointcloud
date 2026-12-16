@@ -1,0 +1,34 @@
+{
+  "experiment_id": "PT-GEOM-01-02-03",
+  "title": "Continuous Geometric Anisotropy Encoder, Boundary-Competitive Parent-Child Decoder & Standalone GeoLitePTNet",
+  "design_doc": "docs/research/redesign_v2_20261217/03_point_local_geometry_and_backbone_design.md",
+  "status": "implemented_locally_verified_pending_server_approval",
+  "direct_baselines": [
+    "P0 (PTv3 50ep self-trained 80.62 TTA / 78.17 plain) and P0' (same-implementation PTv3)",
+    "Existing full_training E (local_global_encoder) and U (parent_child_decoder)",
+    "LitePT-S 50ep reproduction (external compact pure-point reference)"
+  ],
+  "protocol": {
+    "dataset": "nuScenes-lidarseg single-keyframe XYZI (intensity/255), 16 classes, ignore=-1, 5 cm grid",
+    "epochs": 50,
+    "global_batch_size": 12,
+    "gpus": 1,
+    "seed": 28024989,
+    "optimizer": "AdamW",
+    "weight_decay": 0.005,
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "scheduler": "OneCycleLR (pct_start=0.04, div_factor=10, final_div_factor=100)",
+    "loss": "CE + multi-class Lovasz (+ optional 0.1x GPU hierarchical boundary contrast)",
+    "eval_protocols": ["single_pass_raw_points", "official_10_tta"]
+  },
+  "arms": [
+    {"id": "PT-GEOM-01a", "arch": "ptv3_geom", "mode": "shallow_geomod", "role": "Isolate 5/10 cm continuous anisotropy FiLM SpConv vs discrete E_shallow"},
+    {"id": "PT-GEOM-01b", "arch": "ptv3_geom", "mode": "deep_rope", "role": "Isolate 40 cm 3D PointROPE region summary attention vs P0'"},
+    {"id": "PT-GEOM-01c", "arch": "ptv3_geom", "mode": "joint_encoder", "role": "Combined PT-GEOM-01 encoder vs E and P0'"},
+    {"id": "PT-GEOM-02a", "arch": "ptv3_geom", "mode": "bc_unpool", "role": "Boundary-Competitive Parent-Child Unpooling vs U and P0'"},
+    {"id": "PT-GEOM-02b", "arch": "ptv3_geom", "mode": "joint_all", "role": "Full PT-GEOM-01 + PT-GEOM-02 on PTv3"},
+    {"id": "PT-GEOM-03a", "arch": "geolitept", "mode": "lite_competitive", "role": "Standalone compact GeoLitePTNet (~11-12M, lite competitive decoder)"},
+    {"id": "PT-GEOM-03b", "arch": "geolitept", "mode": "symmetric", "role": "Standalone GeoLitePTNet with symmetric decoder (LitePT-S* contrast & multimodal blind-zone readiness)"}
+  ]
+}
