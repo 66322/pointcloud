@@ -1,0 +1,20 @@
+item_id,batch_id,kind,venue,year,query_id,cursor_or_page,subject,status_needed,next_action,priority,created_at,notes
+BK0001,2026-12-15-B02,PAPER,CVPR,2026,q_b02_recover_cvpr,enumerated_titles.csv disposition=BACKLOG,目录题名未判读：T 路之外共 3714 条,NEED_ABSTRACT,按 M/S 路优先级分批取摘要判读；先做 M 路而非 NONE 层,P2,2026-12-15,分层抽样显示 M 层严格相关率很低（见 notes §抽样复核），故优先级低于 T 路遗留项
+BK0002,2026-12-15-B02,PAPER,ISPRS JPRS,2026,q_b02_recover_jprs,enumerated_titles.csv disposition=BACKLOG,目录题名未判读：T 路之外共 445 条,NEED_ABSTRACT,按 M/S 路优先级分批取摘要判读；先做 M 路而非 NONE 层,P2,2026-12-15,分层抽样显示 M 层严格相关率很低（见 notes §抽样复核），故优先级低于 T 路遗留项
+BK0003,2026-12-15-B02,PAPER,INFFUS,2026,q_b02_recover_inffus,enumerated_titles.csv disposition=BACKLOG,目录题名未判读：T 路之外共 760 条,NEED_ABSTRACT,按 M/S 路优先级分批取摘要判读；先做 M 路而非 NONE 层,P2,2026-12-15,分层抽样显示 M 层严格相关率很低（见 notes §抽样复核），故优先级低于 T 路遗留项
+BK0004,2026-12-15-B02,PAPER,CVPR,2026,q_cvpr26_pc,screened.csv decision=NEED_ABSTRACT,T 路命中待取摘要判读,NEED_ABSTRACT,按 CVF 论文页取摘要，逐条给 A/B/C 与协议,P1,2026-12-15,NA
+BK0005,2026-12-15-B02,PAGINATION,ALL,2026,q_open26_pcseg,page=2..10（总集 990）,开放检索未取分页 890 条,DEFER,按 OpenAlex page 参数续扫，每批 ≤10 页,P1,2026-12-15,B01 只取第 1 页 100 条
+BK0006,2026-12-15-B02,PAGINATION,ALL,2026,q_open26_align,page=2..9（总集 847）,开放检索未取分页 747 条,DEFER,需先收窄检索式（相关度稀释严重）,P2,2026-12-15,NA
+BK0007,2026-12-15-B02,PAGINATION,INFFUS,2026,q_crossref_inffus_sweep,cursor 第 2 页,Crossref 剩余 23 条元数据,DEFER,补第 2 页以完成 M2 覆盖,P3,2026-12-15,NA
+BK0008,2026-12-15-B02,FULLTEXT,CVPR,2026,q_b02_pass2,NA,RobustSeg（TMP-...-0005）全文精读,NEED_FULLTEXT,CVF PDF 可获取，按 deep-reading 模板出卡,P1,2026-12-15,NA
+BK0009,2026-12-15-B02,FULLTEXT,RSS,2026,q_b02_pass2,NA,UP-Fuse 全文精读,NEED_FULLTEXT,arXiv:2602.19349 公开版可获取,P1,2026-12-15,NA
+BK0010,2026-12-15-B02,FULLTEXT,TCSVT,2026,q_b02_pass2,NA,Evidential Cross-Modal Latent Generation 全文精读,NEED_FULLTEXT,正式版付费墙；先找 arXiv/作者版,P1,2026-12-15,NA
+BK0011,2026-12-15-B02,VERIFY,CVPR,2026,q_crossref_verify,NA,CVPR 2026 官方目录与 OpenAlex 差异条目,NA,核对 OpenAlex 有、CVF OA 无的题名是否属 workshop/未开放版本,P2,2026-12-15,NA
+BK0012,2026-12-15-B02,VERIFY,ALL,2026,q_probe_s2,NA,第二独立索引缺失（S2 429 / DBLP 非 JSON）,NA,改用 OpenReview/PMLR/出版社目录作第二源,P2,2026-12-15,NA
+BK0013,2026-12-15-B03,PAPER,CVPR,2025,q_cvpr2025_toc,enumerated_titles.csv + screened.csv,CVPR 2025 T路未读摘要题名与M/NONE目录积压,NEED_ABSTRACT,优先对T路高相关点云/融合题名拉取CVF摘要并筛录,P2,2026-12-15,全量2871题名已枚举落盘
+BK0014,2026-12-15-B03,PAPER,ICCV,2025,q_iccv2025_toc,enumerated_titles.csv + screened.csv,ICCV 2025 T路未读摘要题名与M/NONE目录积压,NEED_ABSTRACT,优先对T路与图像上采样/融合题名拉取CVF摘要判读,P2,2026-12-15,全量2701题名已枚举落盘
+BK0015,2026-12-15-B03,PAPER,WACV,2026,q_wacv2026_toc,enumerated_titles.csv + screened.csv,WACV 2026 T路未读摘要题名(已召回并精读RC21 FLARES),NEED_ABSTRACT,对其余T路题名拉取摘要判读,P2,2026-12-15,全量831题名已枚举落盘
+BK0016,2026-12-15-B03,PAGINATION,ALL,2025-2026,q_b03_cr_*,page=2.. (12 P0 journals via Crossref),12种P0期刊Crossref剩余分页及OpenAlex 429限流待续扫,DEFER,待OpenAlex配额重置后补扫摘要并完成12刊剩余分页,P2,2026-12-15,B03已完成12刊首页各25条(共300条)回补
+BK0017,2026-12-15-B03,FULLTEXT,ISPRS JPRS,2026,q_b03_crossref_verify,DOI:10.1016/j.isprsjprs.2026.09.008,26-F02 PatchFusion 付费墙全文获取与L3精读(高优先级直接竞品),NEED_FULLTEXT,经高校图书馆订阅下载正式PDF并同步审计sssssyf/PatchFusion源码,P1,2026-12-15,已核无arXiv OA版(2312.02284为无关论文)
+BK0018,2026-12-15-B03,FULLTEXT,ESWA,2026,q_b03_crossref_verify,DOI:10.1016/j.eswa.2026.132891,26-F04 IncomSeg 付费墙全文获取与L3精读(缺失模态/盲区补全查重关键),NEED_FULLTEXT,经高校图书馆下载正式PDF核对伪视觉特征补全细节与代码发布状态,P1,2026-12-15,已核无arXiv OA版
+BK0019,2026-12-15-B03,FULLTEXT,TII,2026,q_b03_cr_tii_2526,DOI:10.1109/tii.2026.3680762,26-F05 TransSeg / 26-P04 MFINet / 26-P07 MSCD / B02-0036 BCAFNet 付费墙/受限全文待补,NEED_FULLTEXT,经校园网合法途径获取PDF后按需升至L2/L3(MFINet受AAAI PoW反爬限制),P2,2026-12-15,已在cards/PAYWALLED_L1_NOTES.md完整登记L1现状
