@@ -1,0 +1,34 @@
+{
+  "experiment_id": "FUSE-SPATIAL-01-QUAL-02",
+  "title": "Protected Dual-Path 3D Spatial Residual Fusion (F-Spatial) & Dual-Sided Quality Gating + AMD (DS-QGate)",
+  "design_doc": "docs/research/redesign_v2_20261217/05_multimodal_fusion_and_robustness_design.md",
+  "status": "implemented_locally_verified_pending_server_approval",
+  "direct_baselines": [
+    "D0 (full 4-stage DITR 50ep, seed=24549500)",
+    "F (full_training/experiments/fusion/point_independent_correction)",
+    "arm_pointwise_mlp (same-code matched-capacity zero-spatial control with Mix3D orig_frame fix)",
+    "Same-implementation pure-point control (seed=24549500) to verify whether joint training weakens point head"
+  ],
+  "protocol": {
+    "dataset": "nuScenes-lidarseg 6-camera 16-class",
+    "epochs": 50,
+    "global_batch_size": 12,
+    "preferred_layout": "1xH100 batch 12 (fallback 2xH100 batch 6, matched within group)",
+    "seed": 24549500,
+    "optimizer": "AdamW (max_lr=0.002 for lab_spatial_fusion + head; block_lr=0.0002 for PTv3 blocks)",
+    "scheduler": "OneCycleLR (pct_start=0.04, div_factor=10, final_div_factor=100)",
+    "loss": "CE+Lovasz(fused) + 0.5 * CE+Lovasz(point_head) [+ 0.15 * masked_CE(aux_vis_head) in DS-QGate]",
+    "eval_conditions": ["clean", "3cam", "only_front", "none", "blur", "dark", "yaw_p3", "yaw_m3"]
+  },
+  "stage1_frozen_point_ablation": [
+    {"arm": "arm_pointwise_mlp", "freeze_point_backbone": true, "use_amd": false, "role": "Matched pointwise control on frozen T0 point weights"},
+    {"arm": "arm_spatial_strict_cone", "freeze_point_backbone": true, "use_amd": false, "role": "Isolate exact value of 40/5 cm 3D spatial visual context propagation"}
+  ],
+  "stage2_joint_and_robustness_arms": [
+    {"arm": "arm_pointwise_mlp", "freeze_point_backbone": false, "use_amd": false, "role": "Joint pointwise baseline"},
+    {"arm": "arm_spatial_strict_cone", "freeze_point_backbone": false, "use_amd": false, "role": "F-Spatial-Strict (0-cam zero-vision fast path + strict cone protection)"},
+    {"arm": "arm_spatial_controlled_prop", "freeze_point_backbone": false, "use_amd": false, "role": "F-Spatial-Prop (zero-init gated 40 cm blind-zone propagation ablation)"},
+    {"arm": "arm_spatial_strict_cone", "freeze_point_backbone": false, "use_amd": true, "role": "AMD exposure control WITHOUT dual-sided quality cues (separates exposure from gating!)"},
+    {"arm": "arm_dual_quality_amd", "freeze_point_backbone": false, "use_amd": true, "role": "DS-QGate: 9-D dual-sided camera/xmodal-JS/LiDAR quality gating + AMD"}
+  ]
+}
