@@ -1,0 +1,76 @@
+# 历史脚本摘录，含旧服务器/评测命令；仅供追溯，未经授权不得运行。原个人路径已替换。
+#!/usr/bin/env bash
+# 仅用于 12 月这批历史任务。默认只读，不启动训练或调度器。
+set -eu
+cd "$(dirname "$0")/.."
+base="${POINTCLOUD_HISTORICAL_ROOT:?set authorized historical root}"
+repo="$base/pointcloud"
+runs="$repo/runs"
+current="$runs/redesign_simple_20261210_024032"
+old="$runs/continuous_r01/continuous_r01_window/jobs"
+py="${PYTHON:-python}"
+
+if [[ "${1:-inspect}" == inspect ]]; then
+  "$py" - "$old" "$current" <<'PY'
+from pathlib import Path
+from collections import Counter
+import json, re, sys
+old, current = map(Path, sys.argv[1:])
+queue = current / "queue.json"
+if queue.is_file():
+    q = json.loads(queue.read_text())
+    print(queue, q.get("updated_at"), Counter(j["status"] for j in q["jobs"]))
+    for j in q["jobs"]:
+        if j["id"].startswith(("REDESIGN-P1-", "REDESIGN-D1-", "EXP-R02-B34-", "EXP-R02-HET-VISPROP")):
+            print(j["id"], j["status"])
+else:
+    print("Missing", queue)
+pt = old / "PTV3-OFFICIAL-NUSCENES__train"
+for p in sorted(old.glob("*_train")) + sorted((current / "jobs").glob("*_train")):
+    if p.name.startswith(("PTV3-OFFICIAL-", "EXP-R02-B34-", "EXP-R02-HET-VISPROP", "REDESIGN-F0-", "REDESIGN-P1-")):
+        ckpt = p / "model" / ("model_best.pth" if p == pt else "model_last.pth")
+        print(ckpt, ckpt.stat().st_size if ckpt.is_file() else "missing")
+        if p.name.startswith("REDESIGN-P1-") and (p / "provenance.json").is_file():
+            print("init", json.loads((p / "provenance.json").read_text()).get("point_initialization"))
+for name in ("EXP-L-RECOVERY__screen_control_train", "EXP-B-IMG__screen_b1_input_518_train"):
+    weight = current.parent / "phase4_full_20261130_r01/jobs" / name / "model/model_last.pth"
+    print(weight, weight.stat().st_size if weight.is_file() else "missing")
+print("F0/M1 scene files", len(list((current / "jobs").glob("REDESIGN-[FM]*/*scene_confusions.json"))))
+logs = sorted(pt.glob("**/train*.log"))
+print("PTv3 logs", [str(p) for p in logs])
+for p in logs:
+    epoch = "?"
+    with p.open(errors="replace") as stream:
+        for line in stream:
+            match = re.search(r"Train:\s*\[\s*(\d+)\s*/\s*50\]", line)
+            if match:
+                epoch = match[1]
+            if "Val result" in line or "Best validation" in line:
+                print("epoch", epoch, line.strip())
+for p in sorted((current / "jobs").glob("REDESIGN-P1-*_point_only/summary.json")):
+    s = json.loads(p.read_text())
+    print(p.name, p.parent.name, {k: s.get(k) for k in ("frames","miou_pct","macc_pct","oa_pct")})
+PY
+  exit 0
+fi
+
+if [[ "$1" != frame || ! "${2:-}" =~ ^[01]$ ]]; then
+  echo "Usage: bash scripts/check_history.sh inspect | frame <0|1>" >&2
+  exit 2
+fi
+paths="$repo/configs/paths.local.json"
+if [[ ! -f "$paths" ]]; then paths="$PWD/configs/paths.server.example.json"; fi
+out=$(mktemp -d "$base/pointcloud_frames.XXXXXXXX")
+echo "Output: $out"
+jobs="$current/jobs"
+f=experiments/invalid_visual_feature_isolation
+p=experiments/point/local_structure_residual
+args=(--paths "$paths" --gpu "$2" --limit-frames 1)
+status=0
+"$py" "$f/evaluate.py" "${args[@]}" --config "$f/configs/f0_6ep.json" \
+  --checkpoint "$jobs/REDESIGN-F0-ISOLATED__valid_isolated_train/model/model_last.pth" \
+  --treatment valid_isolated --conditions clean --out "$out/f0" || status=1
+"$py" "$p/evaluate.py" "${args[@]}" --config "$p/configs/local_structure_10ep.json" \
+  --checkpoint "$jobs/REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_train/model/model_last.pth" \
+  --method b9_fresh_lidar --out "$out/p1" || status=1
+exit "$status"

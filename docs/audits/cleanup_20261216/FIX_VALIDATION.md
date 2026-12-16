@@ -24,3 +24,7 @@
 补充核验：已修改/新增 Markdown 的 1,103 条本地链接中，自动检查只有 1 条命中代码文本中的 `deepcopy(sample`（解析器误报，并非 Markdown 链接）；无已确认新增断链。候选外独立镜像与 bundle 为本次新建；原先报告所述本机备份路径在本环境不可访问。对当前工作区浅层可发现的目标仓库逐个检查工作树状态，另一个外部 DiveUp 仓库有未提交修改，未改动；其他机器和服务器不在可核验范围。
 
 另有四个本机独有分支 tip 已建立独立 bundle 并从中恢复四个 refs；bundle SHA 与内容对照见 [LOCAL_ONLY_ASSETS.md](LOCAL_ONLY_ASSETS.md)。其历史含个人提交元信息，未向公开远端推送，不包含在 22 个远端标签内。
+
+本机独有版本的不同路径与 blob 已建立 [2026-12-17 差异索引](LOCAL_ONLY_DIFF_20261217.csv)。私人 bundle 已复制至另一物理磁盘，SHA-256 一致，且已从该副本逐项恢复四个 refs 与代表源码；不是异地备份。原始本机 Git 对象未向公开仓库推送。
+
+2026-12-17 最终针对性复核：重新执行 `test_historical_plan_guard.py`（1 项通过，覆盖 17 个配置）、`test_mock_eval_boundary.py`（2 项通过）和 `docs/literature/scripts/validate.py`（结构检查通过）；95 行追溯表键唯一且对应文件存在。对原清理候选 `6ed4e3e` 检查 `records/server_uploads`，无修改；远端 22 个历史标签与归档清单逐项一致，原有分支未发生未预期变化（清理候选按既定修复推进）。新增历史方案的相对链接检查通过。
