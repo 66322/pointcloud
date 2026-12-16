@@ -12,18 +12,7 @@ POINT_BACKBONE_SPECS = {
 }
 
 
-def exact_neighbors(query, keys, k):
-    """Exact Euclidean lookup on the complete frame, without an N×M matrix."""
-    from scipy.spatial import cKDTree
-
-    k = min(k, len(keys))
-    if not len(query) or k == 0:
-        return (query.new_empty((len(query), k), dtype=torch.float32),
-                torch.empty((len(query), k), dtype=torch.long, device=query.device))
-    tree = cKDTree(keys.detach().float().cpu().numpy())
-    distance, index = tree.query(query.detach().float().cpu().numpy(), k=list(range(1, k + 1)), eps=0)
-    return (torch.as_tensor(distance, dtype=torch.float32, device=query.device),
-            torch.as_tensor(index, dtype=torch.long, device=query.device))
+from .primitives import chunked_nearest_neighbor, exact_neighbors  # noqa: F401  (原语层已抽出，此处 re-export)
 
 
 def surface_descriptors(xyz, k=16):
@@ -120,29 +109,6 @@ def check_cross_backbone_pair(point_backbone, image_backbone):
         "compatible_with_ditr_ckpt": compatible,
         "requires_full_retrain": not compatible,
     }
-
-
-def chunked_nearest_neighbor(query_xyz, key_xyz, chunk_size=1024):
-    """Memory-bounded nearest-neighbor lookup avoiding O(N*M) full distance matrix allocation."""
-    n = len(query_xyz)
-    if n == 0 or len(key_xyz) == 0:
-        return torch.empty(0, device=query_xyz.device), torch.empty(0, dtype=torch.long, device=query_xyz.device)
-    min_dists, nn_indices = [], []
-    # Subsample key_xyz if > 8192 to keep peak memory bounded on 100k+ point clouds
-    if len(key_xyz) > 8192:
-        step = (len(key_xyz) + 8191) // 8192
-        key_sub = key_xyz[::step]
-        key_map = torch.arange(0, len(key_xyz), step, device=key_xyz.device)
-    else:
-        key_sub = key_xyz
-        key_map = None
-    for s in range(0, n, chunk_size):
-        q_chunk = query_xyz[s:s + chunk_size].float()
-        d = torch.cdist(q_chunk, key_sub.float())
-        md, idx = d.min(dim=1)
-        min_dists.append(md)
-        nn_indices.append(key_map[idx] if key_map is not None else idx)
-    return torch.cat(min_dists), torch.cat(nn_indices)
 
 
 class BlindZonePropagator(nn.Module):

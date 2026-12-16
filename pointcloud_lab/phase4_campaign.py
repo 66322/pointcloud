@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import sys
 
-from . import campaign, diagnostic_campaign, proposal_queue
+from . import campaign, diagnostic_campaign, method_facts, proposal_queue
 from .common import fresh_dir, git_state, load_infos, read_json, timestamp, write_json
 from .point_lineage import C0_METHODS, validate_c0
 from .eval_conditions import (HET_CONDITIONS, HET_COVERAGE_LEVELS, condition_description,
@@ -136,8 +136,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                     not proposal and master["seed"] != suite["seed"]):
                 raise ValueError(f"{stage_id} has a different screening seed")
             matched = {master["methods"][0], method} if method else set(master["methods"])
-            if method and method.startswith("b8_cross_"):
-                matched.add(method.replace("dinov3", "dinov2"))
+            matched.update(method_facts.alias_variants(method))
             weather = stage.get("semanticstf", False)
             stage_methods = config["external_methods"] if weather else master["methods"]
             if method and method not in stage_methods:
@@ -159,8 +158,7 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                     if control in matched:
                         break
                     matched.add(control)
-                if method.startswith(("b18_", "b19_")):
-                    matched.add("b18_isolated_control")
+                matched.update(method_facts.extra_matched(method))
             absent = {}
             if resources is not None:
                 for name in sorted(matched):
@@ -169,11 +167,11 @@ def expand(suite, root, output, groups=(), resources=None, method=None, *, allow
                                    Path(resources[key]).is_absolute() and Path(resources[key]).exists()))]
                     if missing:
                         absent[name] = "缺少本地资源 " + ", ".join(missing)
-                    elif name.startswith("b1_diveup_"):
+                    elif (need := method_facts.required_module(name)) is not None:
                         from importlib.util import find_spec
 
-                        if find_spec("natten") is None:
-                            absent[name] = "需要与实际 PyTorch/CUDA 匹配的 NATTEN"
+                        if find_spec(need[0]) is None:
+                            absent[name] = need[1]
                     elif name in POINT_PROBE_METHODS and (reason := point_probe_runtime_error()):
                         absent[name] = reason
                 for candidate in matched & set(master["methods"]):
@@ -525,8 +523,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
     same_commit = new.get("sha") and new == previous and not new.get("dirty")
     same_runtime = same_commit or same_runtime_snapshot(output, prior)
     external_tokens = campaign.optional_json(output / "stf_tokens.json")
-    legacy = {"control", "mean", "bilinear", "camera_dropout", "whole_camera_dropout", "gate", "center_select",
-              "local_attention", "camera_dropout_half", "uniform_camera_dropout"}
+    legacy = method_facts.LEGACY_REUSABLE_METHODS
     prior_jobs = [job for job in old["jobs"] if job["status"] in campaign.DONE]
     prior_removed = cleanup_receipts(prior)
     reused = reuse_named_diagnostics(prior, jobs, prior_jobs, paths, tokens)
@@ -541,8 +538,7 @@ def reuse_prior(output, prior, jobs, paths, tokens, *, allow_cleaned_missing=Tru
             if not paths.get("c0_source"):
                 continue
             resources.add("c0_source")
-        if method.startswith(("b21_", "b22_")):
-            resources.add("nuscenes_samples")
+        resources.update(method_facts.resource_needs(method))
         if any(paths.get(key) != old_paths.get(key) for key in resources):
             continue
         protocol = read_json(output / (train["phase"] + "_protocol.json"))

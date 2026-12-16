@@ -1,0 +1,13 @@
+item_id,batch_id,kind,venue,year,query_id,cursor_or_page,subject,status_needed,next_action,priority,created_at,notes
+BK0001,2026-12-15-B02,PAPER,CVPR,2026,q_b02_recover_cvpr,enumerated_titles.csv disposition=BACKLOG,目录题名未判读：T 路之外共 3714 条,NEED_ABSTRACT,按 M/S 路优先级分批取摘要判读；先做 M 路而非 NONE 层,P2,2026-12-15,分层抽样显示 M 层严格相关率很低（见 notes §抽样复核），故优先级低于 T 路遗留项
+BK0002,2026-12-15-B02,PAPER,ISPRS JPRS,2026,q_b02_recover_jprs,enumerated_titles.csv disposition=BACKLOG,目录题名未判读：T 路之外共 445 条,NEED_ABSTRACT,按 M/S 路优先级分批取摘要判读；先做 M 路而非 NONE 层,P2,2026-12-15,分层抽样显示 M 层严格相关率很低（见 notes §抽样复核），故优先级低于 T 路遗留项
+BK0003,2026-12-15-B02,PAPER,INFFUS,2026,q_b02_recover_inffus,enumerated_titles.csv disposition=BACKLOG,目录题名未判读：T 路之外共 760 条,NEED_ABSTRACT,按 M/S 路优先级分批取摘要判读；先做 M 路而非 NONE 层,P2,2026-12-15,分层抽样显示 M 层严格相关率很低（见 notes §抽样复核），故优先级低于 T 路遗留项
+BK0004,2026-12-15-B02,PAPER,CVPR,2026,q_cvpr26_pc,screened.csv decision=NEED_ABSTRACT,T 路命中待取摘要判读,NEED_ABSTRACT,按 CVF 论文页取摘要，逐条给 A/B/C 与协议,P1,2026-12-15,NA
+BK0005,2026-12-15-B02,PAGINATION,ALL,2026,q_open26_pcseg,page=2..10（总集 990）,开放检索未取分页 890 条,DEFER,按 OpenAlex page 参数续扫，每批 ≤10 页,P1,2026-12-15,B01 只取第 1 页 100 条
+BK0006,2026-12-15-B02,PAGINATION,ALL,2026,q_open26_align,page=2..9（总集 847）,开放检索未取分页 747 条,DEFER,需先收窄检索式（相关度稀释严重）,P2,2026-12-15,NA
+BK0007,2026-12-15-B02,PAGINATION,INFFUS,2026,q_crossref_inffus_sweep,cursor 第 2 页,Crossref 剩余 23 条元数据,DEFER,补第 2 页以完成 M2 覆盖,P3,2026-12-15,NA
+BK0008,2026-12-15-B02,FULLTEXT,CVPR,2026,q_b02_pass2,NA,RobustSeg（TMP-...-0005）全文精读,NEED_FULLTEXT,CVF PDF 可获取，按 deep-reading 模板出卡,P1,2026-12-15,NA
+BK0009,2026-12-15-B02,FULLTEXT,RSS,2026,q_b02_pass2,NA,UP-Fuse 全文精读,NEED_FULLTEXT,arXiv:2602.19349 公开版可获取,P1,2026-12-15,NA
+BK0010,2026-12-15-B02,FULLTEXT,TCSVT,2026,q_b02_pass2,NA,Evidential Cross-Modal Latent Generation 全文精读,NEED_FULLTEXT,正式版付费墙；先找 arXiv/作者版,P1,2026-12-15,NA
+BK0011,2026-12-15-B02,VERIFY,CVPR,2026,q_crossref_verify,NA,CVPR 2026 官方目录与 OpenAlex 差异条目,NA,核对 OpenAlex 有、CVF OA 无的题名是否属 workshop/未开放版本,P2,2026-12-15,NA
+BK0012,2026-12-15-B02,VERIFY,ALL,2026,q_probe_s2,NA,第二独立索引缺失（S2 429 / DBLP 非 JSON）,NA,改用 OpenReview/PMLR/出版社目录作第二源,P2,2026-12-15,NA

@@ -1,0 +1,3232 @@
+{
+ "main": "5e0092fdf52940ffcc8e6f259947505d29c5ddf2",
+ "branches": {
+  "codex/claude-research-continuation-r03": {
+   "sha": "b98446ea3ee096bb32d92601c8fea989f3adbb84",
+   "contains_tips": [
+    "codex/next-stage-code-dev-r01",
+    "codex/research-model-dev-r02",
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 50,
+   "behind_main": 4,
+   "ahead_commits": [
+    {
+     "sha": "bde7cb5025a50d4a512c4f6aa1d7499fa507ea7e",
+     "ci": "2026-12-03 18:26:24 +0800",
+     "an": "Codex",
+     "subj": "feat: validate native camera layouts and isolate unsupported views"
+    },
+    {
+     "sha": "619093cf7ed1180adceb92e4ebca23b80a1bff32",
+     "ci": "2026-12-03 18:26:26 +0800",
+     "an": "Codex",
+     "subj": "docs: establish the next-stage experiment implementation standard"
+    },
+    {
+     "sha": "42a426d86ce1a8580bcb1b5737f526b0b54c0afa",
+     "ci": "2026-12-03 18:26:28 +0800",
+     "an": "Codex",
+     "subj": "docs: reconcile coverage and verify pure-point experiment paths"
+    },
+    {
+     "sha": "8f95e2783502e9a787132fef680d6844ee25602f",
+     "ci": "2026-12-03 18:26:29 +0800",
+     "an": "Codex",
+     "subj": "docs: prioritize next-stage research candidates and update handoff"
+    },
+    {
+     "sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58",
+     "ci": "2026-12-03 19:11:56 +0800",
+     "an": "Codex",
+     "subj": "fix: preserve camera metadata and reject nonfinite active views"
+    },
+    {
+     "sha": "1230f442f69750ede0cf1aeae18a36cee64d74d6",
+     "ci": "2026-12-03 19:28:33 +0800",
+     "an": "Codex",
+     "subj": "feat: add boundary contrast to independent PTv3"
+    },
+    {
+     "sha": "fbeedc1694921d3da80f798b5803c666b72afd34",
+     "ci": "2026-12-03 19:28:38 +0800",
+     "an": "Codex",
+     "subj": "feat: add absolute and relative geometry to pure PTv3"
+    },
+    {
+     "sha": "92969df1bac132d5fcdc59170a297833d2eabe2f",
+     "ci": "2026-12-03 19:28:43 +0800",
+     "an": "Codex",
+     "subj": "feat: add C0-qualified PMM with a detached full-image teacher"
+    },
+    {
+     "sha": "05a880d7abc64087658a1145f01fef80a1a9e4d7",
+     "ci": "2026-12-03 19:28:49 +0800",
+     "an": "Codex",
+     "subj": "feat: propagate valid visual evidence within each LiDAR frame"
+    },
+    {
+     "sha": "32b19c279034003c044b48295cb74788fb0d1c70",
+     "ci": "2026-12-03 19:28:57 +0800",
+     "an": "Codex",
+     "subj": "feat: wire pinned author AnchorUp into DITR token restoration"
+    },
+    {
+     "sha": "27c2077136ce8f62942abdecace7889af06676f5",
+     "ci": "2026-12-03 19:29:02 +0800",
+     "an": "Codex",
+     "subj": "feat: guard FreqFusion residuals at projection depth boundaries"
+    },
+    {
+     "sha": "354a0ac3887477e2327f11d2f0886e6a6c07f581",
+     "ci": "2026-12-03 19:29:29 +0800",
+     "an": "Codex",
+     "subj": "docs: record r02 matched experiments, resource checks and handoff"
+    },
+    {
+     "sha": "635709e7339c076521c2f4db1e599a16c9fdb62f",
+     "ci": "2026-12-03 20:30:27 +0800",
+     "an": "Codex",
+     "subj": "Add diagnostic PointOps neighbor backend for research methods"
+    },
+    {
+     "sha": "79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+     "ci": "2026-12-03 20:30:29 +0800",
+     "an": "Codex",
+     "subj": "Report research mechanism evidence in real training and evaluation"
+    },
+    {
+     "sha": "3bf064788b09fb812b78be488272ef6b1c2b5631",
+     "ci": "2026-12-03 20:32:53 +0800",
+     "an": "Codex",
+     "subj": "Qualify research training and authorize isolated maintenance runs"
+    },
+    {
+     "sha": "23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+     "ci": "2026-12-03 20:32:56 +0800",
+     "an": "Codex",
+     "subj": "Record r03 research qualification and maintenance commands"
+    },
+    {
+     "sha": "ab0dd777f204965428692b17fa1bc9450e2fa3be",
+     "ci": "2026-12-04 10:55:22 +0800",
+     "an": "Codex",
+     "subj": "Admit registered numeric GPU diagnostics in research maintenance windows"
+    },
+    {
+     "sha": "ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+     "ci": "2026-12-04 11:24:29 +0800",
+     "an": "Codex",
+     "subj": "Validate research maintenance execution from plan to evidence"
+    },
+    {
+     "sha": "d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+     "ci": "2026-12-04 12:45:08 +0800",
+     "an": "unknown",
+     "subj": "Isolate training configuration from upstream runtime builders"
+    },
+    {
+     "sha": "3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+     "ci": "2026-12-04 12:46:29 +0800",
+     "an": "unknown",
+     "subj": "Select registered first-update pilots and document clean deployment"
+    },
+    {
+     "sha": "f8ab4c61763307a7fc6445452f358d188253da80",
+     "ci": "2026-12-04 13:28:12 +0800",
+     "an": "unknown",
+     "subj": "Document native Pointcept PTv3 nuScenes reproduction"
+    },
+    {
+     "sha": "8682e5c0d78f734153c6e9a0a47152301ee8960a",
+     "ci": "2026-12-04 16:01:22 +0800",
+     "an": "unknown",
+     "subj": "Continue native PTv3 and research queues through a verified maintenance handoff"
+    },
+    {
+     "sha": "a08b953cd283a02583550ba5bb57b5c316db39ad",
+     "ci": "2026-12-04 16:01:47 +0800",
+     "an": "unknown",
+     "subj": "Analyze and archive 24 hours of verified L2 results"
+    },
+    {
+     "sha": "6b9be28545c31432e3aab7a87a3ff27b8407b1f4",
+     "ci": "2026-12-04 23:52:07 +0800",
+     "an": "zzx",
+     "subj": "Integrate main server evidence onto the r02 development stack"
+    },
+    {
+     "sha": "7bc97721aa96f527033db691972a7f4cbec43232",
+     "ci": "2026-12-04 23:53:18 +0800",
+     "an": "zzx",
+     "subj": "Record Claude recovery and preregister matched continuation experiments"
+    },
+    {
+     "sha": "a816ddde9012c5272d3b6b29be204d2392335356",
+     "ci": "2026-12-04 23:58:47 +0800",
+     "an": "zzx",
+     "subj": "Add independent proposal gates and calibrated metric offset controls"
+    },
+    {
+     "sha": "294a0cc18e2d21eebc843579befc18eecc936290",
+     "ci": "2026-12-05 00:05:50 +0800",
+     "an": "zzx",
+     "subj": "Stream scene-paired evaluation and archive verified uncertainty evidence"
+    },
+    {
+     "sha": "4f7223c4563e4c208880608c913136826a29e7e6",
+     "ci": "2026-12-05 00:24:18 +0800",
+     "an": "66322",
+     "subj": "Add a local LiDAR scale control and measure projection displacement"
+    },
+    {
+     "sha": "e90664e7cd31cf43de3a7566be6890cf02ec78fb",
+     "ci": "2026-12-05 00:24:20 +0800",
+     "an": "66322",
+     "subj": "Use a non-signalling process check and verify Linux job identity"
+    },
+    {
+     "sha": "e6705d2510d2ca993d93cc8946064d13b2f55e45",
+     "ci": "2026-12-05 00:24:23 +0800",
+     "an": "66322",
+     "subj": "Qualify per-method smoke protocols and validate original-point inverse maps"
+    },
+    {
+     "sha": "9b9c80068ce342399023e39ee977ba2db1dd3cf0",
+     "ci": "2026-12-05 00:24:25 +0800",
+     "an": "66322",
+     "subj": "Record the Claude audit, downstream VINO preflight and research handoff"
+    },
+    {
+     "sha": "0fcdbd31d309a3c5f5561fb5516bced281c254a8",
+     "ci": "2026-12-05 00:38:38 +0800",
+     "an": "zzx",
+     "subj": "Isolate metric template effects and add calibration covariance controls"
+    },
+    {
+     "sha": "d318ee5ec8449879027bf0d7f3b55ee78224f83d",
+     "ci": "2026-12-05 00:41:40 +0800",
+     "an": "zzx",
+     "subj": "Compare budgeted RGB detail and factored correspondence gates"
+    },
+    {
+     "sha": "1b6290c9987ddf66c60bab14b28c4a8528a421e6",
+     "ci": "2026-12-05 00:59:20 +0800",
+     "an": "zzx",
+     "subj": "Compare range-aware context, missing states and visual injection routes"
+    },
+    {
+     "sha": "f9c944e1c7b7a5247ca716971d0d80d0cf68352b",
+     "ci": "2026-12-05 01:01:45 +0800",
+     "an": "zzx",
+     "subj": "Connect pinned native Volt to a matched online RGB probe"
+    },
+    {
+     "sha": "b9925c02d33515e6b21a559d029c99afac1bee0d",
+     "ci": "2026-12-05 01:04:22 +0800",
+     "an": "zzx",
+     "subj": "Record matched r04 methods and immutable snapshot continuation"
+    },
+    {
+     "sha": "263b6188e769358e270aab5ac69f6a06de075134",
+     "ci": "2026-12-05 14:29:26 +0800",
+     "an": "zzx",
+     "subj": "Add real first-update probes and guarded research handoffs"
+    },
+    {
+     "sha": "0d7f77938b5e2880e520d4957b375d52bc5b6e73",
+     "ci": "2026-12-05 14:39:07 +0800",
+     "an": "zzx",
+     "subj": "Document pinned assets, receipt status, and incremental dispatch"
+    },
+    {
+     "sha": "9e8922025578638eabe5d447c3b3edc6405433f5",
+     "ci": "2026-12-06 15:48:32 +0800",
+     "an": "zzx",
+     "subj": "Merge remote-tracking branch 'origin/main' into codex/claude-research-continuation-r03"
+    },
+    {
+     "sha": "74e922cee9ba18dd52775ca6d47fb8c4ef3d514d",
+     "ci": "2026-12-06 16:05:44 +0800",
+     "an": "zzx",
+     "subj": "Recover frozen dispatch with staged research priorities"
+    },
+    {
+     "sha": "5f27cc9a61fa18f704c4795b60927e8087c033b4",
+     "ci": "2026-12-06 16:08:43 +0800",
+     "an": "zzx",
+     "subj": "Archive completed window and review the next research wave"
+    },
+    {
+     "sha": "a4d7bbff64c8758a95f09cdcba82a47658da1387",
+     "ci": "2026-12-06 17:09:02 +0800",
+     "an": "zzx",
+     "subj": "Add bounded workspace and resource audits with CPU diagnostics"
+    },
+    {
+     "sha": "9e2814b732052ec1ae2b0f4e360f3fe00fda7de3",
+     "ci": "2026-12-06 17:12:49 +0800",
+     "an": "zzx",
+     "subj": "Archive Phase 4 recovery and map resource and research preparation"
+    },
+    {
+     "sha": "0d878fa3f868a746024760a03e9607d699a45759",
+     "ci": "2026-12-06 17:13:28 +0800",
+     "an": "zzx",
+     "subj": "Use the exact Concerto preset name in the resource ledger"
+    },
+    {
+     "sha": "3d9b884a43e342495661afcb04c0d064476b81ef",
+     "ci": "2026-12-06 21:01:56 +0800",
+     "an": "zzx",
+     "subj": "Admit approved incremental work at the Phase 4 natural stop"
+    },
+    {
+     "sha": "1e62cd3665c69490a8ac9c5201bed6a6b9ab3bbf",
+     "ci": "2026-12-06 21:05:07 +0800",
+     "an": "zzx",
+     "subj": "Reindex four core tracks and document approved continuous pools"
+    },
+    {
+     "sha": "e319c72702314deb85456292951809f3150dfbdb",
+     "ci": "2026-12-06 21:34:53 +0800",
+     "an": "zzx",
+     "subj": "Close AB control dependencies and prepare the native identity replay"
+    },
+    {
+     "sha": "a7dc62cc4e4c1f51ea4cd69d0a1869ba42df2487",
+     "ci": "2026-12-06 21:48:10 +0800",
+     "an": "zzx",
+     "subj": "Add paired regional visual correspondence and qualification"
+    },
+    {
+     "sha": "4a32aff068cb4ee8b213c89fd60b2a0451ef9a5d",
+     "ci": "2026-12-06 21:48:11 +0800",
+     "an": "zzx",
+     "subj": "Enable matched project VINO fine-tuning with a Batch-6 gate"
+    },
+    {
+     "sha": "b98446ea3ee096bb32d92601c8fea989f3adbb84",
+     "ci": "2026-12-06 21:48:52 +0800",
+     "an": "zzx",
+     "subj": "Record AB dispatch, regional controls and independent validation"
+    }
+   ],
+   "unique_commits": []
+  },
+  "codex/next-stage-code-dev-r01": {
+   "sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58",
+   "contains_tips": [
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 5,
+   "behind_main": 14,
+   "ahead_commits": [
+    {
+     "sha": "bde7cb5025a50d4a512c4f6aa1d7499fa507ea7e",
+     "ci": "2026-12-03 18:26:24 +0800",
+     "an": "Codex",
+     "subj": "feat: validate native camera layouts and isolate unsupported views"
+    },
+    {
+     "sha": "619093cf7ed1180adceb92e4ebca23b80a1bff32",
+     "ci": "2026-12-03 18:26:26 +0800",
+     "an": "Codex",
+     "subj": "docs: establish the next-stage experiment implementation standard"
+    },
+    {
+     "sha": "42a426d86ce1a8580bcb1b5737f526b0b54c0afa",
+     "ci": "2026-12-03 18:26:28 +0800",
+     "an": "Codex",
+     "subj": "docs: reconcile coverage and verify pure-point experiment paths"
+    },
+    {
+     "sha": "8f95e2783502e9a787132fef680d6844ee25602f",
+     "ci": "2026-12-03 18:26:29 +0800",
+     "an": "Codex",
+     "subj": "docs: prioritize next-stage research candidates and update handoff"
+    },
+    {
+     "sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58",
+     "ci": "2026-12-03 19:11:56 +0800",
+     "an": "Codex",
+     "subj": "fix: preserve camera metadata and reject nonfinite active views"
+    }
+   ],
+   "unique_commits": []
+  },
+  "codex/redesign-202612-implementation": {
+   "sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636",
+   "contains_tips": [
+    "codex/claude-research-continuation-r03",
+    "codex/next-stage-code-dev-r01",
+    "codex/research-model-dev-r02",
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 64,
+   "behind_main": 1,
+   "ahead_commits": [
+    {
+     "sha": "bde7cb5025a50d4a512c4f6aa1d7499fa507ea7e",
+     "ci": "2026-12-03 18:26:24 +0800",
+     "an": "Codex",
+     "subj": "feat: validate native camera layouts and isolate unsupported views"
+    },
+    {
+     "sha": "619093cf7ed1180adceb92e4ebca23b80a1bff32",
+     "ci": "2026-12-03 18:26:26 +0800",
+     "an": "Codex",
+     "subj": "docs: establish the next-stage experiment implementation standard"
+    },
+    {
+     "sha": "42a426d86ce1a8580bcb1b5737f526b0b54c0afa",
+     "ci": "2026-12-03 18:26:28 +0800",
+     "an": "Codex",
+     "subj": "docs: reconcile coverage and verify pure-point experiment paths"
+    },
+    {
+     "sha": "8f95e2783502e9a787132fef680d6844ee25602f",
+     "ci": "2026-12-03 18:26:29 +0800",
+     "an": "Codex",
+     "subj": "docs: prioritize next-stage research candidates and update handoff"
+    },
+    {
+     "sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58",
+     "ci": "2026-12-03 19:11:56 +0800",
+     "an": "Codex",
+     "subj": "fix: preserve camera metadata and reject nonfinite active views"
+    },
+    {
+     "sha": "1230f442f69750ede0cf1aeae18a36cee64d74d6",
+     "ci": "2026-12-03 19:28:33 +0800",
+     "an": "Codex",
+     "subj": "feat: add boundary contrast to independent PTv3"
+    },
+    {
+     "sha": "fbeedc1694921d3da80f798b5803c666b72afd34",
+     "ci": "2026-12-03 19:28:38 +0800",
+     "an": "Codex",
+     "subj": "feat: add absolute and relative geometry to pure PTv3"
+    },
+    {
+     "sha": "92969df1bac132d5fcdc59170a297833d2eabe2f",
+     "ci": "2026-12-03 19:28:43 +0800",
+     "an": "Codex",
+     "subj": "feat: add C0-qualified PMM with a detached full-image teacher"
+    },
+    {
+     "sha": "05a880d7abc64087658a1145f01fef80a1a9e4d7",
+     "ci": "2026-12-03 19:28:49 +0800",
+     "an": "Codex",
+     "subj": "feat: propagate valid visual evidence within each LiDAR frame"
+    },
+    {
+     "sha": "32b19c279034003c044b48295cb74788fb0d1c70",
+     "ci": "2026-12-03 19:28:57 +0800",
+     "an": "Codex",
+     "subj": "feat: wire pinned author AnchorUp into DITR token restoration"
+    },
+    {
+     "sha": "27c2077136ce8f62942abdecace7889af06676f5",
+     "ci": "2026-12-03 19:29:02 +0800",
+     "an": "Codex",
+     "subj": "feat: guard FreqFusion residuals at projection depth boundaries"
+    },
+    {
+     "sha": "354a0ac3887477e2327f11d2f0886e6a6c07f581",
+     "ci": "2026-12-03 19:29:29 +0800",
+     "an": "Codex",
+     "subj": "docs: record r02 matched experiments, resource checks and handoff"
+    },
+    {
+     "sha": "635709e7339c076521c2f4db1e599a16c9fdb62f",
+     "ci": "2026-12-03 20:30:27 +0800",
+     "an": "Codex",
+     "subj": "Add diagnostic PointOps neighbor backend for research methods"
+    },
+    {
+     "sha": "79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+     "ci": "2026-12-03 20:30:29 +0800",
+     "an": "Codex",
+     "subj": "Report research mechanism evidence in real training and evaluation"
+    },
+    {
+     "sha": "3bf064788b09fb812b78be488272ef6b1c2b5631",
+     "ci": "2026-12-03 20:32:53 +0800",
+     "an": "Codex",
+     "subj": "Qualify research training and authorize isolated maintenance runs"
+    },
+    {
+     "sha": "23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+     "ci": "2026-12-03 20:32:56 +0800",
+     "an": "Codex",
+     "subj": "Record r03 research qualification and maintenance commands"
+    },
+    {
+     "sha": "ab0dd777f204965428692b17fa1bc9450e2fa3be",
+     "ci": "2026-12-04 10:55:22 +0800",
+     "an": "Codex",
+     "subj": "Admit registered numeric GPU diagnostics in research maintenance windows"
+    },
+    {
+     "sha": "ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+     "ci": "2026-12-04 11:24:29 +0800",
+     "an": "Codex",
+     "subj": "Validate research maintenance execution from plan to evidence"
+    },
+    {
+     "sha": "d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+     "ci": "2026-12-04 12:45:08 +0800",
+     "an": "unknown",
+     "subj": "Isolate training configuration from upstream runtime builders"
+    },
+    {
+     "sha": "3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+     "ci": "2026-12-04 12:46:29 +0800",
+     "an": "unknown",
+     "subj": "Select registered first-update pilots and document clean deployment"
+    },
+    {
+     "sha": "f8ab4c61763307a7fc6445452f358d188253da80",
+     "ci": "2026-12-04 13:28:12 +0800",
+     "an": "unknown",
+     "subj": "Document native Pointcept PTv3 nuScenes reproduction"
+    },
+    {
+     "sha": "8682e5c0d78f734153c6e9a0a47152301ee8960a",
+     "ci": "2026-12-04 16:01:22 +0800",
+     "an": "unknown",
+     "subj": "Continue native PTv3 and research queues through a verified maintenance handoff"
+    },
+    {
+     "sha": "a08b953cd283a02583550ba5bb57b5c316db39ad",
+     "ci": "2026-12-04 16:01:47 +0800",
+     "an": "unknown",
+     "subj": "Analyze and archive 24 hours of verified L2 results"
+    },
+    {
+     "sha": "6b9be28545c31432e3aab7a87a3ff27b8407b1f4",
+     "ci": "2026-12-04 23:52:07 +0800",
+     "an": "zzx",
+     "subj": "Integrate main server evidence onto the r02 development stack"
+    },
+    {
+     "sha": "7bc97721aa96f527033db691972a7f4cbec43232",
+     "ci": "2026-12-04 23:53:18 +0800",
+     "an": "zzx",
+     "subj": "Record Claude recovery and preregister matched continuation experiments"
+    },
+    {
+     "sha": "a816ddde9012c5272d3b6b29be204d2392335356",
+     "ci": "2026-12-04 23:58:47 +0800",
+     "an": "zzx",
+     "subj": "Add independent proposal gates and calibrated metric offset controls"
+    },
+    {
+     "sha": "294a0cc18e2d21eebc843579befc18eecc936290",
+     "ci": "2026-12-05 00:05:50 +0800",
+     "an": "zzx",
+     "subj": "Stream scene-paired evaluation and archive verified uncertainty evidence"
+    },
+    {
+     "sha": "4f7223c4563e4c208880608c913136826a29e7e6",
+     "ci": "2026-12-05 00:24:18 +0800",
+     "an": "66322",
+     "subj": "Add a local LiDAR scale control and measure projection displacement"
+    },
+    {
+     "sha": "e90664e7cd31cf43de3a7566be6890cf02ec78fb",
+     "ci": "2026-12-05 00:24:20 +0800",
+     "an": "66322",
+     "subj": "Use a non-signalling process check and verify Linux job identity"
+    },
+    {
+     "sha": "e6705d2510d2ca993d93cc8946064d13b2f55e45",
+     "ci": "2026-12-05 00:24:23 +0800",
+     "an": "66322",
+     "subj": "Qualify per-method smoke protocols and validate original-point inverse maps"
+    },
+    {
+     "sha": "9b9c80068ce342399023e39ee977ba2db1dd3cf0",
+     "ci": "2026-12-05 00:24:25 +0800",
+     "an": "66322",
+     "subj": "Record the Claude audit, downstream VINO preflight and research handoff"
+    },
+    {
+     "sha": "0fcdbd31d309a3c5f5561fb5516bced281c254a8",
+     "ci": "2026-12-05 00:38:38 +0800",
+     "an": "zzx",
+     "subj": "Isolate metric template effects and add calibration covariance controls"
+    },
+    {
+     "sha": "d318ee5ec8449879027bf0d7f3b55ee78224f83d",
+     "ci": "2026-12-05 00:41:40 +0800",
+     "an": "zzx",
+     "subj": "Compare budgeted RGB detail and factored correspondence gates"
+    },
+    {
+     "sha": "1b6290c9987ddf66c60bab14b28c4a8528a421e6",
+     "ci": "2026-12-05 00:59:20 +0800",
+     "an": "zzx",
+     "subj": "Compare range-aware context, missing states and visual injection routes"
+    },
+    {
+     "sha": "f9c944e1c7b7a5247ca716971d0d80d0cf68352b",
+     "ci": "2026-12-05 01:01:45 +0800",
+     "an": "zzx",
+     "subj": "Connect pinned native Volt to a matched online RGB probe"
+    },
+    {
+     "sha": "b9925c02d33515e6b21a559d029c99afac1bee0d",
+     "ci": "2026-12-05 01:04:22 +0800",
+     "an": "zzx",
+     "subj": "Record matched r04 methods and immutable snapshot continuation"
+    },
+    {
+     "sha": "263b6188e769358e270aab5ac69f6a06de075134",
+     "ci": "2026-12-05 14:29:26 +0800",
+     "an": "zzx",
+     "subj": "Add real first-update probes and guarded research handoffs"
+    },
+    {
+     "sha": "0d7f77938b5e2880e520d4957b375d52bc5b6e73",
+     "ci": "2026-12-05 14:39:07 +0800",
+     "an": "zzx",
+     "subj": "Document pinned assets, receipt status, and incremental dispatch"
+    },
+    {
+     "sha": "9e8922025578638eabe5d447c3b3edc6405433f5",
+     "ci": "2026-12-06 15:48:32 +0800",
+     "an": "zzx",
+     "subj": "Merge remote-tracking branch 'origin/main' into codex/claude-research-continuation-r03"
+    },
+    {
+     "sha": "74e922cee9ba18dd52775ca6d47fb8c4ef3d514d",
+     "ci": "2026-12-06 16:05:44 +0800",
+     "an": "zzx",
+     "subj": "Recover frozen dispatch with staged research priorities"
+    },
+    {
+     "sha": "5f27cc9a61fa18f704c4795b60927e8087c033b4",
+     "ci": "2026-12-06 16:08:43 +0800",
+     "an": "zzx",
+     "subj": "Archive completed window and review the next research wave"
+    },
+    {
+     "sha": "a4d7bbff64c8758a95f09cdcba82a47658da1387",
+     "ci": "2026-12-06 17:09:02 +0800",
+     "an": "zzx",
+     "subj": "Add bounded workspace and resource audits with CPU diagnostics"
+    },
+    {
+     "sha": "9e2814b732052ec1ae2b0f4e360f3fe00fda7de3",
+     "ci": "2026-12-06 17:12:49 +0800",
+     "an": "zzx",
+     "subj": "Archive Phase 4 recovery and map resource and research preparation"
+    },
+    {
+     "sha": "0d878fa3f868a746024760a03e9607d699a45759",
+     "ci": "2026-12-06 17:13:28 +0800",
+     "an": "zzx",
+     "subj": "Use the exact Concerto preset name in the resource ledger"
+    },
+    {
+     "sha": "3d9b884a43e342495661afcb04c0d064476b81ef",
+     "ci": "2026-12-06 21:01:56 +0800",
+     "an": "zzx",
+     "subj": "Admit approved incremental work at the Phase 4 natural stop"
+    },
+    {
+     "sha": "1e62cd3665c69490a8ac9c5201bed6a6b9ab3bbf",
+     "ci": "2026-12-06 21:05:07 +0800",
+     "an": "zzx",
+     "subj": "Reindex four core tracks and document approved continuous pools"
+    },
+    {
+     "sha": "e319c72702314deb85456292951809f3150dfbdb",
+     "ci": "2026-12-06 21:34:53 +0800",
+     "an": "zzx",
+     "subj": "Close AB control dependencies and prepare the native identity replay"
+    },
+    {
+     "sha": "a7dc62cc4e4c1f51ea4cd69d0a1869ba42df2487",
+     "ci": "2026-12-06 21:48:10 +0800",
+     "an": "zzx",
+     "subj": "Add paired regional visual correspondence and qualification"
+    },
+    {
+     "sha": "4a32aff068cb4ee8b213c89fd60b2a0451ef9a5d",
+     "ci": "2026-12-06 21:48:11 +0800",
+     "an": "zzx",
+     "subj": "Enable matched project VINO fine-tuning with a Batch-6 gate"
+    },
+    {
+     "sha": "b98446ea3ee096bb32d92601c8fea989f3adbb84",
+     "ci": "2026-12-06 21:48:52 +0800",
+     "an": "zzx",
+     "subj": "Record AB dispatch, regional controls and independent validation"
+    },
+    {
+     "sha": "3725465d52b19cf273ed8e723a47a56442a9f9ad",
+     "ci": "2026-12-09 16:42:44 +0800",
+     "an": "unknown",
+     "subj": "Integrate December design and completed-run evidence with research implementation"
+    },
+    {
+     "sha": "25745bde9b1bdb9c9e79cf733345b9b65617caed",
+     "ci": "2026-12-09 17:11:58 +0800",
+     "an": "unknown",
+     "subj": "Implement matched December point, image and fusion mechanisms"
+    },
+    {
+     "sha": "ed3c907c94ab09fb58be83cfcc0099b6d202244b",
+     "ci": "2026-12-09 17:12:29 +0800",
+     "an": "unknown",
+     "subj": "Admit December research as one resumable two-device queue"
+    },
+    {
+     "sha": "8284061d11f258c27fb49ac3e51e0d1fd6546933",
+     "ci": "2026-12-09 17:12:45 +0800",
+     "an": "unknown",
+     "subj": "Record December evidence and continuous server runbook"
+    },
+    {
+     "sha": "6bb5182e58f96b14de6746fb20f460a1d2e458f2",
+     "ci": "2026-12-09 17:13:49 +0800",
+     "an": "unknown",
+     "subj": "Publish the generated December task whitelist"
+    },
+    {
+     "sha": "0952d81599a66238b628af1d84ea5c25d7449ab2",
+     "ci": "2026-12-09 17:18:33 +0800",
+     "an": "unknown",
+     "subj": "Distinguish shared runtime faults and record validation"
+    },
+    {
+     "sha": "8b4a3e0d035d99e1a0f5abce6841b81c320b9860",
+     "ci": "2026-12-09 18:10:23 +0800",
+     "an": "unknown",
+     "subj": "Isolate ineligible review jobs and execute matched adaptation snapshots"
+    },
+    {
+     "sha": "a8b6a9a18383219324a50367953a2189d65bf561",
+     "ci": "2026-12-09 18:10:29 +0800",
+     "an": "unknown",
+     "subj": "Register fixed research assets and chain approved reviews"
+    },
+    {
+     "sha": "5b801c627cf5d6502fc41b88ff837f227569ff1d",
+     "ci": "2026-12-09 18:10:35 +0800",
+     "an": "unknown",
+     "subj": "Document server recovery and resource verification"
+    },
+    {
+     "sha": "a5afff535b092c35a14a586b09cdca8df80fd2a8",
+     "ci": "2026-12-09 20:36:44 +0800",
+     "an": "unknown",
+     "subj": "Qualify December jobs through real Batch 6 training and resume"
+    },
+    {
+     "sha": "76c61717ecd53552233437a53ed4391b17f6f4ab",
+     "ci": "2026-12-09 20:41:20 +0800",
+     "an": "unknown",
+     "subj": "Recover released December tasks and register preserved research assets"
+    },
+    {
+     "sha": "035505e350d1de41e964034d16cac1ef5196c62d",
+     "ci": "2026-12-09 21:00:46 +0800",
+     "an": "unknown",
+     "subj": "Capture historical DITR differences and effective optimizer settings"
+    },
+    {
+     "sha": "5cf2abf1d167ecc9415a8a27d844893cdc34af2a",
+     "ci": "2026-12-09 21:00:46 +0800",
+     "an": "unknown",
+     "subj": "Preserve legacy same-checkout training reuse"
+    },
+    {
+     "sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636",
+     "ci": "2026-12-10 10:27:47 +0800",
+     "an": "unknown",
+     "subj": "Run experiments directly and separate scientific controls from dependencies"
+    }
+   ],
+   "unique_commits": [
+    {
+     "sha": "5cf2abf1d167ecc9415a8a27d844893cdc34af2a",
+     "ci": "2026-12-09 21:00:46 +0800",
+     "an": "unknown",
+     "subj": "Preserve legacy same-checkout training reuse"
+    },
+    {
+     "sha": "035505e350d1de41e964034d16cac1ef5196c62d",
+     "ci": "2026-12-09 21:00:46 +0800",
+     "an": "unknown",
+     "subj": "Capture historical DITR differences and effective optimizer settings"
+    },
+    {
+     "sha": "9c08646c5c7102ab59e3ab9d1aca6c65ea59a636",
+     "ci": "2026-12-10 10:27:47 +0800",
+     "an": "unknown",
+     "subj": "Run experiments directly and separate scientific controls from dependencies"
+    }
+   ]
+  },
+  "codex/redesign-202612-mechanisms": {
+   "sha": "0c2fc36db252a4edf40fca1932ee93b61bbe9565",
+   "contains_tips": [
+    "codex/claude-research-continuation-r03",
+    "codex/next-stage-code-dev-r01",
+    "codex/research-model-dev-r02",
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 65,
+   "behind_main": 1,
+   "ahead_commits": [
+    {
+     "sha": "bde7cb5025a50d4a512c4f6aa1d7499fa507ea7e",
+     "ci": "2026-12-03 18:26:24 +0800",
+     "an": "Codex",
+     "subj": "feat: validate native camera layouts and isolate unsupported views"
+    },
+    {
+     "sha": "619093cf7ed1180adceb92e4ebca23b80a1bff32",
+     "ci": "2026-12-03 18:26:26 +0800",
+     "an": "Codex",
+     "subj": "docs: establish the next-stage experiment implementation standard"
+    },
+    {
+     "sha": "42a426d86ce1a8580bcb1b5737f526b0b54c0afa",
+     "ci": "2026-12-03 18:26:28 +0800",
+     "an": "Codex",
+     "subj": "docs: reconcile coverage and verify pure-point experiment paths"
+    },
+    {
+     "sha": "8f95e2783502e9a787132fef680d6844ee25602f",
+     "ci": "2026-12-03 18:26:29 +0800",
+     "an": "Codex",
+     "subj": "docs: prioritize next-stage research candidates and update handoff"
+    },
+    {
+     "sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58",
+     "ci": "2026-12-03 19:11:56 +0800",
+     "an": "Codex",
+     "subj": "fix: preserve camera metadata and reject nonfinite active views"
+    },
+    {
+     "sha": "1230f442f69750ede0cf1aeae18a36cee64d74d6",
+     "ci": "2026-12-03 19:28:33 +0800",
+     "an": "Codex",
+     "subj": "feat: add boundary contrast to independent PTv3"
+    },
+    {
+     "sha": "fbeedc1694921d3da80f798b5803c666b72afd34",
+     "ci": "2026-12-03 19:28:38 +0800",
+     "an": "Codex",
+     "subj": "feat: add absolute and relative geometry to pure PTv3"
+    },
+    {
+     "sha": "92969df1bac132d5fcdc59170a297833d2eabe2f",
+     "ci": "2026-12-03 19:28:43 +0800",
+     "an": "Codex",
+     "subj": "feat: add C0-qualified PMM with a detached full-image teacher"
+    },
+    {
+     "sha": "05a880d7abc64087658a1145f01fef80a1a9e4d7",
+     "ci": "2026-12-03 19:28:49 +0800",
+     "an": "Codex",
+     "subj": "feat: propagate valid visual evidence within each LiDAR frame"
+    },
+    {
+     "sha": "32b19c279034003c044b48295cb74788fb0d1c70",
+     "ci": "2026-12-03 19:28:57 +0800",
+     "an": "Codex",
+     "subj": "feat: wire pinned author AnchorUp into DITR token restoration"
+    },
+    {
+     "sha": "27c2077136ce8f62942abdecace7889af06676f5",
+     "ci": "2026-12-03 19:29:02 +0800",
+     "an": "Codex",
+     "subj": "feat: guard FreqFusion residuals at projection depth boundaries"
+    },
+    {
+     "sha": "354a0ac3887477e2327f11d2f0886e6a6c07f581",
+     "ci": "2026-12-03 19:29:29 +0800",
+     "an": "Codex",
+     "subj": "docs: record r02 matched experiments, resource checks and handoff"
+    },
+    {
+     "sha": "635709e7339c076521c2f4db1e599a16c9fdb62f",
+     "ci": "2026-12-03 20:30:27 +0800",
+     "an": "Codex",
+     "subj": "Add diagnostic PointOps neighbor backend for research methods"
+    },
+    {
+     "sha": "79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+     "ci": "2026-12-03 20:30:29 +0800",
+     "an": "Codex",
+     "subj": "Report research mechanism evidence in real training and evaluation"
+    },
+    {
+     "sha": "3bf064788b09fb812b78be488272ef6b1c2b5631",
+     "ci": "2026-12-03 20:32:53 +0800",
+     "an": "Codex",
+     "subj": "Qualify research training and authorize isolated maintenance runs"
+    },
+    {
+     "sha": "23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+     "ci": "2026-12-03 20:32:56 +0800",
+     "an": "Codex",
+     "subj": "Record r03 research qualification and maintenance commands"
+    },
+    {
+     "sha": "ab0dd777f204965428692b17fa1bc9450e2fa3be",
+     "ci": "2026-12-04 10:55:22 +0800",
+     "an": "Codex",
+     "subj": "Admit registered numeric GPU diagnostics in research maintenance windows"
+    },
+    {
+     "sha": "ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+     "ci": "2026-12-04 11:24:29 +0800",
+     "an": "Codex",
+     "subj": "Validate research maintenance execution from plan to evidence"
+    },
+    {
+     "sha": "d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+     "ci": "2026-12-04 12:45:08 +0800",
+     "an": "unknown",
+     "subj": "Isolate training configuration from upstream runtime builders"
+    },
+    {
+     "sha": "3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+     "ci": "2026-12-04 12:46:29 +0800",
+     "an": "unknown",
+     "subj": "Select registered first-update pilots and document clean deployment"
+    },
+    {
+     "sha": "f8ab4c61763307a7fc6445452f358d188253da80",
+     "ci": "2026-12-04 13:28:12 +0800",
+     "an": "unknown",
+     "subj": "Document native Pointcept PTv3 nuScenes reproduction"
+    },
+    {
+     "sha": "8682e5c0d78f734153c6e9a0a47152301ee8960a",
+     "ci": "2026-12-04 16:01:22 +0800",
+     "an": "unknown",
+     "subj": "Continue native PTv3 and research queues through a verified maintenance handoff"
+    },
+    {
+     "sha": "a08b953cd283a02583550ba5bb57b5c316db39ad",
+     "ci": "2026-12-04 16:01:47 +0800",
+     "an": "unknown",
+     "subj": "Analyze and archive 24 hours of verified L2 results"
+    },
+    {
+     "sha": "6b9be28545c31432e3aab7a87a3ff27b8407b1f4",
+     "ci": "2026-12-04 23:52:07 +0800",
+     "an": "zzx",
+     "subj": "Integrate main server evidence onto the r02 development stack"
+    },
+    {
+     "sha": "7bc97721aa96f527033db691972a7f4cbec43232",
+     "ci": "2026-12-04 23:53:18 +0800",
+     "an": "zzx",
+     "subj": "Record Claude recovery and preregister matched continuation experiments"
+    },
+    {
+     "sha": "a816ddde9012c5272d3b6b29be204d2392335356",
+     "ci": "2026-12-04 23:58:47 +0800",
+     "an": "zzx",
+     "subj": "Add independent proposal gates and calibrated metric offset controls"
+    },
+    {
+     "sha": "294a0cc18e2d21eebc843579befc18eecc936290",
+     "ci": "2026-12-05 00:05:50 +0800",
+     "an": "zzx",
+     "subj": "Stream scene-paired evaluation and archive verified uncertainty evidence"
+    },
+    {
+     "sha": "4f7223c4563e4c208880608c913136826a29e7e6",
+     "ci": "2026-12-05 00:24:18 +0800",
+     "an": "66322",
+     "subj": "Add a local LiDAR scale control and measure projection displacement"
+    },
+    {
+     "sha": "e90664e7cd31cf43de3a7566be6890cf02ec78fb",
+     "ci": "2026-12-05 00:24:20 +0800",
+     "an": "66322",
+     "subj": "Use a non-signalling process check and verify Linux job identity"
+    },
+    {
+     "sha": "e6705d2510d2ca993d93cc8946064d13b2f55e45",
+     "ci": "2026-12-05 00:24:23 +0800",
+     "an": "66322",
+     "subj": "Qualify per-method smoke protocols and validate original-point inverse maps"
+    },
+    {
+     "sha": "9b9c80068ce342399023e39ee977ba2db1dd3cf0",
+     "ci": "2026-12-05 00:24:25 +0800",
+     "an": "66322",
+     "subj": "Record the Claude audit, downstream VINO preflight and research handoff"
+    },
+    {
+     "sha": "0fcdbd31d309a3c5f5561fb5516bced281c254a8",
+     "ci": "2026-12-05 00:38:38 +0800",
+     "an": "zzx",
+     "subj": "Isolate metric template effects and add calibration covariance controls"
+    },
+    {
+     "sha": "d318ee5ec8449879027bf0d7f3b55ee78224f83d",
+     "ci": "2026-12-05 00:41:40 +0800",
+     "an": "zzx",
+     "subj": "Compare budgeted RGB detail and factored correspondence gates"
+    },
+    {
+     "sha": "1b6290c9987ddf66c60bab14b28c4a8528a421e6",
+     "ci": "2026-12-05 00:59:20 +0800",
+     "an": "zzx",
+     "subj": "Compare range-aware context, missing states and visual injection routes"
+    },
+    {
+     "sha": "f9c944e1c7b7a5247ca716971d0d80d0cf68352b",
+     "ci": "2026-12-05 01:01:45 +0800",
+     "an": "zzx",
+     "subj": "Connect pinned native Volt to a matched online RGB probe"
+    },
+    {
+     "sha": "b9925c02d33515e6b21a559d029c99afac1bee0d",
+     "ci": "2026-12-05 01:04:22 +0800",
+     "an": "zzx",
+     "subj": "Record matched r04 methods and immutable snapshot continuation"
+    },
+    {
+     "sha": "263b6188e769358e270aab5ac69f6a06de075134",
+     "ci": "2026-12-05 14:29:26 +0800",
+     "an": "zzx",
+     "subj": "Add real first-update probes and guarded research handoffs"
+    },
+    {
+     "sha": "0d7f77938b5e2880e520d4957b375d52bc5b6e73",
+     "ci": "2026-12-05 14:39:07 +0800",
+     "an": "zzx",
+     "subj": "Document pinned assets, receipt status, and incremental dispatch"
+    },
+    {
+     "sha": "9e8922025578638eabe5d447c3b3edc6405433f5",
+     "ci": "2026-12-06 15:48:32 +0800",
+     "an": "zzx",
+     "subj": "Merge remote-tracking branch 'origin/main' into codex/claude-research-continuation-r03"
+    },
+    {
+     "sha": "74e922cee9ba18dd52775ca6d47fb8c4ef3d514d",
+     "ci": "2026-12-06 16:05:44 +0800",
+     "an": "zzx",
+     "subj": "Recover frozen dispatch with staged research priorities"
+    },
+    {
+     "sha": "5f27cc9a61fa18f704c4795b60927e8087c033b4",
+     "ci": "2026-12-06 16:08:43 +0800",
+     "an": "zzx",
+     "subj": "Archive completed window and review the next research wave"
+    },
+    {
+     "sha": "a4d7bbff64c8758a95f09cdcba82a47658da1387",
+     "ci": "2026-12-06 17:09:02 +0800",
+     "an": "zzx",
+     "subj": "Add bounded workspace and resource audits with CPU diagnostics"
+    },
+    {
+     "sha": "9e2814b732052ec1ae2b0f4e360f3fe00fda7de3",
+     "ci": "2026-12-06 17:12:49 +0800",
+     "an": "zzx",
+     "subj": "Archive Phase 4 recovery and map resource and research preparation"
+    },
+    {
+     "sha": "0d878fa3f868a746024760a03e9607d699a45759",
+     "ci": "2026-12-06 17:13:28 +0800",
+     "an": "zzx",
+     "subj": "Use the exact Concerto preset name in the resource ledger"
+    },
+    {
+     "sha": "3d9b884a43e342495661afcb04c0d064476b81ef",
+     "ci": "2026-12-06 21:01:56 +0800",
+     "an": "zzx",
+     "subj": "Admit approved incremental work at the Phase 4 natural stop"
+    },
+    {
+     "sha": "1e62cd3665c69490a8ac9c5201bed6a6b9ab3bbf",
+     "ci": "2026-12-06 21:05:07 +0800",
+     "an": "zzx",
+     "subj": "Reindex four core tracks and document approved continuous pools"
+    },
+    {
+     "sha": "e319c72702314deb85456292951809f3150dfbdb",
+     "ci": "2026-12-06 21:34:53 +0800",
+     "an": "zzx",
+     "subj": "Close AB control dependencies and prepare the native identity replay"
+    },
+    {
+     "sha": "a7dc62cc4e4c1f51ea4cd69d0a1869ba42df2487",
+     "ci": "2026-12-06 21:48:10 +0800",
+     "an": "zzx",
+     "subj": "Add paired regional visual correspondence and qualification"
+    },
+    {
+     "sha": "4a32aff068cb4ee8b213c89fd60b2a0451ef9a5d",
+     "ci": "2026-12-06 21:48:11 +0800",
+     "an": "zzx",
+     "subj": "Enable matched project VINO fine-tuning with a Batch-6 gate"
+    },
+    {
+     "sha": "b98446ea3ee096bb32d92601c8fea989f3adbb84",
+     "ci": "2026-12-06 21:48:52 +0800",
+     "an": "zzx",
+     "subj": "Record AB dispatch, regional controls and independent validation"
+    },
+    {
+     "sha": "3725465d52b19cf273ed8e723a47a56442a9f9ad",
+     "ci": "2026-12-09 16:42:44 +0800",
+     "an": "unknown",
+     "subj": "Integrate December design and completed-run evidence with research implementation"
+    },
+    {
+     "sha": "25745bde9b1bdb9c9e79cf733345b9b65617caed",
+     "ci": "2026-12-09 17:11:58 +0800",
+     "an": "unknown",
+     "subj": "Implement matched December point, image and fusion mechanisms"
+    },
+    {
+     "sha": "ed3c907c94ab09fb58be83cfcc0099b6d202244b",
+     "ci": "2026-12-09 17:12:29 +0800",
+     "an": "unknown",
+     "subj": "Admit December research as one resumable two-device queue"
+    },
+    {
+     "sha": "8284061d11f258c27fb49ac3e51e0d1fd6546933",
+     "ci": "2026-12-09 17:12:45 +0800",
+     "an": "unknown",
+     "subj": "Record December evidence and continuous server runbook"
+    },
+    {
+     "sha": "6bb5182e58f96b14de6746fb20f460a1d2e458f2",
+     "ci": "2026-12-09 17:13:49 +0800",
+     "an": "unknown",
+     "subj": "Publish the generated December task whitelist"
+    },
+    {
+     "sha": "0952d81599a66238b628af1d84ea5c25d7449ab2",
+     "ci": "2026-12-09 17:18:33 +0800",
+     "an": "unknown",
+     "subj": "Distinguish shared runtime faults and record validation"
+    },
+    {
+     "sha": "8b4a3e0d035d99e1a0f5abce6841b81c320b9860",
+     "ci": "2026-12-09 18:10:23 +0800",
+     "an": "unknown",
+     "subj": "Isolate ineligible review jobs and execute matched adaptation snapshots"
+    },
+    {
+     "sha": "a8b6a9a18383219324a50367953a2189d65bf561",
+     "ci": "2026-12-09 18:10:29 +0800",
+     "an": "unknown",
+     "subj": "Register fixed research assets and chain approved reviews"
+    },
+    {
+     "sha": "5b801c627cf5d6502fc41b88ff837f227569ff1d",
+     "ci": "2026-12-09 18:10:35 +0800",
+     "an": "unknown",
+     "subj": "Document server recovery and resource verification"
+    },
+    {
+     "sha": "a5afff535b092c35a14a586b09cdca8df80fd2a8",
+     "ci": "2026-12-09 20:36:44 +0800",
+     "an": "unknown",
+     "subj": "Qualify December jobs through real Batch 6 training and resume"
+    },
+    {
+     "sha": "76c61717ecd53552233437a53ed4391b17f6f4ab",
+     "ci": "2026-12-09 20:41:20 +0800",
+     "an": "unknown",
+     "subj": "Recover released December tasks and register preserved research assets"
+    },
+    {
+     "sha": "269f8556bf17c87552ad0cc2b1e7779fb41a5d18",
+     "ci": "2026-12-09 20:48:34 +0800",
+     "an": "unknown",
+     "subj": "Implement matched PTv3 semantic slots and subpatch decoding"
+    },
+    {
+     "sha": "8daf7820111eb0e6b91f5689b6dc31de9f9226d5",
+     "ci": "2026-12-09 20:57:41 +0800",
+     "an": "unknown",
+     "subj": "Capture historical DITR differences and effective optimizer settings"
+    },
+    {
+     "sha": "10da15710a8caaefd82fbfead2c8ad784c5860b7",
+     "ci": "2026-12-09 21:00:12 +0800",
+     "an": "unknown",
+     "subj": "Preserve legacy same-checkout training reuse"
+    },
+    {
+     "sha": "0c2fc36db252a4edf40fca1932ee93b61bbe9565",
+     "ci": "2026-12-09 21:00:16 +0800",
+     "an": "unknown",
+     "subj": "Verify semantic-slot gradients in the pinned smoke path"
+    }
+   ],
+   "unique_commits": [
+    {
+     "sha": "269f8556bf17c87552ad0cc2b1e7779fb41a5d18",
+     "ci": "2026-12-09 20:48:34 +0800",
+     "an": "unknown",
+     "subj": "Implement matched PTv3 semantic slots and subpatch decoding"
+    },
+    {
+     "sha": "8daf7820111eb0e6b91f5689b6dc31de9f9226d5",
+     "ci": "2026-12-09 20:57:41 +0800",
+     "an": "unknown",
+     "subj": "Capture historical DITR differences and effective optimizer settings"
+    },
+    {
+     "sha": "10da15710a8caaefd82fbfead2c8ad784c5860b7",
+     "ci": "2026-12-09 21:00:12 +0800",
+     "an": "unknown",
+     "subj": "Preserve legacy same-checkout training reuse"
+    },
+    {
+     "sha": "0c2fc36db252a4edf40fca1932ee93b61bbe9565",
+     "ci": "2026-12-09 21:00:16 +0800",
+     "an": "unknown",
+     "subj": "Verify semantic-slot gradients in the pinned smoke path"
+    }
+   ]
+  },
+  "codex/research-model-dev-r02": {
+   "sha": "a08b953cd283a02583550ba5bb57b5c316db39ad",
+   "contains_tips": [
+    "codex/next-stage-code-dev-r01",
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 23,
+   "behind_main": 14,
+   "ahead_commits": [
+    {
+     "sha": "bde7cb5025a50d4a512c4f6aa1d7499fa507ea7e",
+     "ci": "2026-12-03 18:26:24 +0800",
+     "an": "Codex",
+     "subj": "feat: validate native camera layouts and isolate unsupported views"
+    },
+    {
+     "sha": "619093cf7ed1180adceb92e4ebca23b80a1bff32",
+     "ci": "2026-12-03 18:26:26 +0800",
+     "an": "Codex",
+     "subj": "docs: establish the next-stage experiment implementation standard"
+    },
+    {
+     "sha": "42a426d86ce1a8580bcb1b5737f526b0b54c0afa",
+     "ci": "2026-12-03 18:26:28 +0800",
+     "an": "Codex",
+     "subj": "docs: reconcile coverage and verify pure-point experiment paths"
+    },
+    {
+     "sha": "8f95e2783502e9a787132fef680d6844ee25602f",
+     "ci": "2026-12-03 18:26:29 +0800",
+     "an": "Codex",
+     "subj": "docs: prioritize next-stage research candidates and update handoff"
+    },
+    {
+     "sha": "bb47f391d0d59e12a7edb88500de66646e0b5a58",
+     "ci": "2026-12-03 19:11:56 +0800",
+     "an": "Codex",
+     "subj": "fix: preserve camera metadata and reject nonfinite active views"
+    },
+    {
+     "sha": "1230f442f69750ede0cf1aeae18a36cee64d74d6",
+     "ci": "2026-12-03 19:28:33 +0800",
+     "an": "Codex",
+     "subj": "feat: add boundary contrast to independent PTv3"
+    },
+    {
+     "sha": "fbeedc1694921d3da80f798b5803c666b72afd34",
+     "ci": "2026-12-03 19:28:38 +0800",
+     "an": "Codex",
+     "subj": "feat: add absolute and relative geometry to pure PTv3"
+    },
+    {
+     "sha": "92969df1bac132d5fcdc59170a297833d2eabe2f",
+     "ci": "2026-12-03 19:28:43 +0800",
+     "an": "Codex",
+     "subj": "feat: add C0-qualified PMM with a detached full-image teacher"
+    },
+    {
+     "sha": "05a880d7abc64087658a1145f01fef80a1a9e4d7",
+     "ci": "2026-12-03 19:28:49 +0800",
+     "an": "Codex",
+     "subj": "feat: propagate valid visual evidence within each LiDAR frame"
+    },
+    {
+     "sha": "32b19c279034003c044b48295cb74788fb0d1c70",
+     "ci": "2026-12-03 19:28:57 +0800",
+     "an": "Codex",
+     "subj": "feat: wire pinned author AnchorUp into DITR token restoration"
+    },
+    {
+     "sha": "27c2077136ce8f62942abdecace7889af06676f5",
+     "ci": "2026-12-03 19:29:02 +0800",
+     "an": "Codex",
+     "subj": "feat: guard FreqFusion residuals at projection depth boundaries"
+    },
+    {
+     "sha": "354a0ac3887477e2327f11d2f0886e6a6c07f581",
+     "ci": "2026-12-03 19:29:29 +0800",
+     "an": "Codex",
+     "subj": "docs: record r02 matched experiments, resource checks and handoff"
+    },
+    {
+     "sha": "635709e7339c076521c2f4db1e599a16c9fdb62f",
+     "ci": "2026-12-03 20:30:27 +0800",
+     "an": "Codex",
+     "subj": "Add diagnostic PointOps neighbor backend for research methods"
+    },
+    {
+     "sha": "79c0ebd6f9413d39db1fff42dfaa970a2e749244",
+     "ci": "2026-12-03 20:30:29 +0800",
+     "an": "Codex",
+     "subj": "Report research mechanism evidence in real training and evaluation"
+    },
+    {
+     "sha": "3bf064788b09fb812b78be488272ef6b1c2b5631",
+     "ci": "2026-12-03 20:32:53 +0800",
+     "an": "Codex",
+     "subj": "Qualify research training and authorize isolated maintenance runs"
+    },
+    {
+     "sha": "23c9374977c7437dad81fa9ca1e18d59d910b9bd",
+     "ci": "2026-12-03 20:32:56 +0800",
+     "an": "Codex",
+     "subj": "Record r03 research qualification and maintenance commands"
+    },
+    {
+     "sha": "ab0dd777f204965428692b17fa1bc9450e2fa3be",
+     "ci": "2026-12-04 10:55:22 +0800",
+     "an": "Codex",
+     "subj": "Admit registered numeric GPU diagnostics in research maintenance windows"
+    },
+    {
+     "sha": "ab3a4cd45f4a20b32c90bc07ee2dd30fe75e13cb",
+     "ci": "2026-12-04 11:24:29 +0800",
+     "an": "Codex",
+     "subj": "Validate research maintenance execution from plan to evidence"
+    },
+    {
+     "sha": "d710ddb57ac29bb805dab71bc9ea638a2dbde4ab",
+     "ci": "2026-12-04 12:45:08 +0800",
+     "an": "unknown",
+     "subj": "Isolate training configuration from upstream runtime builders"
+    },
+    {
+     "sha": "3d6ac4d2fad0da957b781fa9a3778428d57f842c",
+     "ci": "2026-12-04 12:46:29 +0800",
+     "an": "unknown",
+     "subj": "Select registered first-update pilots and document clean deployment"
+    },
+    {
+     "sha": "f8ab4c61763307a7fc6445452f358d188253da80",
+     "ci": "2026-12-04 13:28:12 +0800",
+     "an": "unknown",
+     "subj": "Document native Pointcept PTv3 nuScenes reproduction"
+    },
+    {
+     "sha": "8682e5c0d78f734153c6e9a0a47152301ee8960a",
+     "ci": "2026-12-04 16:01:22 +0800",
+     "an": "unknown",
+     "subj": "Continue native PTv3 and research queues through a verified maintenance handoff"
+    },
+    {
+     "sha": "a08b953cd283a02583550ba5bb57b5c316db39ad",
+     "ci": "2026-12-04 16:01:47 +0800",
+     "an": "unknown",
+     "subj": "Analyze and archive 24 hours of verified L2 results"
+    }
+   ],
+   "unique_commits": []
+  },
+  "codex20261213": {
+   "sha": "d0b0c092b6af996beab51f22cfff232c5c41eba5",
+   "contains_tips": [
+    "deepseek/refactor",
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 90,
+   "behind_main": 1,
+   "ahead_commits": [
+    {
+     "sha": "13f57cb0bfa15c2c46a1616883bde351e1f82242",
+     "ci": "2026-12-10 14:56:19 +0800",
+     "an": "unknown",
+     "subj": "refactor(rules): 收敛为单一操作契约 + 实验清单 + 判据脚本"
+    },
+    {
+     "sha": "ac0375e2e273d48235e3f5a719dfe4dc38dfe52e",
+     "ci": "2026-12-10 15:08:09 +0800",
+     "an": "unknown",
+     "subj": "docs: 归档过期手册与历史交接，补声明 opencv 依赖"
+    },
+    {
+     "sha": "be3d2d63e831f656470eb407395bbe2194202188",
+     "ci": "2026-12-10 15:28:18 +0800",
+     "an": "unknown",
+     "subj": "test: 方法名一致性守卫；STATE 记录认证基线"
+    },
+    {
+     "sha": "ce6c8181c2cd517ba0655cd52dca7000eec4292e",
+     "ci": "2026-12-10 16:17:59 +0800",
+     "an": "unknown",
+     "subj": "chore(state): 记录判据脚本与文档链接的实测结果"
+    },
+    {
+     "sha": "2a556732c5f5d44cf45c737aef0ed355ba42d82e",
+     "ci": "2026-12-10 16:22:55 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage2): AGENTS 规范按重构计划重写，状态入口迁至 docs/STATUS.md"
+    },
+    {
+     "sha": "789e07a3e013daa5ea68bbb61d4f9802c6bd4a80",
+     "ci": "2026-12-10 16:23:36 +0800",
+     "an": "unknown",
+     "subj": "docs: HANDOFF 停用说明指向 docs/STATUS.md"
+    },
+    {
+     "sha": "fa0f44a7e604fb31714991aefac5cbe40a361bcb",
+     "ci": "2026-12-10 16:25:23 +0800",
+     "an": "unknown",
+     "subj": "docs(stage2): 由 registry 权威导出 249 项实验索引与迁移草案"
+    },
+    {
+     "sha": "cca2b124d8576ce803388ad66a1e62fb99b9c2df",
+     "ci": "2026-12-10 16:28:02 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage3): 论文复现迁移为 reproduction/ + 复现总表"
+    },
+    {
+     "sha": "5e6895d71dbc38d6302e3d7da2e9957309f829f4",
+     "ci": "2026-12-10 16:28:27 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 阶段三完成，更新下一步为阶段四/交叉核对/执行层简化"
+    },
+    {
+     "sha": "a91810bbb34ba8969717c17d88c508a54d960e4c",
+     "ci": "2026-12-10 16:31:37 +0800",
+     "an": "unknown",
+     "subj": "docs(stage1): 对账 registry 与服务器回执两套 ID 宇宙"
+    },
+    {
+     "sha": "be8cc2d55d80ca7d0c0b000719b17ece7a57263e",
+     "ci": "2026-12-10 16:36:40 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 首个独立实验 experiments/analysis/instance_size"
+    },
+    {
+     "sha": "ec3d4f123d449e65bbd98b69ba43040a81c88675",
+     "ci": "2026-12-10 16:40:56 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 全量回归基线更新为 278 passed"
+    },
+    {
+     "sha": "558c7befd8ad9e1e77dd9c9c68ea36e3627b5e31",
+     "ci": "2026-12-10 16:48:06 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 钩子型实验试点 experiments/decoder/visual_pooling"
+    },
+    {
+     "sha": "50e3aea789f17463e5d76d8c9b4368fbd7d19001",
+     "ci": "2026-12-10 16:53:08 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 回归基线 283 passed（含钩子型守卫 5 项）"
+    },
+    {
+     "sha": "ce58161c36a4c6abb8061534b89eec86c702d6f2",
+     "ci": "2026-12-10 17:02:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): B12-B14 纯函数迁入 alignment/，建立 experiments 形态规范"
+    },
+    {
+     "sha": "7bcb418c4440b37df5873b5604f0c3b79ca3878a",
+     "ci": "2026-12-10 17:08:16 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 抽出共享原语层，解除迁移债 D2"
+    },
+    {
+     "sha": "7c1b91e2806ddf82187ec73ed5dccd97e0385b86",
+     "ci": "2026-12-10 17:11:26 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 回归基线 291 passed；阶段四记录原语层与 D2 解除"
+    },
+    {
+     "sha": "eb71b6bf2dd19985a6b2f23d47787c15b0fc74ab",
+     "ci": "2026-12-10 17:19:22 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 CorrespondenceAssignment，解除 D1，alignment 组完整"
+    },
+    {
+     "sha": "d5b981c914e6153822670c554022078b19e3a905",
+     "ci": "2026-12-10 17:28:40 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B6-B7 点云分支到 experiments/point/，自足型"
+    },
+    {
+     "sha": "a4f55a4caefbcf69a84cd51b6df0360d3ef666db",
+     "ci": "2026-12-10 17:34:42 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B1-B5 图像分支到 experiments/image/"
+    },
+    {
+     "sha": "d84c748bdea7d4e1586d82401ae0916fa59950c2",
+     "ci": "2026-12-10 17:42:13 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 融合组可分离部分迁入 experiments/fusion/，并生成调度器拆分映射"
+    },
+    {
+     "sha": "6d0d9a13ff827495ae6ea4a55b123069289f38db",
+     "ci": "2026-12-10 17:48:31 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B15-B20 鲁棒性整条线到 experiments/robustness/"
+    },
+    {
+     "sha": "30f1ff01799556ef36d030ab0ec2ae55aa1c34ba",
+     "ci": "2026-12-10 17:54:41 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 原语层扩到 8 个 + 迁移 B21-B22 时序记忆"
+    },
+    {
+     "sha": "77ea7ffd66d852a1b6dd1009fe1768bd5c7906bb",
+     "ci": "2026-12-10 18:01:31 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B27/B30/B31/B37 传播组；核实 B11/B26/B29 无实现"
+    },
+    {
+     "sha": "8e68e53ff697144c47de00161e3a9e85bad7ce6f",
+     "ci": "2026-12-10 18:09:40 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B32-B36 单模态组与 B35 图像修复"
+    },
+    {
+     "sha": "f142bc79ef7f40446aecf1b6dba5b8d5e28b7f61",
+     "ci": "2026-12-10 18:16:37 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 完成解码器目标组与架构组，阶段四收口"
+    },
+    {
+     "sha": "ec9d2c7c86f0170e666d8e4244bc30ddf2095e17",
+     "ci": "2026-12-10 18:16:50 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 修正实验目录数为 13"
+    },
+    {
+     "sha": "b076e940a06f41227041df49e89277fa9a1bcae5",
+     "ci": "2026-12-10 18:23:06 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage5): 执行层取证 + 删除唯一零引用模块 select_tokens"
+    },
+    {
+     "sha": "6844f33ce17158f6f6fd920457c7cf6809d9d2b6",
+     "ci": "2026-12-10 18:36:02 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage5): 编排定案 B + 任务 ID 集合锁定测试"
+    },
+    {
+     "sha": "2569e9feb6428e799eb6045e558d3609e9c2ccce",
+     "ci": "2026-12-10 18:45:29 +0800",
+     "an": "unknown",
+     "subj": "docs(stage6): 研究规划、回执映射、文档归档"
+    },
+    {
+     "sha": "dc409dcdfc611ec1c7b5ff77ba0cb1444063f074",
+     "ci": "2026-12-10 18:52:57 +0800",
+     "an": "unknown",
+     "subj": "docs(stage7-8): 验收账本、端到端证据、死代码收网、切换建议"
+    },
+    {
+     "sha": "93db9580e4741575be283dfb6d07f303cd650436",
+     "ci": "2026-12-10 19:36:26 +0800",
+     "an": "unknown",
+     "subj": "fix(round2): 修正 PTv3 终评结果、README 错误命令、删除半成品清单机制、精简 AGENTS"
+    },
+    {
+     "sha": "0f6f5a939d06fdd9ba6483fc8432b1d9f0bbb829",
+     "ci": "2026-12-10 19:51:03 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第一个真正独立的实验 F0（无效视觉特征隔离）"
+    },
+    {
+     "sha": "4c3d51acb1b7aa88c9df8b89dc969c5f51a5308e",
+     "ci": "2026-12-10 19:51:18 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 记录 F0 独立实验的实测命令与验收结果"
+    },
+    {
+     "sha": "9c283459e59e9316ee28eba00f5e973c06adc24b",
+     "ci": "2026-12-10 20:01:05 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 共享实验运行时 + 第二个独立实验 M1（12 月分支机制）"
+    },
+    {
+     "sha": "1713e55d2edccd2524344ce602886be2cf5c037c",
+     "ci": "2026-12-10 20:10:21 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第三个独立实验 D1（12 月分支：逐点投票 vs camera-patch 去重投票）"
+    },
+    {
+     "sha": "e7ed33840dada4abb5ee8849b4189e7b5988996c",
+     "ci": "2026-12-10 20:17:46 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第四个独立实验 P1（纯点局部结构残差，等参数量对照）"
+    },
+    {
+     "sha": "3d35365dccfd280d1903a631048e19604918f8f6",
+     "ci": "2026-12-10 20:26:42 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第五个独立实验 F2（残差头梯度隔离，精确零梯度判据）"
+    },
+    {
+     "sha": "ed86b83c94ab3fa235acb635acd7ca659b709379",
+     "ci": "2026-12-10 20:41:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B33 与 B6/B7 两个迁移副本升级为独立实验"
+    },
+    {
+     "sha": "d242ac8404dbe739582bf46c03ae8dc1b95c6870",
+     "ci": "2026-12-10 20:57:28 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B12 对应搜索升级为独立实验（切断 pointcloud_lab 依赖）"
+    },
+    {
+     "sha": "f5767e66307ef8ec44392b6e92d8fe57977f1a9e",
+     "ci": "2026-12-10 21:15:53 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 可见→盲区传播(B27/B30/B31) 与时序记忆(B21) 升级为独立实验"
+    },
+    {
+     "sha": "5ae4af27a3ca293bd427a2d46858d4459fee18e0",
+     "ci": "2026-12-10 21:27:04 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 执行层不再解析方法内部结构（方法知识迁入事实表）"
+    },
+    {
+     "sha": "72544bb1d8fa319aac2d71a45333f56a34e395fb",
+     "ci": "2026-12-10 21:41:02 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B35 图像修复与退化补偿升级为独立实验"
+    },
+    {
+     "sha": "94ca48dbb804fd4cb736139aae2bdec3adda167d",
+     "ci": "2026-12-10 21:57:03 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B24 长尾/小目标损失升级为独立实验（八臂只换目标函数）"
+    },
+    {
+     "sha": "5e67b67388d72cf43201e32ebf96abd32f481365",
+     "ci": "2026-12-10 22:09:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B19 缺失模态解码升级为独立实验（部分独立）"
+    },
+    {
+     "sha": "ad9f76ee91b454c402d7245fe8187ab6c1020f6b",
+     "ci": "2026-12-10 22:24:13 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B8 图像特征上采样升级为独立实验（部分独立）"
+    },
+    {
+     "sha": "b973d85577dd8bd98cbeae6299863f170af017dd",
+     "ci": "2026-12-10 22:38:29 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B9 纯点部署路径升级为独立实验（部分独立）"
+    },
+    {
+     "sha": "a6ea8b445e8c963e33c302f8061ee26a32976202",
+     "ci": "2026-12-10 22:54:08 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 按科研问题拆分 quality_conflict_and_missing（#7 重命名第一步）"
+    },
+    {
+     "sha": "eafbe05457dcb2e73bef240ddcff6759c7bd5959",
+     "ci": "2026-12-10 23:11:00 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 拆分 geometry_and_propagation -> blind_zone_propagation + local_geometry_encoding（#7 第二步）"
+    },
+    {
+     "sha": "4381857c2a0ae69777eb4e470901e890005da51e",
+     "ci": "2026-12-10 23:25:05 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): alignment 目录改名 projection_correspondence，pure.py 改为职责名（#7 第三步）"
+    },
+    {
+     "sha": "c1af01f8fae291a9a65890dab243e49f60c4526c",
+     "ci": "2026-12-10 23:57:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): fusion 目录改名 fusion_regularization 并接线 B9 路径一致性（#7 第四步）"
+    },
+    {
+     "sha": "744d27154f34ea76582582f2aa4ea1efb0dc2187",
+     "ci": "2026-12-11 00:15:14 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 三个混合命名目录改为实际接线的问题名（#7 第五步，目录命名收口）"
+    },
+    {
+     "sha": "ce57103a387cb2a0f5c3748fe824958ffc2b43dd",
+     "ci": "2026-12-11 00:31:24 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移 mechanisms 分支的语义槽解码为独立实验（#1 分支整合）"
+    },
+    {
+     "sha": "bbd5ace99ec02bcc46b9a61695fe12dd1d1467e1",
+     "ci": "2026-12-11 00:49:16 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移 SPCD 子块解码为独立实验（#1 分支整合第二项）"
+    },
+    {
+     "sha": "aebb66519fedeae238eb0faf89cb4273f602a9ae",
+     "ci": "2026-12-11 01:18:49 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 核对 9c08646 并应用唯一仍有效的执行简化（去掉 medium->screen 依赖）"
+    },
+    {
+     "sha": "853dd2961cfa47f91359f5b2fa6af0eee3fac35d",
+     "ci": "2026-12-11 01:36:38 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移 VINO 在线视觉残差为独立实验（#1 分支整合收口）"
+    },
+    {
+     "sha": "33de461490db70aa894286dd8589b987ce40ce18",
+     "ci": "2026-12-11 01:39:40 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 按第二轮实际结果更新阶段四/五/七，并记录 19 目录冷启动验收"
+    },
+    {
+     "sha": "540bec37d3bb40c0738c2abe42520258be2dd0d9",
+     "ci": "2026-12-11 01:57:33 +0800",
+     "an": "unknown",
+     "subj": "docs(round2): 补齐 PTv3 复现溯源常量、记录分支未合并内容（#1/#8）"
+    },
+    {
+     "sha": "a2a11ce59ebd258f1cda8a4dfde6ab8f7eb0e13e",
+     "ci": "2026-12-11 02:14:25 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移区域视觉融合为独立实验（#1 区域融合）"
+    },
+    {
+     "sha": "70624ef149a677efbd8d5a213789771c71acee67",
+     "ci": "2026-12-11 02:30:40 +0800",
+     "an": "unknown",
+     "subj": "docs(round2): T1/自主网络/R03R04 核对结论入 STATUS；EXPERIMENTS 第一节改为现状映射"
+    },
+    {
+     "sha": "15ba14e13cb9d39efe7dab634e19f202817c3804",
+     "ci": "2026-12-11 12:32:38 +0800",
+     "an": "unknown",
+     "subj": "feat(f0): 真实训练与评测代码（nuScenes+DITR+PTv3，含断点续训）"
+    },
+    {
+     "sha": "58b04a4c9cc06f5e5728f8d9d90a6fe331e7d26e",
+     "ci": "2026-12-11 12:54:13 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 实验完成状态改为四态区分，明确只有 F0 达到\"真实代码已实现\""
+    },
+    {
+     "sha": "1abcb6c2a97291fbfc4fff8982b0dc131533c12a",
+     "ci": "2026-12-11 13:30:50 +0800",
+     "an": "unknown",
+     "subj": "fix(f0): 修正训练/评测实机缺陷与科研协议偏差"
+    },
+    {
+     "sha": "eaa301565f0f61051972db377171884cae589b4e",
+     "ci": "2026-12-11 13:32:09 +0800",
+     "an": "unknown",
+     "subj": "fix(f0): 评测入口也记录 running/failed/completed 状态"
+    },
+    {
+     "sha": "936d2c8b6ec35851cd356c12260cae5279283778",
+     "ci": "2026-12-11 14:24:29 +0800",
+     "an": "unknown",
+     "subj": "fix(f0): 路径解析顺序、scene 映射、几何分层、数值检查与措辞"
+    },
+    {
+     "sha": "0e149c2f8860c7303240a90e53d2ddeeb256fa25",
+     "ci": "2026-12-11 15:32:57 +0800",
+     "an": "unknown",
+     "subj": "feat(p1): 纯点局部结构残差实验真实训练/评测代码（含 b9_fresh_lidar 对照）"
+    },
+    {
+     "sha": "dd05535ba3c19e392becc563124f0e74c8827c6f",
+     "ci": "2026-12-11 16:53:37 +0800",
+     "an": "unknown",
+     "subj": "refactor: 新科研规范 + 历史实验盘点 + 最佳权重策略 + 目录收敛"
+    },
+    {
+     "sha": "21c45cbe6051e92417504c62e4d66d3ab80450d5",
+     "ci": "2026-12-11 19:38:42 +0800",
+     "an": "unknown",
+     "subj": "fix: P1 初始化纠错、P1 评测结果登记、最佳权重闭环、逐轮记录、历史总账"
+    },
+    {
+     "sha": "a4a3a11edc051c700285addaa6ba6b68d5711743",
+     "ci": "2026-12-11 20:06:27 +0800",
+     "an": "unknown",
+     "subj": "fix: F0评测入口、最佳权重恢复一致性、逐轮记录、历史成绩补齐与总账修订"
+    },
+    {
+     "sha": "a7d758c1a607cc9bf78bd699d5becf57cfdb2725",
+     "ci": "2026-12-13 21:54:34 +0800",
+     "an": "zzx",
+     "subj": "同步 12 月队列轻量证据和历史对照，按相机覆盖与代码差异调整四分支研究设计"
+    },
+    {
+     "sha": "7eac43f694a1c3e59c5c1787e40bfe668cb3d348",
+     "ci": "2026-12-13 22:04:08 +0800",
+     "an": "zzx",
+     "subj": "补采训练轨迹、逐类和分场景指标及队列阻塞说明，保留大摘要中的关键统计"
+    },
+    {
+     "sha": "55339d462db591d3aaa3e14c749a7c14729fb07c",
+     "ci": "2026-12-13 22:10:48 +0800",
+     "an": "pointcloud-results",
+     "subj": "Upload December redesign training and evaluation evidence"
+    },
+    {
+     "sha": "1abece81df4a4ece4b4d9df13eb04d89069cd8a8",
+     "ci": "2026-12-13 22:34:39 +0800",
+     "an": "zzx",
+     "subj": "Reconcile the December server receipts and analyze paired scene, class and training evidence"
+    },
+    {
+     "sha": "871b7fdd9c0dd9facd07c5eac927dc663dec5971",
+     "ci": "2026-12-14 07:22:45 +0800",
+     "an": "zzx",
+     "subj": "Specify reviewable point, image, alignment and fusion studies for the DeepSeek handoff"
+    },
+    {
+     "sha": "ec055cdcdb5100f84ba5eb4739242437a696d665",
+     "ci": "2026-12-14 21:58:47 +0800",
+     "an": "zzx",
+     "subj": "Separate full author curves from 288 project evaluations and correct published protocol comparisons"
+    },
+    {
+     "sha": "f134259bbbcd51a725f9a13fb0f8e39887c7ca8b",
+     "ci": "2026-12-14 22:21:27 +0800",
+     "an": "zzx",
+     "subj": "Plan independent full training studies for point clouds, images, alignment and fusion"
+    },
+    {
+     "sha": "9dfcff98778a2646e76c39c2da529ef7f461cb46",
+     "ci": "2026-12-15 11:42:49 +0800",
+     "an": "zzx",
+     "subj": "Add reviewed full-cycle experiments and single-GPU DITR probe under full_training"
+    },
+    {
+     "sha": "699587d4f7e514a4112b1f100bab61f71683bda1",
+     "ci": "2026-12-15 16:17:54 +0800",
+     "an": "zzx",
+     "subj": "Use only local ViT weights in DITR runtime probes and run D0/F0 independently"
+    },
+    {
+     "sha": "b35b7f12fcd176e00bbc2b30af895cd8f340efca",
+     "ci": "2026-12-15 16:37:17 +0800",
+     "an": "zzx",
+     "subj": "Record H800 single-card probes and fix DITR checkpoint resume"
+    },
+    {
+     "sha": "4d4ccb71442b4ac1797f4ba3d2bb310805a00bdb",
+     "ci": "2026-12-15 16:46:35 +0800",
+     "an": "zzx",
+     "subj": "Plan reproducible 2026 paper baselines across four research directions"
+    },
+    {
+     "sha": "b97b8b5466c5260f90c397cbf33d7217276f49f8",
+     "ci": "2026-12-15 19:39:45 +0800",
+     "an": "zzx",
+     "subj": "Document author results and diagnostics for added baselines"
+    },
+    {
+     "sha": "76c131c1dd6d58a1e0e7eda13a9fb8d6e4d5325a",
+     "ci": "2026-12-15 19:49:50 +0800",
+     "an": "zzx",
+     "subj": "Inventory training stages and consolidate server output paths"
+    },
+    {
+     "sha": "7bc67acc0cf3c596b4dfadce2649c903bc05a85c",
+     "ci": "2026-12-15 19:55:10 +0800",
+     "an": "zzx",
+     "subj": "Reconcile inventory with the complete DeepSeek training branch"
+    },
+    {
+     "sha": "3cd09c52f23d98bf74a931041f819aecc51c3df3",
+     "ci": "2026-12-15 19:59:56 +0800",
+     "an": "zzx",
+     "subj": "Map experiment hypotheses to server readiness"
+    },
+    {
+     "sha": "49ec79e20631b589741feb7cd9f4b2b7a924dfe4",
+     "ci": "2026-12-15 20:05:12 +0800",
+     "an": "zzx",
+     "subj": "Integrate complete DeepSeek experiment implementations"
+    },
+    {
+     "sha": "a6491b06762f791f232e2880b0f4f5b75f30c48a",
+     "ci": "2026-12-15 21:07:58 +0800",
+     "an": "zzx",
+     "subj": "Wire full experiment batch scheduling and AnyUp evaluation"
+    },
+    {
+     "sha": "96efc94c595701cfac00e135d42d14269646875c",
+     "ci": "2026-12-15 21:12:25 +0800",
+     "an": "zzx",
+     "subj": "Finish server preflight and tighten reproduction job outputs"
+    },
+    {
+     "sha": "65fa7d35ef2c25f617c38acc8393ca3741b8a2ec",
+     "ci": "2026-12-15 21:14:56 +0800",
+     "an": "zzx",
+     "subj": "Skip jobs missing datasets or weights and retry blocked work"
+    },
+    {
+     "sha": "2449f4075367e06851934cefa8dcab0eace1a37b",
+     "ci": "2026-12-15 21:30:45 +0800",
+     "an": "zzx",
+     "subj": "Prepare batch assets in background and fix frozen student dependencies"
+    },
+    {
+     "sha": "d0b0c092b6af996beab51f22cfff232c5c41eba5",
+     "ci": "2026-12-15 21:40:38 +0800",
+     "an": "zzx",
+     "subj": "Queue matched single-pass DITR baseline evaluations"
+    }
+   ],
+   "unique_commits": [
+    {
+     "sha": "699587d4f7e514a4112b1f100bab61f71683bda1",
+     "ci": "2026-12-15 16:17:54 +0800",
+     "an": "zzx",
+     "subj": "Use only local ViT weights in DITR runtime probes and run D0/F0 independently"
+    },
+    {
+     "sha": "b35b7f12fcd176e00bbc2b30af895cd8f340efca",
+     "ci": "2026-12-15 16:37:17 +0800",
+     "an": "zzx",
+     "subj": "Record H800 single-card probes and fix DITR checkpoint resume"
+    },
+    {
+     "sha": "4d4ccb71442b4ac1797f4ba3d2bb310805a00bdb",
+     "ci": "2026-12-15 16:46:35 +0800",
+     "an": "zzx",
+     "subj": "Plan reproducible 2026 paper baselines across four research directions"
+    },
+    {
+     "sha": "b97b8b5466c5260f90c397cbf33d7217276f49f8",
+     "ci": "2026-12-15 19:39:45 +0800",
+     "an": "zzx",
+     "subj": "Document author results and diagnostics for added baselines"
+    },
+    {
+     "sha": "76c131c1dd6d58a1e0e7eda13a9fb8d6e4d5325a",
+     "ci": "2026-12-15 19:49:50 +0800",
+     "an": "zzx",
+     "subj": "Inventory training stages and consolidate server output paths"
+    },
+    {
+     "sha": "7bc67acc0cf3c596b4dfadce2649c903bc05a85c",
+     "ci": "2026-12-15 19:55:10 +0800",
+     "an": "zzx",
+     "subj": "Reconcile inventory with the complete DeepSeek training branch"
+    },
+    {
+     "sha": "3cd09c52f23d98bf74a931041f819aecc51c3df3",
+     "ci": "2026-12-15 19:59:56 +0800",
+     "an": "zzx",
+     "subj": "Map experiment hypotheses to server readiness"
+    },
+    {
+     "sha": "49ec79e20631b589741feb7cd9f4b2b7a924dfe4",
+     "ci": "2026-12-15 20:05:12 +0800",
+     "an": "zzx",
+     "subj": "Integrate complete DeepSeek experiment implementations"
+    },
+    {
+     "sha": "a6491b06762f791f232e2880b0f4f5b75f30c48a",
+     "ci": "2026-12-15 21:07:58 +0800",
+     "an": "zzx",
+     "subj": "Wire full experiment batch scheduling and AnyUp evaluation"
+    },
+    {
+     "sha": "96efc94c595701cfac00e135d42d14269646875c",
+     "ci": "2026-12-15 21:12:25 +0800",
+     "an": "zzx",
+     "subj": "Finish server preflight and tighten reproduction job outputs"
+    },
+    {
+     "sha": "65fa7d35ef2c25f617c38acc8393ca3741b8a2ec",
+     "ci": "2026-12-15 21:14:56 +0800",
+     "an": "zzx",
+     "subj": "Skip jobs missing datasets or weights and retry blocked work"
+    },
+    {
+     "sha": "2449f4075367e06851934cefa8dcab0eace1a37b",
+     "ci": "2026-12-15 21:30:45 +0800",
+     "an": "zzx",
+     "subj": "Prepare batch assets in background and fix frozen student dependencies"
+    },
+    {
+     "sha": "d0b0c092b6af996beab51f22cfff232c5c41eba5",
+     "ci": "2026-12-15 21:40:38 +0800",
+     "an": "zzx",
+     "subj": "Queue matched single-pass DITR baseline evaluations"
+    }
+   ]
+  },
+  "deepseek/full-training": {
+   "sha": "e0406ca9b578c82aec59b0dd980eae8791e4d161",
+   "contains_tips": [
+    "deepseek/refactor",
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 84,
+   "behind_main": 1,
+   "ahead_commits": [
+    {
+     "sha": "13f57cb0bfa15c2c46a1616883bde351e1f82242",
+     "ci": "2026-12-10 14:56:19 +0800",
+     "an": "unknown",
+     "subj": "refactor(rules): 收敛为单一操作契约 + 实验清单 + 判据脚本"
+    },
+    {
+     "sha": "ac0375e2e273d48235e3f5a719dfe4dc38dfe52e",
+     "ci": "2026-12-10 15:08:09 +0800",
+     "an": "unknown",
+     "subj": "docs: 归档过期手册与历史交接，补声明 opencv 依赖"
+    },
+    {
+     "sha": "be3d2d63e831f656470eb407395bbe2194202188",
+     "ci": "2026-12-10 15:28:18 +0800",
+     "an": "unknown",
+     "subj": "test: 方法名一致性守卫；STATE 记录认证基线"
+    },
+    {
+     "sha": "ce6c8181c2cd517ba0655cd52dca7000eec4292e",
+     "ci": "2026-12-10 16:17:59 +0800",
+     "an": "unknown",
+     "subj": "chore(state): 记录判据脚本与文档链接的实测结果"
+    },
+    {
+     "sha": "2a556732c5f5d44cf45c737aef0ed355ba42d82e",
+     "ci": "2026-12-10 16:22:55 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage2): AGENTS 规范按重构计划重写，状态入口迁至 docs/STATUS.md"
+    },
+    {
+     "sha": "789e07a3e013daa5ea68bbb61d4f9802c6bd4a80",
+     "ci": "2026-12-10 16:23:36 +0800",
+     "an": "unknown",
+     "subj": "docs: HANDOFF 停用说明指向 docs/STATUS.md"
+    },
+    {
+     "sha": "fa0f44a7e604fb31714991aefac5cbe40a361bcb",
+     "ci": "2026-12-10 16:25:23 +0800",
+     "an": "unknown",
+     "subj": "docs(stage2): 由 registry 权威导出 249 项实验索引与迁移草案"
+    },
+    {
+     "sha": "cca2b124d8576ce803388ad66a1e62fb99b9c2df",
+     "ci": "2026-12-10 16:28:02 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage3): 论文复现迁移为 reproduction/ + 复现总表"
+    },
+    {
+     "sha": "5e6895d71dbc38d6302e3d7da2e9957309f829f4",
+     "ci": "2026-12-10 16:28:27 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 阶段三完成，更新下一步为阶段四/交叉核对/执行层简化"
+    },
+    {
+     "sha": "a91810bbb34ba8969717c17d88c508a54d960e4c",
+     "ci": "2026-12-10 16:31:37 +0800",
+     "an": "unknown",
+     "subj": "docs(stage1): 对账 registry 与服务器回执两套 ID 宇宙"
+    },
+    {
+     "sha": "be8cc2d55d80ca7d0c0b000719b17ece7a57263e",
+     "ci": "2026-12-10 16:36:40 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 首个独立实验 experiments/analysis/instance_size"
+    },
+    {
+     "sha": "ec3d4f123d449e65bbd98b69ba43040a81c88675",
+     "ci": "2026-12-10 16:40:56 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 全量回归基线更新为 278 passed"
+    },
+    {
+     "sha": "558c7befd8ad9e1e77dd9c9c68ea36e3627b5e31",
+     "ci": "2026-12-10 16:48:06 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 钩子型实验试点 experiments/decoder/visual_pooling"
+    },
+    {
+     "sha": "50e3aea789f17463e5d76d8c9b4368fbd7d19001",
+     "ci": "2026-12-10 16:53:08 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 回归基线 283 passed（含钩子型守卫 5 项）"
+    },
+    {
+     "sha": "ce58161c36a4c6abb8061534b89eec86c702d6f2",
+     "ci": "2026-12-10 17:02:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): B12-B14 纯函数迁入 alignment/，建立 experiments 形态规范"
+    },
+    {
+     "sha": "7bcb418c4440b37df5873b5604f0c3b79ca3878a",
+     "ci": "2026-12-10 17:08:16 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 抽出共享原语层，解除迁移债 D2"
+    },
+    {
+     "sha": "7c1b91e2806ddf82187ec73ed5dccd97e0385b86",
+     "ci": "2026-12-10 17:11:26 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 回归基线 291 passed；阶段四记录原语层与 D2 解除"
+    },
+    {
+     "sha": "eb71b6bf2dd19985a6b2f23d47787c15b0fc74ab",
+     "ci": "2026-12-10 17:19:22 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 CorrespondenceAssignment，解除 D1，alignment 组完整"
+    },
+    {
+     "sha": "d5b981c914e6153822670c554022078b19e3a905",
+     "ci": "2026-12-10 17:28:40 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B6-B7 点云分支到 experiments/point/，自足型"
+    },
+    {
+     "sha": "a4f55a4caefbcf69a84cd51b6df0360d3ef666db",
+     "ci": "2026-12-10 17:34:42 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B1-B5 图像分支到 experiments/image/"
+    },
+    {
+     "sha": "d84c748bdea7d4e1586d82401ae0916fa59950c2",
+     "ci": "2026-12-10 17:42:13 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 融合组可分离部分迁入 experiments/fusion/，并生成调度器拆分映射"
+    },
+    {
+     "sha": "6d0d9a13ff827495ae6ea4a55b123069289f38db",
+     "ci": "2026-12-10 17:48:31 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B15-B20 鲁棒性整条线到 experiments/robustness/"
+    },
+    {
+     "sha": "30f1ff01799556ef36d030ab0ec2ae55aa1c34ba",
+     "ci": "2026-12-10 17:54:41 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 原语层扩到 8 个 + 迁移 B21-B22 时序记忆"
+    },
+    {
+     "sha": "77ea7ffd66d852a1b6dd1009fe1768bd5c7906bb",
+     "ci": "2026-12-10 18:01:31 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B27/B30/B31/B37 传播组；核实 B11/B26/B29 无实现"
+    },
+    {
+     "sha": "8e68e53ff697144c47de00161e3a9e85bad7ce6f",
+     "ci": "2026-12-10 18:09:40 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B32-B36 单模态组与 B35 图像修复"
+    },
+    {
+     "sha": "f142bc79ef7f40446aecf1b6dba5b8d5e28b7f61",
+     "ci": "2026-12-10 18:16:37 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 完成解码器目标组与架构组，阶段四收口"
+    },
+    {
+     "sha": "ec9d2c7c86f0170e666d8e4244bc30ddf2095e17",
+     "ci": "2026-12-10 18:16:50 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 修正实验目录数为 13"
+    },
+    {
+     "sha": "b076e940a06f41227041df49e89277fa9a1bcae5",
+     "ci": "2026-12-10 18:23:06 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage5): 执行层取证 + 删除唯一零引用模块 select_tokens"
+    },
+    {
+     "sha": "6844f33ce17158f6f6fd920457c7cf6809d9d2b6",
+     "ci": "2026-12-10 18:36:02 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage5): 编排定案 B + 任务 ID 集合锁定测试"
+    },
+    {
+     "sha": "2569e9feb6428e799eb6045e558d3609e9c2ccce",
+     "ci": "2026-12-10 18:45:29 +0800",
+     "an": "unknown",
+     "subj": "docs(stage6): 研究规划、回执映射、文档归档"
+    },
+    {
+     "sha": "dc409dcdfc611ec1c7b5ff77ba0cb1444063f074",
+     "ci": "2026-12-10 18:52:57 +0800",
+     "an": "unknown",
+     "subj": "docs(stage7-8): 验收账本、端到端证据、死代码收网、切换建议"
+    },
+    {
+     "sha": "93db9580e4741575be283dfb6d07f303cd650436",
+     "ci": "2026-12-10 19:36:26 +0800",
+     "an": "unknown",
+     "subj": "fix(round2): 修正 PTv3 终评结果、README 错误命令、删除半成品清单机制、精简 AGENTS"
+    },
+    {
+     "sha": "0f6f5a939d06fdd9ba6483fc8432b1d9f0bbb829",
+     "ci": "2026-12-10 19:51:03 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第一个真正独立的实验 F0（无效视觉特征隔离）"
+    },
+    {
+     "sha": "4c3d51acb1b7aa88c9df8b89dc969c5f51a5308e",
+     "ci": "2026-12-10 19:51:18 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 记录 F0 独立实验的实测命令与验收结果"
+    },
+    {
+     "sha": "9c283459e59e9316ee28eba00f5e973c06adc24b",
+     "ci": "2026-12-10 20:01:05 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 共享实验运行时 + 第二个独立实验 M1（12 月分支机制）"
+    },
+    {
+     "sha": "1713e55d2edccd2524344ce602886be2cf5c037c",
+     "ci": "2026-12-10 20:10:21 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第三个独立实验 D1（12 月分支：逐点投票 vs camera-patch 去重投票）"
+    },
+    {
+     "sha": "e7ed33840dada4abb5ee8849b4189e7b5988996c",
+     "ci": "2026-12-10 20:17:46 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第四个独立实验 P1（纯点局部结构残差，等参数量对照）"
+    },
+    {
+     "sha": "3d35365dccfd280d1903a631048e19604918f8f6",
+     "ci": "2026-12-10 20:26:42 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第五个独立实验 F2（残差头梯度隔离，精确零梯度判据）"
+    },
+    {
+     "sha": "ed86b83c94ab3fa235acb635acd7ca659b709379",
+     "ci": "2026-12-10 20:41:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B33 与 B6/B7 两个迁移副本升级为独立实验"
+    },
+    {
+     "sha": "d242ac8404dbe739582bf46c03ae8dc1b95c6870",
+     "ci": "2026-12-10 20:57:28 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B12 对应搜索升级为独立实验（切断 pointcloud_lab 依赖）"
+    },
+    {
+     "sha": "f5767e66307ef8ec44392b6e92d8fe57977f1a9e",
+     "ci": "2026-12-10 21:15:53 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 可见→盲区传播(B27/B30/B31) 与时序记忆(B21) 升级为独立实验"
+    },
+    {
+     "sha": "5ae4af27a3ca293bd427a2d46858d4459fee18e0",
+     "ci": "2026-12-10 21:27:04 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 执行层不再解析方法内部结构（方法知识迁入事实表）"
+    },
+    {
+     "sha": "72544bb1d8fa319aac2d71a45333f56a34e395fb",
+     "ci": "2026-12-10 21:41:02 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B35 图像修复与退化补偿升级为独立实验"
+    },
+    {
+     "sha": "94ca48dbb804fd4cb736139aae2bdec3adda167d",
+     "ci": "2026-12-10 21:57:03 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B24 长尾/小目标损失升级为独立实验（八臂只换目标函数）"
+    },
+    {
+     "sha": "5e67b67388d72cf43201e32ebf96abd32f481365",
+     "ci": "2026-12-10 22:09:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B19 缺失模态解码升级为独立实验（部分独立）"
+    },
+    {
+     "sha": "ad9f76ee91b454c402d7245fe8187ab6c1020f6b",
+     "ci": "2026-12-10 22:24:13 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B8 图像特征上采样升级为独立实验（部分独立）"
+    },
+    {
+     "sha": "b973d85577dd8bd98cbeae6299863f170af017dd",
+     "ci": "2026-12-10 22:38:29 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B9 纯点部署路径升级为独立实验（部分独立）"
+    },
+    {
+     "sha": "a6ea8b445e8c963e33c302f8061ee26a32976202",
+     "ci": "2026-12-10 22:54:08 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 按科研问题拆分 quality_conflict_and_missing（#7 重命名第一步）"
+    },
+    {
+     "sha": "eafbe05457dcb2e73bef240ddcff6759c7bd5959",
+     "ci": "2026-12-10 23:11:00 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 拆分 geometry_and_propagation -> blind_zone_propagation + local_geometry_encoding（#7 第二步）"
+    },
+    {
+     "sha": "4381857c2a0ae69777eb4e470901e890005da51e",
+     "ci": "2026-12-10 23:25:05 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): alignment 目录改名 projection_correspondence，pure.py 改为职责名（#7 第三步）"
+    },
+    {
+     "sha": "c1af01f8fae291a9a65890dab243e49f60c4526c",
+     "ci": "2026-12-10 23:57:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): fusion 目录改名 fusion_regularization 并接线 B9 路径一致性（#7 第四步）"
+    },
+    {
+     "sha": "744d27154f34ea76582582f2aa4ea1efb0dc2187",
+     "ci": "2026-12-11 00:15:14 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 三个混合命名目录改为实际接线的问题名（#7 第五步，目录命名收口）"
+    },
+    {
+     "sha": "ce57103a387cb2a0f5c3748fe824958ffc2b43dd",
+     "ci": "2026-12-11 00:31:24 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移 mechanisms 分支的语义槽解码为独立实验（#1 分支整合）"
+    },
+    {
+     "sha": "bbd5ace99ec02bcc46b9a61695fe12dd1d1467e1",
+     "ci": "2026-12-11 00:49:16 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移 SPCD 子块解码为独立实验（#1 分支整合第二项）"
+    },
+    {
+     "sha": "aebb66519fedeae238eb0faf89cb4273f602a9ae",
+     "ci": "2026-12-11 01:18:49 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 核对 9c08646 并应用唯一仍有效的执行简化（去掉 medium->screen 依赖）"
+    },
+    {
+     "sha": "853dd2961cfa47f91359f5b2fa6af0eee3fac35d",
+     "ci": "2026-12-11 01:36:38 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移 VINO 在线视觉残差为独立实验（#1 分支整合收口）"
+    },
+    {
+     "sha": "33de461490db70aa894286dd8589b987ce40ce18",
+     "ci": "2026-12-11 01:39:40 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 按第二轮实际结果更新阶段四/五/七，并记录 19 目录冷启动验收"
+    },
+    {
+     "sha": "540bec37d3bb40c0738c2abe42520258be2dd0d9",
+     "ci": "2026-12-11 01:57:33 +0800",
+     "an": "unknown",
+     "subj": "docs(round2): 补齐 PTv3 复现溯源常量、记录分支未合并内容（#1/#8）"
+    },
+    {
+     "sha": "a2a11ce59ebd258f1cda8a4dfde6ab8f7eb0e13e",
+     "ci": "2026-12-11 02:14:25 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移区域视觉融合为独立实验（#1 区域融合）"
+    },
+    {
+     "sha": "70624ef149a677efbd8d5a213789771c71acee67",
+     "ci": "2026-12-11 02:30:40 +0800",
+     "an": "unknown",
+     "subj": "docs(round2): T1/自主网络/R03R04 核对结论入 STATUS；EXPERIMENTS 第一节改为现状映射"
+    },
+    {
+     "sha": "15ba14e13cb9d39efe7dab634e19f202817c3804",
+     "ci": "2026-12-11 12:32:38 +0800",
+     "an": "unknown",
+     "subj": "feat(f0): 真实训练与评测代码（nuScenes+DITR+PTv3，含断点续训）"
+    },
+    {
+     "sha": "58b04a4c9cc06f5e5728f8d9d90a6fe331e7d26e",
+     "ci": "2026-12-11 12:54:13 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 实验完成状态改为四态区分，明确只有 F0 达到\"真实代码已实现\""
+    },
+    {
+     "sha": "1abcb6c2a97291fbfc4fff8982b0dc131533c12a",
+     "ci": "2026-12-11 13:30:50 +0800",
+     "an": "unknown",
+     "subj": "fix(f0): 修正训练/评测实机缺陷与科研协议偏差"
+    },
+    {
+     "sha": "eaa301565f0f61051972db377171884cae589b4e",
+     "ci": "2026-12-11 13:32:09 +0800",
+     "an": "unknown",
+     "subj": "fix(f0): 评测入口也记录 running/failed/completed 状态"
+    },
+    {
+     "sha": "936d2c8b6ec35851cd356c12260cae5279283778",
+     "ci": "2026-12-11 14:24:29 +0800",
+     "an": "unknown",
+     "subj": "fix(f0): 路径解析顺序、scene 映射、几何分层、数值检查与措辞"
+    },
+    {
+     "sha": "0e149c2f8860c7303240a90e53d2ddeeb256fa25",
+     "ci": "2026-12-11 15:32:57 +0800",
+     "an": "unknown",
+     "subj": "feat(p1): 纯点局部结构残差实验真实训练/评测代码（含 b9_fresh_lidar 对照）"
+    },
+    {
+     "sha": "dd05535ba3c19e392becc563124f0e74c8827c6f",
+     "ci": "2026-12-11 16:53:37 +0800",
+     "an": "unknown",
+     "subj": "refactor: 新科研规范 + 历史实验盘点 + 最佳权重策略 + 目录收敛"
+    },
+    {
+     "sha": "21c45cbe6051e92417504c62e4d66d3ab80450d5",
+     "ci": "2026-12-11 19:38:42 +0800",
+     "an": "unknown",
+     "subj": "fix: P1 初始化纠错、P1 评测结果登记、最佳权重闭环、逐轮记录、历史总账"
+    },
+    {
+     "sha": "a4a3a11edc051c700285addaa6ba6b68d5711743",
+     "ci": "2026-12-11 20:06:27 +0800",
+     "an": "unknown",
+     "subj": "fix: F0评测入口、最佳权重恢复一致性、逐轮记录、历史成绩补齐与总账修订"
+    },
+    {
+     "sha": "a7d758c1a607cc9bf78bd699d5becf57cfdb2725",
+     "ci": "2026-12-13 21:54:34 +0800",
+     "an": "zzx",
+     "subj": "同步 12 月队列轻量证据和历史对照，按相机覆盖与代码差异调整四分支研究设计"
+    },
+    {
+     "sha": "7eac43f694a1c3e59c5c1787e40bfe668cb3d348",
+     "ci": "2026-12-13 22:04:08 +0800",
+     "an": "zzx",
+     "subj": "补采训练轨迹、逐类和分场景指标及队列阻塞说明，保留大摘要中的关键统计"
+    },
+    {
+     "sha": "55339d462db591d3aaa3e14c749a7c14729fb07c",
+     "ci": "2026-12-13 22:10:48 +0800",
+     "an": "pointcloud-results",
+     "subj": "Upload December redesign training and evaluation evidence"
+    },
+    {
+     "sha": "1abece81df4a4ece4b4d9df13eb04d89069cd8a8",
+     "ci": "2026-12-13 22:34:39 +0800",
+     "an": "zzx",
+     "subj": "Reconcile the December server receipts and analyze paired scene, class and training evidence"
+    },
+    {
+     "sha": "871b7fdd9c0dd9facd07c5eac927dc663dec5971",
+     "ci": "2026-12-14 07:22:45 +0800",
+     "an": "zzx",
+     "subj": "Specify reviewable point, image, alignment and fusion studies for the DeepSeek handoff"
+    },
+    {
+     "sha": "ec055cdcdb5100f84ba5eb4739242437a696d665",
+     "ci": "2026-12-14 21:58:47 +0800",
+     "an": "zzx",
+     "subj": "Separate full author curves from 288 project evaluations and correct published protocol comparisons"
+    },
+    {
+     "sha": "f134259bbbcd51a725f9a13fb0f8e39887c7ca8b",
+     "ci": "2026-12-14 22:21:27 +0800",
+     "an": "zzx",
+     "subj": "Plan independent full training studies for point clouds, images, alignment and fusion"
+    },
+    {
+     "sha": "9dfcff98778a2646e76c39c2da529ef7f461cb46",
+     "ci": "2026-12-15 11:42:49 +0800",
+     "an": "zzx",
+     "subj": "Add reviewed full-cycle experiments and single-GPU DITR probe under full_training"
+    },
+    {
+     "sha": "83115ba6271aa74b309d4405432deaa1a4a63ef5",
+     "ci": "2026-12-15 19:05:48 +0800",
+     "an": "zzx",
+     "subj": "feat(fusion): §6.1 粗细分层四组（原四层/固定最粗/粗语义+细差异/同容量本点），父格按帧+相机分组"
+    },
+    {
+     "sha": "f91344e9716093daae5541d8264d836722775913",
+     "ci": "2026-12-15 19:05:49 +0800",
+     "an": "zzx",
+     "subj": "feat(image): 模糊/一致性三组+四条件评测；fix(rgb-base): 冻结参数日志误读 audit 键"
+    },
+    {
+     "sha": "acc2030126a1cce8d3b6785857e21f1d2669a51f",
+     "ci": "2026-12-15 19:05:50 +0800",
+     "an": "zzx",
+     "subj": "feat(image): §4.4 深度辅助三组（主头/等容量辅助头/训练期稀疏深度头 0.1x log SmoothL1），推理去深度"
+    },
+    {
+     "sha": "8c443552bd219ef2f560e0e77c145e8e90c1f1a0",
+     "ci": "2026-12-15 19:05:51 +0800",
+     "an": "zzx",
+     "subj": "feat(alignment): §5.2 学习式匹配两解法（3x7候选+细偏移 / 相机系坐标回归+Kabsch），7条件验证与截断误差选模"
+    },
+    {
+     "sha": "ea3067fb7c7c0a6abda9f23653e277a88a5ca8c5",
+     "ci": "2026-12-15 19:05:51 +0800",
+     "an": "zzx",
+     "subj": "feat(image): §4.1/§4.2 多层等容量+语义细节+块内RGB(+打乱坐标对照)，共用底座头初值与评测点"
+    },
+    {
+     "sha": "a7a58129cb2c9bdab5228c6badc81f3b51f4f88d",
+     "ci": "2026-12-15 19:05:52 +0800",
+     "an": "zzx",
+     "subj": "docs(STATUS): 第二批完成（§4.1三组/§5.2两解法/§4.4深度与模糊/§6.1粗细分工），更新剩余清单"
+    },
+    {
+     "sha": "e0406ca9b578c82aec59b0dd980eae8791e4d161",
+     "ci": "2026-12-15 19:05:53 +0800",
+     "an": "zzx",
+     "subj": "feat(reproduction): 新增基线复现队列 R01-R08/A01（独立协议/来源核对/逐轮采集）+ 条件项登记 + 队列总表"
+    }
+   ],
+   "unique_commits": [
+    {
+     "sha": "83115ba6271aa74b309d4405432deaa1a4a63ef5",
+     "ci": "2026-12-15 19:05:48 +0800",
+     "an": "zzx",
+     "subj": "feat(fusion): §6.1 粗细分层四组（原四层/固定最粗/粗语义+细差异/同容量本点），父格按帧+相机分组"
+    },
+    {
+     "sha": "f91344e9716093daae5541d8264d836722775913",
+     "ci": "2026-12-15 19:05:49 +0800",
+     "an": "zzx",
+     "subj": "feat(image): 模糊/一致性三组+四条件评测；fix(rgb-base): 冻结参数日志误读 audit 键"
+    },
+    {
+     "sha": "acc2030126a1cce8d3b6785857e21f1d2669a51f",
+     "ci": "2026-12-15 19:05:50 +0800",
+     "an": "zzx",
+     "subj": "feat(image): §4.4 深度辅助三组（主头/等容量辅助头/训练期稀疏深度头 0.1x log SmoothL1），推理去深度"
+    },
+    {
+     "sha": "ea3067fb7c7c0a6abda9f23653e277a88a5ca8c5",
+     "ci": "2026-12-15 19:05:51 +0800",
+     "an": "zzx",
+     "subj": "feat(image): §4.1/§4.2 多层等容量+语义细节+块内RGB(+打乱坐标对照)，共用底座头初值与评测点"
+    },
+    {
+     "sha": "8c443552bd219ef2f560e0e77c145e8e90c1f1a0",
+     "ci": "2026-12-15 19:05:51 +0800",
+     "an": "zzx",
+     "subj": "feat(alignment): §5.2 学习式匹配两解法（3x7候选+细偏移 / 相机系坐标回归+Kabsch），7条件验证与截断误差选模"
+    },
+    {
+     "sha": "a7a58129cb2c9bdab5228c6badc81f3b51f4f88d",
+     "ci": "2026-12-15 19:05:52 +0800",
+     "an": "zzx",
+     "subj": "docs(STATUS): 第二批完成（§4.1三组/§5.2两解法/§4.4深度与模糊/§6.1粗细分工），更新剩余清单"
+    },
+    {
+     "sha": "e0406ca9b578c82aec59b0dd980eae8791e4d161",
+     "ci": "2026-12-15 19:05:53 +0800",
+     "an": "zzx",
+     "subj": "feat(reproduction): 新增基线复现队列 R01-R08/A01（独立协议/来源核对/逐轮采集）+ 条件项登记 + 队列总表"
+    }
+   ]
+  },
+  "deepseek/refactor": {
+   "sha": "a4a3a11edc051c700285addaa6ba6b68d5711743",
+   "contains_tips": [
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 69,
+   "behind_main": 1,
+   "ahead_commits": [
+    {
+     "sha": "13f57cb0bfa15c2c46a1616883bde351e1f82242",
+     "ci": "2026-12-10 14:56:19 +0800",
+     "an": "unknown",
+     "subj": "refactor(rules): 收敛为单一操作契约 + 实验清单 + 判据脚本"
+    },
+    {
+     "sha": "ac0375e2e273d48235e3f5a719dfe4dc38dfe52e",
+     "ci": "2026-12-10 15:08:09 +0800",
+     "an": "unknown",
+     "subj": "docs: 归档过期手册与历史交接，补声明 opencv 依赖"
+    },
+    {
+     "sha": "be3d2d63e831f656470eb407395bbe2194202188",
+     "ci": "2026-12-10 15:28:18 +0800",
+     "an": "unknown",
+     "subj": "test: 方法名一致性守卫；STATE 记录认证基线"
+    },
+    {
+     "sha": "ce6c8181c2cd517ba0655cd52dca7000eec4292e",
+     "ci": "2026-12-10 16:17:59 +0800",
+     "an": "unknown",
+     "subj": "chore(state): 记录判据脚本与文档链接的实测结果"
+    },
+    {
+     "sha": "2a556732c5f5d44cf45c737aef0ed355ba42d82e",
+     "ci": "2026-12-10 16:22:55 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage2): AGENTS 规范按重构计划重写，状态入口迁至 docs/STATUS.md"
+    },
+    {
+     "sha": "789e07a3e013daa5ea68bbb61d4f9802c6bd4a80",
+     "ci": "2026-12-10 16:23:36 +0800",
+     "an": "unknown",
+     "subj": "docs: HANDOFF 停用说明指向 docs/STATUS.md"
+    },
+    {
+     "sha": "fa0f44a7e604fb31714991aefac5cbe40a361bcb",
+     "ci": "2026-12-10 16:25:23 +0800",
+     "an": "unknown",
+     "subj": "docs(stage2): 由 registry 权威导出 249 项实验索引与迁移草案"
+    },
+    {
+     "sha": "cca2b124d8576ce803388ad66a1e62fb99b9c2df",
+     "ci": "2026-12-10 16:28:02 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage3): 论文复现迁移为 reproduction/ + 复现总表"
+    },
+    {
+     "sha": "5e6895d71dbc38d6302e3d7da2e9957309f829f4",
+     "ci": "2026-12-10 16:28:27 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 阶段三完成，更新下一步为阶段四/交叉核对/执行层简化"
+    },
+    {
+     "sha": "a91810bbb34ba8969717c17d88c508a54d960e4c",
+     "ci": "2026-12-10 16:31:37 +0800",
+     "an": "unknown",
+     "subj": "docs(stage1): 对账 registry 与服务器回执两套 ID 宇宙"
+    },
+    {
+     "sha": "be8cc2d55d80ca7d0c0b000719b17ece7a57263e",
+     "ci": "2026-12-10 16:36:40 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 首个独立实验 experiments/analysis/instance_size"
+    },
+    {
+     "sha": "ec3d4f123d449e65bbd98b69ba43040a81c88675",
+     "ci": "2026-12-10 16:40:56 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 全量回归基线更新为 278 passed"
+    },
+    {
+     "sha": "558c7befd8ad9e1e77dd9c9c68ea36e3627b5e31",
+     "ci": "2026-12-10 16:48:06 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 钩子型实验试点 experiments/decoder/visual_pooling"
+    },
+    {
+     "sha": "50e3aea789f17463e5d76d8c9b4368fbd7d19001",
+     "ci": "2026-12-10 16:53:08 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 回归基线 283 passed（含钩子型守卫 5 项）"
+    },
+    {
+     "sha": "ce58161c36a4c6abb8061534b89eec86c702d6f2",
+     "ci": "2026-12-10 17:02:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): B12-B14 纯函数迁入 alignment/，建立 experiments 形态规范"
+    },
+    {
+     "sha": "7bcb418c4440b37df5873b5604f0c3b79ca3878a",
+     "ci": "2026-12-10 17:08:16 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 抽出共享原语层，解除迁移债 D2"
+    },
+    {
+     "sha": "7c1b91e2806ddf82187ec73ed5dccd97e0385b86",
+     "ci": "2026-12-10 17:11:26 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 回归基线 291 passed；阶段四记录原语层与 D2 解除"
+    },
+    {
+     "sha": "eb71b6bf2dd19985a6b2f23d47787c15b0fc74ab",
+     "ci": "2026-12-10 17:19:22 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 CorrespondenceAssignment，解除 D1，alignment 组完整"
+    },
+    {
+     "sha": "d5b981c914e6153822670c554022078b19e3a905",
+     "ci": "2026-12-10 17:28:40 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B6-B7 点云分支到 experiments/point/，自足型"
+    },
+    {
+     "sha": "a4f55a4caefbcf69a84cd51b6df0360d3ef666db",
+     "ci": "2026-12-10 17:34:42 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B1-B5 图像分支到 experiments/image/"
+    },
+    {
+     "sha": "d84c748bdea7d4e1586d82401ae0916fa59950c2",
+     "ci": "2026-12-10 17:42:13 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 融合组可分离部分迁入 experiments/fusion/，并生成调度器拆分映射"
+    },
+    {
+     "sha": "6d0d9a13ff827495ae6ea4a55b123069289f38db",
+     "ci": "2026-12-10 17:48:31 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B15-B20 鲁棒性整条线到 experiments/robustness/"
+    },
+    {
+     "sha": "30f1ff01799556ef36d030ab0ec2ae55aa1c34ba",
+     "ci": "2026-12-10 17:54:41 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 原语层扩到 8 个 + 迁移 B21-B22 时序记忆"
+    },
+    {
+     "sha": "77ea7ffd66d852a1b6dd1009fe1768bd5c7906bb",
+     "ci": "2026-12-10 18:01:31 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B27/B30/B31/B37 传播组；核实 B11/B26/B29 无实现"
+    },
+    {
+     "sha": "8e68e53ff697144c47de00161e3a9e85bad7ce6f",
+     "ci": "2026-12-10 18:09:40 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 迁移 B32-B36 单模态组与 B35 图像修复"
+    },
+    {
+     "sha": "f142bc79ef7f40446aecf1b6dba5b8d5e28b7f61",
+     "ci": "2026-12-10 18:16:37 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage4): 完成解码器目标组与架构组，阶段四收口"
+    },
+    {
+     "sha": "ec9d2c7c86f0170e666d8e4244bc30ddf2095e17",
+     "ci": "2026-12-10 18:16:50 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 修正实验目录数为 13"
+    },
+    {
+     "sha": "b076e940a06f41227041df49e89277fa9a1bcae5",
+     "ci": "2026-12-10 18:23:06 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage5): 执行层取证 + 删除唯一零引用模块 select_tokens"
+    },
+    {
+     "sha": "6844f33ce17158f6f6fd920457c7cf6809d9d2b6",
+     "ci": "2026-12-10 18:36:02 +0800",
+     "an": "unknown",
+     "subj": "refactor(stage5): 编排定案 B + 任务 ID 集合锁定测试"
+    },
+    {
+     "sha": "2569e9feb6428e799eb6045e558d3609e9c2ccce",
+     "ci": "2026-12-10 18:45:29 +0800",
+     "an": "unknown",
+     "subj": "docs(stage6): 研究规划、回执映射、文档归档"
+    },
+    {
+     "sha": "dc409dcdfc611ec1c7b5ff77ba0cb1444063f074",
+     "ci": "2026-12-10 18:52:57 +0800",
+     "an": "unknown",
+     "subj": "docs(stage7-8): 验收账本、端到端证据、死代码收网、切换建议"
+    },
+    {
+     "sha": "93db9580e4741575be283dfb6d07f303cd650436",
+     "ci": "2026-12-10 19:36:26 +0800",
+     "an": "unknown",
+     "subj": "fix(round2): 修正 PTv3 终评结果、README 错误命令、删除半成品清单机制、精简 AGENTS"
+    },
+    {
+     "sha": "0f6f5a939d06fdd9ba6483fc8432b1d9f0bbb829",
+     "ci": "2026-12-10 19:51:03 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第一个真正独立的实验 F0（无效视觉特征隔离）"
+    },
+    {
+     "sha": "4c3d51acb1b7aa88c9df8b89dc969c5f51a5308e",
+     "ci": "2026-12-10 19:51:18 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 记录 F0 独立实验的实测命令与验收结果"
+    },
+    {
+     "sha": "9c283459e59e9316ee28eba00f5e973c06adc24b",
+     "ci": "2026-12-10 20:01:05 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 共享实验运行时 + 第二个独立实验 M1（12 月分支机制）"
+    },
+    {
+     "sha": "1713e55d2edccd2524344ce602886be2cf5c037c",
+     "ci": "2026-12-10 20:10:21 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第三个独立实验 D1（12 月分支：逐点投票 vs camera-patch 去重投票）"
+    },
+    {
+     "sha": "e7ed33840dada4abb5ee8849b4189e7b5988996c",
+     "ci": "2026-12-10 20:17:46 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第四个独立实验 P1（纯点局部结构残差，等参数量对照）"
+    },
+    {
+     "sha": "3d35365dccfd280d1903a631048e19604918f8f6",
+     "ci": "2026-12-10 20:26:42 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 第五个独立实验 F2（残差头梯度隔离，精确零梯度判据）"
+    },
+    {
+     "sha": "ed86b83c94ab3fa235acb635acd7ca659b709379",
+     "ci": "2026-12-10 20:41:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B33 与 B6/B7 两个迁移副本升级为独立实验"
+    },
+    {
+     "sha": "d242ac8404dbe739582bf46c03ae8dc1b95c6870",
+     "ci": "2026-12-10 20:57:28 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B12 对应搜索升级为独立实验（切断 pointcloud_lab 依赖）"
+    },
+    {
+     "sha": "f5767e66307ef8ec44392b6e92d8fe57977f1a9e",
+     "ci": "2026-12-10 21:15:53 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 可见→盲区传播(B27/B30/B31) 与时序记忆(B21) 升级为独立实验"
+    },
+    {
+     "sha": "5ae4af27a3ca293bd427a2d46858d4459fee18e0",
+     "ci": "2026-12-10 21:27:04 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 执行层不再解析方法内部结构（方法知识迁入事实表）"
+    },
+    {
+     "sha": "72544bb1d8fa319aac2d71a45333f56a34e395fb",
+     "ci": "2026-12-10 21:41:02 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B35 图像修复与退化补偿升级为独立实验"
+    },
+    {
+     "sha": "94ca48dbb804fd4cb736139aae2bdec3adda167d",
+     "ci": "2026-12-10 21:57:03 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B24 长尾/小目标损失升级为独立实验（八臂只换目标函数）"
+    },
+    {
+     "sha": "5e67b67388d72cf43201e32ebf96abd32f481365",
+     "ci": "2026-12-10 22:09:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B19 缺失模态解码升级为独立实验（部分独立）"
+    },
+    {
+     "sha": "ad9f76ee91b454c402d7245fe8187ab6c1020f6b",
+     "ci": "2026-12-10 22:24:13 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B8 图像特征上采样升级为独立实验（部分独立）"
+    },
+    {
+     "sha": "b973d85577dd8bd98cbeae6299863f170af017dd",
+     "ci": "2026-12-10 22:38:29 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): B9 纯点部署路径升级为独立实验（部分独立）"
+    },
+    {
+     "sha": "a6ea8b445e8c963e33c302f8061ee26a32976202",
+     "ci": "2026-12-10 22:54:08 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 按科研问题拆分 quality_conflict_and_missing（#7 重命名第一步）"
+    },
+    {
+     "sha": "eafbe05457dcb2e73bef240ddcff6759c7bd5959",
+     "ci": "2026-12-10 23:11:00 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 拆分 geometry_and_propagation -> blind_zone_propagation + local_geometry_encoding（#7 第二步）"
+    },
+    {
+     "sha": "4381857c2a0ae69777eb4e470901e890005da51e",
+     "ci": "2026-12-10 23:25:05 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): alignment 目录改名 projection_correspondence，pure.py 改为职责名（#7 第三步）"
+    },
+    {
+     "sha": "c1af01f8fae291a9a65890dab243e49f60c4526c",
+     "ci": "2026-12-10 23:57:51 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): fusion 目录改名 fusion_regularization 并接线 B9 路径一致性（#7 第四步）"
+    },
+    {
+     "sha": "744d27154f34ea76582582f2aa4ea1efb0dc2187",
+     "ci": "2026-12-11 00:15:14 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 三个混合命名目录改为实际接线的问题名（#7 第五步，目录命名收口）"
+    },
+    {
+     "sha": "ce57103a387cb2a0f5c3748fe824958ffc2b43dd",
+     "ci": "2026-12-11 00:31:24 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移 mechanisms 分支的语义槽解码为独立实验（#1 分支整合）"
+    },
+    {
+     "sha": "bbd5ace99ec02bcc46b9a61695fe12dd1d1467e1",
+     "ci": "2026-12-11 00:49:16 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移 SPCD 子块解码为独立实验（#1 分支整合第二项）"
+    },
+    {
+     "sha": "aebb66519fedeae238eb0faf89cb4273f602a9ae",
+     "ci": "2026-12-11 01:18:49 +0800",
+     "an": "unknown",
+     "subj": "refactor(round2): 核对 9c08646 并应用唯一仍有效的执行简化（去掉 medium->screen 依赖）"
+    },
+    {
+     "sha": "853dd2961cfa47f91359f5b2fa6af0eee3fac35d",
+     "ci": "2026-12-11 01:36:38 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移 VINO 在线视觉残差为独立实验（#1 分支整合收口）"
+    },
+    {
+     "sha": "33de461490db70aa894286dd8589b987ce40ce18",
+     "ci": "2026-12-11 01:39:40 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 按第二轮实际结果更新阶段四/五/七，并记录 19 目录冷启动验收"
+    },
+    {
+     "sha": "540bec37d3bb40c0738c2abe42520258be2dd0d9",
+     "ci": "2026-12-11 01:57:33 +0800",
+     "an": "unknown",
+     "subj": "docs(round2): 补齐 PTv3 复现溯源常量、记录分支未合并内容（#1/#8）"
+    },
+    {
+     "sha": "a2a11ce59ebd258f1cda8a4dfde6ab8f7eb0e13e",
+     "ci": "2026-12-11 02:14:25 +0800",
+     "an": "unknown",
+     "subj": "feat(round2): 迁移区域视觉融合为独立实验（#1 区域融合）"
+    },
+    {
+     "sha": "70624ef149a677efbd8d5a213789771c71acee67",
+     "ci": "2026-12-11 02:30:40 +0800",
+     "an": "unknown",
+     "subj": "docs(round2): T1/自主网络/R03R04 核对结论入 STATUS；EXPERIMENTS 第一节改为现状映射"
+    },
+    {
+     "sha": "15ba14e13cb9d39efe7dab634e19f202817c3804",
+     "ci": "2026-12-11 12:32:38 +0800",
+     "an": "unknown",
+     "subj": "feat(f0): 真实训练与评测代码（nuScenes+DITR+PTv3，含断点续训）"
+    },
+    {
+     "sha": "58b04a4c9cc06f5e5728f8d9d90a6fe331e7d26e",
+     "ci": "2026-12-11 12:54:13 +0800",
+     "an": "unknown",
+     "subj": "docs(status): 实验完成状态改为四态区分，明确只有 F0 达到\"真实代码已实现\""
+    },
+    {
+     "sha": "1abcb6c2a97291fbfc4fff8982b0dc131533c12a",
+     "ci": "2026-12-11 13:30:50 +0800",
+     "an": "unknown",
+     "subj": "fix(f0): 修正训练/评测实机缺陷与科研协议偏差"
+    },
+    {
+     "sha": "eaa301565f0f61051972db377171884cae589b4e",
+     "ci": "2026-12-11 13:32:09 +0800",
+     "an": "unknown",
+     "subj": "fix(f0): 评测入口也记录 running/failed/completed 状态"
+    },
+    {
+     "sha": "936d2c8b6ec35851cd356c12260cae5279283778",
+     "ci": "2026-12-11 14:24:29 +0800",
+     "an": "unknown",
+     "subj": "fix(f0): 路径解析顺序、scene 映射、几何分层、数值检查与措辞"
+    },
+    {
+     "sha": "0e149c2f8860c7303240a90e53d2ddeeb256fa25",
+     "ci": "2026-12-11 15:32:57 +0800",
+     "an": "unknown",
+     "subj": "feat(p1): 纯点局部结构残差实验真实训练/评测代码（含 b9_fresh_lidar 对照）"
+    },
+    {
+     "sha": "dd05535ba3c19e392becc563124f0e74c8827c6f",
+     "ci": "2026-12-11 16:53:37 +0800",
+     "an": "unknown",
+     "subj": "refactor: 新科研规范 + 历史实验盘点 + 最佳权重策略 + 目录收敛"
+    },
+    {
+     "sha": "21c45cbe6051e92417504c62e4d66d3ab80450d5",
+     "ci": "2026-12-11 19:38:42 +0800",
+     "an": "unknown",
+     "subj": "fix: P1 初始化纠错、P1 评测结果登记、最佳权重闭环、逐轮记录、历史总账"
+    },
+    {
+     "sha": "a4a3a11edc051c700285addaa6ba6b68d5711743",
+     "ci": "2026-12-11 20:06:27 +0800",
+     "an": "unknown",
+     "subj": "fix: F0评测入口、最佳权重恢复一致性、逐轮记录、历史成绩补齐与总账修订"
+    }
+   ],
+   "unique_commits": []
+  },
+  "gemini": {
+   "sha": "4fa9a01b138b2fff53a3cea258d57dbdd1db4ac1",
+   "contains_tips": [
+    "main",
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 3,
+   "behind_main": 0,
+   "ahead_commits": [
+    {
+     "sha": "8f1056a6d6c2e5c523e3db0400a89de9c049d2c5",
+     "ci": "2026-12-16 00:15:20 +0800",
+     "an": "zzx",
+     "subj": "docs(literature): add v2.2 survey system, B01-B03 batches, 22 reading cards, and 6 synthesis reports"
+    },
+    {
+     "sha": "60d841f49692b110b24129429429dd4dd1102e55",
+     "ci": "2026-12-16 00:26:19 +0800",
+     "an": "zzx",
+     "subj": "docs(literature): add data-backed thesis improvement roadmap (234 H800 evals + 2025-2026 literature)"
+    },
+    {
+     "sha": "4fa9a01b138b2fff53a3cea258d57dbdd1db4ac1",
+     "ci": "2026-12-16 07:50:03 +0800",
+     "an": "zzx",
+     "subj": "docs(literature): add code-to-experiment forensic audit and anti-toy upgrade specs"
+    }
+   ],
+   "unique_commits": [
+    {
+     "sha": "8f1056a6d6c2e5c523e3db0400a89de9c049d2c5",
+     "ci": "2026-12-16 00:15:20 +0800",
+     "an": "zzx",
+     "subj": "docs(literature): add v2.2 survey system, B01-B03 batches, 22 reading cards, and 6 synthesis reports"
+    },
+    {
+     "sha": "60d841f49692b110b24129429429dd4dd1102e55",
+     "ci": "2026-12-16 00:26:19 +0800",
+     "an": "zzx",
+     "subj": "docs(literature): add data-backed thesis improvement roadmap (234 H800 evals + 2025-2026 literature)"
+    },
+    {
+     "sha": "4fa9a01b138b2fff53a3cea258d57dbdd1db4ac1",
+     "ci": "2026-12-16 07:50:03 +0800",
+     "an": "zzx",
+     "subj": "docs(literature): add code-to-experiment forensic audit and anti-toy upgrade specs"
+    }
+   ]
+  },
+  "main": {
+   "sha": "5e0092fdf52940ffcc8e6f259947505d29c5ddf2",
+   "contains_tips": [
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 0,
+   "behind_main": 0,
+   "ahead_commits": [],
+   "unique_commits": []
+  },
+  "recovery/claude-applied-20261204": {
+   "sha": "1dd9cb9445a9dc3f0fac7113ec22a8649e78a7bf",
+   "contains_tips": [
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 1,
+   "behind_main": 10,
+   "ahead_commits": [
+    {
+     "sha": "1dd9cb9445a9dc3f0fac7113ec22a8649e78a7bf",
+     "ci": "2026-12-04 23:50:14 +0800",
+     "an": "zzx",
+     "subj": "Recover Claude working tree verbatim at 97caeb2"
+    }
+   ],
+   "unique_commits": [
+    {
+     "sha": "1dd9cb9445a9dc3f0fac7113ec22a8649e78a7bf",
+     "ci": "2026-12-04 23:50:14 +0800",
+     "an": "zzx",
+     "subj": "Recover Claude working tree verbatim at 97caeb2"
+    }
+   ]
+  },
+  "recovery/claude-local-20261204": {
+   "sha": "2b2fb4b34c961199c36eef385c699444f901db3f",
+   "contains_tips": [
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/research-deepening-20261202",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 1,
+   "behind_main": 10,
+   "ahead_commits": [
+    {
+     "sha": "2b2fb4b34c961199c36eef385c699444f901db3f",
+     "ci": "2026-12-04 23:40:09 +0800",
+     "an": "66322",
+     "subj": "Archive recovered Claude local WIP patch without applying it"
+    }
+   ],
+   "unique_commits": [
+    {
+     "sha": "2b2fb4b34c961199c36eef385c699444f901db3f",
+     "ci": "2026-12-04 23:40:09 +0800",
+     "an": "66322",
+     "subj": "Archive recovered Claude local WIP patch without applying it"
+    }
+   ]
+  },
+  "survey/autonomous-baseline-202612": {
+   "sha": "03e8cb03712d198f4cdb6206b3705735f39a4227",
+   "contains_tips": [
+    "survey/deep-fusion-efficiency-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 0,
+   "behind_main": 48,
+   "ahead_commits": [],
+   "unique_commits": []
+  },
+  "survey/deep-fusion-efficiency-202612": {
+   "sha": "b94398da3a2eb7a38e8ba2b9caabeee85f9b2bfa",
+   "contains_tips": [
+    "survey/heterogeneous-sensor-fov"
+   ],
+   "ahead_main": 0,
+   "behind_main": 67,
+   "ahead_commits": [],
+   "unique_commits": []
+  },
+  "survey/eval-rules-revision-202612": {
+   "sha": "4ca7b596619cb52e895320182d09b350bf6c828b",
+   "contains_tips": [
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 0,
+   "behind_main": 46,
+   "ahead_commits": [],
+   "unique_commits": []
+  },
+  "survey/four-track-fusion-202612": {
+   "sha": "c8ce0ec6584b5dd2fae168f60fecb2a665d52b9e",
+   "contains_tips": [
+    "survey/deep-fusion-efficiency-202612",
+    "survey/heterogeneous-sensor-fov"
+   ],
+   "ahead_main": 0,
+   "behind_main": 57,
+   "ahead_commits": [],
+   "unique_commits": []
+  },
+  "survey/heterogeneous-sensor-fov": {
+   "sha": "7c153aa4dc3f5c3ce661e390df7aaa73a91c6a2d",
+   "contains_tips": [],
+   "ahead_main": 0,
+   "behind_main": 74,
+   "ahead_commits": [],
+   "unique_commits": []
+  },
+  "survey/research-deepening-20261202": {
+   "sha": "26c489100016e1b26a6839e2b203cefd38b97583",
+   "contains_tips": [
+    "survey/autonomous-baseline-202612",
+    "survey/deep-fusion-efficiency-202612",
+    "survey/eval-rules-revision-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov",
+    "survey/unimodal-transfer-202612"
+   ],
+   "ahead_main": 0,
+   "behind_main": 23,
+   "ahead_commits": [],
+   "unique_commits": []
+  },
+  "survey/unimodal-transfer-202612": {
+   "sha": "a0cafbe27793b93dcadd101c0c7a70c53001f86e",
+   "contains_tips": [
+    "survey/deep-fusion-efficiency-202612",
+    "survey/four-track-fusion-202612",
+    "survey/heterogeneous-sensor-fov"
+   ],
+   "ahead_main": 0,
+   "behind_main": 54,
+   "ahead_commits": [],
+   "unique_commits": []
+  }
+ }
+}

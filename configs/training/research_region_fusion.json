@@ -1,0 +1,55 @@
+{
+  "schema": "phase4_suite_v1",
+  "id": "research_region_fusion",
+  "seed": 20261101,
+  "gpus": [0,1],
+  "max_jobs_per_gpu": 1,
+  "shared_cpu_budget": true,
+  "requires_review_grant": true,
+  "validation_frames": 6019,
+  "review_controls": {
+    "CORE-REGION-FUSION__autonomy_region_point_train": ["CORE-REGION-FUSION__autonomy_region_semantic_train"],
+    "CORE-REGION-FUSION__autonomy_region_point_clean": ["CORE-REGION-FUSION__autonomy_region_semantic_clean"],
+    "CORE-REGION-FUSION__autonomy_region_point_only_front": ["CORE-REGION-FUSION__autonomy_region_semantic_only_front"],
+    "CORE-REGION-FUSION__autonomy_region_point_none": ["CORE-REGION-FUSION__autonomy_region_semantic_none"],
+    "CORE-REGION-FUSION__autonomy_region_mean_train": ["CORE-REGION-FUSION__autonomy_region_point_train"],
+    "CORE-REGION-FUSION__autonomy_region_mean_clean": ["CORE-REGION-FUSION__autonomy_region_point_clean"],
+    "CORE-REGION-FUSION__autonomy_region_mean_only_front": ["CORE-REGION-FUSION__autonomy_region_point_only_front"],
+    "CORE-REGION-FUSION__autonomy_region_mean_none": ["CORE-REGION-FUSION__autonomy_region_point_none"],
+    "CORE-REGION-FUSION__autonomy_region_affinity_train": ["CORE-REGION-FUSION__autonomy_region_mean_train"],
+    "CORE-REGION-FUSION__autonomy_region_affinity_clean": ["CORE-REGION-FUSION__autonomy_region_mean_clean"],
+    "CORE-REGION-FUSION__autonomy_region_affinity_only_front": ["CORE-REGION-FUSION__autonomy_region_mean_only_front"],
+    "CORE-REGION-FUSION__autonomy_region_affinity_none": ["CORE-REGION-FUSION__autonomy_region_mean_none"],
+    "CORE-REGION-FUSION__autonomy_region_affinity_aux_train": ["CORE-REGION-FUSION__autonomy_region_affinity_train"],
+    "CORE-REGION-FUSION__autonomy_region_affinity_aux_clean": ["CORE-REGION-FUSION__autonomy_region_affinity_clean"],
+    "CORE-REGION-FUSION__autonomy_region_affinity_aux_only_front": ["CORE-REGION-FUSION__autonomy_region_affinity_only_front"],
+    "CORE-REGION-FUSION__autonomy_region_affinity_aux_none": ["CORE-REGION-FUSION__autonomy_region_affinity_none"]
+  },
+  "stages": [
+    {
+      "id": "CORE-REGION-FUSION",
+      "task": "het_training",
+      "matrix": "mechanisms",
+      "tier": "train_2ep",
+      "config": "configs/training/phase5_autonomous_training.json",
+      "deps": [],
+      "training_condition": null,
+      "single_augmentation": true,
+      "propagation_strata": true,
+      "instance_strata": true,
+      "autonomous_profile": true,
+      "tests": [
+        "clean",
+        "only_front",
+        "none"
+      ],
+      "pairs": {
+        "autonomy_region_semantic": "autonomy_region_semantic",
+        "autonomy_region_point": "autonomy_region_semantic",
+        "autonomy_region_mean": "autonomy_region_point",
+        "autonomy_region_affinity": "autonomy_region_mean",
+        "autonomy_region_affinity_aux": "autonomy_region_affinity"
+      }
+    }
+  ]
+}

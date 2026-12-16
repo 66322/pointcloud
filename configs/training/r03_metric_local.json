@@ -1,0 +1,58 @@
+{
+  "schema": "proposal_v1",
+  "id": "r03_metric_local",
+  "seeds": [
+    20261101
+  ],
+  "control_method": "p_offset_metric",
+  "protocol": {
+    "id": "paired_mixed_14_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "proposal_inputs": true,
+    "methods": [
+      "p_offset_metric",
+      "p_offset_metric_local"
+    ],
+    "proposal_training": "mixed"
+  },
+  "groups": {
+    "matched": {
+      "methods": [
+        "p_offset_metric",
+        "p_offset_metric_local"
+      ],
+      "conditions": [
+        "yaw_m3",
+        "yaw_p3",
+        "tx_020",
+        "only_front",
+        "none"
+      ]
+    }
+  },
+  "external_methods": [],
+  "contrasts": [
+    {
+      "id": "metric_local",
+      "method": "p_offset_metric_local",
+      "reference": "p_offset_metric",
+      "conditions": [
+        "clean",
+        "yaw_m3",
+        "yaw_p3",
+        "tx_020",
+        "only_front",
+        "none"
+      ]
+    }
+  ],
+  "scene_confusions": true
+}

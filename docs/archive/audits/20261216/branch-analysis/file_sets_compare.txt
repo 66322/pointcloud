@@ -1,0 +1,247 @@
+counts main 830 r03 658 codex 1432 ft 1425 ref 1029 gem 951
+
+== r03-only vs main total 74
+   configs/training 14
+   docs/research 3
+   records/analyses 3
+   records/experiments 2
+   pointcloud_lab/official_ptv3.py 1
+   tests/test_research_execution_increment.py 1
+   tests/test_r02_propagation.py 1
+   pointcloud_lab/anchorup.py 1
+   tests/test_research_window.py 1
+   scripts/resume_continuous_review.sh 1
+   pointcloud_lab/proposal_observation.py 1
+   pointcloud_lab/workspace_audit.py 1
+   tests/test_research_execution.py 1
+   pointcloud_lab/resource_discovery.py 1
+   pointcloud_lab/region_correspondence.py 1
+   tests/test_r02_suite.py 1
+   tests/test_research_methods_r04.py 1
+   tests/test_vino_online.py 1
+   tests/test_r02_points.py 1
+   pointcloud_lab/dataset_inventory.py 1
+   pointcloud_lab/core_pool.py 1
+   tests/test_core_preparation.py 1
+   pointcloud_lab/review_handoff.py 1
+   pointcloud_lab/research_window.py 1
+   tests/test_r02_freqfusion.py 1
+
+== r03-only vs codex total 85
+   configs/training 14
+   docs/research 3
+   records/analyses 3
+   records/experiments 2
+   tests/test_research_execution.py 1
+   tests/test_research_methods_r04.py 1
+   pointcloud_lab/scene_metrics.py 1
+   tests/test_review_handoff.py 1
+   tests/test_workspace_resource_diagnostics.py 1
+   pointcloud_lab/opr_diagnostic.py 1
+   docs/EXPERIMENT_MASTER.md 1
+   tests/test_r03_research_acceptance.py 1
+   tests/test_dispatch_priority.py 1
+   pointcloud_lab/resource_discovery.py 1
+   tests/test_r02_anchorup.py 1
+   pointcloud_lab/continuous_campaign.py 1
+   docs/RESOURCE_EXPERIMENT_RUNBOOK.md 1
+   pointcloud_lab/opr_nuscenes.py 1
+   pointcloud_lab/workspace_audit.py 1
+   pointcloud_lab/proposal_observation.py 1
+   pointcloud_lab/region_correspondence.py 1
+   tests/test_vino_online.py 1
+   tests/test_r02_points.py 1
+   pointcloud_lab/core_pool.py 1
+   tests/test_core_preparation.py 1
+
+== codex-only vs r03 total 859
+   records/server_uploads 346
+   full_training/experiments 206
+   full_training/reproduction 55
+   experiments/decoder 21
+   records/analyses 17
+   experiments/point 17
+   experiments/fusion 16
+   experiments/invalid_visual_feature_isolation 16
+   experiments/propagation 14
+   experiments/robustness 14
+   docs/research 12
+   experiments/training 12
+   docs/archive 11
+   experiments/alignment 8
+   full_training/docs 7
+   experiments/image 6
+   experiments/visual_vote_aggregation 5
+   experiments/appearance_consistency_under_blur 5
+   full_training/scripts 5
+   experiments/residual_head_gradient_isolation 5
+   experiments/analysis 3
+   experiments/architecture 2
+   docs/STATUS.md 1
+   docs/REPRODUCTION.md 1
+   tests/test_f0_real_experiment.py 1
+
+== ft-only vs codex total 0
+
+== codex-only vs ft total 7
+   full_training/docs 4
+   full_training/scripts 2
+   full_training/reproduction 1
+
+== gemini-only vs main total 121
+   docs/literature 121
+
+== main-only vs codex total 11
+   docs/RESOURCE_EXPERIMENT_RUNBOOK.md 1
+   docs/CODE_IMPLEMENTATION_ROADMAP.md 1
+   docs/RECORD_TEMPLATE.md 1
+   docs/CODE_COVERAGE_AUDIT.md 1
+   docs/GITHUB_SYNC.md 1
+   docs/TRAINING_RUNBOOK.md 1
+   docs/NEXT_PHASE_EXECUTION_PLAN.md 1
+   docs/CAMPAIGN_RUNBOOK.md 1
+   docs/EXPERIMENT_MATRIX.md 1
+   pointcloud_lab/select_tokens.py 1
+   docs/EXPERIMENT_MASTER.md 1
+
+== r03-only pointcloud_lab modules (not in codex) ==
+['pointcloud_lab/anchorup.py', 'pointcloud_lab/camera_layout.py', 'pointcloud_lab/continuous_campaign.py', 'pointcloud_lab/core_catalog.py', 'pointcloud_lab/core_pool.py', 'pointcloud_lab/dataset_inventory.py', 'pointcloud_lab/dispatch_priority.py', 'pointcloud_lab/neighbors.py', 'pointcloud_lab/official_ptv3.py', 'pointcloud_lab/official_ptv3_identity.py', 'pointcloud_lab/opr_diagnostic.py', 'pointcloud_lab/opr_nuscenes.py', 'pointcloud_lab/proposal_observation.py', 'pointcloud_lab/region_correspondence.py', 'pointcloud_lab/research_window.py', 'pointcloud_lab/resource_audit.py', 'pointcloud_lab/resource_discovery.py', 'pointcloud_lab/review_handoff.py', 'pointcloud_lab/scene_metrics.py', 'pointcloud_lab/select_tokens.py', 'pointcloud_lab/vino_fusion.py', 'pointcloud_lab/visual_risk_registry.py', 'pointcloud_lab/workspace_audit.py']
+
+== r03 modules also in codex ==
+90
+
+== r03-only records/ == 5
+
+== ft-only vs codex ==
+
+== codex-only vs ft (top 80) ==
+   full_training/docs/BASELINE_PAPER_EVIDENCE_2026.md
+   full_training/docs/BASELINE_REPRODUCTIONS_2026.md
+   full_training/docs/EXPERIMENT_EXECUTION_GUIDE.md
+   full_training/docs/SERVER_BATCH.md
+   full_training/reproduction/A01_anyup/evaluate.py
+   full_training/scripts/launch_batch.py
+   full_training/scripts/prepare_batch_assets.py
+
+== gemini-only vs main ==
+   docs/literature/.gitignore
+   docs/literature/ACCESS_POLICY.md
+   docs/literature/BACKLOG.csv
+   docs/literature/BASELINE_CANDIDATES.md
+   docs/literature/CANDIDATES.md
+   docs/literature/CHANGELOG.md
+   docs/literature/CODE_EXPERIMENT_FORENSIC_AUDIT_20261216.md
+   docs/literature/COVERAGE.csv
+   docs/literature/COVERAGE_METRICS.csv
+   docs/literature/EXECUTIVE_SUMMARY.md
+   docs/literature/INDEX.md
+   docs/literature/KB_VERSION
+   docs/literature/LITERATURE_SURVEY_REPORT.md
+   docs/literature/METHOD_COMPARISON.md
+   docs/literature/PROTOCOLS.md
+   docs/literature/README.md
+   docs/literature/RECALL_TEST_SET.csv
+   docs/literature/RESEARCH_NOTES.md
+   docs/literature/RESEARCH_OPPORTUNITIES.md
+   docs/literature/RESEARCH_SYNTHESIS.md
+   docs/literature/RULES.md
+   docs/literature/SCHEMA.md
+   docs/literature/SEARCH_QUERIES.md
+   docs/literature/SOURCE_ROUTING.md
+   docs/literature/START_HERE.md
+   docs/literature/THESIS_IMPROVEMENT_ROADMAP_20261216.md
+   docs/literature/VALIDATION.md
+   docs/literature/VENUES.md
+   docs/literature/archive/paper-research-v2.md
+   docs/literature/archive/v2.1/CANDIDATES.md
+   docs/literature/archive/v2.1/CHANGELOG.md
+   docs/literature/archive/v2.1/COVERAGE.csv
+   docs/literature/archive/v2.1/INDEX.md
+   docs/literature/archive/v2.1/PROTOCOLS.md
+   docs/literature/archive/v2.1/README.md
+   docs/literature/archive/v2.1/RESEARCH_NOTES.md
+   docs/literature/archive/v2.1/RULES.md
+   docs/literature/archive/v2.1/SCHEMA.md
+   docs/literature/archive/v2.1/SEARCH_QUERIES.md
+   docs/literature/archive/v2.1/VALIDATION.md
+   docs/literature/archive/v2.1/VENUES.md
+   docs/literature/archive/v2.1/scripts/validate.py
+   docs/literature/archive/v2.1/templates/batch/notes.md
+   docs/literature/archive/v2.1/templates/batch/patches.md
+   docs/literature/archive/v2.1/templates/batch/plan.md
+   docs/literature/archive/v2.1/templates/batch/raw_hits.csv
+   docs/literature/archive/v2.1/templates/batch/screened.csv
+   docs/literature/archive/v2.1/templates/batch/staged_candidates.md
+   docs/literature/archive/v2.1/templates/batch/staged_index.md
+   docs/literature/archive/v2.1/templates/deep-reading.md
+   docs/literature/archive/v2.1/templates/screening.md
+   docs/literature/archive/v2.1/templates/standard-card.md
+   docs/literature/batches/2026-12-15-B01/notes.md
+   docs/literature/batches/2026-12-15-B01/patches.md
+   docs/literature/batches/2026-12-15-B01/plan.md
+   docs/literature/batches/2026-12-15-B01/raw_hits.csv
+   docs/literature/batches/2026-12-15-B01/screened.csv
+   docs/literature/batches/2026-12-15-B01/staged_candidates.md
+   docs/literature/batches/2026-12-15-B01/staged_index.md
+   docs/literature/batches/2026-12-15-B02/backlog.csv
+   docs/literature/batches/2026-12-15-B02/cards/TMP-2026-12-15-B02-0005.md
+   docs/literature/batches/2026-12-15-B02/cards/TMP-2026-12-15-B02-0034.md
+   docs/literature/batches/2026-12-15-B02/coverage_metrics.csv
+   docs/literature/batches/2026-12-15-B02/enumerated_titles.csv
+   docs/literature/batches/2026-12-15-B02/notes.md
+   docs/literature/batches/2026-12-15-B02/patches.md
+   docs/literature/batches/2026-12-15-B02/plan.md
+   docs/literature/batches/2026-12-15-B02/query_log.csv
+   docs/literature/batches/2026-12-15-B02/raw_hits.csv
+   docs/literature/batches/2026-12-15-B02/screened.csv
+   docs/literature/batches/2026-12-15-B02/staged_candidates.md
+   docs/literature/batches/2026-12-15-B02/staged_index.md
+   docs/literature/batches/2026-12-15-B03/cards/26-F01.md
+   docs/literature/batches/2026-12-15-B03/cards/26-F02.md
+   docs/literature/batches/2026-12-15-B03/cards/26-F03.md
+   docs/literature/batches/2026-12-15-B03/cards/26-P01.md
+   docs/literature/batches/2026-12-15-B03/cards/26-P02.md
+   docs/literature/batches/2026-12-15-B03/cards/26-P03.md
+   docs/literature/batches/2026-12-15-B03/cards/26-P05.md
+   docs/literature/batches/2026-12-15-B03/cards/26-P08.md
+   docs/literature/batches/2026-12-15-B03/cards/26-P09.md
+   docs/literature/batches/2026-12-15-B03/cards/PAYWALLED_L1_NOTES.md
+   docs/literature/batches/2026-12-15-B03/cards/Q02.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B02-0005_B03_REVERIFY.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B02-0034_B03_REVERIFY.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B03-0001.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B03-0002.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B03-0003.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B03-0004.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B03-0005.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B03-0006.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B03-0007.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B03-0008.md
+   docs/literature/batches/2026-12-15-B03/cards/TMP-2026-12-15-B03-0009.md
+   docs/literature/batches/2026-12-15-B03/coverage_metrics.csv
+   docs/literature/batches/2026-12-15-B03/enumerated_titles.csv
+   docs/literature/batches/2026-12-15-B03/notes.md
+   docs/literature/batches/2026-12-15-B03/patches.md
+   docs/literature/batches/2026-12-15-B03/plan.md
+   docs/literature/batches/2026-12-15-B03/query_log.csv
+   docs/literature/batches/2026-12-15-B03/raw_hits.csv
+   docs/literature/batches/2026-12-15-B03/screened.csv
+   docs/literature/batches/2026-12-15-B03/staged_candidates.md
+   docs/literature/batches/2026-12-15-B03/staged_index.md
+   docs/literature/batches/README.md
+   docs/literature/cards/README.md
+   docs/literature/scripts/test_validate.py
+   docs/literature/scripts/validate.py
+   docs/literature/templates/batch/coverage_metrics.csv
+   docs/literature/templates/batch/enumerated_titles.csv
+   docs/literature/templates/batch/notes.md
+   docs/literature/templates/batch/patches.md
+   docs/literature/templates/batch/plan.md
+   docs/literature/templates/batch/query_log.csv
+   docs/literature/templates/batch/raw_hits.csv
+   docs/literature/templates/batch/screened.csv
+   docs/literature/templates/batch/staged_candidates.md
+   docs/literature/templates/batch/staged_index.md
+   docs/literature/templates/deep-reading.md
+   docs/literature/templates/screening.md
+   docs/literature/templates/standard-card.md

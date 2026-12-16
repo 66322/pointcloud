@@ -1,0 +1,22 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b12_correspondence_search_2ep",
+  "question": "点投影到图像后，取单点坐标还是多个锚点、锚点怎么排布、是否可学习？",
+  "arm": "b12_anchors_iso",
+  "control": "b12_center",
+  "arms": ["b12_center", "b12_anchors_vert", "b12_anchors_horiz", "b12_anchors_iso",
+           "b12_anchors_ring9", "b12_dynamic", "b12_coarse_to_fine"],
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B12 线（对应搜索）；内部协议 2 轮初筛、单种子 20261101；本实验只含不需要深度图的搜索类臂（b13 遮挡判定需要逐点相机系深度，mock 不构造）"
+}

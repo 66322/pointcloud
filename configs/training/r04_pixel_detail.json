@@ -1,0 +1,71 @@
+{
+  "schema": "proposal_v1",
+  "id": "r04_pixel_detail",
+  "seeds": [
+    20261101
+  ],
+  "control_method": "p_center",
+  "protocol": {
+    "id": "paired_mixed_14_2ep",
+    "epochs": 2,
+    "batch_size": 6,
+    "workers": 4,
+    "prefetch_factor": 1,
+    "profile_steps": 20,
+    "max_lr": 0.0002,
+    "block_lr_ratio": 0.1,
+    "gate_hidden": 32,
+    "camera_dropout": 0.2,
+    "proposal_inputs": true,
+    "methods": [
+      "p_center",
+      "p_detail_uniform",
+      "p_detail_geometry"
+    ],
+    "proposal_training": "mixed"
+  },
+  "groups": {
+    "matched": {
+      "methods": [
+        "p_center",
+        "p_detail_uniform",
+        "p_detail_geometry"
+      ],
+      "conditions": [
+        "dark",
+        "yaw_p3",
+        "only_front",
+        "none"
+      ]
+    }
+  },
+  "external_methods": [],
+  "contrasts": [
+    {
+      "id": "pixel_detail",
+      "method": "p_detail_uniform",
+      "reference": "p_center",
+      "conditions": [
+        "clean",
+        "dark",
+        "yaw_p3",
+        "only_front",
+        "none"
+      ]
+    },
+    {
+      "id": "detail_budget",
+      "method": "p_detail_geometry",
+      "reference": "p_detail_uniform",
+      "conditions": [
+        "clean",
+        "dark",
+        "yaw_p3",
+        "only_front",
+        "none"
+      ]
+    }
+  ],
+  "scene_confusions": true,
+  "report_registered_contrasts": true
+}

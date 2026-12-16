@@ -1,7 +1,7 @@
 # 主线四专题报告：不同数据集及传感器配置的多域适应性（全口径 16 项核查与 7 类退化因果解耦）
 
 > **对应任务书**：第四章主线四（全部 8 个核心数据集及补充基准、**逐一核查全部 16 项指标**、**严格区分 7 类非同因视觉受限/缺失机制**、逐一回答 **8 个核心问题**）
-> **基准衔接**：严格继承 [01_数据集与传感器配置对比.md](../sensor_heterogeneity_202611/01_%E6%95%B0%E6%8D%AE%E9%9B%86%E4%B8%8E%E4%BC%A0%E6%84%9F%E5%99%A8%E9%85%8D%E7%BD%AE%E5%AF%B9%E6%AF%94.md) 已核实统计与口径边界，并融入 2025–2026 新文献（`P159 LitePT`, `P160 VaViT`, `P161 Utonia`, `P168 IAL`, `P170 IPFP`, `P171 GeoFree-CoSeg`, `P172 CoRiM`, `P175 VPE`, `P176 Point-MoE`, `P177 MuDDoS`, `P178 SNAP`, `P179 GOOSE`, `P180 ConD`, `P182 CBC-SLP`, `P184 PanDA`, `P190 GeoID`, `P191 D3CTTA`, `P199 RTPSeg`）。
+> **基准衔接**：严格继承 [01_数据集与传感器配置对比.md](../sensor_heterogeneity_202611/01_数据集与传感器配置对比.md) 已核实统计与口径边界，并融入 2025–2026 新文献（`P159 LitePT`, `P160 VaViT`, `P161 Utonia`, `P168 IAL`, `P170 IPFP`, `P171 GeoFree-CoSeg`, `P172 CoRiM`, `P175 VPE`, `P176 Point-MoE`, `P177 MuDDoS`, `P178 SNAP`, `P179 GOOSE`, `P180 ConD`, `P182 CBC-SLP`, `P184 PanDA`, `P190 GeoID`, `P191 D3CTTA`, `P199 RTPSeg`）。
 > **基本设定边界**：① 现阶段**始终保持三维点云可用**，仅将“图像模态受限/退化/部分或全部缺失”作为缺失研究对象；② 绝大多数主流室外 3D 分割数据集**并不具备原生密集 2D 逐像素语义真值**，因此视觉分支优化与跨模态对齐设计**绝对不能默认依赖 2D GT 语义标签**。
 
 ---

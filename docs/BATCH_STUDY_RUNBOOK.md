@@ -31,7 +31,7 @@ python -m pointcloud_lab.throughput --mode throughput --run "$prior" \
 
 `--paired-batch-trial` 允许另一张卡同步进行专项短窗。每臂持有原运行的共享控制器锁、旧版共用的 `.gpu01.controller.lock` 共享锁和对应物理卡独占锁。旧控制器和正式队列使用同一个项目锁的独占模式。锁按原顺序取，失败即退出，默认单卡窗口继续独占项目锁。诊断只在指定前序队列全部节点终态、无打开的维护窗口且目标物理卡空闲时进入。现有 Linux 子进程监督器继承所有持有的锁，并等待被收养的诊断后代退出。
 
-每个窗口使用新输出。保留 `trial.json`、`protocol_comparison.json`、`summary.json`、`status.json`、稳态窗口与轻量资源采样。短窗无训练权重。比较结果可引用既有记录模板，汇总按同卡、同负载类型、同源和同精度配对。 [记录字段](RECORD_TEMPLATE.md#ditr-性能诊断记录)
+每个窗口使用新输出。保留 `trial.json`、`protocol_comparison.json`、`summary.json`、`status.json`、稳态窗口与轻量资源采样。短窗无训练权重。比较结果可引用既有记录模板，汇总按同卡、同负载类型、同源和同精度配对。 [记录字段](archive/RECORD_TEMPLATE.md#ditr-性能诊断记录)
 
 ## 第二阶段：同轮数精度
 

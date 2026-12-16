@@ -1,0 +1,372 @@
+[
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "REDESIGN-M1-APPEARANCE__redesign_blur_clean_train": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur": "completed"
+    },
+    "id": "REDESIGN-M1-APPEARANCE__redesign_blur_clean_clean_shift_p4",
+    "kind": "eval",
+    "reason": "Conditional follow-up deferred by registered paired thresholds",
+    "scene_gate": [
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+        "minimum_delta_pp": -0.5,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean"
+      },
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur",
+        "minimum_delta_pp": 0.3,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur"
+      }
+    ],
+    "scene_gate_evidence": [
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+        "ci95_pp": [
+          0.057678441630168824,
+          0.6114653048430315
+        ],
+        "delta_miou_pp": 0.32364587989602,
+        "minimum_delta_pp": -0.5,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean"
+      },
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur",
+        "ci95_pp": [
+          0.08777447907791966,
+          0.37599271688547076
+        ],
+        "delta_miou_pp": 0.24530496136483748,
+        "minimum_delta_pp": 0.3,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur"
+      }
+    ],
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_train": "completed"
+    },
+    "id": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean_shift_p4",
+    "kind": "eval",
+    "reason": "Conditional follow-up deferred by registered paired thresholds",
+    "scene_gate": [
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+        "minimum_delta_pp": -0.5,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean"
+      },
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur",
+        "minimum_delta_pp": 0.3,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur"
+      }
+    ],
+    "scene_gate_evidence": [
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+        "ci95_pp": [
+          0.057678441630168824,
+          0.6114653048430315
+        ],
+        "delta_miou_pp": 0.32364587989602,
+        "minimum_delta_pp": -0.5,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean"
+      },
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur",
+        "ci95_pp": [
+          0.08777447907791966,
+          0.37599271688547076
+        ],
+        "delta_miou_pp": 0.24530496136483748,
+        "minimum_delta_pp": 0.3,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur"
+      }
+    ],
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_train": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean": "completed",
+      "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur": "completed"
+    },
+    "id": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean_shift_p4",
+    "kind": "eval",
+    "reason": "Conditional follow-up deferred by registered paired thresholds",
+    "scene_gate": [
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+        "minimum_delta_pp": -0.5,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean"
+      },
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur",
+        "minimum_delta_pp": 0.3,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur"
+      }
+    ],
+    "scene_gate_evidence": [
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean",
+        "ci95_pp": [
+          0.057678441630168824,
+          0.6114653048430315
+        ],
+        "delta_miou_pp": 0.32364587989602,
+        "minimum_delta_pp": -0.5,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean"
+      },
+      {
+        "candidate": "REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur",
+        "ci95_pp": [
+          0.08777447907791966,
+          0.37599271688547076
+        ],
+        "delta_miou_pp": 0.24530496136483748,
+        "minimum_delta_pp": 0.3,
+        "reference": "REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur"
+      }
+    ],
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {},
+    "id": "EXP-R02-B33-PTV3__ptv3_b33_absolute_train",
+    "kind": "train",
+    "reason": "Historical parent lacks verified reuse",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R02-B33-PTV3__ptv3_b33_absolute_train": "blocked"
+    },
+    "id": "EXP-R02-B33-PTV3__ptv3_b33_absolute_point_only",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {},
+    "id": "EXP-R02-B33-PTV3__ptv3_b33_relative_train",
+    "kind": "train",
+    "reason": "Historical parent lacks verified reuse",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R02-B33-PTV3__ptv3_b33_relative_train": "blocked"
+    },
+    "id": "EXP-R02-B33-PTV3__ptv3_b33_relative_point_only",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {},
+    "id": "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train",
+    "kind": "train",
+    "reason": "Historical parent lacks verified reuse",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train": "blocked"
+    },
+    "id": "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_clean",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_train": "blocked"
+    },
+    "id": "EXP-R02-C33-ANCHORUP__b1_grid_2x_linear_only_front",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {},
+    "id": "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_train",
+    "kind": "train",
+    "reason": "Historical parent lacks verified reuse",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_train": "blocked"
+    },
+    "id": "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_clean",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_train": "blocked"
+    },
+    "id": "EXP-R02-B3-PROJECTION__b3_freqfusion_pair_control_only_front",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {},
+    "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_train",
+    "kind": "train",
+    "reason": "Historical parent lacks verified reuse",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_train": "blocked"
+    },
+    "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_clean",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_train": "blocked"
+    },
+    "id": "EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_only_front",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {},
+    "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train",
+    "kind": "train",
+    "reason": "Historical parent lacks verified reuse",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train": "blocked"
+    },
+    "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_clean",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train": "blocked"
+    },
+    "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_tx_020",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_train": "blocked"
+    },
+    "id": "EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_only_front",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {},
+    "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_train",
+    "kind": "train",
+    "reason": "Historical parent lacks verified reuse",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_train": "blocked"
+    },
+    "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_clean",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  },
+  {
+    "category": "unclassified",
+    "dependencies": {
+      "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_train": "blocked"
+    },
+    "id": "EXP-R04-PIXEL-DETAIL__seed_20261101_p_center_only_front",
+    "kind": "eval",
+    "reason": "A required training/validation job failed",
+    "scene_gate": null,
+    "scene_gate_evidence": null,
+    "status": "blocked"
+  }
+]

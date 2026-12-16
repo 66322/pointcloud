@@ -174,6 +174,7 @@ DIRECT_CONTROLS = {
     "b27_cross_ptv3_dinov2": "b8_cross_ptv3_dinov2",
     "b27_cross_litept_dinov2": "b8_cross_litept_dinov2",
     "p_offset": "p_center",
+    "p_offset_metric": "p_offset",
     "p_calib_aux": "p_center",
     "p_calib_se3": "p_calib_aux",
     "p_calib_oracle": "p_calib_se3",

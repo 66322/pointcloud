@@ -1,0 +1,25 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b9_fusion_regularization_2ep",
+  "question": "融合训练除逐点 CE 外，加路径一致性正则（融合不要偏离纯 3D 太远）是否更好？",
+  "arm": "path_consistency",
+  "control": "ce_only",
+  "arms": [
+    "ce_only",
+    "path_consistency"
+  ],
+  "consistency_weight": 0.1,
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B9 线（PathFusion 思路）；内部协议 2 轮初筛、单种子 20261101；两臂共享骨干/数据/种子，唯一变量是目标函数"
+}

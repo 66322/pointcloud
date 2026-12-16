@@ -1,0 +1,18 @@
+config,schema,matching_history,different_history,stages,missing_stage_configs,methods,methods_not_in_proposal_registry,offline_entry_result
+configs/training/research_model_r02.json,phase4_suite_v1,a08b953;b98446e;9c08646;0c2fc36,,6,,,,"ValueError: Unique known methods required, beginning with their registered control"
+configs/training/research_continuation_r03.json,phase4_suite_v1,b98446e;9c08646;0c2fc36,,3,,,,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/research_methods_r04.json,phase4_suite_v1,b98446e;9c08646;0c2fc36,,7,,,,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/research_region_fusion.json,phase4_suite_v1,b98446e;9c08646;0c2fc36,,1,,,,"ValueError: Unique known methods required, beginning with their registered control"
+configs/training/r03_independent_gate.json,proposal_v1,b98446e;9c08646;0c2fc36,,0,,p_asym;p_asym_independent,p_asym_independent,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/r03_metric_local.json,proposal_v1,b98446e;9c08646;0c2fc36,,0,,p_offset_metric;p_offset_metric_local,p_offset_metric_local,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/r03_metric_offset.json,proposal_v1,b98446e;9c08646;0c2fc36,,0,,p_offset;p_offset_metric,,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/r04_calibration_covariance.json,proposal_v1,b98446e;9c08646;0c2fc36,,0,,p_offset_metric;p_offset_cov_constant;p_offset_cov_geometry,p_offset_cov_constant;p_offset_cov_geometry,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/r04_factored_gate.json,proposal_v1,b98446e;9c08646;0c2fc36,,0,,p_asym_independent;p_gate_appearance;p_gate_factored,p_asym_independent;p_gate_appearance;p_gate_factored,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/r04_observation_state.json,proposal_v1,b98446e;9c08646;0c2fc36,,0,,p_center;p_state_uniform;p_state_reason;p_state_pool,p_state_uniform;p_state_reason;p_state_pool,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/r04_pixel_detail.json,proposal_v1,b98446e;9c08646;0c2fc36,,0,,p_center;p_detail_uniform;p_detail_geometry,p_detail_uniform;p_detail_geometry,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/r04_range_context.json,proposal_v1,b98446e;9c08646;0c2fc36,,0,,p_center;p_context_fixed;p_context_adaptive,p_context_fixed;p_context_adaptive,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/r04_token_template.json,proposal_v1,b98446e;9c08646;0c2fc36,,0,,p_offset;p_offset_token_template;p_offset_metric,p_offset_token_template,ValueError: Invalid proposal methods or missing matched DITR control
+configs/training/phase4_research_priority_20261206.json,phase4_dispatch_priority_v1,b98446e;9c08646;0c2fc36,,2,,,,NOT_APPLICABLE priority document; not a campaign schema
+configs/training/research_redesign_202612.json,phase4_suite_v1,9c08646,0c2fc36,6,,,,ValueError: Unknown diagnostic stage REDESIGN-M0-PLACEBO
+configs/training/research_adaptation_202612.json,phase4_suite_v1,9c08646,0c2fc36,1,,,,"ValueError: Training protocol keys must be ['batch_size', 'block_lr_ratio', 'camera_dropout', 'epochs', 'gate_hidden', 'id', 'max_lr', 'methods', 'prefetch_factor', 'seed', 'workers']"
+configs/training/research_adaptation_proposal_202612.json,proposal_v1,9c08646;0c2fc36,,0,,control;p_reject;p_imgdepth,,"ValueError: Training protocol keys must be ['batch_size', 'block_lr_ratio', 'camera_dropout', 'epochs', 'gate_hidden', 'id', 'max_lr', 'methods', 'prefetch_factor', 'seed', 'workers']"

@@ -1,0 +1,76 @@
+{
+  "schema": "ptv3_base_v1",
+  "id": "ptv3_base_50ep",
+  "baseline": {
+    "id": "P0",
+    "source": "reproduction/ptv3/README.md",
+    "description": "项目单卡 50 轮完整复现（官方协议的单卡硬件适配复现）",
+    "train_updates": 117155,
+    "train_validation_best_miou": 78.17,
+    "train_validation_note": "训练期普通验证（单次前向，官方 eval_epoch 流程）",
+    "tta": {
+      "test_aug_count": 10,
+      "frames": 6019,
+      "miou_pct": 80.62,
+      "macc_pct": 86.63,
+      "oa_pct": 94.73
+    },
+    "author_validation_miou": 80.3,
+    "author_precise_eval_miou": 80.32,
+    "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth"
+  },
+  "protocol": {
+    "model_config": "官方 PTv3 base 配置（paths.ptv3_config，默认 <ditr_root>/configs/nuscenes/semseg-pt-v3m1-0-base.py）",
+    "model": "PointTransformerV3 v3m1 base（5 级编码 2/2/2/6/2、4 级解码、线性头 64→16，in_channels=4 XYZI）",
+    "initialization": "random（不加载任何权重）",
+    "epochs": 50,
+    "batch_size": 12,
+    "gpu": "single（单卡即全局 12；作者 4×3）",
+    "seed": 28024989,
+    "optimizer": "AdamW",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "amp": true,
+    "loss": "模型/配置自带 criteria：CrossEntropyLoss(weight 1.0) + LovaszLoss(multiclass, weight 1.0)，ignore_index=-1",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "total_steps": "plan_epochs * steps_per_epoch",
+      "pct_start": 0.04,
+      "anneal_strategy": "cos",
+      "div_factor": 10.0,
+      "final_div_factor": 100.0,
+      "max_lr": [0.002, 0.0002],
+      "param_groups": "block 组 0.0002，其余参数组 0.002"
+    },
+    "mix_prob": 0.8,
+    "augmentation": "官方 base 配置原样：z 旋转 ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、坐标抖动 σ=0.005 clip=0.02、Mix3D p=0.8",
+    "train_grid": 0.05,
+    "validation": "每轮普通验证（官方 base 配置 data.val 采样口径，默认 5 cm），按全场 mIoU 选最佳",
+    "workers": 16,
+    "prefetch_factor": 2,
+    "observation_epochs": [2, 6, 10, 20, 50],
+    "early_stop": "禁止：第 2/6/10/20/50 轮只是观察点；--plan-epochs 只用于“50 轮计划但人工提前观察”，默认关闭"
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean"],
+    "tta": [1, 10],
+    "batch_size": 1,
+    "default_test_aug_count": 1,
+    "take_origin_mapping": "2.5 cm 预采样 inverse + 5 cm 分片 index 累加，回到原始点集",
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1]
+  },
+  "scene_confusions": true,
+  "protocol_source": {
+    "epochs_batch_seed": "docs/EXPERIMENT_PROPOSALS.md §2.1 纯点 PTv3 表（50 轮、单卡 ×12 全局 12、seed 28024989、随机初始化、按普通验证全场 mIoU 选模）",
+    "optimizer_scheduler_amp": "docs/EXPERIMENT_PROPOSALS.md §2.2 优化段（AdamW wd 0.005、OneCycleLR pct_start 0.04 / div 10 / final 100、block 0.0002 其余 0.002、AMP）",
+    "loss": "docs/EXPERIMENT_PROPOSALS.md §2.2 损失段（CE + 多类 Lovász 各 1，沿用作者配置）",
+    "augmentation": "docs/EXPERIMENT_PROPOSALS.md §2.2 点增强段 + 作者 base 配置原样（Mix3D 0.8）",
+    "validation": "docs/EXPERIMENT_PROPOSALS.md §2.2 验证段 / §10.2（每轮普通验证、按 mIoU 选最佳、不看第 10 轮暂时落后）",
+    "eval": "docs/EXPERIMENT_PROPOSALS.md §2.2 / §10.2 终评段（6019 帧原始点、单次恒等与十组 TTA、批量 1）",
+    "baseline_numbers": "reproduction/ptv3/README.md（自训普通验证 78.17、十 TTA 80.62、117,155 次更新）",
+    "author_config": "docs/EXPERIMENT_PROPOSALS.md §2.1 作者配置/作者日志链接（Pointcept 72a7993 semseg-pt-v3m1-0-base.py、作者日志终评 80.32）",
+    "record_fields": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮一行、逐类 IoU/TP/FP/FN、场景混淆矩阵、LR 首末极值、耗时与显存）"
+  }
+}

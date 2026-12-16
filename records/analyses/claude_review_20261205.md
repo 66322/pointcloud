@@ -1,0 +1,21 @@
+# Claude 审查复核与历史影响
+
+复核基于 GitHub `main@97caeb2`、Draft PR #2 `a08b953`、冻结 Phase 4 `5154324`，以及研发融合提交 `6b9be28`。实验影响只按登记任务及实际输出判断。CPU 复现为源码或数值合约证据。 [先期回执复盘](phase4_l2_review_20261204.md) · [14:52:06 后续原件与配对](phase4_l2_followup_20261204.md)
+
+| 审查项 | 真实链路、复核与证据 | 历史影响、严重度和处理 |
+|---|---|---|
+| 双向门控 | `training_models.install_treatment → proposal_model.install_proposal → ProposalFusion.frame`。恢复补丁把六个旧方法从 `α(V+βM)` 变成 `αV+βM`。在单点的固定采样测试中，直接验证各支路数值和返回投影权重的梯度 | **版本风险，高**。原实现保持耦合。补丁只在恢复分支原样存在。新的 `EXP-R03-INDEPENDENT-GATE` 对 `p_asym` 只改乘门顺序。旧 `EXP-L2` 按其原训练语义留档 |
+| B15 概率与损失 | `phase4_multimodal` 提取 FP32 softplus 证据，`quality_missing.DynamicEvidentialFusion` 组合后重新归一。计算 `log(clamp(p,1e-8))`，交给原分割组合损失，另有点云/图像辅助 CE 及在特定臂启用的 drift/强度监督。CPU 三类示例的 CE 与 NLL 均为 1.4283903，梯度最大差约 5.96e-8。clamp 命中可改尾部概率和梯度，应按真实数值范围确认 | **原数学判断错误**。没有依据重跑 `EXP-B-QUALITY`、`STAGE2-QUAL-01` 等 B15 实验。若后续发现尾部命中或非有限值异常，记录对应臂、dtype、损失组成和首批证据 |
+| 原型阈值 | `propagation.PrototypePropagation.forward` 明写低置信度早期也拟合残差，推理才对可见来源按置信度筛选，训练用软相似门，推理用硬门。挂钩按原帧偏移处理 | **有意设计，存在分布落差**。B31 与 `EXP-P2-ProtoMatch` 按现有语义解释。先测源支持率和训练阈值对照再决定后续 |
+| 累计统计 | `ProposalFusion.totals/calibration_totals` 按模型实例累计 fragment。正式 `evaluate` 每任务构建新模型，只评一个条件；未见冻结相互累计的调用。复用同一模型重复跑条件时存在风险 | **潜在风险，低**。新流式配对入口按任务显式重置融合诊断。原 `EXP-L2` 与 SE(3) 回执不需因此重跑 |
+| 8192 键点近邻 | `phase4_hooks → point_branch.BlindZonePropagator → chunked_nearest_neighbor` 在大键集按数组步长抽取。8193 个键点的 CPU 例中，真实距离 0 的键位于索引 1，近似返回索引 0、距离 10。原采样与点序相关。库中 `exact_neighbors` 和 `b6_exact_knn` 已提供精确竞争方案 | **已复现算法近似，归因风险中**。保留 `b6_knn_prop`、`b6_geom_prop` 历史，未来仅用相同原点比较 exact 命中、距离误差、臂间性能及吞吐。已有精确方案优先复用 |
+| 深度空集合 | `ProposalFusion.frame → depth_buffer → smooth_l1_loss`。旧循环在至少一个 owner 存在时才进该相机，正常正有限深度必占一个 bin。若坏样本深度为 +Inf，旧 `z>0` 会放行并使深度监督集合为空 | **输入边缘数值问题**。开发版排除非有限深度并跳过空监督，测试验证点回退。只有检测到旧实际数据中的坏深度时再复核 `p_imgdepth`、`p_reject`、各门控臂 |
+| TTA 分帧和顺序 | 当前 evaluator DataLoader 固定 batch=1。 `calibration.original_point_scores` 用 fragment 的 `index` 归约，拒绝零覆盖点，随后用 `inverse` 回到 `origin_segment`。历史对未来多帧批次没有入口校验 | **潜在风险，已显式失败**。新增流式统计校核帧序、映射标签、原点内容和稀疏保留点。旧 TTA 回执未发现跨帧污染。新分帧入口须单独查点序 |
+| Fast Weight | B6 `phase4_hooks` 对每个源帧切片，`point_branch.BlindZonePropagator` 的 `w_eff` 是当前前向局部变量；`fast_w2` 是普通可训练参数。时序对照 `ordered_memory` 维护有意的历史，按场景递推 | **B6 未发现跨样本写入**。B6 与 `EXP-B-TIME-ONLINE` 是不同算法，后者保留独立的场景边界与因果点序要求。短训小负不淘汰 |
+| 随机消耗 | `training_data.PairedDataset` 按 seed/epoch/row 控制 Python/NumPy/Torch，并适配有独立 RNG 的图像变换。模型内 `training_models` 另持种子+73 生成器。不同方法若调用 `partial_camera_data`、`local_image_condition` 数量/形状有别，连续生成器不会保证相同掩码。额外 decoder 正常使用保存 RNG 的辅助路径时不会改变主路点序 draw | **部分 B15/B18/B19 臂的归因风险**。匹配协议做初始化、点增强、视图掩码三项核查。r03 两种比较的训练条件在 reader 侧以同一帧计划采样，模型门与 offset 公式本身不抽随机数 |
+| B18/B19 计算与损失 | `phase4_multimodal` 训练额外执行 `paired_decode` 加 0.5 全模态 CE，部分 B18 再加 LiDAR 分支与 0.5 CE，MOFE、SLKD 另有额外目标。注册已有 `b18_paired_ce`、`b18_switch_paired_ce`、`b19_unshared` 的等路径直接对照 | **归因不足，优先复用现有控制**。仅和无额外前向的 control 比较不能分离结构、损失与算力贡献。保留原结果，报告训练预算和 decoder 前向差异 |
+| P-Reject / P-Neighbor / P-Asym | P-Reject 相对 Offset 同时引入几何和视深度及 null 候选。P-Neighbor 相对 Asym 启用近邻视角、缩减其候选和追加 pose 权重。P-Asym 对 Oneway 有实际点消息路径，核对共同几何、null、深度和 quality 子模块 | **部分实验存在多机制归因**。使用 `EXP-L2` 的配对作体系差异，进一步对单个拒配、邻居启用、pose 门和原候选裁剪拆臂。保留已得数据 |
+| 初始化 | `install_treatment` 在 CPU fork_rng 内固定 seed+41，`ProposalFusion` 共用声明次序和对应初值，度量及门控臂没有新增参数，均可从父臂结构严格加载。其他不同骨干/额外层存在真实参数差异 | **r03 结构公平性已验证**。不要把加载整模型、随机初始化、导入点云预训练或 C0 当成同一个条件。训练按统一 DITR 初始化；历史已训练权重只能在明确复用/固定权重评测时使用 |
+| 队列、回执与归档 | `campaign.execute_queue` 要求退出码、终态与有效摘要；维护接管缺终态时拒绝放行。连续控制器判断终态后才进入下一阶段。原子队列和单项结果均有既有工作流 | **有条件风险，已有保护**。仍需真实 Linux 崩溃恢复、磁盘共享错误和两卡资源证据。轻量场景证据走独立 JSON 并交现有收件箱白名单。冻结历史产物无需重算 |
+| process_alive 与原子写入 | POSIX 使用信号 0 查询，Windows 实现将 0 解释为控制台事件，原调用不能作只读检查。另有旧 argv 子串命中和 zombie 风险。队列 JSON 采用 `common.replace_record`；状态/摘要两文件的时序由终态检查守护，现有发布依赖单控制器锁 | **研发版局部修复**。用 Win32 SYNCHRONIZE 句柄只读查询。在 Linux 检查 /proc 的终态与实际 `--out` 归属。实机控制器与崩溃恢复仍需 Linux 验证。 [Python os.kill 文档](https://docs.python.org/3.13/library/os.html#os.kill) |
+| 池化 `c17e194` | GitHub REST 无此缩写，全部已获取分支也无该对象。当前 `validity.masked_visual_max` 在真实逆索引上做 scatter amax 并清零无观测组，r02 和当前研发文件一致，源码最近提交为 `fd2b185`。连续手册标注用户确认 Valid Pool/Valid Both CUDA 通过 | **功能存在，不能核销服务器 SHA 等价**。保留冻结 `valid_pool`、`valid_both` 两项失败及四项依赖阻塞。后续以服务器记录的完整提交和有效文件摘要核对，按代表臂的 CUDA/AMP 回执放行 74 项条件性风险的独立恢复 |

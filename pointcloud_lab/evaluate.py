@@ -14,6 +14,60 @@ from .phase4_methods import (INCIDENCE_METHODS, AUTONOMOUS_FUSED, DEPTH_METHODS,
                              RESTORATION_METHODS, UNIMODAL_WEATHER_METHODS, VISUAL_POOL_METHODS)
 
 
+class BicubicUpsample:
+    """第二次重采样：把已归一化到配置尺寸的图双三次放大到目标尺寸，投影坐标同比缩放。
+
+    与上游 `_ImageTransform`（albumentations Resize）等价：x、y 各自按宽高比例缩放，
+    掩码与点数不变。用于"插值大图"一行（先在 378x672 上重采样，再放大到 518x924）。
+    """
+
+    def __init__(self, height, width):
+        self.height, self.width = int(height), int(width)
+
+    def __call__(self, data_dict):
+        if "image" not in data_dict:
+            return data_dict
+        import cv2
+        import numpy as np
+
+        image = np.asarray(data_dict["image"])
+        old_height, old_width = image.shape[1], image.shape[2]
+        data_dict["image"] = np.stack([
+            cv2.resize(frame, (self.width, self.height), interpolation=cv2.INTER_CUBIC)
+            for frame in image])
+        coords = np.asarray(data_dict["image_coord"])
+        data_dict["image_coord"] = (
+            coords * np.array([self.width / old_width, self.height / old_height])
+        ).astype(coords.dtype)
+        return data_dict
+
+
+def apply_image_resize(config, spec, upsample="none"):
+    """把评测管线的 ImageResize 换成指定尺寸；bicubic 模式再把第二次重采样接在它后面。"""
+    size = tuple(int(part) for part in str(spec).lower().split("x"))
+    if len(size) != 2 or min(size) <= 0:
+        raise ValueError("--image-resize 需要 HxW，例如 518x924")
+    pipeline = config["pipeline"]
+
+    def field(step, name, default=None):
+        try:
+            return step[name]
+        except (KeyError, AttributeError):
+            return default
+
+    found = [index for index, step in enumerate(pipeline) if field(step, "type") == "ImageResize"]
+    if len(found) != 1:
+        raise ValueError(f"评测管线需要恰好一个 ImageResize，实际 {len(found)}")
+    index = found[0]
+    if upsample == "none":
+        pipeline[index]["size"] = list(size)
+        return config
+    if tuple(field(pipeline[index], "size", ())) == size:
+        raise ValueError("bicubic 模式要求 --image-resize 大于配置里的原图尺寸")
+    pipeline.insert(index + 1, BicubicUpsample(*size))
+    return config
+
+
 def build_nuscenes_validation_dataset(build_dataset, config, tokens, *, point_only=False, cache=None, upstream=None):
     from .raw_cache import attach_raw_cache
 
@@ -58,6 +112,9 @@ def main():
     parser.add_argument("--calibration-samples-per-frame", type=int,
                         help="Export B20 TTA scores instead of hard predictions, 0 keeps all labeled points")
     parser.add_argument("--proposal-condition", help="Named input condition from the proposal matrix")
+    parser.add_argument("--image-resize", help="评测侧统一重采样尺寸 HxW（如 518x924）；缺省沿用配置")
+    parser.add_argument("--image-upsample", choices=("none", "bicubic"), default="none",
+                        help="bicubic：先按配置尺寸重采样，再双三次放大到 --image-resize（插值大图一行）")
     parser.add_argument("--het-condition", choices=(*HET_CONDITIONS, *HET_EXTRA_CONDITIONS,
                                                      *UNIMODAL_DARK_CONDITIONS, *COMPETITIVE_SHIFT_X, COMPETITIVE_DARK, "point_only"))
     parser.add_argument("--visual-pool-intervention",
@@ -128,6 +185,8 @@ def main():
                                or args.injection_stages != "all"
                                or args.counterfactual or args.proposal_condition or args.local_occlusion):
         parser.error("Phase 5 requires streaming with its registered input condition")
+    if args.image_upsample != "none" and not args.image_resize:
+        parser.error("--image-upsample 需要同时给出 --image-resize")
     if args.metrics_only and ((not args.trained_run and not args.het_condition and not deploy) or args.ordered_memory_config
                               or args.reference_predictions or args.calibration_samples_per_frame is not None
                               or args.feature_audit):
@@ -194,6 +253,8 @@ def main():
         raise ValueError("Phase 5 needs a native fusion checkpoint or a registered point-only checkpoint")
     condition = args.proposal_condition or "clean"
     external = condition == "stf_val"
+    if args.image_resize and external:
+        raise ValueError("--image-resize 只用于 nuScenes 原生评测管线")
     if args.metrics_only and proposal and not external and not camera_calibration:
         raise ValueError("nuScenes proposal metrics require its registered routing strata")
     if camera_calibration and external:
@@ -279,6 +340,8 @@ def main():
             "model.backbone.dinov2_frozen": False,
         })
         cfg.data.test.data_root = paths["semanticstf_root"] if external else paths["data_root"]
+        if args.image_resize:
+            apply_image_resize(cfg.data.test, args.image_resize, args.image_upsample)
         if proposal:
             from .proposal_data import configure_fields
             configure_fields(cfg.data.test, calibration=camera_calibration)

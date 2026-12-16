@@ -1,0 +1,18 @@
+{
+  "schema": "mock_chain_v1",
+  "id": "f0_mock_chain",
+  "purpose": "仅用于本机链路检查（模拟骨干 + 合成批），不是科研协议；真实训练用 configs/f0_6ep.json",
+  "treatment": "valid_isolated",
+  "control": "valid_both",
+  "treatments": ["valid_both", "valid_isolated"],
+  "epochs": 6,
+  "batch_size": 4,
+  "seed": 20261101,
+  "max_lr": 0.0002,
+  "workers": 0,
+  "cameras": 6,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 8
+}

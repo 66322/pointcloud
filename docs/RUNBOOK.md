@@ -1,6 +1,8 @@
 # 当前实验执行手册（精简流程）
 
-**2026-11-02最新：[交接记录](HANDOFF.md) · [实验总表](EXPERIMENT_MASTER.md)。**
+> **历史文档（2026-11-02）。** 当前状态只看 [STATUS.md](STATUS.md)，运行入口以 [AGENTS.md](../AGENTS.md) §7 为准。本文件仅作历史操作说明保留。
+
+**2026-11-02最新：[交接记录](archive/handoff_log.md) · [实验总表](EXPERIMENTS.md)。**
 推理r02和四组微调r02均已完成；多路线r01重启恢复后已继续运行。
 最近确认GPU0进行dropout零相机、GPU1进行dropout单相机评价，具体实时状态看服务器日志。
 下面原推理命令仅作历史操作说明，不重复启动已有批次。
@@ -11,7 +13,7 @@
 ## 当前r02已完成
 
 最终回执确认completed：mean82.64%、first82.55%，结束于北京时间2026-11-01 19:38:55。
-四组[微调r02](TRAINING_RUNBOOK.md)也已完成，后续由现有[多路线队列](CAMPAIGN_RUNBOOK.md)接续。
+四组[微调r02](archive/TRAINING_RUNBOOK.md)也已完成，后续由现有[多路线队列](archive/CAMPAIGN_RUNBOOK.md)接续。
 以下前台作业控制仅保留作历史说明，不适用于已经结束的r02。
 
 本轮是前台启动。如果需要转后台，在原终端按Ctrl+Z，看到Stopped后执行：
@@ -146,7 +148,7 @@ git -c credential.helper= push origin main
 记录实验配置、代码commit、seed、数据划分、最终指标、日志和独立输出目录。
 只保留必要的形状/标签检查、严格权重加载和DINO冻结；不设SHA一致性门槛。
 大文件新下载或真实疑似损坏时，才按需核对checksum。
-鉴权问题见[GITHUB_SYNC.md](GITHUB_SYNC.md)。
+鉴权问题见[GITHUB_SYNC.md](archive/GITHUB_SYNC.md)。
 
 作业控制依据：[Bash Signals](https://www.gnu.org/s/bash/manual/html_node/Signals.html)；
 [GNU nohup](https://www.gnu.org/s/coreutils/manual/html_node/nohup-invocation.html)。

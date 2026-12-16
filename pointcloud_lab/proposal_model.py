@@ -13,6 +13,14 @@ NEIGHBORS = {"p_neighbor", "p_prior", "p_distill"}
 PRIOR = {"p_prior", "p_distill"}
 CENTER = {"p_center", *CALIBRATION_METHODS}
 LEARNED_CALIBRATION = {"p_calib_aux", "p_calib_se3"}
+# Metric-equivalent kernels. The registered anchor grid is expressed in DINOv2
+# patch tokens, so its physical size grows with depth (0.29 m at 10 m, 1.46 m at
+# 50 m for the 672x378, patch-14 geometry). These methods resample the same
+# physical neighbourhood at every depth instead.
+METRIC_KERNEL = {"p_offset_metric"}
+METRIC_RADIUS_M = .5      # physical search radius held constant across depth
+METRIC_GAIN = 34.         # focal length / patch size for the registered geometry
+METRIC_SCALE_RANGE = (.25, 2.)
 
 
 def local_structure(xyz, points=None):
@@ -103,7 +111,7 @@ class ProposalFusion(nn.Module):
         active = {"visual", "detail", "inject"} if method != "p_lidar" else set()
         if method not in {"p_lidar", *CENTER}:
             active |= {"query", "offset"}
-        if method not in {"p_lidar", "p_offset", *CENTER}:
+        if method not in {"p_lidar", "p_offset", *METRIC_KERNEL, *CENTER}:
             active.add("geometry")
         if method in LEARNED_CALIBRATION:
             from .extrinsic_calibration import CameraCalibrator
@@ -134,7 +142,16 @@ class ProposalFusion(nn.Module):
         delta = self.offset(p).float().reshape(-1, 5, 2).tanh()
         # Preserve the center as a valid candidate even near an image boundary.
         delta = torch.cat((torch.zeros_like(delta[:, :1]), delta[:, 1:]), dim=1)
-        samples = xy[:, None] + self.anchors + delta
+        anchors = self.anchors
+        if self.method in METRIC_KERNEL:
+            # One token spans z * patch / f metres, so a fixed physical radius of
+            # METRIC_RADIUS_M maps to rho * f / (patch * z) tokens. Near points get
+            # a wider token neighbourhood, far points a sub-token one, instead of
+            # the registered grid that widens with depth.
+            scale = (METRIC_RADIUS_M * METRIC_GAIN / z.clamp_min(.5)).clamp(*METRIC_SCALE_RANGE)
+            anchors = anchors * scale[:, None, None]
+            delta = delta * scale[:, None, None]
+        samples = xy[:, None] + anchors + delta
         pix = (samples + .5).floor().long()
         valid = ((pix[..., 0] >= 0) & (pix[..., 0] < w)
                  & (pix[..., 1] >= 0) & (pix[..., 1] < h))
@@ -143,7 +160,7 @@ class ProposalFusion(nn.Module):
         values = grid_values(grid, samples)
         score = (F.normalize(self.query(p).float(), dim=-1)[:, None]
                  * F.normalize(values, dim=-1)).sum(-1) * 5
-        if self.method != "p_offset":
+        if self.method not in {"p_offset", *METRIC_KERNEL}:
             sample_depth = depths[pix[..., 1].clamp(0, h - 1) * w + pix[..., 0].clamp(0, w - 1)]
             known = sample_depth.isfinite()
             diff = (z[:, None] - torch.where(known, sample_depth, z[:, None])).abs()
@@ -201,6 +218,7 @@ class ProposalFusion(nn.Module):
                 if self.method == "p_shared":
                     gates = gates.mean(1, keepdim=True).expand(-1, 2)
                 incoming, outgoing = gates.float().split(1, dim=1)
+            returned = None
             if self.method in BIDIRECTIONAL:
                 pix = (center + .5).floor().long()
                 cells = pix[:, 1].clamp(0, h - 1) * w + pix[:, 0].clamp(0, w - 1)
@@ -208,11 +226,17 @@ class ProposalFusion(nn.Module):
                 summed = values.new_zeros(h * w, values.shape[1]).index_add(0, cells, values)
                 counts = torch.bincount(cells, minlength=h * w).clamp_min(1)
                 message = (summed / counts[:, None]).T.reshape(-1, h, w)
-                visual = visual + (grid_values(message, samples) * weights[..., None]).sum(1)
+                returned = (grid_values(message, samples) * weights[..., None]).sum(1)
                 counters[2] = counters[2] + outgoing.detach().sum()
             if self.method in QUALITY_GATES:
                 visual = visual * incoming
                 counters[1] = counters[1] + incoming.detach().sum()
+            if returned is not None:
+                # The point->image message is point evidence routed back through the
+                # image grid, governed by the outgoing gate alone. Scaling it by the
+                # image->point gate too would multiply two sigmoids and collapse the
+                # reverse direction into the forward gate.
+                visual = visual + returned
             if self.method in NEIGHBORS:
                 pose_weight = self.pose_gate(pose[primary[idx], camera, 1:]).sigmoid()
                 visual = visual * torch.where(neighbor[idx, None], pose_weight, 1.)

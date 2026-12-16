@@ -1,0 +1,81 @@
+{
+  "schema": "geometry_calibration_v1",
+  "id": "geometry_50",
+  "question": "无需训练：标定偏航、平移、遮挡、时差、重叠相机五项几何问题各自多大、哪种几何代理/估计器更稳",
+  "protocol_source": "docs/EXPERIMENT_PROPOSALS.md §5.1（全部参数原文）+ §10.1/§10.3（记录字段与固定分母口径）",
+  "split": "nuScenes-lidarseg val（完整 6019 keyframe）",
+  "frames": 6019,
+  "batch": 1,
+  "cameras": ["CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_RIGHT", "CAM_BACK", "CAM_BACK_LEFT", "CAM_FRONT_LEFT"],
+  "camera_order_source": "info[\"cams\"] 插入顺序；与 eval_conditions.RING 相同（view_coverage.py 已断言）",
+  "pixel_space": {
+    "name": "network_378x672",
+    "network_hw": [378, 672],
+    "note": "全部像素指标属于 378×672 输入像素；原生 1600×900 下同一阈值需 ÷0.42（8 px→19.05 px，0.25 px→0.60 px）",
+    "native_fallback_hw": [900, 1600]
+  },
+  "edges": {
+    "canny_low": 50,
+    "canny_high": 150,
+    "canny_aperture": 3,
+    "canny_l2_gradient": false,
+    "truncation_px": 8.0,
+    "interpolation": "bilinear"
+  },
+  "scanline": {
+    "ring_column": 4,
+    "ring_lines": 32,
+    "azimuth_gap_deg": 1.0,
+    "range_jump_m": 0.5,
+    "range_jump_ratio": 0.03,
+    "fit_parity": 1,
+    "stripe_count": 8,
+    "stripe_note": "缺真线号时的近似：图像竖条预分区，交替奇偶作为拟合/留出，输出标 approx=true"
+  },
+  "yaw": {
+    "min_deg": -4.0,
+    "max_deg": 4.0,
+    "step_deg": 0.5,
+    "min_points_per_split": 30,
+    "octants": 8,
+    "min_octants_per_split": 3,
+    "holdout_improvement_px": 0.25
+  },
+  "perturbations": {
+    "yaw_deg": [-1.0, 1.0, -3.0, 3.0],
+    "tx_m": [-0.2, 0.2],
+    "note": "扰动只用于生成输入与事后误差；估计器签名不含扰动参数（结构上不可读取）"
+  },
+  "translation": {
+    "min_m": -0.3,
+    "max_m": 0.3,
+    "step_m": 0.025,
+    "axis": "camera_x（图像右方向；与库内 tx_020 同向）"
+  },
+  "bands": {
+    "names": ["near", "mid", "far"],
+    "limits_m": [20.0, 40.0],
+    "note": "距离用传感器原始坐标欧氏距离分 [0,20) / [20,40) / [40,∞) m（§10.3）"
+  },
+  "visibility": {
+    "neighborhood": 3,
+    "pixel_nearest_tolerance_m": 0.001,
+    "competition_tolerance_m": 0.0,
+    "soft_threshold_m": 0.3,
+    "soft_depth_ratio": 0.01,
+    "conflict_margin_m": 0.5,
+    "fixed_coverage": 0.5
+  },
+  "timesync": {
+    "max_offset_s": 0.2,
+    "pose_source": "相邻关键帧 ref_from_car @ car_from_global 的线性外推（近似；真值 ego_pose 插值未接）",
+    "tracking_min_confidence": 0.5
+  },
+  "multicam": {
+    "angle_weight": 1.0,
+    "min_overlap_views": 2,
+    "policies": ["last_valid", "center", "mean", "angle_depth"]
+  },
+  "seed": 20261101,
+  "seed_use": "只用于 --limit 抽样与调试子集（select_infos 稳定哈希）；6019 帧全量时无效"
+}

@@ -27,7 +27,7 @@ TRAINING = ROOT / "configs/training/phase5_autonomous_training.json"
 
 class PurePointExecutionTest(unittest.TestCase):
     def test_documented_real_smoke_previews(self):
-        for relative in ("docs/NEXT_PHASE_EXECUTION_PLAN.md", "docs/PROPOSAL_RUNBOOK.md"):
+        for relative in ("docs/archive/NEXT_PHASE_EXECUTION_PLAN.md", "docs/PROPOSAL_RUNBOOK.md"):
             content = (ROOT / relative).read_text(encoding="utf-8").replace("\\\n", " ")
             commands = [line for line in content.splitlines() if
                         line.lstrip().startswith("python -m pointcloud_lab.unified_runner --mode real_ditr_smoke")

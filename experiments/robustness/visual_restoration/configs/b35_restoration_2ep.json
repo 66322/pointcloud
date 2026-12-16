@@ -1,0 +1,26 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b35_restoration_2ep",
+  "question": "图像退化时，先修再融是否优于直接融？像素域修复、特征域修复、深度过滤哪个稳？",
+  "arm": "b35_rgb_restore",
+  "control": "control",
+  "arms": [
+    "control",
+    "b35_rgb_restore",
+    "b35_feature_restore",
+    "b35_depth_filter"
+  ],
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B35 线；内部协议 2 轮初筛、单种子 20261101；训练时对图像中心施加已注册的变暗退化，评测时用干净图像，四臂唯一差别是应对方式"
+}

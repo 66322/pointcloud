@@ -1,0 +1,4 @@
+venue,year,batch_id,directory_total,enumerated_recorded,task_route_hits,mechanism_route_hits,title_screened,abstract_screened,metadata_verified_m2,fulltext_read,screened_decided,deferred,needs_abstract,needs_fulltext,updated_at,notes
+CVPR,2026,2026-12-15-B02,4043,591,328,2099,328,23,0,0,38,289,414,0,2026-12-15,T 路 328 条进入判读；源码：CVF CVPR2026 全量目录
+ISPRS JPRS,2026,2026-12-15-B02,540,144,95,292,95,3,8,0,13,49,82,0,2026-12-15,T 路 95 条进入判读；源码：OpenAlex 全量枚举
+INFFUS,2026,2026-12-15-B02,834,244,74,661,74,0,2,0,10,170,64,0,2026-12-15,T 路 74 条进入判读；源码：OpenAlex 全量枚举

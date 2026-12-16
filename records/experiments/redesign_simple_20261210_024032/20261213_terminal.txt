@@ -1,0 +1,102 @@
+import json
+from pathlib import Path
+from collections import Counter
+
+root = Path("runs/redesign_simple_20261210_024032")
+q = json.loads((root / "queue.json").read_text())
+
+print("=== 实验总体进度 ===")
+print(Counter(j["status"] for j in q["jobs"]))
+
+print("\n=== 当前运行任务 ===")
+for j in q["jobs"]:
+    if j["status"] == "running":
+        print("GPU", j.get("gpu"), j["id"])
+
+print("\n=== 已完成评测 ===")
+for j in q["jobs"]:
+    if j["kind"] == "eval" and j["status"] == "completed":
+        p = root / "jobs" / j["id"] / "summary.json"
+        if p.exists():
+            s = json.loads(p.read_text())
+            print(j["id"], "mIoU:", s.get("miou_pct"))
+
+=== 实验总体进度 ===
+Counter({'completed': 103, 'blocked': 23, 'reused': 3})
+
+=== 当前运行任务 ===
+
+=== 已完成评测 ===
+REDESIGN-F0-ISOLATED__valid_both_clean mIoU: 81.10774238101169
+REDESIGN-F0-ISOLATED__valid_both_only_front mIoU: 74.04398748273991
+REDESIGN-F0-ISOLATED__valid_both_none mIoU: 72.46938507238528
+REDESIGN-F0-ISOLATED__valid_isolated_clean mIoU: 81.61346150040494
+REDESIGN-F0-ISOLATED__valid_isolated_only_front mIoU: 74.17101651717
+REDESIGN-F0-ISOLATED__valid_isolated_none mIoU: 72.78922687678943
+REDESIGN-M1-APPEARANCE__redesign_blur_clean_clean mIoU: 82.6496546638478
+REDESIGN-M1-APPEARANCE__redesign_blur_clean_redesign_blur mIoU: 78.9585360291866
+REDESIGN-M1-APPEARANCE__redesign_blur_clean_only_front mIoU: 48.89517910575429
+REDESIGN-M1-APPEARANCE__redesign_blur_exposed_clean mIoU: 82.47745439450979
+REDESIGN-M1-APPEARANCE__redesign_blur_exposed_redesign_blur mIoU: 79.86905513760834
+REDESIGN-M1-APPEARANCE__redesign_blur_exposed_only_front mIoU: 52.03852780920724
+REDESIGN-M1-APPEARANCE__redesign_blur_consistency_clean mIoU: 82.80110027440581
+REDESIGN-M1-APPEARANCE__redesign_blur_consistency_redesign_blur mIoU: 80.11436009897318
+REDESIGN-M1-APPEARANCE__redesign_blur_consistency_only_front mIoU: 52.10626473785616
+REDESIGN-D1-VOTES__redesign_point_votes_clean mIoU: 82.51050150633642
+REDESIGN-D1-VOTES__redesign_point_votes_only_front mIoU: 48.43615068737016
+REDESIGN-D1-VOTES__redesign_point_votes_none mIoU: 36.65609430007284
+REDESIGN-D1-VOTES__redesign_patch_votes_clean mIoU: 82.57073532589108
+REDESIGN-D1-VOTES__redesign_patch_votes_only_front mIoU: 48.381235178235066
+REDESIGN-D1-VOTES__redesign_patch_votes_none mIoU: 36.2078223420928
+REDESIGN-P1-LOCAL-STRUCTURE__b9_fresh_lidar_point_only mIoU: 73.90602897483402
+REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_pointwise_point_only mIoU: 74.28063362496782
+REDESIGN-P1-LOCAL-STRUCTURE__ptv3_redesign_lss_point_only mIoU: 74.22295984281837
+REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_clean mIoU: 79.77150160208633
+REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_only_front mIoU: 74.92602826164783
+REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_joint_none mIoU: 74.1208323067325
+REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_clean mIoU: 79.4992646202934
+REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_only_front mIoU: 74.78509507904914
+REDESIGN-F2-RESIDUAL__autonomy_redesign_residual_isolated_none mIoU: 74.06177245547497
+EXP-R02-B34-PTV3__ptv3_b34_boundary_point_only mIoU: 63.59741180902272
+EXP-R02-HET-VISPROP__autonomy_c_prop_off_only_front mIoU: 64.99180898225026
+EXP-R02-HET-VISPROP__autonomy_c_prop_off_none mIoU: 63.72441363746011
+EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_only_front mIoU: 65.51569073725956
+EXP-R02-HET-VISPROP__autonomy_c_prop_fixed_none mIoU: 64.06934276165236
+EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_only_front mIoU: 65.1370845054875
+EXP-R02-HET-VISPROP__autonomy_c_prop_reliable_none mIoU: 63.73320984904769
+EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_clean mIoU: 79.26307538603619
+EXP-R03-INDEPENDENT-GATE__seed_20261101_p_asym_independent_only_front mIoU: 69.28134646108097
+EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_clean mIoU: 78.2557556078294
+EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_tx_020 mIoU: 77.84435120617742
+EXP-R03-METRIC-OFFSET__seed_20261101_p_offset_metric_only_front mIoU: 68.72244286614799
+EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_clean mIoU: 78.28744275572683
+EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_tx_020 mIoU: 77.88964438857128
+EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_constant_only_front mIoU: 68.7205474562297
+EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_clean mIoU: 78.2971590470855
+EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_tx_020 mIoU: 77.88624912060106
+EXP-R04-CALIBRATION-COVARIANCE__seed_20261101_p_offset_cov_geometry_only_front mIoU: 68.71558860377984
+EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_clean mIoU: 77.39628105885362
+EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_uniform_only_front mIoU: 69.14944238184216
+EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_clean mIoU: 77.38082150805803
+EXP-R04-PIXEL-DETAIL__seed_20261101_p_detail_geometry_only_front mIoU: 69.12254525716243
+EXP-R04-DECODER-ROUTE__b25_route_dense_clean mIoU: 81.78033682171834
+EXP-R04-DECODER-ROUTE__b25_route_dense_only_front mIoU: 71.48045163951322
+EXP-R04-DECODER-ROUTE__b25_route_fixed_clean mIoU: 77.25509321218546
+EXP-R04-DECODER-ROUTE__b25_route_fixed_only_front mIoU: 70.78299114853326
+EXP-R04-DECODER-ROUTE__b25_route_support_clean mIoU: 81.54169290973654
+EXP-R04-DECODER-ROUTE__b25_route_support_only_front mIoU: 71.56555534849753
+CORE-REGION-FUSION__autonomy_region_semantic_clean mIoU: 74.87635994619124
+CORE-REGION-FUSION__autonomy_region_semantic_only_front mIoU: 56.01195260361076
+CORE-REGION-FUSION__autonomy_region_semantic_none mIoU: 52.78211255583854
+CORE-REGION-FUSION__autonomy_region_point_clean mIoU: 75.64817768632346
+CORE-REGION-FUSION__autonomy_region_point_only_front mIoU: 53.31010691112319
+CORE-REGION-FUSION__autonomy_region_point_none mIoU: 49.15841356611359
+CORE-REGION-FUSION__autonomy_region_mean_clean mIoU: 75.54300276945159
+CORE-REGION-FUSION__autonomy_region_mean_only_front mIoU: 51.51388313090678
+CORE-REGION-FUSION__autonomy_region_mean_none mIoU: 47.19798196481305
+CORE-REGION-FUSION__autonomy_region_affinity_clean mIoU: 75.48287578955927
+CORE-REGION-FUSION__autonomy_region_affinity_only_front mIoU: 50.81577322472126
+CORE-REGION-FUSION__autonomy_region_affinity_none mIoU: 46.52714956603584
+CORE-REGION-FUSION__autonomy_region_affinity_aux_clean mIoU: 75.55260262668244
+CORE-REGION-FUSION__autonomy_region_affinity_aux_only_front mIoU: 45.3223465346525
+CORE-REGION-FUSION__autonomy_region_affinity_aux_none mIoU: 42.73415004295271

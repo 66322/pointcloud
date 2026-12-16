@@ -1,0 +1,128 @@
+{
+  "schema": "scan_neighborhood_v1",
+  "id": "scan_neighborhood_50ep",
+  "baseline": {
+    "id": "P0",
+    "source": "reproduction/ptv3/README.md",
+    "description": "项目单卡 50 轮完整复现（官方 PTv3 base 配置的单卡硬件适配）",
+    "train_updates": 117155,
+    "train_validation_best_miou": 78.17,
+    "tta": {
+      "test_aug_count": 10,
+      "frames": 6019,
+      "miou_pct": 80.62,
+      "macc_pct": 86.63,
+      "oa_pct": 94.73
+    },
+    "author_validation_miou": 80.3,
+    "author_precise_eval_miou": 80.32,
+    "weight": "runs/continuous_r01/continuous_r01_window/jobs/PTV3-OFFICIAL-NUSCENES__train/model/model_best.pth",
+    "note": "p0 直接复用该自训 P0 的既有成绩与权重，本方案不训练 P0；e0/e1/s0/s1 各自完整训练 50 轮。"
+  },
+  "protocol": {
+    "model_config": "官方 PTv3 base 配置（paths.ptv3_config，默认 <ditr_root>/configs/nuscenes/semseg-pt-v3m1-0-base.py）；本组只在其首个池化前插入邻域残差",
+    "model": "PointTransformerV3 v3m1 base：5 级编码 2/2/2/6/2、4 级解码、线性头 64→16，in_channels=4 XYZI",
+    "initialization": "随机（不加载任何权重，也不加载 P0 权重）",
+    "epochs": 50,
+    "batch_size": 12,
+    "gpu": "single（单卡即全局 12；作者 4×3）",
+    "seed": 28024989,
+    "optimizer": "AdamW",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "amp": true,
+    "loss": "模型/配置自带 criteria：CrossEntropyLoss(weight 1.0) + LovaszLoss(multiclass, weight 1.0)，ignore_index=-1",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "total_steps": "plan_epochs * steps_per_epoch",
+      "pct_start": 0.04,
+      "anneal_strategy": "cos",
+      "div_factor": 10.0,
+      "final_div_factor": 100.0,
+      "max_lr": [0.002, 0.0002],
+      "param_groups": "block 组 0.0002；本组新增邻域投影参数名不含 block → 其余组 0.002"
+    },
+    "mix_prob": 0.8,
+    "augmentation": "官方 base 配置原样：z 旋转 ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、坐标抖动 σ=0.005 clip=0.02、Mix3D p=0.8；邻接用未做增强的传感器坐标，在 Mix3D 之前按帧建立",
+    "train_grid": 0.05,
+    "validation": "每轮普通验证（官方 base 配置 data.val 采样口径），按全场 mIoU 选最佳 → model/model_best.pth",
+    "workers": 16,
+    "prefetch_factor": 2,
+    "observation_epochs": [2, 6, 10, 20, 50],
+    "early_stop": "禁止：第 2/6/10/20/50 轮只是观察点；--plan-epochs 只用于「50 轮计划但人工提前观察」，默认关闭"
+  },
+  "mechanism": {
+    "insertion": "32 维首阶段编码完成后、第一次池化前（f66d1da: backbone.enc.enc1.down = SerializedPooling 32→64）",
+    "channels": 32,
+    "channels_enc": [32, 64, 128, 256, 512],
+    "enc_depths": [2, 2, 2, 6, 2],
+    "zero_init_output": true,
+    "methods": {
+      "e0": {"adjacency": "euclid", "merge": "residual"},
+      "e1": {"adjacency": "euclid", "merge": "split"},
+      "s0": {"adjacency": "direction", "merge": "residual"},
+      "s1": {"adjacency": "direction", "merge": "split"}
+    },
+    "neighbor": {
+      "radius_m": 1.0,
+      "max_neighbors": 8,
+      "range_base_m": 0.30,
+      "range_slope": 0.02
+    },
+    "adjacency_order": {
+      "euclid": "（三维距离，帧内原始点号）升序",
+      "direction": "（传感器到点的单位方向夹角，三维距离，帧内原始点号）升序"
+    },
+    "direction_source": "coord / ‖coord‖（单位方向夹角）；上游 NuScenesDataset.get_data 丢弃 .bin 第 5 列 ring，因此是方向近似，不能声称真实束序",
+    "no_neighbor": "无邻居的点残差恰为 0（保留原特征）；邻域只有自身时 u=h",
+    "capacity": "组内共享同一个 32→32 投影同时作用于 u 与中心输入（h 或 h−u），两支各自独立过 GELU → 拼接 64 → 64→32 线性加回 h；最后一层零初始化；四格参数量相同（每格 3136）",
+    "lr_groups": "新增邻域投影参数名不含 block，归 0.002 组（方案 §2.2）",
+    "framing": "邻接在网格采样之后、Mix3D 之前按帧建立；collate 时局部邻居号加批内起始偏移 → 批内全局行号"
+  },
+  "mechanism_source": {
+    "research_question": "docs/EXPERIMENT_PROPOSALS.md §3.4 第二行「扫描稀疏和三维近邻跨物体」：在首个池化前分别用欧氏近邻与传感器方向夹角近邻；都限定同帧 1 m 内、最多 8 点、量程差不超过 0.30 m 加中心量程的 2%；同一 32 维投影作用于中心与邻域均值，再比较独立非线性调节均值与中心残差；无邻居保留原特征",
+    "adjacency": "同帧、排除自身、三维距离 ≤ 1 m、量程差 ≤ 0.30 + 0.02×中心量程、最多 8 点（方案 §3.4 第二行）",
+    "direction": "参考 RaSFNet（arXiv 2610.31186）的扫描线索：回波方向角距优先；上游读盘丢弃 ring，故用单位方向夹角近似",
+    "discriminating_evidence": "按距离和俯仰带统计孤点率、跨真值类别边比例、薄结构 IoU；方向近似不能声称真实束序（方案 §3.4 第二行判别证据）",
+    "effect_sizes": "邻域方向偏好 [(S0−E0)+(S1−E1)]/2；分路调节 [(E1−E0)+(S1−S0)]/2；交互 (S1−S0)−(E1−E0)",
+    "lr_groups": "docs/EXPERIMENT_PROPOSALS.md §2.2 优化段：其余新投影用 0.002"
+  },
+  "evaluation": {
+    "main_metric": "全场 mIoU（6019 帧原始点，单次恒等 test_aug_count=1）",
+    "secondary_metrics": [
+      "行人/自行车/交通锥 IoU 宏均值",
+      "20–40 m 与 ≥40 m 分层 mIoU",
+      "原点语义边界 mIoU",
+      "植被→摩托车误报、背景→小目标误报",
+      "邻接跨真值类别边比例、孤点率"
+    ],
+    "background_classes": ["driveable_surface", "other_flat", "sidewalk", "terrain"],
+    "small_target_classes": ["pedestrian", "bicycle", "traffic_cone", "motorcycle"],
+    "effect_size_definitions": {
+      "neighbor_direction_preference": "[(miou_s0 − miou_e0) + (miou_s1 − miou_e1)] / 2",
+      "split_adjustment": "[(miou_e1 − miou_e0) + (miou_s1 − miou_s0)] / 2",
+      "interaction": "(miou_s1 − miou_s0) − (miou_e1 − miou_e0)"
+    }
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean"],
+    "tta": [1, 10],
+    "batch_size": 1,
+    "default_test_aug_count": 1,
+    "take_origin_mapping": "2.5 cm 预采样 inverse + 5 cm 分片 index 累加，回到原始点集",
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1]
+  },
+  "scene_confusions": true,
+  "protocol_source": {
+    "epochs_batch_seed": "docs/EXPERIMENT_PROPOSALS.md §2.1 纯点 PTv3 表（50 轮、单卡 ×12 全局 12、seed 28024989、随机初始化、按普通验证全场 mIoU 选模）",
+    "optimizer_scheduler_amp": "docs/EXPERIMENT_PROPOSALS.md §2.2 优化段（AdamW wd 0.005、OneCycleLR pct_start 0.04 / div 10 / final 100、block 0.0002 其余 0.002、AMP）",
+    "loss": "docs/EXPERIMENT_PROPOSALS.md §2.2 损失段（CE + 多类 Lovász 各 1，沿用作者配置）",
+    "augmentation": "docs/EXPERIMENT_PROPOSALS.md §2.2 点增强段 + 作者 base 配置原样（Mix3D 0.8）",
+    "validation": "docs/EXPERIMENT_PROPOSALS.md §2.2 验证段 / §10.2（每轮普通验证、按 mIoU 选最佳）",
+    "eval": "docs/EXPERIMENT_PROPOSALS.md §2.2 / §10.2 终评段（6019 帧原始点、单次恒等与十组 TTA、批量 1）",
+    "record_fields": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮一行、逐类 IoU/TP/FP/FN、场景混淆矩阵、LR 首末极值、耗时与显存）",
+    "baseline_numbers": "reproduction/ptv3/README.md（自训普通验证 78.17、十 TTA 80.62、117,155 次更新）"
+  }
+}

@@ -1,0 +1,302 @@
+{
+ "blockers": [
+  {
+   "detail": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R04_vavit\\runs\\author_release 不存在：解压 nuscenes.tgz 后把 checkpoints/<dataset>/<config>/*.pth 复制进来",
+   "group": "weights",
+   "key": "author_run_dir",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "2.7.1+cpu != README 的 2.5.1（torch.amp.autocast/GradScaler API 兼容性需重核）",
+   "group": "env",
+   "key": "torch_2.5.1",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "None != README 的 12.4（wheel 版本差异，记录即可）",
+   "group": "env",
+   "key": "torch_cuda_12.4",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "torch.cuda 不可用（需在 GPU 机器上准备）",
+   "group": "env",
+   "key": "devices",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "ModuleNotFoundError: 按 README pip install pyaml tqdm scipy tensorboard",
+   "group": "env",
+   "key": "import:tensorboard",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "作者 nuscenes.tgz 无公布 SHA256（大小 637386490 B 已核对）；解压后目录层级/文件名需确认（B1）",
+   "group": "blockers",
+   "key": "weight_sha256",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "H800 上 torch 2.5.1+cu124 BF16 训练与 2 卡 DDP 显存/耗时未实测；45 轮完整训练时长未知（B2）",
+   "group": "blockers",
+   "key": "h800_bf16",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "作者未公布全局 seed（train.py 默认 None）；是否显式传 --seed 需用户决策（B3）",
+   "group": "blockers",
+   "key": "seed",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "info_datasets.tar.gz 解压后文件是否落在 datasets/（代码读取路径）需实测确认（B4）",
+   "group": "blockers",
+   "key": "info_layout",
+   "required": false,
+   "status": "blocked"
+  }
+ ],
+ "checklist": [
+  {
+   "detail": "未设置（git clone https://github.com/valeoai/VaViT 后导出该变量）",
+   "group": "official",
+   "key": "R04_VAVIT_DIR",
+   "required": true,
+   "status": "missing"
+  },
+  {
+   "detail": "仓库/配置缺失，无法解析",
+   "group": "config",
+   "key": "parse",
+   "required": true,
+   "status": "missing"
+  },
+  {
+   "detail": "未设置（--path_dataset 指向含 v1.0-trainval/ 与 lidarseg/ 的 nuScenes 根）",
+   "group": "data",
+   "key": "NUSCENES_RAW",
+   "required": true,
+   "status": "missing"
+  },
+  {
+   "detail": "https://github.com/valeoai/VaViT/releases/download/v0.1.0/nuscenes.tgz（607.9 MiB，HEAD 已核对大小）",
+   "group": "weights",
+   "key": "expected_source",
+   "required": false,
+   "status": "ok"
+  },
+  {
+   "detail": "作者未公布 SHA256 → 首次下载后计算回填 protocol.json（blocker B1）",
+   "group": "weights",
+   "key": "sha256_published",
+   "required": false,
+   "status": "ok"
+  },
+  {
+   "detail": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R04_vavit\\runs\\author_release 不存在：解压 nuscenes.tgz 后把 checkpoints/<dataset>/<config>/*.pth 复制进来",
+   "group": "weights",
+   "key": "author_run_dir",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "3.13.3",
+   "group": "env",
+   "key": "python",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "Windows-10-10.0.19045-SP0",
+   "group": "env",
+   "key": "platform",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "2.7.1+cpu",
+   "group": "env",
+   "key": "torch",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "2.7.1+cpu != README 的 2.5.1（torch.amp.autocast/GradScaler API 兼容性需重核）",
+   "group": "env",
+   "key": "torch_2.5.1",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "None",
+   "group": "env",
+   "key": "torch_cuda",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "None != README 的 12.4（wheel 版本差异，记录即可）",
+   "group": "env",
+   "key": "torch_cuda_12.4",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "torch.cuda 不可用（需在 GPU 机器上准备）",
+   "group": "env",
+   "key": "devices",
+   "required": false,
+   "status": "warn"
+  },
+  {
+   "detail": "可导入",
+   "group": "env",
+   "key": "import:yaml",
+   "required": false,
+   "status": "ok"
+  },
+  {
+   "detail": "可导入",
+   "group": "env",
+   "key": "import:tqdm",
+   "required": false,
+   "status": "ok"
+  },
+  {
+   "detail": "可导入",
+   "group": "env",
+   "key": "import:scipy",
+   "required": false,
+   "status": "ok"
+  },
+  {
+   "detail": "ModuleNotFoundError: 按 README pip install pyaml tqdm scipy tensorboard",
+   "group": "env",
+   "key": "import:tensorboard",
+   "required": false,
+   "status": "pending"
+  },
+  {
+   "detail": "未在 conda 环境（CONDA_DEFAULT_ENV 未设置）",
+   "group": "env",
+   "key": "conda_env",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "当前 None != 期望独立环境 'vavit'；不得复用/改动现有 DITR 环境",
+   "group": "env",
+   "key": "independent_env",
+   "required": true,
+   "status": "mismatch"
+  },
+  {
+   "detail": "NVIDIA GeForce MX150, 2048 MiB, 580.97",
+   "group": "gpu",
+   "key": "nvidia-smi",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "flag='--gpu 0' nproc=1 → 每卡 8、全局 8",
+   "group": "launch",
+   "key": "batch_semantics",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "每 epoch 3516 次更新，总计 158220；warmup 14064 步",
+   "group": "launch",
+   "key": "steps",
+   "required": true,
+   "status": "ok"
+  },
+  {
+   "detail": "作者 nuscenes.tgz 无公布 SHA256（大小 637386490 B 已核对）；解压后目录层级/文件名需确认（B1）",
+   "group": "blockers",
+   "key": "weight_sha256",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "H800 上 torch 2.5.1+cu124 BF16 训练与 2 卡 DDP 显存/耗时未实测；45 轮完整训练时长未知（B2）",
+   "group": "blockers",
+   "key": "h800_bf16",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "作者未公布全局 seed（train.py 默认 None）；是否显式传 --seed 需用户决策（B3）",
+   "group": "blockers",
+   "key": "seed",
+   "required": false,
+   "status": "blocked"
+  },
+  {
+   "detail": "info_datasets.tar.gz 解压后文件是否落在 datasets/（代码读取路径）需实测确认（B4）",
+   "group": "blockers",
+   "key": "info_layout",
+   "required": false,
+   "status": "blocked"
+  }
+ ],
+ "config": {},
+ "config_sha256": null,
+ "counts": {
+  "blocked": 4,
+  "mismatch": 1,
+  "missing": 3,
+  "ok": 13,
+  "pending": 2,
+  "warn": 3
+ },
+ "dry_run": true,
+ "environment": {
+  "cuda": null,
+  "cudnn": null,
+  "cwd": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.13.3",
+  "torch": "2.7.1+cpu"
+ },
+ "info_files": {},
+ "launch_semantics": {
+  "ddp": false,
+  "global_batch": 8,
+  "nproc": 1,
+  "per_gpu_batch": 8,
+  "total_updates": 158220,
+  "updates_per_epoch": 3516
+ },
+ "official": {
+  "commit": "8eddcd054954ff3b88d48acb572b651bfd876686",
+  "config": "configs/nuscenes/VaViT_B-drop_0.3.yaml",
+  "repo": "https://github.com/valeoai/VaViT"
+ },
+ "paths": {
+  "author_run_dir": "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R04_vavit\\runs\\author_release",
+  "conda_env": null,
+  "data_root": null,
+  "expected_conda_env": "vavit",
+  "launch_flag": "--gpu 0",
+  "repo": null
+ },
+ "stage": "prepare",
+ "weights": {
+  "expected_local": [
+   "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R04_vavit\\runs\\author_release\\ckpt_last.pth",
+   "G:\\postgraduate\\大论文\\repos\\pointcloud\\full_training\\reproduction\\R04_vavit\\runs\\author_release\\ckpt_best.pth"
+  ],
+  "remote": "https://github.com/valeoai/VaViT/releases/download/v0.1.0/nuscenes.tgz",
+  "sha256": null,
+  "size_bytes": 637386490
+ }
+}

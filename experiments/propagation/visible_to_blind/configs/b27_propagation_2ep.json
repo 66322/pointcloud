@@ -1,0 +1,27 @@
+{
+  "schema": "single_experiment_v1",
+  "id": "b27_b30_b31_propagation",
+  "question": "把可见区语义传播到盲区：区域聚合、边界加权、还是原型匹配？",
+  "arm": "b27_grid_region",
+  "control": "b31_online",
+  "arms": [
+    "b27_grid_region",
+    "b30_geo_soft",
+    "b30_sem_soft",
+    "b31_online",
+    "b31_global"
+  ],
+  "epochs": 2,
+  "batch_size": 2,
+  "seed": 20261101,
+  "max_lr": 0.002,
+  "workers": 2,
+  "cameras": 3,
+  "classes": 16,
+  "mock_channels": 16,
+  "mock_image_size": 8,
+  "mock_steps_per_epoch": 6,
+  "train_split": "train",
+  "val_split": "val",
+  "protocol_source": "项目 B27/B30/B31 线；内部协议 2 轮初筛、单种子 20261101；mock 视角数 3 以保证盲区存在"
+}
