@@ -286,7 +286,9 @@ def main():
             head.projection.bias.normal_(generator=generator)
         first = model(modify(batch))["origin_logits"]
         shifted = modify(batch)
-        shifted["origin_coord"] = shifted["origin_coord"] + torch.tensor([0.012, 0.0, 0.0])
+        # 只移动一个格内原始点。整批平移会连同格内质心一起平移，
+        # 对 (原点坐标 - 格内质心) 不产生变化，不能检验 geom 通道。
+        shifted["origin_coord"][0, 0] += 0.012
         second = model(shifted)["origin_logits"]
         changed = not torch.allclose(first, second)
         if changed != expect_change:
