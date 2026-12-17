@@ -53,6 +53,14 @@ class FakeLovasz(nn.Module):
         return logits.sum() * 0.0 + self.value
 
 
+class PlaceholderCriterion(nn.Module):
+    """可调用的占位 criteria，避免把字符串误当成损失函数。"""
+
+    def forward(self, logits, target):
+        del target
+        return logits.sum() * 0.0
+
+
 class FakeModel(nn.Module):
     """替身 segmentor：`seg_head` 前的逐点特征就是「代表点解码特征」。"""
 
@@ -362,14 +370,14 @@ def main():
     else:
         raise SystemExit("[自检失败] 训练态缺原点字段应报错（不静默降级）")
     model.eval()
-    saved = model.criteria
     result = model(modify(batch, drop_origin=True))
     if "origin_logits" in result:
         raise SystemExit("[自检失败] 评测态缺原点字段时应只返回代表点结果")
     model.train()
-    model.criteria = ["占位"]
+    sentinel = PlaceholderCriterion()
+    model.criteria = [sentinel]
     result = model(modify(batch))
-    if model.criteria != ["占位"]:
+    if len(model.criteria) != 1 or model.criteria[0] is not sentinel:
         raise SystemExit("[自检失败] 前向后 model.criteria 没有还原")
     if "loss" not in result:
         raise SystemExit("[自检失败] 训练态没有返回本组损失")
