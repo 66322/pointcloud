@@ -23,12 +23,18 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from blocks import BoundaryCompetitiveUnpoolHead, GeoModLocalBlock, PointROPERegionAttention
+from blocks import (
+    BoundaryCompetitiveUnpoolHead,
+    GeoModLocalBlock,
+    PointROPERegionAttention,
+    resolve_point_frames,
+)
 from geometry_ops import (
     apply_point_rope_3d,
     compute_local_anisotropy,
     frame_ids_from_offset,
     gpu_multiscale_boundary_loss,
+    multiclass_lovasz_softmax_loss,
 )
 
 
@@ -235,7 +241,10 @@ class GeoLitePTNet(nn.Module):
         grid_coord = data["grid_coord"]
         offset = data["offset"]
         feat_in = data["feat"]  # (N, 4) XYZI
-        desc0, geo_stats0 = compute_local_anisotropy(coord, grid_coord, offset, self.base_grid, neighborhood_stride=2)
+        frames0 = resolve_point_frames(data)
+        desc0, geo_stats0 = compute_local_anisotropy(
+            coord, grid_coord, offset, self.base_grid, neighborhood_stride=2, frames=frames0
+        )
 
         point = {
             "feat": self.stem(torch.cat((feat_in.float(), desc0), dim=-1)),
@@ -243,8 +252,10 @@ class GeoLitePTNet(nn.Module):
             "grid_coord": grid_coord,
             "offset": offset,
         }
-        if "source_frame" in data:
-            point["source_frame"] = data["source_frame"]
+        if frames0 is not None:
+            point["source_frame"] = frames0
+        if "unmix3d_offset" in data:
+            point["unmix3d_offset"] = data["unmix3d_offset"]
 
         # Encode
         for s_idx, blocks in enumerate(self.enc_stages):
@@ -284,17 +295,20 @@ class GeoLitePTNet(nn.Module):
         out: Dict[str, torch.Tensor] = {"seg_logits": logits}
 
         bc_loss_stats = {}
-        if self.training and "segment" in data:
+        if "segment" in data:
             target = data["segment"].reshape(-1).long()
-            ce = F.cross_entropy(logits.float(), target, ignore_index=-1)
-            total = ce
-            if self.use_boundary_loss and 3 in bc_feats:
+            target_clean = torch.where(target == 255, torch.full_like(target, -1), target)
+            ce = F.cross_entropy(logits.float(), target_clean, ignore_index=-1)
+            lovasz = multiclass_lovasz_softmax_loss(logits.float(), target_clean, ignore_index=-1)
+            total = ce + lovasz
+            if self.training and self.use_boundary_loss and 3 in bc_feats:
                 f5, inv5, off5 = bc_feats[3]
-                fr5 = frame_ids_from_offset(off5, len(f5), f5.device)
-                bc_l, bc_loss_stats = gpu_multiscale_boundary_loss(f5, target, inv5, fr5, ignore_index=-1)
+                fr5 = frames0 if frames0 is not None else frame_ids_from_offset(off5, len(f5), f5.device)
+                bc_l, bc_loss_stats = gpu_multiscale_boundary_loss(f5, target_clean, inv5, fr5, ignore_index=-1)
                 total = total + self.boundary_loss_weight * bc_l
                 out["boundary_loss"] = bc_l.detach()
             out["ce_loss"] = ce.detach()
+            out["lovasz_loss"] = lovasz.detach()
             out["loss"] = total
 
         self.last_diagnostics = {

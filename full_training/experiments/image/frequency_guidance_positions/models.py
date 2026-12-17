@@ -30,6 +30,7 @@ projection labels, and strict step-0 identity equivalence (zero-initialized outp
 """
 from __future__ import annotations
 
+import importlib.util
 import math
 import sys
 from contextlib import contextmanager
@@ -47,8 +48,19 @@ RGB_BASE = HERE.parent / "_rgb_base"
 if str(RGB_BASE) not in sys.path:
     sys.path.insert(0, str(RGB_BASE))
 
-import model as base_model  # noqa: E402
-import paths as pathmod  # noqa: E402
+
+def _load_rgb_base_mod(filename: str, unique_name: str):
+    if unique_name in sys.modules:
+        return sys.modules[unique_name]
+    spec = importlib.util.spec_from_file_location(unique_name, RGB_BASE / filename)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[unique_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+base_model = _load_rgb_base_mod("model.py", "_img_freq_rgb_base_model")
+pathmod = _load_rgb_base_mod("paths.py", "_img_freq_rgb_base_paths")
 
 from operators import (  # noqa: E402
     ContentAdaptiveFreqFilter,
@@ -293,18 +305,6 @@ def _vit_forward_with_hooks(
     handles = []
     adapter_map = block_adapters or {}
 
-    def make_patch_hook(prompt_tokens: torch.Tensor):
-        def _hook(_mod, _inp, out):
-            # Inject prompt into spatial patch tokens (skipping prefix/cls tokens if present).
-            if out.shape[1] == prompt_tokens.shape[1] + prefix:
-                return torch.cat((out[:, :prefix], out[:, prefix:] + prompt_tokens.to(out.dtype)), dim=1)
-            if out.shape[1] == prompt_tokens.shape[1]:
-                return out + prompt_tokens.to(out.dtype)
-            raise RuntimeError(
-                f"Patch prompt length mismatch: block input {tuple(out.shape)} vs prompt {tuple(prompt_tokens.shape)}"
-            )
-        return _hook
-
     def make_block_hook(layer_1based: int):
         adapter = adapter_map.get(layer_1based)
         want_capture = layer_1based in capture_layers
@@ -342,7 +342,9 @@ def _vit_forward_with_hooks(
         handles.append(vit.blocks[idx].register_forward_hook(make_block_hook(layer_num)))
 
     try:
-        ctx = torch.enable_grad() if requires_grad else torch.no_grad()
+        # Never override an outer torch.no_grad() / inference_mode() context during validation or eval!
+        effective_grad = bool(requires_grad and torch.is_grad_enabled())
+        ctx = torch.enable_grad() if effective_grad else torch.no_grad()
         with ctx:
             if hasattr(vit, "forward_features"):
                 out = vit.forward_features(image)
@@ -612,6 +614,19 @@ class FrequencyPositionSegmentor(nn.Module):
 
     def trainable_state_dict(self) -> Dict[str, torch.Tensor]:
         return {k: v for k, v in self.state_dict().items() if not k.startswith("encoder.")}
+
+    def load_trainable_state(self, state_dict: Dict[str, torch.Tensor]) -> None:
+        """Strictly load trainable parameters without touching frozen encoder weights."""
+        expected = set(self.trainable_state_dict().keys())
+        incoming = set(state_dict.keys())
+        missing = sorted(expected - incoming)
+        unexpected = sorted(incoming - expected)
+        if missing or unexpected:
+            raise ValueError(
+                f"Trainable checkpoint key mismatch for variant={self.variant}: "
+                f"missing={missing[:6]} unexpected={unexpected[:6]}"
+            )
+        self.load_state_dict(state_dict, strict=False)
 
     def parameters_by_part(self) -> Dict[str, int]:
         out = {}

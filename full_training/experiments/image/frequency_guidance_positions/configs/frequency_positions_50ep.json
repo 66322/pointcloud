@@ -1,77 +1,119 @@
 {
+  "schema": "image_frequency_guidance_positions_v2",
+  "id": "img_freq_positions_50ep",
   "experiment_id": "IMG-FREQ-01",
   "title": "Controlled Multi-Position Frequency Guidance on nuScenes Sparse RGB (A/B/C/D/E vs No-Freq Control)",
   "design_doc": "docs/research/redesign_v2_20261217/02_image_frequency_guidance_design.md",
-  "status": "implemented_locally_verified_pending_server_approval",
+  "status": "code_contract_verified_pending_server_approval",
+  "research_question": "在固定冻结 DINOv2-L/14、同稀疏标签与同分类头初值条件下，系统比较编码前/Patch Embedding/浅层ViT/编码后/并行高分小波旁路五类频率引导位置与对齐无分频对照在稀疏投影像素、混合类别Patch、边缘与小目标上的真实作用机制",
   "direct_baseline": "full_training/experiments/image/_rgb_base (OriginalPatchHead, 50ep, seed=24549500) + ctrl_equal_capacity_nofreq",
   "protocol": {
-    "dataset": "nuScenes-lidarseg CAM_FRONT sparse projected labels",
-    "encoder": "vit_large_patch14_dinov2.lvd142m",
-    "encoder_frozen": true,
-    "input_hw": [378, 672],
-    "patch_size": 14,
-    "grid_hw": [27, 48],
-    "hidden": 128,
-    "classes": 16,
     "epochs": 50,
-    "global_batch_size": 12,
+    "batch_size": 12,
     "gpus": 1,
     "seed": 24549500,
-    "optimizer": "AdamW",
-    "max_lr": 0.001,
-    "min_lr": 0.00001,
-    "warmup_ratio": 0.05,
-    "weight_decay": 0.01,
-    "amp": "bf16_encoder_fp32_head",
-    "model_selection": "val_valid_pixel_miou_pct",
-    "checkpoint_policy": "keep_model_best_only_after_completion"
-  },
-  "variants": [
-    {
-      "name": "ctrl_equal_capacity_nofreq",
-      "position": "Control (Post-Encoding, Aligned 12/18/24, No Frequency Split)",
-      "requires_vit_grad": false,
-      "grad_checkpointing": false,
-      "answers": "Equal-capacity multilayer control fixing the (12,18,24) vs (12,18) slot confound"
+    "workers": 12,
+    "prefetch_factor": 2,
+    "optimizer": {
+      "type": "AdamW",
+      "max_lr": 0.001,
+      "weight_decay": 0.01,
+      "scope": "仅分类头与频率模块可训练参数（显式分组审计，冻结 DINOv2-L 权重不进优化器）"
     },
-    {
-      "name": "pos_a_pre_input_wavelet",
-      "position": "Position A (Pre-Encoding RGB Haar Wavelet Modulation)",
-      "requires_vit_grad": true,
-      "grad_checkpointing": true,
-      "answers": "Whether modifying input RGB high-frequency before patch_embed helps or causes manifold drift"
+    "scheduler": {
+      "warmup_ratio": 0.05,
+      "final_lr": 0.00001,
+      "step_rule": "仅当本批含有效监督像素且 loss 有限时推进优化器与调度器"
     },
-    {
-      "name": "pos_b_patch_embed_evp",
-      "position": "Position B (Patch Embedding Explicit FFT+DWT High-Frequency Prompt)",
-      "requires_vit_grad": true,
-      "grad_checkpointing": true,
-      "answers": "EVP hypothesis: injecting pre-patchification HF cues immediately after patch_embed + pos_embed"
+    "amp": {
+      "enabled": true,
+      "dtype": "bfloat16",
+      "scope": "编码器前向 bfloat16 autocast（D/E/Ctrl 为 no_grad，A/B/C 在训练期保留激活反传且 ViT 权重严格冻结）；分类头与损失 fp32"
     },
-    {
-      "name": "pos_c_shallow_vit_adapter",
-      "position": "Position C (Shallow/Mid ViT Blocks 3/6/12 Content-Adaptive Freq Adapters)",
-      "requires_vit_grad": true,
-      "grad_checkpointing": true,
-      "answers": "Park & Kim MSA low-pass attenuation hypothesis: intercepting HF loss in shallow ViT blocks"
-    },
-    {
-      "name": "pos_d_post_alpf_ahpf",
-      "position": "Position D (Post-Encoding Content-Adaptive ALPF/AHPF + Offset on Aligned 12/18/24)",
-      "requires_vit_grad": false,
-      "grad_checkpointing": false,
-      "answers": "Strongest post-encoding frequency baseline replacing static avg_pool2d"
-    },
-    {
-      "name": "pos_e_parallel_hires_wavelet_fusion",
-      "position": "Position E (Parallel Pre-Encoding 2-Level Haar Wavelet Branch + Semantic-Gated Fusion)",
-      "requires_vit_grad": false,
-      "grad_checkpointing": false,
-      "answers": "Preserving sub-patch HF BEFORE patch_embed with ZERO ViT backprop and semantic denoising gate"
+    "loss": {
+      "type": "cross_entropy",
+      "ignore_index": -1,
+      "reduction": "每图先在有效监督像素上平均，再按有有效像素的图平均；空图/空批不产生监督"
     }
-  ],
+  },
+  "data": {
+    "dataset": "nuScenes-lidarseg 官方 train/val（复用 _rgb_base 数据与离线稀疏标签管道）",
+    "camera": "CAM_FRONT",
+    "input_hw": [378, 672],
+    "native_hw_expected": [900, 1600],
+    "train_frames": 28130,
+    "validation_frames": 6019
+  },
+  "labels": {
+    "depth_tie_tolerance_m": 0.001
+  },
+  "model": {
+    "name": "vit_large_patch14_dinov2",
+    "frozen": true,
+    "channels": 1024,
+    "patch": 14,
+    "grid": [27, 48],
+    "hidden": 128,
+    "classes": 16,
+    "head_seed": 24549500
+  },
+  "augmentation": {
+    "brightness": 0.4,
+    "contrast": 0.4,
+    "saturation": 0.2,
+    "hue": 0.1,
+    "flip": 0.5
+  },
+  "variants": {
+    "deferred": ["multilayer_equal_capacity", "semantic_detail", "intra_patch_rgb"],
+    "implemented": [
+      {
+        "name": "ctrl_equal_capacity_nofreq",
+        "position": "Control (Post-Encoding, Aligned 12/18/24, No Frequency Split)",
+        "requires_vit_grad": false,
+        "grad_checkpointing": false,
+        "answers": "Equal-capacity multilayer control fixing the (12,18,24) vs (12,18) slot confound"
+      },
+      {
+        "name": "pos_a_pre_input_wavelet",
+        "position": "Position A (Pre-Encoding RGB Haar Wavelet Modulation)",
+        "requires_vit_grad": true,
+        "grad_checkpointing": true,
+        "answers": "Whether modifying input RGB high-frequency before patch_embed helps or causes manifold drift"
+      },
+      {
+        "name": "pos_b_patch_embed_evp",
+        "position": "Position B (Patch Embedding Explicit FFT+DWT High-Frequency Prompt)",
+        "requires_vit_grad": true,
+        "grad_checkpointing": true,
+        "answers": "EVP hypothesis: injecting pre-patchification HF cues immediately after patch_embed + pos_embed"
+      },
+      {
+        "name": "pos_c_shallow_vit_adapter",
+        "position": "Position C (Shallow/Mid ViT Blocks 3/6/12 Content-Adaptive Freq Adapters)",
+        "requires_vit_grad": true,
+        "grad_checkpointing": true,
+        "answers": "Park & Kim MSA low-pass attenuation hypothesis: intercepting HF loss in shallow ViT blocks"
+      },
+      {
+        "name": "pos_d_post_alpf_ahpf",
+        "position": "Position D (Post-Encoding Content-Adaptive ALPF/AHPF + Offset on Aligned 12/18/24)",
+        "requires_vit_grad": false,
+        "grad_checkpointing": false,
+        "answers": "Strongest post-encoding frequency baseline replacing static avg_pool2d"
+      },
+      {
+        "name": "pos_e_parallel_hires_wavelet_fusion",
+        "position": "Position E (Parallel Pre-Encoding 2-Level Haar Wavelet Branch + Semantic-Gated Fusion)",
+        "requires_vit_grad": false,
+        "grad_checkpointing": false,
+        "answers": "Preserving sub-patch HF BEFORE patch_embed with ZERO ViT backprop and semantic denoising gate"
+      }
+    ]
+  },
   "diagnostics": {
     "snapshot_epochs": [1, 2, 10, 25, 50],
+    "max_val_batches": 8,
     "metrics": [
       "radial_fft_band_profile",
       "pretrained_feature_drift",

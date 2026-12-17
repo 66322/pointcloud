@@ -1,27 +1,72 @@
 {
+  "schema": "ditr_protected_spatial_fusion_v2",
+  "id": "ditr_f_spatial_qual_50ep",
   "experiment_id": "FUSE-SPATIAL-01-QUAL-02",
   "title": "Protected Dual-Path 3D Spatial Residual Fusion (F-Spatial) & Dual-Sided Quality Gating + AMD (DS-QGate)",
   "design_doc": "docs/research/redesign_v2_20261217/05_multimodal_fusion_and_robustness_design.md",
-  "status": "implemented_locally_verified_pending_server_approval",
-  "direct_baselines": [
-    "D0 (full 4-stage DITR 50ep, seed=24549500)",
-    "F (full_training/experiments/fusion/point_independent_correction)",
-    "arm_pointwise_mlp (same-code matched-capacity zero-spatial control with Mix3D orig_frame fix)",
-    "Same-implementation pure-point control (seed=24549500) to verify whether joint training weakens point head"
-  ],
+  "status": "code_contract_verified_pending_server_approval",
+  "baseline": {
+    "direct_baselines": [
+      "D0 (full 4-stage DITR 50ep, seed=24549500)",
+      "F (full_training/experiments/fusion/point_independent_correction)",
+      "arm_pointwise_mlp (same-code zero-spatial control with Mix3D orig_frame fix)",
+      "Same-implementation pure-point control (seed=24549500) to verify whether joint training weakens point head"
+    ],
+    "author_published_miou_pct": 83.1,
+    "author_log_final_eval_miou_pct": 83.06,
+    "project_compat_weight_miou_pct": 82.48
+  },
   "protocol": {
     "dataset": "nuScenes-lidarseg 6-camera 16-class",
     "epochs": 50,
+    "batch_size": 12,
+    "gpus": 1,
     "global_batch_size": 12,
-    "preferred_layout": "1xH100 batch 12 (fallback 2xH100 batch 6, matched within group)",
     "seed": 24549500,
-    "optimizer": "AdamW (max_lr=0.002 for lab_spatial_fusion + head; block_lr=0.0002 for PTv3 blocks)",
-    "scheduler": "OneCycleLR (pct_start=0.04, div_factor=10, final_div_factor=100)",
-    "loss": "CE+Lovasz(fused) + 0.5 * CE+Lovasz(point_head) [+ 0.15 * masked_CE(aux_vis_head) in DS-QGate]",
-    "eval_conditions": ["clean", "3cam", "only_front", "none", "blur", "dark", "yaw_p3", "yaw_m3"]
+    "initial_weight": "empty",
+    "dino": {
+      "name": "vit_large_patch14_dinov2",
+      "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
+      "frozen": true
+    },
+    "optimizer": "AdamW",
+    "weight_decay": 0.005,
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "param_group_keyword": "^(?!.*img_enc).*block",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "anneal_strategy": "cos",
+      "pct_start": 0.04,
+      "div_factor": 10,
+      "final_div_factor": 100
+    },
+    "sync_bn": false,
+    "mix_prob": 0.8,
+    "workers": 16,
+    "prefetch_factor": 2,
+    "distributed": {
+      "launcher": "torchrun --nproc_per_node=1",
+      "broadcast_buffers": false,
+      "find_unused_parameters": false
+    }
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean", "3cam", "only_front", "none", "blur", "dark", "yaw_p3", "yaw_m3"],
+    "tta": 10,
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1]
+  },
+  "fusion": {
+    "width": 64,
+    "conv_backend": "spconv",
+    "point_loss_weight": 0.5,
+    "aux_vis_loss_weight": 0.15,
+    "dark_factor": 0.25,
+    "nominal_focal_px": 530.0
   },
   "stage1_frozen_point_ablation": [
-    {"arm": "arm_pointwise_mlp", "freeze_point_backbone": true, "use_amd": false, "role": "Matched pointwise control on frozen T0 point weights"},
+    {"arm": "arm_pointwise_mlp", "freeze_point_backbone": true, "use_amd": false, "role": "Pointwise control on frozen T0 point weights"},
     {"arm": "arm_spatial_strict_cone", "freeze_point_backbone": true, "use_amd": false, "role": "Isolate exact value of 40/5 cm 3D spatial visual context propagation"}
   ],
   "stage2_joint_and_robustness_arms": [

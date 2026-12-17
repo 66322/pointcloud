@@ -78,12 +78,42 @@ def compute_cross_modal_js(
     return js, vis_ent
 
 
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
+@torch.no_grad()
+def darken_normalized_image(
+    images: torch.Tensor,
+    factor: float = 0.25,
+    *,
+    is_imagenet_normalized: bool = True,
+) -> torch.Tensor:
+    """Apply exact low-light attenuation in ImageNet-normalized space (raw pixel * factor).
+
+    In normalized space ``z = (x - mean) / std``, scaling raw pixel ``x' = factor * x`` yields
+    ``z' = factor * z + (factor - 1) * (mean / std)``. Multiplying ``z`` directly by ``factor``
+    would pull pixels toward mid-gray ``mean`` instead of dark black.
+    """
+    orig_dtype = images.dtype
+    xf = images.float()
+    alpha = float(factor)
+    if not is_imagenet_normalized:
+        return (xf * alpha).to(orig_dtype)
+    shape = (1, 1, 3, 1, 1) if xf.dim() == 5 else (1, 3, 1, 1)
+    mean = torch.tensor(IMAGENET_MEAN, device=xf.device, dtype=torch.float32).view(*shape)
+    std = torch.tensor(IMAGENET_STD, device=xf.device, dtype=torch.float32).view(*shape)
+    return (alpha * xf + (alpha - 1.0) * (mean / std)).to(orig_dtype)
+
+
 @torch.no_grad()
 def apply_asymmetric_modality_dropout(
     images: torch.Tensor,
     image_mask: torch.Tensor,
     *,
     generator: Optional[torch.Generator] = None,
+    dark_factor: float = 0.25,
+    is_imagenet_normalized: bool = True,
 ) -> Tuple[torch.Tensor, torch.Tensor, Dict[str, object]]:
     """PanDA-inspired Asymmetric Modality Dropout (AMD) for calibrated dual-sided gating.
 
@@ -123,7 +153,9 @@ def apply_asymmetric_modality_dropout(
             view_b = F.avg_pool2d(F.pad(view_t, (pad, pad, pad, pad), mode="reflect"), k, stride=1)
             deg_img[:, vi] = F.avg_pool2d(F.pad(view_b, (pad, pad, pad, pad), mode="reflect"), k, stride=1)
         else:
-            deg_img[:, vi] = view_t * 0.25  # Low-light attenuation
+            deg_img[:, vi] = darken_normalized_image(
+                view_t, factor=dark_factor, is_imagenet_normalized=is_imagenet_normalized
+            )
     return deg_img, image_mask, {
         "amd_regime": "degrade_blur" if is_blur else "degrade_dark",
         "degraded_views": int(deg_views.sum()),

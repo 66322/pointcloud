@@ -177,7 +177,7 @@ def gpu_multiscale_boundary_loss(
     average cross-class prototype inside the SAME parent cell.
     """
     device = feat.device
-    valid = (labels != int(ignore_index)) & (labels >= 0)
+    valid = (labels != int(ignore_index)) & (labels >= 0) & (labels != 255)
     if int(valid.sum()) < 2:
         zero = feat.sum() * 0.0
         return zero, {"mixed_parent_ratio": 0.0, "boundary_points": 0.0}
@@ -245,3 +245,43 @@ def gpu_multiscale_boundary_loss(
         "attract_mean": float(attract.detach().mean()),
         "repel_mean": float(repel.detach().mean()),
     }
+
+
+def _lovasz_grad(gt_sorted: torch.Tensor) -> torch.Tensor:
+    """Compute gradient of the Lovasz extension w.r.t. sorted errors."""
+    p = len(gt_sorted)
+    gts = gt_sorted.sum()
+    intersection = gts - gt_sorted.float().cumsum(0)
+    union = gts + (1.0 - gt_sorted).float().cumsum(0)
+    jaccard = 1.0 - intersection / union.clamp_min(1e-12)
+    if p > 1:
+        jaccard[1:p] = jaccard[1:p] - jaccard[0:-1]
+    return jaccard
+
+
+def multiclass_lovasz_softmax_loss(
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    *,
+    ignore_index: int = -1,
+) -> torch.Tensor:
+    """Pure-PyTorch exact multiclass Lovasz-Softmax loss (present-class mean, Pointcept parity)."""
+    flat_labels = labels.reshape(-1).long()
+    valid = (flat_labels != int(ignore_index)) & (flat_labels >= 0) & (flat_labels != 255)
+    if not bool(valid.any()):
+        return logits.sum() * 0.0
+    probs = F.softmax(logits.float().reshape(-1, logits.shape[-1])[valid], dim=-1)
+    y = flat_labels[valid]
+    num_classes = probs.shape[-1]
+    losses = []
+    for c in range(num_classes):
+        fg = (y == c).float()
+        if float(fg.sum()) == 0.0:
+            continue
+        errors = (fg - probs[:, c]).abs()
+        errors_sorted, perm = torch.sort(errors, dim=0, descending=True)
+        fg_sorted = fg[perm]
+        losses.append(torch.dot(errors_sorted, _lovasz_grad(fg_sorted)))
+    if not losses:
+        return logits.sum() * 0.0
+    return torch.stack(losses).mean()

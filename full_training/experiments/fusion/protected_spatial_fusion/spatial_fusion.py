@@ -20,6 +20,7 @@ Addresses the exact structural bottleneck identified in historical reviews and c
 """
 from __future__ import annotations
 
+import importlib.util
 import math
 import sys
 from pathlib import Path
@@ -35,7 +36,19 @@ LOCAL_GLOBAL = HERE.parents[1] / "point" / "local_global_encoder"
 if str(LOCAL_GLOBAL) not in sys.path:
     sys.path.insert(0, str(LOCAL_GLOBAL))
 
-import model as e_model  # noqa: E402  reuses spconv / TorchSubmanifold3x3
+
+def _load_local_global_model():
+    name = "_fuse_spatial_local_global_model"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, LOCAL_GLOBAL / "model.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+e_model = _load_local_global_model()
 
 from quality import (  # noqa: E402
     compute_cross_modal_js,
@@ -99,13 +112,24 @@ def frame_safe_parent_pool(
     val_mean = val_sum / val_cnt.clamp_min(1.0)[:, None]
     fine_diff = torch.where(own_valid[:, None], v_f - val_mean[g_idx], torch.zeros_like(v_f))
 
-    # Masked max pooling to 40 cm cells (strictly ignoring invalid points; empty cells -> 0)
+    # Masked max pooling to 40 cm cells (strictly ignoring invalid points & Mix3D cross-frame collisions)
     masked = v_f.masked_fill(~own_valid[:, None], float("-inf"))
     pooled_max = torch.full((num_cells40, c), float("-inf"), device=device, dtype=torch.float32)
     pooled_max.scatter_reduce_(0, cell40[:, None].expand_as(masked), masked, reduce="amax")
     obs_int = torch.zeros((num_cells40,), device=device, dtype=torch.int32)
     obs_int.scatter_reduce_(0, cell40, own_valid.to(torch.int32), reduce="amax")
     observed40 = obs_int.bool()
+
+    # Check if any 40 cm cell received valid points from >=2 distinct Mix3D original frames -> isolate!
+    inf_f = torch.full((num_cells40,), 10**9, device=device, dtype=torch.long)
+    neg_f = torch.full((num_cells40,), -10**9, device=device, dtype=torch.long)
+    if bool(own_valid.any()):
+        inf_f.scatter_reduce_(0, cell40[own_valid], orig_frame[own_valid], reduce="amin")
+        neg_f.scatter_reduce_(0, cell40[own_valid], orig_frame[own_valid], reduce="amax")
+        mixed_frame_40 = observed40 & (inf_f != neg_f)
+        if bool(mixed_frame_40.any()):
+            observed40 = observed40 & (~mixed_frame_40)
+
     pooled_max = pooled_max.masked_fill(~observed40[:, None], 0.0)
     return pooled_max, observed40, fine_diff, cell40_counts
 

@@ -242,16 +242,27 @@ def test_ditr_hook_and_deblur(device: torch.device):
     report = {}
     for mode in ditr_hook.DITR_FREQ_MODES:
         up2x = (mode == "parallel_wavelet_depth_barrier")
+        orig_get = lambda enc, data: (maps, None, 14.0)
+        api = SimpleNamespace(get_image_feat=orig_get)
+
+        class _FakeBackbone(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.img_enc = SimpleNamespace(output_channels=c)
+
+            def forward(self, d):
+                return api.get_image_feat(self.img_enc, d)
+
         fake_model = nn.Module()
-        fake_model.backbone = SimpleNamespace(img_enc=SimpleNamespace(output_channels=c))
-        api = SimpleNamespace(get_image_feat=lambda enc, data: (maps, None, 14.0))
+        fake_model.backbone = _FakeBackbone()
         mod = ditr_hook.install_ditr_frequency_guidance(fake_model, api, mode=mode, bottleneck=16, upsample_2x=up2x)
         mod.to(device)
         data = {
             "image": rgb, "coord": coord, "image_coord": image_coord,
             "image_mask": image_mask, "offset": offsets,
         }
-        out, _, eff_patch = api.get_image_feat(fake_model.backbone.img_enc, data)
+        out, _, eff_patch = fake_model.backbone(data)
+        assert api.get_image_feat is orig_get, "DITR hook leaked global api.get_image_feat mutation!"
         expected_base = (
             F.interpolate(maps.flatten(0, 1), scale_factor=2, mode="bilinear", align_corners=False).reshape(b, v, c, h * 2, w * 2)
             if up2x else maps

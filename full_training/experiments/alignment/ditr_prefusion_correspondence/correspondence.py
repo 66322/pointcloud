@@ -2,17 +2,17 @@
 
 Fills the §5.3 implementation gap noted in ``RESEARCH_IMPLEMENTATION_CONSISTENCY_20261216.md``:
 - Queries candidate image features using **pre-fusion 5 cm pure-point geometric features**
-  (output of ``backbone.embedding + backbone.enc[0]`` BEFORE any visual feature enters the
-  point decoder -> strictly zero circular dependency!).
-- **Preserves ALL 4 stages of DITR decoder injection** (fixes historical EXP-L2 amputation).
+  (output of ``backbone.embedding + enc0`` BEFORE any visual feature enters the point decoder
+  -> strictly zero circular dependency!).
+- **Preserves ALL 4 stages of DITR decoder injection** AND wires **masked pooling + valid-row
+  injection** via ``lab_image_valid`` across ``enc[1..4]`` and ``dec[0..3]`` (matching design doc §2.2).
+- **Memory-safe multi-view buffer (~15x VRAM reduction)**: Single-view points (~93.5%) never
+  materialize a 6-camera tensor; only the ~6.5% multi-camera overlap subset materializes
+  ``(N_overlap, V, C)`` for ``MultiViewReliabilityAggregator``.
 - Uses 9 physical-scale anchors (horizontal +-3 + vertical +-1 patches + depth-inverse metric
   dilation for near-range lateral translation), strict out-of-bounds masking (no border clamping),
-  3x3 LiDAR depth-buffer occlusion competition (distinguishing foreground occlusion from empty
-  unknown support), center logit bias +3.0 (preventing dead-gate saddle), and an explicit 10th
+  3x3 LiDAR depth-buffer occlusion competition, center logit bias +3.0, and explicit 10th
   null-class rejection slot.
-- ``MultiViewReliabilityAggregator`` replaces DITR's fixed last-valid-camera overwrite in the
-  6.52% multi-camera overlap zone using reliability, image border margin, occlusion cue, and
-  cross-view semantic cosine agreement.
 """
 from __future__ import annotations
 
@@ -31,7 +31,6 @@ CORR_MODES = (
     "regional_geom_reject_multiview",
 )
 
-# 9 canonical patch offsets: center + horizontal +-1,+-2,+-3 + vertical +-1
 BASE_OFFSETS = (
     (0.0, 0.0),
     (-1.0, 0.0),
@@ -43,8 +42,8 @@ BASE_OFFSETS = (
     (0.0, -1.0),
     (0.0, 1.0),
 )
-# Inner offsets receive depth-inverse physical-metric dilation for near-range lateral shift
 INNER_MASK = (0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0)
+_BATCH_NORMS = (nn.BatchNorm1d, nn.SyncBatchNorm)
 
 
 @torch.no_grad()
@@ -57,13 +56,7 @@ def build_depth_support_buffer(
     grid_hw: Tuple[int, int],
     patch_size: float,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Rasterize per-(frame, view) 2D sparse LiDAR depth buffer purely on GPU/CPU tensors.
-
-    Returns:
-        z_cell_min: ``(B*V, 1, H, W)`` minimum depth per token (0 where empty)
-        z_3x3_min:  ``(B*V, 1, H, W)`` minimum depth over 3x3 token neighborhood (0 where empty)
-        cell_cnt:   ``(B*V, 1, H, W)`` number of valid projected points per token
-    """
+    """Rasterize per-(frame, view) 2D sparse LiDAR depth buffer purely on GPU/CPU tensors."""
     n_pts, views = image_mask.shape
     h, w = int(grid_hw[0]), int(grid_hw[1])
     device = image_mask.device
@@ -91,7 +84,6 @@ def build_depth_support_buffer(
         cnt.index_add_(0, cell_idx[valid], torch.ones_like(depths[valid], dtype=torch.float32))
 
     z_cell_raw = z_inf.reshape(batch_size * views, 1, h, w)
-    # 3x3 min pooling via -max_pool2d(-z) (inf -> -inf ignored by max_pool2d)
     z_neg = torch.where(torch.isfinite(z_cell_raw), -z_cell_raw, torch.full_like(z_cell_raw, -1e9))
     z_3x3_neg = F.max_pool2d(z_neg, kernel_size=3, stride=1, padding=1)
     z_3x3_valid = z_3x3_neg > -1e8
@@ -102,7 +94,7 @@ def build_depth_support_buffer(
 
 
 class PreFusionRegionalMatcher(nn.Module):
-    """ALIGN-CORR-01: Pre-fusion 5 cm pure-point query over 9 physical-scale visual candidates."""
+    """ALIGN-CORR-01 & ALIGN-CORR-02: Pre-fusion 5 cm pure-point query over 9 physical-scale candidates."""
 
     def __init__(
         self,
@@ -137,12 +129,7 @@ class PreFusionRegionalMatcher(nn.Module):
         self.k_proj = nn.Sequential(nn.LayerNorm(image_channels), nn.Linear(image_channels, query_dim, bias=False))
 
         if self.use_geom:
-            # 5 geometric cues: [du/3, dv, empty_flag, occ_depth_diff, log1p(cnt)]
-            self.geom_mlp = nn.Sequential(
-                nn.Linear(5, 32),
-                nn.GELU(),
-                nn.Linear(32, 1),
-            )
+            self.geom_mlp = nn.Sequential(nn.Linear(5, 32), nn.GELU(), nn.Linear(32, 1))
             nn.init.zeros_(self.geom_mlp[-1].weight)
             nn.init.zeros_(self.geom_mlp[-1].bias)
             self.dist_penalty = nn.Parameter(torch.tensor(0.1))
@@ -151,24 +138,14 @@ class PreFusionRegionalMatcher(nn.Module):
             self.register_parameter("dist_penalty", None)
 
         if self.use_reject:
-            # Input: [q_proj (32), max_content_score (1), center_occ_diff (1), center_empty (1)]
-            self.null_mlp = nn.Sequential(
-                nn.Linear(query_dim + 3, 32),
-                nn.GELU(),
-                nn.Linear(32, 1),
-            )
+            self.null_mlp = nn.Sequential(nn.Linear(query_dim + 3, 32), nn.GELU(), nn.Linear(32, 1))
             nn.init.zeros_(self.null_mlp[-1].weight)
             nn.init.constant_(self.null_mlp[-1].bias, float(null_init_bias))
         else:
             self.null_mlp = None
 
         if self.use_multiview:
-            # ALIGN-CORR-02: [reliability r_v, border_margin, occ_depth_diff, cross_view_cos] -> weight logit
-            self.view_scorer = nn.Sequential(
-                nn.Linear(4, 16),
-                nn.GELU(),
-                nn.Linear(16, 1),
-            )
+            self.view_scorer = nn.Sequential(nn.Linear(4, 16), nn.GELU(), nn.Linear(16, 1))
             nn.init.zeros_(self.view_scorer[-1].weight)
             nn.init.zeros_(self.view_scorer[-1].bias)
         else:
@@ -185,47 +162,34 @@ class PreFusionRegionalMatcher(nn.Module):
         z_pt: torch.Tensor,
         patch_size: float,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Sample visual features & depth buffer at 9 physical-scale candidates for one (frame, view).
-
-        Args:
-            fmap_bv: ``(1, C, H, W)``
-            z3x3_bv: ``(1, 1, H, W)``
-            cnt_bv:  ``(1, 1, H, W)``
-            uv_patch: ``(M, 2)`` continuous coordinates in patch units ``(x_p, y_p)``
-            z_pt:     ``(M,)`` point depth in meters
-        """
         m = int(uv_patch.shape[0])
         _, _, h, w = fmap_bv.shape
         k = self.base_offsets.shape[0]
 
-        # Depth-inverse physical-metric dilation on inner offsets
         if self.use_geom:
             dilation = 1.0 + (
                 self.nominal_focal_px * self.metric_dilation_m / (float(patch_size) * z_pt.clamp_min(2.0))
             ).clamp(0.0, 1.0)
-            scale = 1.0 + (dilation[:, None] - 1.0) * self.inner_mask[None, :]  # (M, K)
+            scale = 1.0 + (dilation[:, None] - 1.0) * self.inner_mask[None, :]
         else:
             scale = uv_patch.new_ones((m, k))
 
-        offsets = self.base_offsets[None, :, :] * scale[:, :, None]  # (M, K, 2)
-        cand_xy = uv_patch[:, None, :] + offsets  # (M, K, 2) in patch units [0, W) x [0, H)
+        offsets = self.base_offsets[None, :, :] * scale[:, :, None]
+        cand_xy = uv_patch[:, None, :] + offsets
 
-        # Strict out-of-bounds mask (NEVER clamp border duplicates!)
         in_bounds = (
             (cand_xy[..., 0] >= 0.0) & (cand_xy[..., 0] < float(w))
             & (cand_xy[..., 1] >= 0.0) & (cand_xy[..., 1] < float(h))
         )
-        # Always guarantee center candidate (k=0) is valid for already-valid points
         in_bounds[:, 0] = True
 
-        # Convert patch units -> grid_sample [-1, 1] (align_corners=False)
         gx = ((cand_xy[..., 0].clamp(0.0, float(w) - 1e-3) + 0.5) / float(w)) * 2.0 - 1.0
         gy = ((cand_xy[..., 1].clamp(0.0, float(h) - 1e-3) + 0.5) / float(h)) * 2.0 - 1.0
         grid = torch.stack((gx, gy), dim=-1).reshape(1, m, k, 2)
 
         vis = F.grid_sample(
             fmap_bv.float(), grid, mode="bilinear", padding_mode="border", align_corners=False
-        ).squeeze(0).permute(1, 2, 0)  # (M, K, C)
+        ).squeeze(0).permute(1, 2, 0)
 
         z_nb = F.grid_sample(
             z3x3_bv.float(), grid, mode="nearest", padding_mode="zeros", align_corners=False
@@ -241,7 +205,7 @@ class PreFusionRegionalMatcher(nn.Module):
 
         geom_feat = torch.stack(
             (offsets[..., 0] / 3.0, offsets[..., 1], empty_flag, occ_diff, log_cnt), dim=-1
-        )  # (M, K, 5)
+        )
         return vis, geom_feat, offsets, in_bounds, occ_diff
 
     def forward(
@@ -256,13 +220,7 @@ class PreFusionRegionalMatcher(nn.Module):
         *,
         lab_depth: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Run pre-fusion physical-scale regional matching + optional multi-view aggregation.
-
-        Returns:
-            matched_feat: ``(N, C_img)`` visual feature tensor ready for DITR 4-stage pooling/decoding.
-            valid_any:    ``(N,)`` boolean mask of points with >= 1 valid camera.
-            reliability:  ``(N,)`` soft reliability score in ``[0, 1]`` (0 where invalid).
-        """
+        """Run memory-safe pre-fusion physical-scale regional matching + overlap multi-view aggregation."""
         b, v, c_img, h, w = maps.shape
         n_pts = int(point_feat_5cm.shape[0])
         device = point_feat_5cm.device
@@ -270,7 +228,11 @@ class PreFusionRegionalMatcher(nn.Module):
 
         sizes = torch.diff(offsets.long(), prepend=offsets.new_zeros(1, dtype=torch.long))
         frame_ids = torch.arange(b, device=device).repeat_interleave(sizes, output_size=n_pts)
-        depths = lab_depth.float() if lab_depth is not None else coord.float().norm(dim=-1, keepdim=True).expand(n_pts, v)
+        depths = (
+            lab_depth.float()
+            if lab_depth is not None
+            else coord.float().norm(dim=-1, keepdim=True).expand(n_pts, v)
+        )
 
         uv_patch = image_coord.float() / float(patch_size)
         valid_views = (
@@ -281,31 +243,52 @@ class PreFusionRegionalMatcher(nn.Module):
             & (uv_patch[..., 0] >= 0.0) & (uv_patch[..., 0] < float(w))
             & (uv_patch[..., 1] >= 0.0) & (uv_patch[..., 1] < float(h))
         )
+        valid_any = valid_views.any(dim=-1)
+        overlap_mask = valid_views.sum(dim=-1) >= 2
+
+        if not bool(valid_any.any()):
+            keepalive = point_feat_5cm.new_zeros(())
+            if self.training:
+                keepalive = sum((p.reshape(-1)[0] * 0.0 for p in self.parameters()), keepalive)
+            zero_feat = torch.zeros((n_pts, c_img), device=device, dtype=dtype) + keepalive.to(dtype)
+            zero_rel = torch.zeros((n_pts,), device=device, dtype=torch.float32)
+            self.last_diagnostics = {
+                "center_weight_mean": 0.0, "mean_shift_px": 0.0, "null_rejection_rate": 0.0,
+                "occluded_null_rate": 0.0, "clear_null_rate": 0.0, "candidate_norm_entropy": 0.0,
+                "overlap_point_ratio": 0.0, "overlap_view_entropy": 0.0,
+            }
+            return zero_feat, valid_any, zero_rel
 
         _, z3x3_buf, cnt_buf = build_depth_support_buffer(
             depths, image_coord, valid_views, frame_ids, b, (h, w), patch_size
         )
 
-        q_all = self.q_proj(point_feat_5cm.float())  # (N, Q)
+        q_all = self.q_proj(point_feat_5cm.float())
         maps_bv = maps.reshape(b * v, c_img, h, w)
 
-        per_view_feat = torch.zeros((n_pts, v, c_img), device=device, dtype=torch.float32)
-        per_view_rel = torch.zeros((n_pts, v), device=device, dtype=torch.float32)
-        per_view_occ0 = torch.zeros((n_pts, v), device=device, dtype=torch.float32)
-        per_view_margin = torch.zeros((n_pts, v), device=device, dtype=torch.float32)
+        # Compact overlap indexing (~6.52% of points): avoids 8.85 GB (N, V, 1024) allocation!
+        overlap_idx = overlap_mask.nonzero(as_tuple=True)[0]
+        n_ov = int(overlap_idx.numel())
+        pt_to_ov = torch.full((n_pts,), -1, device=device, dtype=torch.long)
+        if n_ov > 0:
+            pt_to_ov[overlap_idx] = torch.arange(n_ov, device=device, dtype=torch.long)
 
-        center_weights_list = []
-        offset_px_list = []
-        null_prob_list = []
-        occ_null_list = []
-        clear_null_list = []
-        ent_list = []
+        matched_feat = torch.zeros((n_pts, c_img), device=device, dtype=torch.float32)
+        reliability = torch.zeros((n_pts,), device=device, dtype=torch.float32)
+        if self.view_scorer is not None and n_ov > 0:
+            ov_feat_views = [torch.zeros((n_ov, c_img), device=device, dtype=torch.float32) for _ in range(v)]
+            ov_rel_views = [torch.zeros((n_ov,), device=device, dtype=torch.float32) for _ in range(v)]
+            ov_occ_views = [torch.zeros((n_ov,), device=device, dtype=torch.float32) for _ in range(v)]
+            ov_mar_views = [torch.zeros((n_ov,), device=device, dtype=torch.float32) for _ in range(v)]
+        else:
+            ov_feat_views = ov_rel_views = ov_occ_views = ov_mar_views = None
 
-        # Process valid points per (frame, view) — fast vectorized GPU kernels, zero empty work
-        for bi in range(b):
-            f_mask = frame_ids == bi
-            for vi in range(v):
-                sel = f_mask & valid_views[:, vi]
+        center_weights_list, offset_px_list, null_prob_list = [], [], []
+        occ_null_list, clear_null_list, ent_list = [], [], []
+
+        for vi in range(v):
+            for bi in range(b):
+                sel = (frame_ids == bi) & valid_views[:, vi]
                 idx = sel.nonzero(as_tuple=True)[0]
                 if len(idx) == 0:
                     continue
@@ -315,11 +298,11 @@ class PreFusionRegionalMatcher(nn.Module):
                 vis_k, geom_k, off_k, in_b, occ_k = self._sample_candidates_in_view(
                     maps_bv[bv : bv + 1], z3x3_buf[bv : bv + 1], cnt_buf[bv : bv + 1],
                     uv_m, z_m, patch_size,
-                )  # vis_k: (M, K, C_img)
+                )
 
-                q_m = q_all[idx]  # (M, Q)
-                k_m = self.k_proj(vis_k)  # (M, K, Q)
-                content_s = (k_m * q_m[:, None, :]).sum(dim=-1) / math.sqrt(self.query_dim)  # (M, K)
+                q_m = q_all[idx]
+                k_m = self.k_proj(vis_k)
+                content_s = (k_m * q_m[:, None, :]).sum(dim=-1) / math.sqrt(self.query_dim)
 
                 scores = content_s
                 if self.geom_mlp is not None:
@@ -327,7 +310,6 @@ class PreFusionRegionalMatcher(nn.Module):
                     geom_s = self.geom_mlp(geom_k).squeeze(-1) - F.softplus(self.dist_penalty) * dist_k
                     scores = scores + geom_s
 
-                # Center bias +3.0 avoids dead-gate saddle while initializing center-dominant
                 scores = scores.clone()
                 scores[:, 0] = scores[:, 0] + self.center_bias
                 scores = scores.masked_fill(~in_b, -1e4)
@@ -335,7 +317,7 @@ class PreFusionRegionalMatcher(nn.Module):
                 if self.null_mlp is not None:
                     max_c = content_s.masked_fill(~in_b, -1e4).max(dim=-1, keepdim=True).values
                     null_in = torch.cat((q_m, max_c, occ_k[:, 0:1], geom_k[:, 0, 2:3]), dim=-1)
-                    null_s = self.null_mlp(null_in)  # (M, 1)
+                    null_s = self.null_mlp(null_in)
                     joint_w = torch.softmax(torch.cat((scores, null_s), dim=-1), dim=-1)
                     cand_w = joint_w[:, :-1]
                     p_null = joint_w[:, -1]
@@ -343,15 +325,29 @@ class PreFusionRegionalMatcher(nn.Module):
                     cand_w = torch.softmax(scores, dim=-1)
                     p_null = torch.zeros((len(idx),), device=device, dtype=torch.float32)
 
-                matched = (cand_w.unsqueeze(-1) * vis_k).sum(dim=1)  # (M, C_img)
+                matched = (cand_w.unsqueeze(-1) * vis_k).sum(dim=1)
                 rel = 1.0 - p_null
 
-                per_view_feat[idx, vi] = matched
-                per_view_rel[idx, vi] = rel
-                per_view_occ0[idx, vi] = occ_k[:, 0]
-                mx = torch.minimum(uv_m[:, 0] / float(w), 1.0 - uv_m[:, 0] / float(w)).clamp(0.0, 0.5)
-                my = torch.minimum(uv_m[:, 1] / float(h), 1.0 - uv_m[:, 1] / float(h)).clamp(0.0, 0.5)
-                per_view_margin[idx, vi] = torch.minimum(mx, my)
+                # Out-of-place scatter (safe for autograd & preserves last-valid order in non-multiview mode)
+                if self.view_scorer is not None and n_ov > 0:
+                    ov_pos = pt_to_ov[idx]
+                    is_ov = ov_pos >= 0
+                    non_ov = ~is_ov
+                    if bool(non_ov.any()):
+                        matched_feat = matched_feat.index_copy(0, idx[non_ov], matched[non_ov])
+                        reliability = reliability.index_copy(0, idx[non_ov], rel[non_ov])
+                    if bool(is_ov.any()):
+                        ov_rows = ov_pos[is_ov]
+                        ov_feat_views[vi] = ov_feat_views[vi].index_copy(0, ov_rows, matched[is_ov])
+                        ov_rel_views[vi] = ov_rel_views[vi].index_copy(0, ov_rows, rel[is_ov])
+                        ov_occ_views[vi] = ov_occ_views[vi].index_copy(0, ov_rows, occ_k[is_ov, 0])
+                        uv_ov = uv_m[is_ov]
+                        mx = torch.minimum(uv_ov[:, 0] / float(w), 1.0 - uv_ov[:, 0] / float(w)).clamp(0.0, 0.5)
+                        my = torch.minimum(uv_ov[:, 1] / float(h), 1.0 - uv_ov[:, 1] / float(h)).clamp(0.0, 0.5)
+                        ov_mar_views[vi] = ov_mar_views[vi].index_copy(0, ov_rows, torch.minimum(mx, my))
+                else:
+                    matched_feat = matched_feat.index_copy(0, idx, matched)
+                    reliability = reliability.index_copy(0, idx, rel)
 
                 with torch.no_grad():
                     w_norm = cand_w / cand_w.sum(dim=-1, keepdim=True).clamp_min(1e-8)
@@ -367,37 +363,35 @@ class PreFusionRegionalMatcher(nn.Module):
                     ent = -(w_norm * w_norm.clamp_min(1e-8).log()).sum(dim=-1).mean() / math.log(9.0)
                     ent_list.append(float(ent))
 
-        # Camera aggregation across views
-        valid_any = valid_views.any(dim=-1)
-        overlap_mask = valid_views.sum(dim=-1) >= 2
+        ov_ent = 0.0
         if self.view_scorer is not None:
-            # ALIGN-CORR-02: Reliability-weighted soft multi-view aggregation
-            v_cnt = valid_views.float().sum(dim=-1, keepdim=True).clamp_min(1.0)
-            mean_v = (per_view_feat * valid_views.float().unsqueeze(-1)).sum(dim=1) / v_cnt  # (N, C)
-            cos_agree = F.cosine_similarity(per_view_feat, mean_v[:, None, :], dim=-1)
-            cos_agree = torch.where(valid_views, cos_agree, torch.zeros_like(cos_agree))
-            mv_in = torch.stack((per_view_rel, per_view_margin * 2.0, per_view_occ0, cos_agree), dim=-1)  # (N, V, 4)
-            v_logits = self.view_scorer(mv_in).squeeze(-1) + torch.log(per_view_rel.clamp_min(1e-4))
-            v_logits = v_logits.masked_fill(~valid_views, -1e4)
-            v_weights = torch.softmax(v_logits, dim=-1) * valid_views.float()
-            v_weights = v_weights / v_weights.sum(dim=-1, keepdim=True).clamp_min(1e-8)
-            matched_feat = (v_weights.unsqueeze(-1) * per_view_feat).sum(dim=1)
-            reliability = (v_weights * per_view_rel).sum(dim=-1)
-            with torch.no_grad():
-                ov_ent = 0.0
-                if bool(overlap_mask.any()):
-                    ov_w = v_weights[overlap_mask]
-                    ov_ent = float(-(ov_w * ov_w.clamp_min(1e-8).log()).sum(dim=-1).mean())
-        else:
-            # Exact DITR last-valid-camera overwrite semantics for controlled single-variable ablation
-            matched_feat = torch.zeros((n_pts, c_img), device=device, dtype=torch.float32)
-            reliability = torch.zeros((n_pts,), device=device, dtype=torch.float32)
-            for vi in range(v):
-                m_v = valid_views[:, vi]
-                if bool(m_v.any()):
-                    matched_feat[m_v] = per_view_feat[m_v, vi]
-                    reliability[m_v] = per_view_rel[m_v, vi]
-            ov_ent = 0.0
+            if n_ov > 0:
+                ov_valid = valid_views[overlap_idx]  # (N_ov, V)
+                ov_feat = torch.stack(ov_feat_views, dim=1)  # (N_ov, V, C)
+                ov_rel = torch.stack(ov_rel_views, dim=1)    # (N_ov, V)
+                ov_occ = torch.stack(ov_occ_views, dim=1)
+                ov_mar = torch.stack(ov_mar_views, dim=1)
+
+                v_cnt = ov_valid.float().sum(dim=-1, keepdim=True).clamp_min(1.0)
+                mean_v = (ov_feat * ov_valid.float().unsqueeze(-1)).sum(dim=1) / v_cnt
+                cos_agree = F.cosine_similarity(ov_feat, mean_v[:, None, :], dim=-1)
+                cos_agree = torch.where(ov_valid, cos_agree, torch.zeros_like(cos_agree))
+                mv_in = torch.stack((ov_rel, ov_mar * 2.0, ov_occ, cos_agree), dim=-1)
+                v_logits = self.view_scorer(mv_in).squeeze(-1) + torch.log(ov_rel.clamp_min(1e-4))
+                v_logits = v_logits.masked_fill(~ov_valid, -1e4)
+                v_weights = torch.softmax(v_logits, dim=-1) * ov_valid.float()
+                v_weights = v_weights / v_weights.sum(dim=-1, keepdim=True).clamp_min(1e-8)
+
+                ov_agg_feat = (v_weights.unsqueeze(-1) * ov_feat).sum(dim=1)
+                ov_agg_rel = (v_weights * ov_rel).sum(dim=-1)
+                matched_feat = matched_feat.index_copy(0, overlap_idx, ov_agg_feat)
+                reliability = reliability.index_copy(0, overlap_idx, ov_agg_rel)
+                with torch.no_grad():
+                    ov_ent = float(-(v_weights * v_weights.clamp_min(1e-8).log()).sum(dim=-1).mean())
+            elif self.training:
+                # DDP keepalive when batch has 0 overlap points (e.g. only_front)
+                ka = sum((p.reshape(-1)[0] * 0.0 for p in self.view_scorer.parameters()), matched_feat.new_zeros(()))
+                matched_feat = matched_feat + ka
 
         self.last_diagnostics = {
             "center_weight_mean": sum(center_weights_list) / max(len(center_weights_list), 1),
@@ -412,52 +406,166 @@ class PreFusionRegionalMatcher(nn.Module):
         return matched_feat.to(dtype), valid_any, reliability
 
 
+def _infer_stage0_channels(backbone: nn.Module) -> int:
+    """Dynamically determine stage-0 output channels without guessing hardcoded 32."""
+    enc_ch = getattr(backbone, "enc_channels", None)
+    if enc_ch is not None and len(enc_ch) > 0:
+        return int(enc_ch[0])
+    emb = getattr(backbone, "embedding", None)
+    if isinstance(emb, nn.Module):
+        for mod in reversed(list(emb.modules())):
+            if isinstance(mod, (nn.BatchNorm1d, nn.LayerNorm)):
+                return int(mod.num_features if isinstance(mod, nn.BatchNorm1d) else mod.normalized_shape[0])
+            if isinstance(mod, nn.Linear):
+                return int(mod.out_features)
+    for mod in list(backbone.enc)[0].modules():
+        if isinstance(mod, nn.LayerNorm):
+            return int(mod.normalized_shape[0])
+        if isinstance(mod, nn.Linear):
+            return int(mod.in_features)
+    raise RuntimeError("Cannot infer stage-0 point channel width from DITR backbone")
+
+
+def _masked_pool_forward(self, point):
+    """Masked max-pooling for ``image_feat`` using ``lab_image_valid`` (empty clusters -> 0)."""
+    if "image_feat" not in point or "lab_image_valid" not in point:
+        return self.lab_corr_orig_forward(point)
+    valid = point["lab_image_valid"]
+    saved = point["image_feat"]
+    point.pop("image_feat")
+    try:
+        result = self.lab_corr_orig_forward(point)
+    finally:
+        point["image_feat"] = saved
+    if "pooling_parent" in result:
+        result["pooling_parent"]["image_feat"] = saved
+    inverse = result["pooling_inverse"].long()
+    size = int(result["feat"].shape[0])
+    observed = torch.zeros(size, dtype=torch.int32, device=valid.device)
+    observed.scatter_reduce_(0, inverse, valid.to(torch.int32), reduce="amax", include_self=True)
+    observed = observed.bool()
+    vals = saved.masked_fill(~valid[:, None], float("-inf"))
+    pooled = saved.new_full((size, saved.shape[1]), float("-inf"))
+    pooled.scatter_reduce_(0, inverse[:, None].expand_as(vals), vals, reduce="amax")
+    result["lab_image_valid"] = observed
+    result["image_feat"] = pooled.masked_fill(~observed[:, None], 0.0)
+    return result
+
+
+def _project_valid_rows(layer, rows: torch.Tensor) -> torch.Tensor:
+    mod = layer.proj_image_feat
+    sub_layers = list(mod) if isinstance(mod, nn.Sequential) else [mod]
+    if rows.shape[0] == 1 and layer.training and any(isinstance(item, _BATCH_NORMS) for item in sub_layers):
+        val = rows
+        for item in sub_layers:
+            if isinstance(item, _BATCH_NORMS):
+                val = F.batch_norm(val, item.running_mean, item.running_var,
+                                   item.weight, item.bias, False, 0.0, item.eps)
+            else:
+                val = item(val)
+        return val
+    return mod(rows)
+
+
+def _valid_rows_unpool_forward(self, point):
+    """Valid-row-only image projection across all 4 DITR decoder stages (invalid rows -> 0)."""
+    parent = point.pop("pooling_parent")
+    inverse = point.pop("pooling_inverse")
+    point, parent = self.proj(point), self.proj_skip(parent)
+    base = parent["feat"] + point["feat"][inverse]
+    valid = parent.get("lab_image_valid")
+    if valid is None:
+        image_res = self.proj_image_feat(parent["image_feat"])
+    else:
+        rows = parent["image_feat"][valid]
+        image_res = torch.zeros_like(base)
+        if rows.shape[0] > 0:
+            image_res = image_res.index_copy(
+                0, valid.nonzero(as_tuple=True)[0], _project_valid_rows(self, rows).to(base.dtype)
+            )
+        elif self.training:
+            ka = sum((p.reshape(-1)[0] * 0.0 for p in self.proj_image_feat.parameters()), base.new_zeros(()))
+            image_res = image_res + ka
+    parent["feat"] = base + image_res
+    if getattr(self, "traceable", False):
+        parent["unpooling_parent"] = point
+    return parent
+
+
 def install_ditr_prefusion_correspondence(
     model: nn.Module,
     api,
     *,
     mode: str = "regional_geom_reject_multiview",
     query_dim: int = 32,
+    center_bias: float = 3.0,
+    null_init_bias: float = -3.0,
+    nominal_focal_px: float = 530.0,
+    metric_dilation_m: float = 0.25,
+    masked_pooling_and_valid_rows: bool = True,
 ) -> PreFusionRegionalMatcher:
     """Install ALIGN-CORR-01/02 into real DITR preserving ALL 4 decoder injection stages.
 
-    Runs ``backbone.embedding + backbone.enc[0]`` (5 cm pure point features, zero vision!)
-    to produce the semantic Query, executes ``PreFusionRegionalMatcher``, attaches the
-    matched ``image_feat`` to ``point`` before ``enc[1..4]`` pooling, and then executes the
-    intact 4-stage DITR decoder ``dec[0..3]``.
+    - Iterates ``for idx, stage in enumerate(self.enc):`` (PointSequential-safe, no slicing!).
+    - Runs ``embedding + enc0`` pure-point geometry, executes ``PreFusionRegionalMatcher``,
+      attaches ``image_feat`` + ``lab_image_valid`` + ``lab_corr_reliability``, then executes
+      ``enc1..enc4`` (with masked pooling!) and all 4 ``dec`` stages (with valid-row projection!).
     """
+    if getattr(model, "lab_prefusion_correspondence", None) is not None:
+        raise RuntimeError("install_ditr_prefusion_correspondence already installed on this model")
     backbone = model.backbone
     img_ch = int(backbone.img_enc.output_channels)
-    # Infer stage-0 output channels from embedding or enc[0]
-    pt_ch = int(getattr(backbone, "enc_channels", (32,))[0])
+    pt_ch = _infer_stage0_channels(backbone)
     matcher = PreFusionRegionalMatcher(
-        point_channels=pt_ch, image_channels=img_ch, query_dim=query_dim, mode=mode
+        point_channels=pt_ch,
+        image_channels=img_ch,
+        query_dim=int(query_dim),
+        mode=mode,
+        center_bias=float(center_bias),
+        null_init_bias=float(null_init_bias),
+        nominal_focal_px=float(nominal_focal_px),
+        metric_dilation_m=float(metric_dilation_m),
     )
     model.add_module("lab_prefusion_correspondence", matcher)
+
+    if masked_pooling_and_valid_rows:
+        pool_cls = getattr(api, "SerializedPooling", None)
+        unpool_cls = getattr(api, "SerializedUnpooling", None)
+        for layer in backbone.modules():
+            if pool_cls is not None and isinstance(layer, pool_cls):
+                layer.lab_corr_orig_forward = layer.forward
+                layer.forward = MethodType(_masked_pool_forward, layer)
+            elif unpool_cls is not None and isinstance(layer, unpool_cls) and hasattr(layer, "proj_image_feat"):
+                layer.lab_corr_orig_forward = layer.forward
+                layer.forward = MethodType(_valid_rows_unpool_forward, layer)
 
     def forward_backbone(self, data_dict):
         point = api.Point(data_dict)
         point.serialization(order=self.order, shuffle_orders=self.shuffle_orders)
         point.sparsify()
         point = self.embedding(point)
-        # Stage 0 (5 cm): PURE point geometry — sees ZERO image features!
-        point = self.enc[0](point)
 
-        # Pre-fusion physical-scale correspondence + optional multi-view aggregation
-        maps, _, patch_size = api.get_image_feat(self.img_enc, data_dict)
-        offsets = data_dict.get("unmix3d_offset", data_dict["offset"]).long()
-        matched_feat, valid_any, reliability = model.lab_prefusion_correspondence(
-            point["feat"], maps, data_dict["coord"], data_dict["image_coord"],
-            data_dict["image_mask"], offsets, patch_size, lab_depth=data_dict.get("lab_depth"),
-        )
-        point["image_feat"] = matched_feat
-        point["lab_image_valid"] = valid_any
-        point["lab_corr_reliability"] = reliability
-
-        # Continue ALL remaining encoder pooling stages (enc[1..4]) and FULL 4-stage decoder!
-        for stage in self.enc[1:]:
+        maps = patch_size = None
+        for idx, stage in enumerate(self.enc):
             point = stage(point)
-        point = self.dec(point)
+            if idx == 0:
+                # Stage 0 (5 cm): PURE point geometry — sees ZERO image features!
+                maps, _, patch_size = api.get_image_feat(self.img_enc, data_dict)
+                offsets = data_dict.get("unmix3d_offset", data_dict["offset"]).long()
+                matched_feat, valid_any, reliability = model.lab_prefusion_correspondence(
+                    point["feat"], maps, data_dict["coord"], data_dict["image_coord"],
+                    data_dict["image_mask"], offsets, patch_size,
+                    lab_depth=data_dict.get("lab_depth"),
+                )
+                point["image_feat"] = matched_feat
+                point["lab_image_valid"] = valid_any
+                point["lab_corr_reliability"] = reliability
+
+        if hasattr(self.dec, "__iter__"):
+            for stage in self.dec:
+                point = stage(point)
+        else:
+            point = self.dec(point)
         return point
 
     backbone.forward = MethodType(forward_backbone, backbone)

@@ -1,29 +1,73 @@
 {
+  "schema": "ditr_depth_barrier_freq_v2",
+  "id": "ditr_img_freq_02_03_50ep",
   "experiment_id": "IMG-FREQ-02-03",
   "title": "3D Depth-Barrier Content-Adaptive Frequency Fusion & Spatial-Freq Deblur on Full 4-Stage DITR",
   "design_doc": "docs/research/redesign_v2_20261217/02_image_frequency_guidance_design.md",
-  "status": "implemented_locally_verified_pending_server_approval",
-  "direct_baseline": "D0 (full_training/experiments/fusion/_ditr_base, 50ep, seed=24549500, full 4-stage DITR)",
+  "status": "code_contract_verified_pending_server_approval",
+  "baseline": {
+    "direct_baseline": "D0 (full_training/experiments/fusion/_ditr_base, 50ep, seed=24549500, full 4-stage DITR)",
+    "author_published_miou_pct": 83.1,
+    "author_log_final_eval_miou_pct": 83.06,
+    "project_compat_weight_miou_pct": 82.48
+  },
   "protocol": {
     "dataset": "nuScenes-lidarseg 6-camera 16-class",
     "epochs": 50,
+    "batch_size": 12,
+    "gpus": 1,
     "global_batch_size": 12,
-    "preferred_layout": "1xH100 batch 12 (fallback 2xH100 batch 6, matched within group)",
     "seed": 24549500,
+    "initial_weight": "empty",
+    "dino": {
+      "name": "vit_large_patch14_dinov2",
+      "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
+      "frozen": true
+    },
     "optimizer": "AdamW",
+    "weight_decay": 0.005,
     "max_lr": 0.002,
     "block_lr": 0.0002,
     "param_group_keyword": "^(?!.*img_enc).*block",
-    "new_module_registration": "model.lab_freq_fusion (receives peak max_lr=0.002, NOT trapped by block regex)",
-    "scheduler": "OneCycleLR (pct_start=0.04, div_factor=10, final_div_factor=100)",
-    "eval_protocols": ["single_pass_raw_points", "official_10_tta"],
-    "eval_conditions": ["clean", "only_front", "none", "blur", "motion_blur", "dark", "yaw_p3", "yaw_m3"]
+    "scheduler": {
+      "type": "OneCycleLR",
+      "anneal_strategy": "cos",
+      "pct_start": 0.04,
+      "div_factor": 10,
+      "final_div_factor": 100
+    },
+    "sync_bn": false,
+    "mix_prob": 0.8,
+    "workers": 16,
+    "prefetch_factor": 2,
+    "distributed": {
+      "launcher": "torchrun --nproc_per_node=1",
+      "broadcast_buffers": false,
+      "find_unused_parameters": false
+    }
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": ["clean", "only_front", "none", "blur", "motion_blur", "dark"],
+    "tta": 10,
+    "tta_scales": [0.9, 0.95, 1.0, 1.05, 1.1]
+  },
+  "freq_guidance": {
+    "bottleneck": 64,
+    "deblur_exposure": {
+      "probability": 0.5,
+      "blur_kernel": 31,
+      "blur_sigma": 8.0,
+      "central_half_only": true,
+      "low_consistency_weight": 0.15,
+      "high_consistency_weight": 0.15
+    }
   },
   "arms": [
     {"mode": "content_alpf", "upsample_2x": false, "role": "Pure-PyTorch ALPF/AHPF + Offset without LiDAR depth barrier"},
     {"mode": "depth_barrier_alpf", "upsample_2x": false, "role": "Pre-lowpass 3D LiDAR depth-discontinuity barrier"},
     {"mode": "shuffled_depth_alpf", "upsample_2x": false, "role": "Negative control: spatially permuted valid depths"},
     {"mode": "parallel_wavelet_depth_barrier", "upsample_2x": true, "role": "Pre-encoding Haar Wavelet HF + 2x Depth-Barrier ALPF/AHPF"},
-    {"mode": "spatial_freq_deblur", "upsample_2x": false, "role": "IMG-FREQ-03: 2D Spatial-Freq Token Residual + band-split consistency (under 50% degradation exposure)"}
+    {"mode": "spatial_freq_deblur", "upsample_2x": false, "role": "IMG-FREQ-03: 2D Spatial-Freq Token Residual + band-split consistency (under 50% blur exposure)"}
   ]
 }
