@@ -9,10 +9,7 @@
 F0 有 11/50 轮高于 D0，场景 bootstrap 区间为 `[-1.061,+0.362]` pp。由于 F0 同时改变池化、
 注入和梯度/BN 路径，历史四组不能估计严格池化主效应。
 
-下一轮只把以下组列入阶段 B 完整训练：D0、F0 `original`、`valid_rows`、
-`masked_max_all_rows`、`masked_max_valid_rows` 和 RGB 原块基线。F0 历史 `masked_max` 的
-“全行投影后置零”语义保留为历史回溯，不混入严格 2×2 主效应。RGB 原块先通过离线
-`vit_large_patch14_reg4_dinov2` 预检；原来的 `vit_large_patch14_dinov2` 构建失败属于依赖/缓存阻断。
+下一轮见[核心计划](CORE_EXECUTION_PLAN_20261218.md)。五次训练分为点云 P0′ 与整网、RGB 原块与 semantic_detail、对应 local。D0/F0 不默认重训，补齐相同相机条件的单次终评。历史 `masked_max` 只供回溯，严格 2×2 可按归因需求另选。原 RGB 的离线缓存故障不能用作方法负结果。
 
 具体的价值、证据、可辨识性、资源和失败原因评价，以及服务器命令见
 [2026-12-18 执行计划](EXPERIMENT_EXECUTION_PLAN_20261218.md)。

@@ -127,6 +127,15 @@ def apply_jitter(image, factors):
     return array
 
 
+def augment_frame(image, uv, augmentation, rng):
+    """用同一次翻转采样同步变换图像与稀疏投影，保持点的类别和深度顺序。"""
+    image = apply_jitter(image, jitter_factors(augmentation, rng))
+    if rng.random() < augmentation["flip"]:
+        image = image[:, ::-1].copy()
+        uv = labmod.augment_uv(uv, True, image.shape[:2])
+    return image, uv
+
+
 def normalize_image(image):
     """uint8 HxWx3 → float32 3xHxW（ImageNet 均值方差，DINOv2 口径）。"""
     array = np.asarray(image, dtype=np.float32) / 255.0
@@ -164,9 +173,7 @@ class FrameDataset(torch.utils.data.Dataset):
         if self.training:
             epoch = self.epoch_value.value if self.epoch_value is not None else 0
             rng = np.random.default_rng(sample_seed(self.seed, epoch, index))
-            image = apply_jitter(image, jitter_factors(self.augmentation, rng))
-            uv = labmod.augment_uv(uv, bool(rng.random() < self.augmentation["flip"]),
-                                   self.input_hw)
+            image, uv = augment_frame(image, uv, self.augmentation, rng)
         return {"image": normalize_image(image), "uv": torch.from_numpy(uv),
                 "cls": torch.from_numpy(cls), "index": index, "name": str(info.get("lidar_token")),
                 "native_hw": native_hw, "stats": target["stats"]}

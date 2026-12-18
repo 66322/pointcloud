@@ -5,21 +5,21 @@
 ## 当前实验调整（2026-12-18）
 
 服务器重启后的数据快照与中断训练分析见
-[实验调整与执行计划](EXPERIMENT_EXECUTION_PLAN_20261218.md)。当前 `codex` 分支已加入：
+[实验调整与执行计划](EXPERIMENT_EXECUTION_PLAN_20261218.md)。当前服务器执行优先使用
+[精简核心队列](CORE_EXECUTION_PLAN_20261218.md)。当前 `codex` 分支已加入：
 
-- 批调度器的 stale `running` → `interrupted` 恢复和 heartbeat 记录；
-- RGB 的 `vit_large_patch14_reg4_dinov2` 离线模型统一与 `preflight.py` 门禁；
-- F0 严格 2×2 的 `masked_max_all_rows` 组、真实上游路径的原始反池化装配和 patch 特征图边界检查（真实 DITR 单 batch 契约仍待预检确认）；
-- 阶段 B 的完整周期训练、正式终评和记录字段安排。
+- 核心调度与汇总入口 `full_training/scripts/run_core_batch.sh`。五次新训练为点云基线和整网、图像原块和语义细节、局部匹配。七个评测任务含历史 D0/F0 的三条件补评。
+- RGB 离线预检和训练共用冻结编码器，同步翻转图像和稀疏坐标。点云和图像记录采样梯度，匹配修正梯度范数计算，F0 修正视觉投影统计。
+- 启动时检查旧心跳与进程，中断的核心训练按原目录断点恢复。完整消融和复现仍保留独立入口。
 
 数据驱动调整原件见
 [`records/analyses/experiment_adjustment_20261218.md`](../records/analyses/experiment_adjustment_20261218.md)。
 
-尚未启动新训练，也没有访问或操作服务器。D0/F0 训练期验证结果不能替代 clean/only_front/none 正式终评；timesync 仍因 `previous_pose`/tracking 链缺失而不可判定。
+尚未启动新训练，也没有访问或操作服务器。D0/F0 训练期验证结果不能替代 clean/only_front/none 正式终评；timesync 仍因 `previous_pose`/tracking 链缺失而不可判定。严格 2×2 和单机制拆分已经降为按结果触发的扩展任务，不再阻塞核心队列。
 
 ## 下一项科研任务
 
-系统重读历史方案、实际执行源码、训练过程与评测结果、科研记录及文献，分析每个网络设计的问题、位置、算子、证据、竞争方案和可验证机制，再重写研究方案。四个方向可独立研究；不预锁 DITR。E/U/F、D0 及既有队列是历史或候选，不代表新训练授权。
+由用户在服务器查看 `plan`，核实前一批最佳权重和离线缓存。按核心计划执行并回收普通验证、正式终评及训练轨迹。CPU 自检和历史回执复算已经通过，真实卡、数据与外部依赖尚待服务器实测。项目阅读和方案审查已有记录，后续对具体结果补查。
 
 ## 资产与缺口
 

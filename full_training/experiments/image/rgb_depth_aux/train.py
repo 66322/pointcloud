@@ -172,10 +172,7 @@ class DepthFrameDataset(pipeline.FrameDataset):
         if self.training:
             epoch = self.epoch_value.value if self.epoch_value is not None else 0
             rng = np.random.default_rng(pipeline.sample_seed(self.seed, epoch, index))
-            image = pipeline.apply_jitter(image,
-                                          pipeline.jitter_factors(self.augmentation, rng))
-            uv = labmod.augment_uv(uv, bool(rng.random() < self.augmentation["flip"]),
-                                   self.input_hw)
+            image, uv = pipeline.augment_frame(image, uv, self.augmentation, rng)
         return {"image": pipeline.normalize_image(image), "uv": torch.from_numpy(uv),
                 "cls": torch.from_numpy(cls), "depth": torch.from_numpy(depth),
                 "index": index, "name": str(info.get("lidar_token")),

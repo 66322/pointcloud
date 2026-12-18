@@ -143,6 +143,8 @@ def masked_visual_max(features, inverse, valid, observed):
 def _tensor_summary(values):
     """张量的全局均值与方差（float32；判 BN 统计是否被污染用）。"""
     flat = values.detach().float()
+    if not flat.numel():
+        return {"mean": None, "var": None}
     return {"mean": float(flat.mean()), "var": float(flat.var(unbiased=False))}
 
 
@@ -322,41 +324,25 @@ def _project_rows(layer, rows):
 def original_unpool_forward(self, point):
     """``original`` 直接走上游 forward，避免重写 DITR 的解码语义。
 
-    统计只从调用前后的真实残差反推，不再次调用 ``proj_image_feat``，因此不会改变
-    BatchNorm running statistics 或梯度路径。
+    直接记录这次图像投影的输入和输出。上游会原地修改 parent，不能事后从它推算残差。
     """
     parent = point.get("pooling_parent")
     inverse = point.get("pooling_inverse")
     if parent is None or inverse is None:
         raise RuntimeError("上游反池化缺少 pooling_parent / pooling_inverse")
-    feature = parent.get("image_feat")
-    valid = parent.get("lab_image_valid") if "lab_image_valid" in parent else None
-    captured = {}
+    stats = getattr(self, "lab_stats", None)
+    if stats is None or not stats.enabled or "image_feat" not in parent:
+        return self.lab_original_forward(point)
+    valid = parent.get("lab_image_valid")
 
-    def capture_point(_, __, output):
-        captured["point"] = output
+    def record_projection(_, inputs, output):
+        _record_injection(self, inputs[0], output, valid, pre_mask=output)
 
-    def capture_parent(_, __, output):
-        captured["parent"] = output
-
-    # Capture the actual projected tensors from this one upstream call.  A
-    # second projection would update BatchNorm statistics and create a
-    # different gradient path, so the audit must not recompute them.
-    point_hook = self.proj.register_forward_hook(capture_point)
-    parent_hook = self.proj_skip.register_forward_hook(capture_parent)
+    hook = self.proj_image_feat.register_forward_hook(record_projection)
     try:
-        result = self.lab_original_forward(point)
+        return self.lab_original_forward(point)
     finally:
-        point_hook.remove()
-        parent_hook.remove()
-    if "point" not in captured or "parent" not in captured:
-        raise RuntimeError("上游反池化未返回可记录的 proj/proj_skip 输出")
-    projected_point = captured["point"].feat
-    projected_parent = captured["parent"].feat
-    residual = result.feat.detach() - projected_parent.detach() - projected_point.detach()[inverse.long()]
-    if feature is not None:
-        _record_injection(self, feature, residual, valid, pre_mask=residual)
-    return result
+        hook.remove()
 
 
 def masked_unpool_forward(self, point):

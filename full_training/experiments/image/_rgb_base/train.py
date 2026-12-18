@@ -323,9 +323,13 @@ def run(config, values, paths, output, args, limit):
                         raise RuntimeError("单轮因 loss 非有限跳过的批次超过 20 个，停止训练")
                     continue
                 loss.backward()
+                sample_step = not verified or batches % TRAJECTORY_EVERY == 0
+                if sample_step:
+                    grad_norm = float(torch.stack([p.grad.detach().float().norm()
+                                                   for p in model.parameters() if p.grad is not None]).norm())
                 current_lr = optimizer.param_groups[0]["lr"]
                 before = (model.head.classify.weight.detach().clone()
-                          if not verified else None)
+                          if sample_step else None)
                 optimizer.step()
                 scheduler.step()
                 updates += 1
@@ -339,7 +343,7 @@ def run(config, values, paths, output, args, limit):
                         raise RuntimeError("首次优化器更新没有改变分类头参数")
                     record.write_json(output / "first_step.json", {
                         "status": "passed", "epoch": epoch, "batch": batch_index,
-                        "loss": float(loss.detach()), "lr": current_lr,
+                        "loss": float(loss.detach()), "lr": current_lr, "grad_norm": grad_norm,
                         "images": int(len(packed["index"])),
                         "valid_pixels": int(info["valid_pixels"]),
                         "head_parameters_changed": True})
@@ -347,10 +351,14 @@ def run(config, values, paths, output, args, limit):
                     logger.info("首步验证通过：loss=%g lr=%g 有效像素=%d", float(loss.detach()),
                                 current_lr, info["valid_pixels"])
                     save_checkpoint(epoch, batch_index + 1)
-                if batches % TRAJECTORY_EVERY == 0:
+                if sample_step:
                     trajectory.write(json.dumps({
                         "epoch": epoch + 1, "batch": batch_index + 1, "batches": batches,
                         "updates": updates, "lr": current_lr, "loss": float(loss.detach()),
+                        "grad_norm": grad_norm,
+                        "classifier_update_l2": float((model.head.classify.weight.detach() - before).norm()),
+                        "encoder_amp": pathmod.AMP, "skipped": skipped,
+                        **getattr(model, "last_stats", {}),
                         "images": int(len(packed["index"])),
                         "valid_pixels": int(info["valid_pixels"]),
                         "empty_images": int(info["empty_images"]),

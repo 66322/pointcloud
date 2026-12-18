@@ -89,6 +89,8 @@ def load(paths_file):
     data = {key: values[key] for key in PATH_KEYS
             if isinstance(values.get(key), str) and values[key].strip()}
     data = {key: str(absolute(value)) for key, value in data.items()}
+    if "data_root" in data and "train_info" not in data:
+        data["train_info"] = str(Path(data["data_root"]) / "info/nuscenes_infos_10sweeps_train.pkl")
     missing = [key for key in REQUIRED if key not in data]
     if missing:
         raise SystemExit(f"paths 缺少必需键 {missing}（{source}）：需要 data_root / train_info / "

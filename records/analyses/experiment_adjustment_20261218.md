@@ -2,9 +2,9 @@
 
 ## 证据入口
 
-- 数据分支：`origin/exp-december-full-observation-20261218`，`43c20ee`。
+- 数据分支：`origin/exp-december-full-observation-20261218`，`43c20eef5a6b1bf26a97ec2b8ae41c7325069149`，目录 `records/server_uploads/december_full_01/20261218_041256_552430_UTC/`。
 - 服务器运行代码：`2449f4075367e06851934cefa8dcab0eace1a37b`。
-- 计划与执行入口：[`docs/EXPERIMENT_EXECUTION_PLAN_20261218.md`](../../docs/EXPERIMENT_EXECUTION_PLAN_20261218.md)。
+- [精简执行入口](../../docs/CORE_EXECUTION_PLAN_20261218.md) 和方案评价 [`docs/EXPERIMENT_EXECUTION_PLAN_20261218.md`](../../docs/EXPERIMENT_EXECUTION_PLAN_20261218.md)。
 - 相关历史总账：[`docs/EXPERIMENTS.md`](../../docs/EXPERIMENTS.md) 与 `records/server_uploads/`。
 
 ## 数据对下一步的约束
@@ -20,12 +20,9 @@
 
 ## 训练调整
 
-阶段 B 只安排完整周期门禁通过后的 P0′、RGB 原块、D0 和严格 F0 2×2 四个主组：
-`original`、`masked_max_all_rows`、`valid_rows`、`masked_max_valid_rows`。历史
-`masked_max` 保留用于回溯，不纳入池化×注入主效应。
+原始 `D0/summary.json` 和 `F0-masked_max_valid_rows/summary.json` 均为 completed，完成 50 轮，wall_seconds 分别为 168011.73、171638.34。两份权重记录都指向原批次下的 `<任务>/model/model_best.pth`。优先补三条件单次评测，避免重复约 94.3 单卡小时的训练。新版 F0 边界掩码与旧训练不同，结论限定为旧权重按当前代码重评。其余四项有效几何专项各有 6,019 帧结果，先复用。
 
-所有同组直接比较固定数据、初始化、batch、seed、epoch、优化器、调度、增强、选模和评测协议。
-第 2/6/10/20 轮只记录过程，不提前淘汰重要候选。每轮保留 loss、真实 LR、更新/AMP 跳步、显存、吞吐、逐类与场景混淆；F0 另保留有效行、污染簇、空洞簇、投影输入和无效残差统计。
+2026-12-18 用户决定允许组合系统直接比较。安排 P0′、纯点整网、RGB 原块、semantic_detail 和 local 五次训练。保持每组直接对照可比，关键结果需要归因时再做针对性消融，历史 `masked_max` 只用于回溯。短训结果不单独决定去留。
 
 ## 未解决问题
 

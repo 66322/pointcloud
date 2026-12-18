@@ -19,6 +19,14 @@ GPU = "{gpu}"
 PYTHON = sys.executable
 HEARTBEAT_SECONDS = 30.0
 
+# The December export has 50 completed epochs for both fusion arms.
+PREVIOUS_BATCH = Path("/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01")
+FUSION_PAIR = ("D0", "F0-masked_max_valid_rows")
+CORE_TRAIN = ("point-_ptv3_base", "rgb-_rgb_base", "point-full_point_model-full",
+              "rgb-rgb_feature_variants-semantic_detail", "matching-local")
+CORE_JOBS = (*CORE_TRAIN, *(name + "-eval" for name in CORE_TRAIN),
+             "D0-eval-single", "F0-masked_max_valid_rows-eval")
+
 
 @dataclass(frozen=True)
 class Job:
@@ -31,11 +39,11 @@ class Job:
     env: tuple = ()
 
 
-def make_jobs(batch, paths):
+def make_jobs(batch, paths, fusion_from=None):
     jobs = []
     point_files = ("ditr_root", "data_root")
     ditr_files = point_files + ("config", "hf_cache", "info")
-    rgb_files = ("data_root", "train_info", "hf_cache")
+    rgb_files = ("data_root", "train_info", "val_info", "hf_cache")
 
     def add(name, *commands, cards=1, after=(), requires=(), env=None):
         jobs.append(Job(name, tuple(commands), batch / "job_records" / name, cards, tuple(after),
@@ -52,9 +60,9 @@ def make_jobs(batch, paths):
         out = str(batch / name)
         extra = (argument, method) if method else ()
         add(name, experiment(f"point/{package}", "train", "--out", out, "--gpu", GPU, *extra),
-            requires=point_files + (("raw_root",) if package == "occupancy_aux" and method == "history" else ()))
+            requires=point_files + ("ptv3_config",) + (("raw_root",) if package == "occupancy_aux" and method == "history" else ()))
         if package == "_ptv3_base":
-            evaluate = ("bash", "scripts/run_ptv3_base.sh", "eval", out, GPU)
+            evaluate = ("bash", "scripts/run_ptv3_base.sh", "eval", out, GPU, "10")
         else:
             argv = {
                 "full_point_model": ("eval", out, GPU, "10"),
@@ -69,10 +77,7 @@ def make_jobs(batch, paths):
             }[package]
             evaluate = wrapper(f"point/{package}", *argv)
         if package in {"_ptv3_base", "full_point_model", "raw_point_head", "scan_neighborhood", "local_global_encoder", "parent_child_decoder", "ema_training"}:
-            if package == "_ptv3_base":
-                both = (evaluate, (*evaluate[:-1], "10"))
-            else:
-                both = (evaluate[:-1] + ("1",), evaluate)
+            both = (evaluate[:-1] + ("1",), evaluate)
             add(name + "-eval", *both, after=(name,))
         else:
             add(name + "-eval", evaluate, after=(name,))
@@ -93,17 +98,21 @@ def make_jobs(batch, paths):
         train = experiment(package, "train", "--out", out, *options)
         add(name, (PYTHON, "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=1", *train[1:]),
             requires=ditr_files)
-        eval_args = ("--weight", out + "/model/model_best.pth", "--gpu", GPU)
+        reuse = fusion_from is not None and name in FUSION_PAIR
+        weight = (fusion_from if reuse else batch) / name / "model/model_best.pth"
+        eval_args = ("--weight", str(weight), "--gpu", GPU)
+        dependencies = ({"after": (), "requires": (*ditr_files, weight)} if reuse
+                        else {"after": (name,)})
         if name == "D0":
             add("D0-eval", experiment(package, "evaluate", "--out", out + "/eval",
-                                      *eval_args, "--condition", "clean", "--tta", "10"), after=(name,))
+                                      *eval_args, "--condition", "clean", "--tta", "10"), **dependencies)
             add("D0-eval-single", *(experiment(package, "evaluate", "--out", out + "/eval_single",
                                                *eval_args, "--condition", condition, "--tta", "1")
-                                   for condition in ("clean", "only_front", "none")), after=(name,))
+                                   for condition in ("clean", "only_front", "none")), **dependencies)
         else:
             add(name + "-eval", *(experiment(package, "evaluate", "--out", out + "/eval",
                                              *eval_args, "--condition", condition, "--tta", "1", *options)
-                                 for condition in ("clean", "only_front", "none")), after=(name,))
+                                 for condition in ("clean", "only_front", "none")), **dependencies)
 
     for package in ("_ptv3_base", "local_global_encoder", "parent_child_decoder", "ema_training"):
         point(package)
@@ -149,7 +158,9 @@ def make_jobs(batch, paths):
         name = f"matching-{method}"
         out = str(batch / name)
         add(name, wrapper("alignment/learned_matching", "train", method, GPU, out), requires=rgb_files)
-        add(name + "-eval", wrapper("alignment/learned_matching", "eval", method, GPU, out), after=(name,))
+        # Only one physical card is visible to the process, at logical index 0.
+        add(name + "-eval", wrapper("alignment/learned_matching", "eval", method, GPU, out),
+            after=(name,), env={"DEVICE": "cuda:0"})
 
     correction = "fusion/frozen_student_correction"
     config = ("--config", f"experiments/{correction}/configs/correction_50ep.json")
@@ -315,6 +326,8 @@ def configured_value(resources, key):
 
 
 def resource_issue(resources, key):
+    if isinstance(key, Path):
+        return None if key.is_file() else f"missing checkpoint ({key})"
     value = configured_value(resources, key)
     if not value:
         return f"{key}: missing setting"
@@ -360,6 +373,18 @@ def missing_resources(job, resources):
     return missing
 
 
+def resume_command(job, command):
+    """Resume only an interrupted training run with its own saved checkpoint."""
+    if job.name not in (*CORE_TRAIN, *FUSION_PAIR):
+        return command
+    checkpoint = job.output.parents[1] / job.name / "model/model_resume.pth"
+    if not checkpoint.is_file():
+        return command
+    if job.name == "matching-local":
+        return (*command[:2], "resume", *command[3:])
+    return (*command, "--resume")
+
+
 def dispatch(jobs, paths, gpus, resources, history):
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 
@@ -382,6 +407,8 @@ def dispatch(jobs, paths, gpus, resources, history):
             effective_paths.write_text(json.dumps(keys, indent=2), encoding="utf-8")
         replace = {"{gpu}": devices[0] if devices else "", "{devices}": selected, "{paths}": str(effective_paths)}
         commands = [tuple(replace.get(arg, arg) for arg in command) for command in job.commands]
+        if history.get(job.name) == "interrupted":
+            commands = [resume_command(job, command) for command in commands]
         effective = os.environ | resources | {key: replace.get(value, value) for key, value in job.env}
         effective |= {"CUDA_VISIBLE_DEVICES": selected, "PATHS": str(effective_paths)}
         prefixes = {
@@ -483,6 +510,10 @@ def main():
     parser.add_argument("--gpus", nargs="+", choices=("0", "1"), default=("0", "1"))
     parser.add_argument("--include", nargs="+", default=("*",))
     parser.add_argument("--skip", nargs="*", default=())
+    parser.add_argument("--profile", choices=("all", "core"), default="all",
+                        help="core 仅五次训练并补评历史 D0/F0。默认 all 保留完整队列")
+    parser.add_argument("--fusion-from", type=Path, default=PREVIOUS_BATCH,
+                        help="core 只读取此批次的 D0/F0 最佳权重，结果写到新批次")
     parser.add_argument("--stale-after-minutes", type=float, default=60.0,
                         help="running 标记超过该时长且 PID 已退出时标记 interrupted（默认 60）")
     args = parser.parse_args()
@@ -491,6 +522,10 @@ def main():
     paths = args.paths.resolve()
     batch = args.batch.resolve()
     settings = json.loads(paths.read_text(encoding="utf-8"))
+    if not settings.get("val_info") and settings.get("info"):
+        settings["val_info"] = settings["info"]
+    if not settings.get("info") and settings.get("val_info"):
+        settings["info"] = settings["val_info"]
     if settings.get("data_root") and not settings.get("train_info"):
         info = Path(settings["data_root"]) / "info/nuscenes_infos_10sweeps_train.pkl"
         if info.is_file():
@@ -500,9 +535,19 @@ def main():
         if config.is_file():
             settings["ptv3_config"] = str(config)
     resources = {key: value for key, value in settings.items() if isinstance(value, str) and value}
-    jobs = make_jobs(batch, paths)
-    selected = [job for job in jobs if any(fnmatch(job.name, pattern) for pattern in args.include)
+    fusion_from = args.fusion_from.expanduser().resolve() if args.profile == "core" else None
+    if fusion_from == batch and args.mode == "run":
+        parser.error("请把 --batch 指向新批次，避免覆盖历史 D0/F0 评测")
+    jobs = make_jobs(batch, paths, fusion_from)
+    selected = [job for job in jobs
+                if (args.profile != "core" or job.name in CORE_JOBS)
+                and any(fnmatch(job.name, pattern) for pattern in args.include)
                 and not any(fnmatch(job.name, pattern) for pattern in args.skip)]
+    if args.profile == "core":
+        selected.sort(key=lambda job: 0 if job.name in CORE_TRAIN[:2] else 1)
+        print(f"core: batch={batch} fusion_from={fusion_from} jobs={len(selected)}")
+    if not selected:
+        parser.error("未选中任务，请核对 --profile / --include / --skip")
     if args.mode in ("plan", "status"):
         for job in selected:
             state = read_status(job)
@@ -524,10 +569,11 @@ def main():
         paths.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         stale_after = max(1.0, float(args.stale_after_minutes) * 60.0)
         history = {}
+        selected_names = {job.name for job in selected}
         for job in jobs:
             state = read_status(job)
             status = state.get("status")
-            if status == "running":
+            if status == "running" and job.name in selected_names:
                 status = recover_stale_running(job, stale_after_seconds=stale_after)
             history[job.name] = status
         return dispatch(selected, paths, args.gpus, resources, history)
