@@ -74,6 +74,8 @@ def main():
         relative = Path("records/server_uploads/december_full_01") / stamp
         dest = checkout / relative
         files = copy_evidence(batch, dest)
+        # Preserve the exact bytes hashed in the manifest, even with core.autocrlf enabled.
+        (dest / ".gitattributes").write_text("* -text\n", encoding="utf-8", newline="\n")
         execution_checkout = batch.parent.parent / "checkouts/full-training"
         launcher = execution_checkout / "full_training/scripts/launch_batch.py"
         paths = batch.parent / "server_paths.json"
