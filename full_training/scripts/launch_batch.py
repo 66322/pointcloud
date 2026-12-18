@@ -410,11 +410,14 @@ def dispatch(jobs, paths, gpus, resources, history):
             effective_paths.write_text(json.dumps(keys, indent=2), encoding="utf-8")
         replace = {"{gpu}": devices[0] if devices else "", "{devices}": selected, "{paths}": str(effective_paths)}
         commands = [tuple(replace.get(arg, arg) for arg in command) for command in job.commands]
-        if history.get(job.name) == "interrupted":
+        # A temporarily missing resource may have changed interrupted to blocked.
+        # Keep using the run's checkpoint once that resource is restored.
+        retry_output = job.output.parents[1] / job.name
+        if history.get(job.name) in {"interrupted", "blocked"} and retry_output.is_dir():
             resumed = [resume_command(job, command) for command in commands]
             if any(command is None for command in resumed):
-                write_status(job, "blocked", reason="interrupted run has no model_resume.pth; "
-                             "preserved output requires a new batch directory")
+                write_status(job, "blocked", error="Existing run has no model_resume.pth. "
+                             "Use a new batch directory.")
                 print(f"[blocked] {job.name}: no model_resume.pth; use a new batch", flush=True)
                 return "blocked"
             commands = resumed
