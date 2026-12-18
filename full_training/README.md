@@ -1,4 +1,4 @@
-> **服务器入口**　[核心计划与完整命令](../docs/CORE_EXECUTION_PLAN_20261218.md) · [当前状态](../docs/STATUS.md)。在本目录运行 `bash scripts/run_core_batch.sh plan` 查看五次新训练与七项评测。
+> **服务器入口**　[从任意目录准备代码和配置](../docs/CORE_EXECUTION_PLAN_20261218.md#服务器执行) · [当前状态](../docs/STATUS.md)。在 `/home/jovyan/zzx` 登录后先按手册检出 `codex`，进入新工作树的 `full_training/` 后可运行 `bash scripts/run_core_batch.sh plan` 查看五次训练与七项评测。
 
 # 四个分支的完整训练实验
 

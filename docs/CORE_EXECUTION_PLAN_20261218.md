@@ -13,17 +13,36 @@
 
 ## 服务器执行
 
-在服务器的 `codex` 检出目录进入 `full_training/`。下面使用仓库根目录的本地配置，也可将 `PATHS` 指向已有的绝对路径。字段参考[配置示例](../configs/paths.server.example.json)。若未指定 `train_info`，按 `data_root/info/nuscenes_infos_10sweeps_train.pkl` 查找。验证索引接受 `info` 或 `val_info`。新运行使用独立的 `BATCH`，恢复同一次运行保持原值。
+在已激活训练环境的 Bash 终端执行。可从 `/home/jovyan/zzx` 或其他目录开始。上批的实际代码目录为 `pointcloud/runs/checkouts/full-training`，配置见上批 `job_records/D0/batch_status.json` 的 `--paths`。下方命令从远端 `codex` 创建独立工作树，不在上传记录的分支上拉取合并。重复执行将复用这次检出，恢复训练时保持同一 `BATCH`。
 
 ```bash
-cd full_training
-export PATHS=../configs/paths.local.json
-export BATCH=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core
-export FUSION_FROM=/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01
+project=/home/jovyan/zzx/pointcloud
+repo="$project"
+if [ ! -e "$repo/.git" ]; then repo="$project/runs/checkouts/full-training"; fi
+checkout="$project/runs/checkouts/core-20261218"
+export BATCH="$project/runs/full_training/20261218_core"
+export FUSION_FROM="$project/runs/full_training/december_full_01"
+export PATHS="$FUSION_FROM/paths.effective.json"
+if [ ! -f "$PATHS" ]; then PATHS="$project/runs/full_training/server_paths.json"; fi
 export GPUS="0 1"
 
-bash scripts/run_core_batch.sh plan
-bash scripts/run_core_batch.sh preflight
+(
+  set -e
+  if [ ! -e "$checkout/.git" ]; then
+    git -C "$repo" fetch origin refs/heads/codex
+    git -C "$repo" worktree add --detach "$checkout" FETCH_HEAD
+  fi
+  git -C "$checkout" log -1 --oneline
+  test -f "$PATHS" || { echo "找不到配置 $PATHS，请指定已有配置的绝对路径"; exit 1; }
+  bash "$checkout/full_training/scripts/run_core_batch.sh" plan
+)
+```
+
+确认输出包含 `jobs=12`，核对 `missing=` 和空闲卡。若本机配置另有位置，设置 `export PATHS=/实际路径/paths.local.json`，字段见[配置示例](../configs/paths.server.example.json)。在同一终端进入本次检出，预检成功后启动。预检失败时先看错误信息。
+
+```bash
+cd "$checkout/full_training" &&
+bash scripts/run_core_batch.sh preflight &&
 bash scripts/run_core_batch.sh run
 ```
 
