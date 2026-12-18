@@ -95,8 +95,6 @@ def main():
     values = pathmod.verify_protocol(config)
     paths = pathmod.load(args.paths)
     output = pathmod.prepare_output(args.out, args.resume)
-    # DINOv2 只从 paths.hf_cache 离线读取；缓存/模型名不匹配在预检或建网时直接报错。
-    offline_env = pathmod.configure_offline_environment(paths)
     status_path = output / "status.json"
 
     def write_status(state, **extra):
@@ -115,6 +113,8 @@ def main():
 
 
 def run(config, values, paths, output, args, limit):
+    # 在记录配置和构建 DINOv2 前设置本次训练实际使用的离线缓存。
+    offline_env = pathmod.configure_offline_environment(paths)
     logger = make_logger(output / "train.log", append=args.resume)
     if not torch.cuda.is_available():
         raise SystemExit("需要 CUDA：本入口不提供 CPU 训练（CPU 结构检查请跑 smoke.py）")

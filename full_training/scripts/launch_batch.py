@@ -565,7 +565,8 @@ def main():
         for job in selected:
             state = read_status(job)
             missing = missing_resources(job, resources)
-            print(job.name, f"GPU={job.cards}", state.get("status", "pending"),
+            print(job.name, f"cards={job.cards}", state.get("status", "pending"),
+                  "GPU=" + ",".join(map(str, state["gpus"])) if state.get("gpus") else "",
                   "missing=" + ",".join(missing) if missing else "",
                   "after=" + ",".join(job.after) if job.after else "", state.get("error", ""))
         return 0

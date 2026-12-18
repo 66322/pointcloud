@@ -71,6 +71,24 @@ bash "$runner" run 'D0-*' 'F0-*'
 
 同一批次一次只启一个调度器。已完成任务跳过，缺失资源补齐后可重跑 `run`。服务器重启后确认原进程已退出，过期的 running 标记在下一次 run 时按心跳识别为 interrupted，默认 60 分钟，可设置 `STALE_AFTER_MINUTES`。中断训练存在同目录 `model/model_resume.pth` 才能续训。失败项看 `job_records/<任务>/batch.log`，不会自动重试。无可用断点且已存在输出时，保留原目录，换新批次仅跑需要的那组。
 
+## RGB 启动失败后的补跑
+
+`codex@e72cfa6` 的预检只覆盖编码器。训练写配置时的 `NameError: name 'offline_env' is not defined` 会影响原块与 `semantic_detail`。更新检出后，在原终端保留原 `BATCH` 和 `runner`，执行一次下方命令。现有调度器可以继续运行。已经执行中的 Python 进程保持原版本，后续新启动的 RGB 进程从更新后的检出加载代码。
+
+```bash
+export GPUS=0
+nohup bash "$runner" retry-rgb >>"$BATCH/retry-rgb.log" 2>&1 </dev/null &
+echo "补跑等待进程 PID=$!"
+tail -n 20 "$BATCH/retry-rgb.log"
+```
+
+`[wait]` 表示等待原批次的 `.launch.lock`，期间不占卡。原调度器退出后，脚本检查两个训练目录的 `status.json`，只选择上述错误且没有 `first_step.json` 和 `model/` 的任务，连同其评测写入 `${BATCH}_rgb_retry`。仅原块失败时应看到 `jobs=2`，同样的错误影响两组时为 4。原批次保留 failed 和 blocked。补跑开始后，使用下方命令查看状态和收集结果。
+
+```bash
+PATHS="$BATCH/paths.effective.json" BATCH="${BATCH}_rgb_retry" bash "$runner" status 'rgb-*'
+BATCH="${BATCH}_rgb_retry" bash "$runner" collect
+```
+
 ## 结果与后续判断
 
 - 训练记录在 `$BATCH/<训练名>/`。用 `epochs.csv`、`trajectory.jsonl`、`first_step.json` 和 `summary.json` 对照 loss、实际 LR、梯度范数、更新次数、AMP、峰值显存及耗时。吞吐按对应帧数与时间计算。RGB 记录分类头更新范数和组合支路门控、增量。模型只保留必要的最佳权重与中断断点。
