@@ -379,7 +379,10 @@ def resume_command(job, command):
         return command
     checkpoint = job.output.parents[1] / job.name / "model/model_resume.pth"
     if not checkpoint.is_file():
-        return command
+        # A trainer refuses to overwrite an existing interrupted output.
+        # Keep that evidence intact and let dispatch mark the job blocked so
+        # the operator can choose a new batch explicitly.
+        return None
     if job.name == "matching-local":
         return (*command[:2], "resume", *command[3:])
     return (*command, "--resume")
@@ -408,7 +411,13 @@ def dispatch(jobs, paths, gpus, resources, history):
         replace = {"{gpu}": devices[0] if devices else "", "{devices}": selected, "{paths}": str(effective_paths)}
         commands = [tuple(replace.get(arg, arg) for arg in command) for command in job.commands]
         if history.get(job.name) == "interrupted":
-            commands = [resume_command(job, command) for command in commands]
+            resumed = [resume_command(job, command) for command in commands]
+            if any(command is None for command in resumed):
+                write_status(job, "blocked", reason="interrupted run has no model_resume.pth; "
+                             "preserved output requires a new batch directory")
+                print(f"[blocked] {job.name}: no model_resume.pth; use a new batch", flush=True)
+                return "blocked"
+            commands = resumed
         effective = os.environ | resources | {key: replace.get(value, value) for key, value in job.env}
         effective |= {"CUDA_VISIBLE_DEVICES": selected, "PATHS": str(effective_paths)}
         prefixes = {
@@ -499,7 +508,8 @@ def dispatch(jobs, paths, gpus, resources, history):
                 free.extend(devices)
                 free.sort(key=gpus.index)
 
-    return int(any(read_status(job).get("status") == "failed" for job in jobs))
+    return int(any(read_status(job).get("status") in {"failed", "blocked", "interrupted"}
+                   for job in jobs))
 
 
 def main():
