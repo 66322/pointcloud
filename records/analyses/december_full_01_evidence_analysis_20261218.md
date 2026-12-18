@@ -10,9 +10,44 @@
 
 `batch_status_observation.txt` 共 144 项：completed 7、running 2、pending 80、blocked 54、failed 1。数量单位是训练、评测和几何等**调度任务**，不是独立训练模型数量。7 项完成包括 D0、F0 两个训练任务，以及 yaw、translation、visibility、timesync、multicam 五项几何任务。但 `timesync` 虽执行完毕，核心评测没有有效样本，见下文。
 
-D0 与 F0 的 `eval/.../status.json` 仍为 running，各自日志仅有 6019 帧初始化；11:25 CST 用户观察 GPU 0、1 空闲且所查进程没有匹配，两者很可能是重启遗留状态，不等于完成，也不能仅凭状态判断当前进程。RGB 基线训练失败：timm 从本地 HF 缓存或网络定位 DINOv2 权重失败；两项融合训练能加载视觉骨干不代表 RGB 使用的缓存与加载路径已核实一致。
+D0 与 F0 的 `eval/.../status.json` 仍为 running，各自日志仅有 6019 帧初始化；11:25 CST 用户观察 GPU 0、1 空闲且所查进程没有匹配，两项均未见终评完成回执。平台自动停止通知与任务时间线见下节。RGB 基线训练失败：timm 从本地 HF 缓存或网络定位 DINOv2 权重失败；两项融合训练能加载视觉骨干不代表 RGB 使用的缓存与加载路径已核实一致。
 
 blocked 状态文件记录了当时缺失的资源与依赖；再次查询时部分配置检查结果已发生变化，例如 Utonia 从 missing setting 变为缺少具体数据文件。状态文件是生成时的历史快照，实时缺口应以服务器重新核查为准；不要按旧 blocked 清单直接下载或覆盖资产。源码中历史 `running`、`failed`、`completed` 均被调度器跳过，直接重启整批不保证恢复中断项。
+
+## 12 月 17 日停机与双卡负载
+
+**停机原因已由平台通知确认。** 用户提供的通知显示，H800 过去 8 小时平均功耗为 309.30 W（44.19%），触发了功耗占比 ≤50% 的自动停止规则。按通知中的比例折算，门槛约为 350 W，平均功耗低约 40.7 W。44.19% 是功耗占比，不能当作 GPU 利用率，也无法据此拆出两张卡各自的功耗。
+
+用户报告约 21:30 收到通知。以下按北京时间 13:30–21:30 估算，平台采样方式、跨卡聚合方式、通知延迟和精确停机秒数均未知。
+
+![两卡在统计窗口中的任务阶段及七段验证重叠](december_full_01_gpu_timeline_20261217.svg)
+
+| 物理卡与任务 | 窗口覆盖轮次 | 训练（分） | 逐轮验证（分） | 切换等（分） | 终评初始化至通知（分） |
+|---|---:|---:|---:|---:|---:|
+| GPU 0 · D0 | 44–50 | 169.7 | 236.6 | 1.3 | 72.5 |
+| GPU 1 · F0 masked_max_valid_rows | 43–50 | 195.1 | 271.6 | 0.7 | 12.7 |
+
+- **GPU 0** 于 20:16:13 完成 D0 训练。随后 [RGB 基线加载权重失败](../server_uploads/december_full_01/20261218_041256_552430_UTC/job_records/rgb-_rgb_base/batch.log)，很快切到 [D0 clean 终评](../server_uploads/december_full_01/20261218_041256_552430_UTC/job_records/D0-eval/batch.log)，20:17:31 记录验证集 6,019 帧，命令为 `--tta 10`。
+- **GPU 1** 于 20:18:11 完成 F0 第 49 轮，20:43:24 完成第 50 轮最后一批，21:16:40 完成训练。[F0 clean 终评](../server_uploads/december_full_01/20261218_041256_552430_UTC/job_records/F0-masked_max_valid_rows-eval/batch.log) 于 21:17:19 记录验证集 6,019 帧，命令为 `--tta 1`。
+- 两份终评日志都只见首个条件 `clean` 的命令和初始化记录，无结果摘要或报错堆栈。两份程序在逐帧循环内均未打印进度。表末列仅表示经过时间，无法证明持续推理、卡死或完成了多少帧。
+
+**为什么需要回看逐轮验证。** 两卡共有 7 段同时验证，累计约 224.5 分钟，占窗口 46.8%。最后三段约为 17:43–18:17、18:43–19:17、19:43–20:16。两卡最后均已记录终评初始化到通知只隔约 12 分 41 秒。若通知时间与统计截止时间一致，且平台按 480 分钟等时间权重计算、口径不变，即使最后这段按 0 W 算，此前约 467.3 分钟平均功耗也至多为 309.30 × 480 ÷ 467.3 ≈ 317.7 W。按这个假设，末尾两卡一起终评无法单独解释整个缺口。
+
+| 北京时间 | 训练占两卡总时长 | 逐轮验证占两卡总时长 | 两卡同时逐轮验证（分） |
+|---|---:|---:|---:|
+| 12 月 16 日 13:30–21:30 | 42.3% | 57.7% | 220.9 |
+| 12 月 17 日 05:30–13:30 | 46.7% | 53.3% | 140.4 |
+| 12 月 17 日 13:30–21:30 | 38.0% | 52.9% | 224.5 |
+
+前一天同一时段两卡同时验证也有约 221 分钟。双卡切换接近同步可以解释利用率波动的节奏，但不能独立证明平均功耗为何越线。比较 12 月 17 日凌晨第 32–34 轮与最后第 48–50 轮，D0 平均训练耗时从 24.7 变为 24.6 分钟，验证从 20.6 增至 34.9 分钟。F0 平均训练耗时从 25.4 变为 25.2 分钟，验证从 22.2 增至 34.5 分钟。每轮验证均为 6,019 帧，耗时变化主要集中在验证。
+
+### 代码线索与复核方法
+
+1. 两个实验训练时均为单卡 batch 12、16 个数据加载进程，[训练加载器](https://github.com/66322/pointcloud/blob/2449f4075367e06851934cefa8dcab0eace1a37b/full_training/experiments/fusion/_ditr_base/pipeline.py#L58-L68)支持预取。[D0 验证](https://github.com/66322/pointcloud/blob/2449f4075367e06851934cefa8dcab0eace1a37b/full_training/experiments/fusion/_ditr_base/train.py#L258-L276)和 [F0 验证](https://github.com/66322/pointcloud/blob/2449f4075367e06851934cefa8dcab0eace1a37b/full_training/experiments/fusion/invalid_visual_isolation/train.py#L280-L306)则由主进程逐帧取样，[一次只组一帧](https://github.com/66322/pointcloud/blob/2449f4075367e06851934cefa8dcab0eace1a37b/full_training/experiments/fusion/_ditr_base/record.py#L379-L389)，每帧都回传标签、预测和标量，在 CPU 汇总混淆矩阵。逐帧读数据、预处理和回传等待可能让 GPU 间歇空闲。两卡同时读数据也可能争用 CPU 或存储，现有记录无法区分这些因素。
+2. [D0 终评](https://github.com/66322/pointcloud/blob/2449f4075367e06851934cefa8dcab0eace1a37b/full_training/experiments/fusion/_ditr_base/evaluate.py#L186-L224)和 [F0 终评](https://github.com/66322/pointcloud/blob/2449f4075367e06851934cefa8dcab0eace1a37b/full_training/experiments/fusion/invalid_visual_isolation/evaluate.py#L405-L438)还会[逐片段推理并聚合](https://github.com/66322/pointcloud/blob/2449f4075367e06851934cefa8dcab0eace1a37b/full_training/experiments/fusion/_ditr_base/record.py#L84-L126)。F0 终评收集逐层统计，训练期验证关闭该统计。不能把终评路径或 D0 的 10 次测试时增强套到前面的逐轮验证。
+3. 下次优先逐卡按固定间隔记录功耗、利用率和阶段时间，按帧段记录读取与预处理、GPU 前向、回传与统计耗时及帧号。在固定权重、帧序、采样和精度下对照验证数据预取，核对每帧预测和混淆矩阵后再决定是否采用。在对照中保留现有验证频率和评测协议。
+
+计算依据为 [D0 日志](../server_uploads/december_full_01/20261218_041256_552430_UTC/D0/train.log)、[F0 日志](../server_uploads/december_full_01/20261218_041256_552430_UTC/F0-masked_max_valid_rows/train.log)、[D0 逐轮数据](../server_uploads/december_full_01/20261218_041256_552430_UTC/D0/epochs.csv)及 [F0 逐轮数据](../server_uploads/december_full_01/20261218_041256_552430_UTC/F0-masked_max_valid_rows/epochs.csv)。以相邻两轮完成日志之间的最后一批 `2344/2344` 为训练和验证的分界，将时段裁到统计窗口并求两卡验证区间的交集。阶段估算含少量写盘等开销，末窗逐轮验证段与 CSV 的 `val_seconds` 每轮相差不到 1.1 秒。表中阶段占比以 960 卡分钟为分母，重叠比例以 480 分钟为分母，各项独立四舍五入。对照轮次的平均值直接使用 CSV 计时。快照缺少逐卡功耗曲线，无法据表反推出各阶段瓦数。
 
 ## D0 / F0 训练结果
 
@@ -60,7 +95,7 @@ blocked 状态文件记录了当时缺失的资源与依赖；再次查询时部
 
 ## 后续顺序
 
-1. 保存现有最佳权重与全部原件；先调查两项 eval 的真实进程、完整输出与中断原因，不覆写原任务状态、不直接重新启动整批。
+1. 保存现有最佳权重与全部原件；补评前核对两项 eval 的实际进程和输出，保留历史状态，避免直接重新启动整批。
 2. 核查训练和 RGB 的实际 HF 缓存、权重标识、离线设置与下载日志，再处理失败依赖；其他 blocked 逐项对照当前资源，勿把缺配置直接判作缺文件。
 3. 时差任务先只读核对 `nuscenes_samples`、info token、prev 链及 tracking 可用性；解释 0/36114 原因后，再另行决定如何补评。
 4. 若后续计划比较方法，明确 F0 四组、训练期验证和一致条件下的终评；独立种子、额外实验和任何协议变更另行讨论。重要结论待另一 AI 基于本快照独立复检。
