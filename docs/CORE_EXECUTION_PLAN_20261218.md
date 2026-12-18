@@ -1,6 +1,6 @@
 # 服务器主实验 · 2026-12-18
 
-默认执行 **5 次完整训练和 7 个评测任务**。点云和图像各比较一对完整系统。对应实验在同一批点上比较修正前后。融合复用两份已训满 50 轮的最佳权重。四条线相互独立，先启动 P0′ 和 RGB 原块，后续谁有空卡谁运行。计划依据见[中断批次记录](../records/analyses/experiment_adjustment_20261218.md)。
+默认执行 **5 次完整训练和 7 个评测任务**。点云和图像各比较一对完整系统。对应实验在同一批点上比较修正前后。融合复用两份已训满 50 轮的最佳权重。每个任务只用一张卡，单卡按队列串行执行，两张空闲卡可并行启动 P0′ 和 RGB 原块。计划依据见[中断批次记录](../records/analyses/experiment_adjustment_20261218.md)。
 
 | 方向 | 实际执行 | 支持或削弱假设的证据 |
 |---|---|---|
@@ -24,39 +24,49 @@ export BATCH="$project/runs/full_training/20261218_core"
 export FUSION_FROM="$project/runs/full_training/december_full_01"
 export PATHS="$FUSION_FROM/paths.effective.json"
 if [ ! -f "$PATHS" ]; then PATHS="$project/runs/full_training/server_paths.json"; fi
-export GPUS="0 1"
+export GPUS=0
+runner="$checkout/full_training/scripts/run_core_batch.sh"
 
 (
-  set -e
+  set -eu
   if [ ! -e "$checkout/.git" ]; then
-    git -C "$repo" fetch origin refs/heads/codex
+    git -C "$repo" fetch --no-tags --refmap= origin refs/heads/codex
     git -C "$repo" worktree add --detach "$checkout" FETCH_HEAD
   fi
   git -C "$checkout" log -1 --oneline
   test -f "$PATHS" || { echo "找不到配置 $PATHS，请指定已有配置的绝对路径"; exit 1; }
-  bash "$checkout/full_training/scripts/run_core_batch.sh" plan
+  bash "$runner" plan
+  nvidia-smi -i 0,1
 )
 ```
 
-确认输出包含 `jobs=12`，核对 `missing=` 和空闲卡。若本机配置另有位置，设置 `export PATHS=/实际路径/paths.local.json`，字段见[配置示例](../configs/paths.server.example.json)。在同一终端进入本次检出，预检成功后启动。预检失败时先看错误信息。
+`--refmap=` 让本次抓取跳过默认的远程跟踪引用映射。即使本机保留了 `origin/codex/research-model-dev-r02`，也可以从这次抓取的 `FETCH_HEAD` 创建工作树，无需删除旧引用。
+
+确认输出包含 `jobs=12`，核对 `missing=`。缺资源的任务会阻塞，`plan` 仍可能成功退出。若配置另有位置，设置 `export PATHS=/实际路径/paths.local.json` 后重跑 `bash "$runner" plan`，字段见[配置示例](../configs/paths.server.example.json)。查看显存、利用率和进程，确认 GPU 0 空闲可用。若 GPU 0 和 1 均可用，可在启动前执行 `export GPUS="0 1"`。
+
+在同一终端执行下面一段。预检通过后才会启动后台调度器。启动后用 `tail -n 30 "$BATCH/nohup.log"` 查看日志。
 
 ```bash
-cd "$checkout/full_training" &&
-bash scripts/run_core_batch.sh preflight &&
-bash scripts/run_core_batch.sh run
+(
+  set -eu
+  bash "$runner" preflight
+  mkdir -p "$BATCH"
+  nohup bash "$runner" run >>"$BATCH/nohup.log" 2>&1 </dev/null &
+  echo "调度器 PID=$!"
+)
 ```
 
 `plan` 只列任务、依赖和缺失资源。`preflight` 用第一张指定卡调用正式训练所用的冻结编码器，离线读取权重，检查一次前向及 27×48 个空间 token。两组历史融合补评不需要再训练。若另行重训 D0/F0，两张空闲卡上可手动执行 `bash scripts/run_ditr_d0.sh probe-pair 12` 核实真实上游与显存。`run` 不会自动执行这些预检。完整历史队列仍在 `launch_batch.py --profile all`，直接调用该脚本时需显式写 `--profile core` 才是本页范围。
 
 ```bash
 # 查看与汇总使用同一 BATCH
-bash scripts/run_core_batch.sh status
-bash scripts/run_core_batch.sh collect
+bash "$runner" status
+bash "$runner" collect
 
 # 可选分组执行，通配符须保留引号以包含关联评测
-bash scripts/run_core_batch.sh run 'point-*'
-bash scripts/run_core_batch.sh run 'rgb-*' 'matching-*'
-bash scripts/run_core_batch.sh run 'D0-*' 'F0-*'
+bash "$runner" run 'point-*'
+bash "$runner" run 'rgb-*' 'matching-*'
+bash "$runner" run 'D0-*' 'F0-*'
 ```
 
 同一批次一次只启一个调度器。已完成任务跳过，缺失资源补齐后可重跑 `run`。服务器重启后确认原进程已退出，过期的 running 标记在下一次 run 时按心跳识别为 interrupted，默认 60 分钟，可设置 `STALE_AFTER_MINUTES`。中断训练存在同目录 `model/model_resume.pth` 才能续训。失败项看 `job_records/<任务>/batch.log`，不会自动重试。无可用断点且已存在输出时，保留原目录，换新批次仅跑需要的那组。
