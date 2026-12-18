@@ -1,0 +1,33 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/alignment/geometry_calibration/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json --study timesync --out /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-timesync
+[200/6019] 11s
+[400/6019] 23s
+[600/6019] 34s
+[800/6019] 45s
+[1000/6019] 56s
+[1200/6019] 68s
+[1400/6019] 79s
+[1600/6019] 90s
+[1800/6019] 101s
+[2000/6019] 113s
+[2200/6019] 124s
+[2400/6019] 135s
+[2600/6019] 147s
+[2800/6019] 158s
+[3000/6019] 170s
+[3200/6019] 181s
+[3400/6019] 193s
+[3600/6019] 204s
+[3800/6019] 215s
+[4000/6019] 227s
+[4200/6019] 238s
+[4400/6019] 250s
+[4600/6019] 261s
+[4800/6019] 272s
+[5000/6019] 283s
+[5200/6019] 294s
+[5400/6019] 306s
+[5600/6019] 317s
+[5800/6019] 329s
+[6000/6019] 340s
+/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-timesync/summary.json

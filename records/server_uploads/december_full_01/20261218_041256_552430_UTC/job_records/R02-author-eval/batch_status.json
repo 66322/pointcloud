@@ -1,0 +1,12 @@
+{
+  "job": "R02-author-eval",
+  "status": "blocked",
+  "missing": [
+    "VOLT_REPO: missing setting",
+    "VOLT_DATA: missing setting",
+    "VOLT_AUTHOR_WEIGHT: missing setting",
+    "VOLT_TEACHER_WEIGHT: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 1
+}

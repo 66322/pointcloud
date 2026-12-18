@@ -1,0 +1,10 @@
+{
+  "job": "transfer-semanticstf",
+  "status": "blocked",
+  "missing": [
+    "t0_weight: missing setting",
+    "semanticstf_root: missing directory (/home/jovyan/zzx/pointcloud_data/SemanticSTF)"
+  ],
+  "dependencies": [],
+  "cards": 1
+}

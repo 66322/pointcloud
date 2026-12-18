@@ -1,0 +1,10 @@
+{
+  "job": "frozen-t0-eval",
+  "status": "blocked",
+  "missing": [],
+  "dependencies": [
+    "frozen-t0/p",
+    "frozen-t0/v"
+  ],
+  "cards": 1
+}

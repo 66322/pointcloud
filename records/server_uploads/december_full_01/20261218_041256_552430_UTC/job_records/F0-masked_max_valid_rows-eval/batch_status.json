@@ -1,0 +1,63 @@
+{
+  "job": "F0-masked_max_valid_rows-eval",
+  "status": "running",
+  "gpus": [
+    "1"
+  ],
+  "commands": [
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/fusion/invalid_visual_isolation/evaluate.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/eval",
+      "--weight",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/model/model_best.pth",
+      "--gpu",
+      "1",
+      "--condition",
+      "clean",
+      "--tta",
+      "1",
+      "--treatment",
+      "masked_max_valid_rows"
+    ],
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/fusion/invalid_visual_isolation/evaluate.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/eval",
+      "--weight",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/model/model_best.pth",
+      "--gpu",
+      "1",
+      "--condition",
+      "only_front",
+      "--tta",
+      "1",
+      "--treatment",
+      "masked_max_valid_rows"
+    ],
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/fusion/invalid_visual_isolation/evaluate.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/eval",
+      "--weight",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/model/model_best.pth",
+      "--gpu",
+      "1",
+      "--condition",
+      "none",
+      "--tta",
+      "1",
+      "--treatment",
+      "masked_max_valid_rows"
+    ]
+  ]
+}

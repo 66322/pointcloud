@@ -1,0 +1,120 @@
+{
+  "id": "geometry_50",
+  "study": [
+    "timesync"
+  ],
+  "frames": {
+    "expected": 6019,
+    "index": 6019,
+    "selected": 6019,
+    "subset": false,
+    "limit": null,
+    "seed": 20261101,
+    "seed_use": "只用于 --limit 抽样与调试子集（select_infos 稳定哈希）；6019 帧全量时无效"
+  },
+  "batch": 1,
+  "pixel_space": {
+    "name": "network_378x672",
+    "network_hw": [
+      378,
+      672
+    ],
+    "note": "全部像素指标属于 378×672 输入像素；原生 1600×900 下同一阈值需 ÷0.42（8 px→19.05 px，0.25 px→0.60 px）",
+    "native_fallback_hw": [
+      900,
+      1600
+    ]
+  },
+  "denominators": {
+    "points_total": 208978400,
+    "reference_visible": 116123645,
+    "front_in": 16885085,
+    "other_only": 99238560,
+    "no_view": 92854755,
+    "bands": {
+      "near": 180592959,
+      "mid": 19974347,
+      "far": 8411094
+    },
+    "mean_views_per_point": 0.6027825746584335,
+    "definition": "以未扰动原始标定分前视内 / 仅其他相机可投影 / 全部无投影，三组互斥；距离按激光系欧氏距离分档（§10.3）"
+  },
+  "studies": {
+    "timesync": {
+      "study": "timesync",
+      "dynamic_split": "缺失（未提供 tracking 导出，全部点记 unclassified，不假装静态）",
+      "pose_source": "相邻关键帧 ref_from_car @ car_from_global 的线性外推（近似；真值 ego_pose 插值未接）",
+      "definitions": {
+        "shift_px": "同时刻投影与自车运动补偿后的像素位移",
+        "edge_distance_*": "同一批扫描线断点上 Canny 距离变换的截断平均距离（px）",
+        "improvement_px": "同时刻投影距离 − 补偿后距离（正数 = 补偿把边缘对齐了）"
+      },
+      "points": 208978400,
+      "boxed_points": 0,
+      "cameras_compensated": 0,
+      "offset_ms": {
+        "count": 36114,
+        "mean": -23.3217,
+        "median": -25.02913,
+        "p90": -1.15935,
+        "resolution": 1.0
+      },
+      "missing": {
+        "timestamp": 0,
+        "previous_pose": 36114,
+        "offset_exceeded": 0
+      },
+      "groups": {
+        "static": {
+          "points": 0,
+          "projected_point_views": 0,
+          "shift_px": {
+            "count": 0
+          },
+          "break_points": 0,
+          "edge_distance_same_time_px": null,
+          "edge_distance_compensated_px": null,
+          "improvement_px": null
+        },
+        "dynamic": {
+          "points": 0,
+          "projected_point_views": 0,
+          "shift_px": {
+            "count": 0
+          },
+          "break_points": 0,
+          "edge_distance_same_time_px": null,
+          "edge_distance_compensated_px": null,
+          "improvement_px": null
+        },
+        "unclassified": {
+          "points": 208978400,
+          "projected_point_views": 0,
+          "shift_px": {
+            "count": 0
+          },
+          "break_points": 0,
+          "edge_distance_same_time_px": null,
+          "edge_distance_compensated_px": null,
+          "improvement_px": null
+        }
+      }
+    }
+  },
+  "limitations": [
+    "全部可见性判据都是几何代理，本包不构造遮挡真值",
+    "时差补偿用相邻关键帧位姿线性外推，不是真值 ego_pose 插值",
+    "跨视角语义一致性需要图像特征，不在本包范围",
+    "标定估计器结构上不读取注入角、真实扰动、真值类别或评测结果"
+  ],
+  "execution": {
+    "started_at": "2026-12-15T15:49:00.930349+00:00",
+    "seconds": 341.5,
+    "git": {
+      "sha": "2449f4075367e06851934cefa8dcab0eace1a37b",
+      "dirty": "?? full_training/.agent_harnesses.json\n?? full_training/.check_for_skill_update_done\n?? full_training/.check_for_update_done"
+    },
+    "command": "experiments/alignment/geometry_calibration/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json --study timesync --out /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-timesync",
+    "python": "3.10.12"
+  }
+}

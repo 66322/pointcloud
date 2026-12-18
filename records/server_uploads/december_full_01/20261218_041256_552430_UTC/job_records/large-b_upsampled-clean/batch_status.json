@@ -1,0 +1,9 @@
+{
+  "job": "large-b_upsampled-clean",
+  "status": "blocked",
+  "missing": [
+    "l2_control_weight: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 1
+}

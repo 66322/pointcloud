@@ -1,0 +1,33 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/alignment/geometry_calibration/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json --study visibility --out /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-visibility
+[200/6019] 16s
+[400/6019] 32s
+[600/6019] 50s
+[800/6019] 67s
+[1000/6019] 85s
+[1200/6019] 103s
+[1400/6019] 120s
+[1600/6019] 137s
+[1800/6019] 155s
+[2000/6019] 171s
+[2200/6019] 187s
+[2400/6019] 204s
+[2600/6019] 222s
+[2800/6019] 239s
+[3000/6019] 257s
+[3200/6019] 275s
+[3400/6019] 292s
+[3600/6019] 309s
+[3800/6019] 327s
+[4000/6019] 344s
+[4200/6019] 361s
+[4400/6019] 378s
+[4600/6019] 395s
+[4800/6019] 412s
+[5000/6019] 429s
+[5200/6019] 447s
+[5400/6019] 464s
+[5600/6019] 481s
+[5800/6019] 498s
+[6000/6019] 515s
+/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-visibility/summary.json

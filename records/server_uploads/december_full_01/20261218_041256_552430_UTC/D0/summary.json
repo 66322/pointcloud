@@ -1,0 +1,460 @@
+{
+ "status": "completed",
+ "run_id": "ditr_d0_nuscenes_50ep",
+ "protocol_id": "ditr_d0_nuscenes_50ep",
+ "plan_epochs": 50,
+ "completed_epochs": 50,
+ "full_protocol": true,
+ "world_size": 1,
+ "batch_size_per_gpu": 12,
+ "global_batch_size": 12,
+ "seed": 24549500,
+ "steps_per_rank_per_epoch": 2344,
+ "total_planned_steps": 117200,
+ "attempts": 117200,
+ "updates": 117152,
+ "best_epoch": 42,
+ "best_validation": {
+  "miou_pct": 82.10942265387902,
+  "macc_pct": 89.2931026153231,
+  "oa_pct": 94.52533363636898,
+  "labelled_points": 127518547,
+  "classes": 16,
+  "per_class": {
+   "barrier": {
+    "iou_pct": 79.72833466838581,
+    "tp": 1116750,
+    "fp": 143425,
+    "fn": 140519,
+    "support": 1257269,
+    "predicted": 1260175
+   },
+   "bicycle": {
+    "iou_pct": 67.11730983143664,
+    "tp": 15688,
+    "fp": 2666,
+    "fn": 5020,
+    "support": 20708,
+    "predicted": 18354
+   },
+   "bus": {
+    "iou_pct": 96.53344704824225,
+    "tp": 642906,
+    "fp": 12975,
+    "fn": 10112,
+    "support": 653018,
+    "predicted": 655881
+   },
+   "car": {
+    "iou_pct": 94.5242887568221,
+    "tp": 4362778,
+    "fp": 80394,
+    "fn": 172338,
+    "support": 4535116,
+    "predicted": 4443172
+   },
+   "construction_vehicle": {
+    "iou_pct": 62.156710310965636,
+    "tp": 151911,
+    "fp": 59969,
+    "fn": 32520,
+    "support": 184431,
+    "predicted": 211880
+   },
+   "motorcycle": {
+    "iou_pct": 91.12218937956796,
+    "tp": 61964,
+    "fp": 1932,
+    "fn": 4105,
+    "support": 66069,
+    "predicted": 63896
+   },
+   "pedestrian": {
+    "iou_pct": 84.38927620326065,
+    "tp": 311815,
+    "fp": 19679,
+    "fn": 38002,
+    "support": 349817,
+    "predicted": 331494
+   },
+   "traffic_cone": {
+    "iou_pct": 74.06165912075599,
+    "tp": 80645,
+    "fp": 11956,
+    "fn": 16288,
+    "support": 96933,
+    "predicted": 92601
+   },
+   "trailer": {
+    "iou_pct": 71.26090043201934,
+    "tp": 294103,
+    "fp": 52366,
+    "fn": 66244,
+    "support": 360347,
+    "predicted": 346469
+   },
+   "truck": {
+    "iou_pct": 86.9835889864658,
+    "tp": 1900641,
+    "fp": 137212,
+    "fn": 147204,
+    "support": 2047845,
+    "predicted": 2037853
+   },
+   "driveable_surface": {
+    "iou_pct": 96.48754125896765,
+    "tp": 42154137,
+    "fp": 852155,
+    "fn": 682392,
+    "support": 42836529,
+    "predicted": 43006292
+   },
+   "other_flat": {
+    "iou_pct": 76.16170856230843,
+    "tp": 1343785,
+    "fp": 204058,
+    "fn": 216541,
+    "support": 1560326,
+    "predicted": 1547843
+   },
+   "sidewalk": {
+    "iou_pct": 74.87731436767494,
+    "tp": 8566736,
+    "fp": 1267304,
+    "fn": 1606990,
+    "support": 10173726,
+    "predicted": 9834040
+   },
+   "terrain": {
+    "iou_pct": 76.59687685073261,
+    "tp": 10142482,
+    "fp": 1578801,
+    "fn": 1520095,
+    "support": 11662577,
+    "predicted": 11721283
+   },
+   "manmade": {
+    "iou_pct": 91.65511281042238,
+    "tp": 29163173,
+    "fp": 1414488,
+    "fn": 1240720,
+    "support": 30403893,
+    "predicted": 30577661
+   },
+   "vegetation": {
+    "iou_pct": 90.09450387403616,
+    "tp": 20227818,
+    "fp": 1141835,
+    "fn": 1082125,
+    "support": 21309943,
+    "predicted": 21369653
+   }
+  },
+  "frames": 6019,
+  "frames_this_rank": 6019,
+  "loss": 0.21546357765788265
+ },
+ "last_epoch_validation": {
+  "miou_pct": 82.0517405501675,
+  "macc_pct": 89.2845719804855,
+  "oa_pct": 94.53001261251903,
+  "labelled_points": 127518539,
+  "classes": 16,
+  "per_class": {
+   "barrier": {
+    "iou_pct": 79.5472066114526,
+    "tp": 1117507,
+    "fp": 147531,
+    "fn": 139797,
+    "support": 1257304,
+    "predicted": 1265038
+   },
+   "bicycle": {
+    "iou_pct": 66.96386471773329,
+    "tp": 15622,
+    "fp": 2618,
+    "fn": 5089,
+    "support": 20711,
+    "predicted": 18240
+   },
+   "bus": {
+    "iou_pct": 96.48094545345471,
+    "tp": 643306,
+    "fp": 13753,
+    "fn": 9711,
+    "support": 653017,
+    "predicted": 657059
+   },
+   "car": {
+    "iou_pct": 94.50513452123018,
+    "tp": 4364851,
+    "fp": 83543,
+    "fn": 170245,
+    "support": 4535096,
+    "predicted": 4448394
+   },
+   "construction_vehicle": {
+    "iou_pct": 60.866343597322995,
+    "tp": 153609,
+    "fp": 67942,
+    "fn": 30820,
+    "support": 184429,
+    "predicted": 221551
+   },
+   "motorcycle": {
+    "iou_pct": 91.32943722306457,
+    "tp": 62041,
+    "fp": 1872,
+    "fn": 4018,
+    "support": 66059,
+    "predicted": 63913
+   },
+   "pedestrian": {
+    "iou_pct": 84.50364640824041,
+    "tp": 311581,
+    "fp": 18904,
+    "fn": 38234,
+    "support": 349815,
+    "predicted": 330485
+   },
+   "traffic_cone": {
+    "iou_pct": 74.20754333819484,
+    "tp": 80392,
+    "fp": 11380,
+    "fn": 16562,
+    "support": 96954,
+    "predicted": 91772
+   },
+   "trailer": {
+    "iou_pct": 71.69476616691128,
+    "tp": 292610,
+    "fp": 47785,
+    "fn": 67738,
+    "support": 360348,
+    "predicted": 340395
+   },
+   "truck": {
+    "iou_pct": 86.6730280043712,
+    "tp": 1894779,
+    "fp": 138283,
+    "fn": 153061,
+    "support": 2047840,
+    "predicted": 2033062
+   },
+   "driveable_surface": {
+    "iou_pct": 96.51974025599466,
+    "tp": 42167187,
+    "fp": 851002,
+    "fn": 669441,
+    "support": 42836628,
+    "predicted": 43018189
+   },
+   "other_flat": {
+    "iou_pct": 76.28995408544293,
+    "tp": 1345368,
+    "fp": 203169,
+    "fn": 214956,
+    "support": 1560324,
+    "predicted": 1548537
+   },
+   "sidewalk": {
+    "iou_pct": 74.97697287572318,
+    "tp": 8569053,
+    "fp": 1255199,
+    "fn": 1604661,
+    "support": 10173714,
+    "predicted": 9824252
+   },
+   "terrain": {
+    "iou_pct": 76.49042008081031,
+    "tp": 10127441,
+    "fp": 1577617,
+    "fn": 1535085,
+    "support": 11662526,
+    "predicted": 11705058
+   },
+   "manmade": {
+    "iou_pct": 91.67210531881179,
+    "tp": 29189800,
+    "fp": 1437747,
+    "fn": 1213982,
+    "support": 30403782,
+    "predicted": 30627547
+   },
+   "vegetation": {
+    "iou_pct": 90.10674014392094,
+    "tp": 20208144,
+    "fp": 1116903,
+    "fn": 1101848,
+    "support": 21309992,
+    "predicted": 21325047
+   }
+  },
+  "frames": 6019,
+  "frames_this_rank": 6019,
+  "loss": 0.2175626949085104
+ },
+ "best_checkpoint": "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/model/model_best.pth",
+ "resume_checkpoint": "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/model/model_resume.pth",
+ "scene_confusion": "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/scene_confusion.npz",
+ "initialization": {
+  "initial_weight": "empty",
+  "dino": {
+   "source": "timm_pretrained",
+   "cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache"
+  },
+  "dino_config_switch": "未提供（上游结构开关，按作者配置使用）",
+  "frozen": {
+   "trainable_parameters": 0,
+   "parameters": 0,
+   "training": false,
+   "wrapper": "FrozenDINOv2",
+   "note": "img_enc 为上游冻结包装（dinov2_frozen=True），未做任何改写"
+  },
+  "hf_offline": "1",
+  "note": "仅冻结视觉分支使用预训练参数，点云、融合及分类头均从头初始化"
+ },
+ "protocol": {
+  "schema": "ditr_d0_protocol_v1",
+  "id": "ditr_d0_nuscenes_50ep",
+  "baseline": {
+   "author_published_miou_pct": 83.1,
+   "author_published_source": "DITR 论文/作者公布（3DV 2026，DOI 10.1109/3DV69130.2026.00178；arXiv 2503.18944）",
+   "author_log_final_eval_miou_pct": 83.06,
+   "author_log_source": "HF rwthvision/ditr nuscenes/semseg-ptv3_dino-L/train.log @ a656b43 的十组测试增强终评（同目录 config 指向最佳整网权重，只设一次零角度变换）",
+   "project_compat_weight_miou_pct": 82.48,
+   "project_compat_weight_source": "records/experiments/view_assignment_fullval_20261101_r02/：作者兼容权重 model_best_compat.pth 在 6019 帧复评（mAcc 90.03 / OA 94.63），实际变换数量未核实",
+   "note": "三者分列、互不替代。D0 是新训练结果，既不等于作者权重复评，也不等于作者公开日志的数值"
+  },
+  "protocol": {
+   "epochs": 50,
+   "batch_size": 12,
+   "gpus": 1,
+   "global_batch_size": 12,
+   "seed": 24549500,
+   "initial_weight": "empty",
+   "dino": {
+    "name": "vit_large_patch14_dinov2",
+    "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
+    "frozen": true
+   },
+   "optimizer": "AdamW",
+   "weight_decay": 0.005,
+   "max_lr": 0.002,
+   "block_lr": 0.0002,
+   "param_group_keyword": "^(?!.*img_enc).*block",
+   "scheduler": {
+    "type": "OneCycleLR",
+    "anneal_strategy": "cos",
+    "pct_start": 0.04,
+    "div_factor": 10,
+    "final_div_factor": 100,
+    "total_steps": "epochs * 每卡步数（50 轮总步数一次性构建）"
+   },
+   "amp": "上游 cfg.enable_amp（作者配置，不覆盖）",
+   "flash_attention": "上游配置（不覆盖）",
+   "sync_bn": false,
+   "sync_bn_source": "作者 nuScenes 训练日志关闭同步 BN；本实现不调用 convert_sync_batchnorm 且强制 cfg.sync_bn=False",
+   "mix_prob": 0.8,
+   "augmentation": {
+    "point": "上游 data.transforms 原样（绕 z ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、抖动 std 0.005 截断 0.02、Mix3D p=0.8）",
+    "image": "上游 ImageResize 378×672 / ImageColorJitter(0.4,0.4,0.2,0.1) / 水平翻转 / 归一化",
+    "note": "不覆盖任何增强参数，只覆写 mix_prob 并核对"
+   },
+   "workers": 16,
+   "prefetch_factor": 2,
+   "distributed": {
+    "launcher": "torchrun --nproc_per_node=1",
+    "sampler": "DistributedSampler(shuffle=True, drop_last=True)，每轮 set_epoch",
+    "broadcast_buffers": false,
+    "find_unused_parameters": false,
+    "note": "两者均为待服务器核对的默认值（作者是否设置未核实）；AMP 跳步若两卡不一致会终止训练"
+   },
+   "validation": {
+    "every_epoch": true,
+    "batch_per_gpu": 1,
+    "augmentation": "identity（[[]]，非 TTA）",
+    "reduce": "torch.distributed.all_reduce 合并混淆矩阵后再算指标",
+    "selection": "六路正常输入的普通验证全场 mIoU 最高；同分保留较早轮",
+    "best_weight": "model/model_best.pth",
+    "resume_weight": "model/model_resume.pth（覆盖式，正常结束后删除）"
+   }
+  },
+  "validation_frames": 6019,
+  "eval": {
+   "conditions": [
+    "clean",
+    "only_front",
+    "none"
+   ],
+   "batch": 1,
+   "tta_default": 1,
+   "tta": 10,
+   "tta_scales": [
+    0.9,
+    0.95,
+    1.0,
+    1.05,
+    1.1
+   ],
+   "tta_directions": [
+    "original",
+    "flip"
+   ],
+   "strata": [
+    "all",
+    "dist_0_20",
+    "dist_20_40",
+    "dist_40_plus",
+    "boundary",
+    "interior",
+    "frustum_in",
+    "frustum_out"
+   ],
+   "distances_m": [
+    0,
+    20,
+    40
+   ],
+   "point_level": "fragment_list 前向 -> index 累加概率 -> 质量归一化 -> origin_segment/inverse 回填原始点",
+   "skip_vision": "未实现：D0 的 none 条件仍走上游 get_image_feat（不跳视觉编码），--skip-vision 只记录为分析项"
+  },
+  "protocol_source": "docs/EXPERIMENT_PROPOSALS.md §2.1/§2.2（DITR 系列：作者两卡各 6，项目优先单卡 12，全局 12、seed 24549500、整网空权重 + DINOv2-L 预训练冻结、50 轮每轮验证、普通验证选模、AdamW wd 0.005、block 0.0002 / 其余 0.002、OneCycle pct_start 0.04 / div 10 / final_div 100、Mix3D 0.8、CE+Lovász 各 1、关闭同步 BN、验证与终评每卡 1 帧）+ reproduction/ditr/README.md「公开训练日志对照」+ docs/RESEARCH_PLAN.md §24.3（作者 nuScenes 第 40 轮普通验证最佳 82.27，十组终评 83.06）。benchmark 与数据划分来自上游 data_root 与作者 config，不由本文件重定义。"
+ },
+ "config_audit": {
+  "mix_prob_config": 0.8,
+  "sync_bn_config": false,
+  "optimizer_lr_config": 0.002,
+  "weight_decay_config": 0.005,
+  "scheduler_config": {
+   "type": "OneCycleLR",
+   "max_lr": [
+    0.002,
+    0.0002
+   ],
+   "pct_start": 0.04,
+   "anneal_strategy": "cos",
+   "div_factor": 10.0,
+   "final_div_factor": 100.0
+  },
+  "dinov2_frozen_config": "未提供（上游结构开关，按作者配置使用）",
+  "test_aug_transform_config": "[[{'type': 'RandomRotateTargetAngle', 'angle': [0], 'axis': 'z', 'center': [0, 0, 0], 'p': 1}]]",
+  "enable_amp_config": true
+ },
+ "provenance": {
+  "paths_file": "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+  "ditr_root": "/home/jovyan/zzx/pointcloud_repro/DITR",
+  "config": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+  "data_root": "/home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR",
+  "hf_cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache",
+  "info": "/home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+  "nuscenes_samples": "/home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR/raw/v1.0-trainval/sample.json",
+  "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+  "initial_weight": "empty（不以整网权重初始化，视觉来源见训练记录）",
+  "hf_offline": "1"
+ },
+ "wall_seconds": 168011.72937972844,
+ "selection": "六路正常输入的普通验证全场 mIoU 最高（同分保留较早轮）",
+ "train_main_loss_note": "上游 forward 只返回一个总损失（CE+Lovász 各 1，权重 1），因此 train_total_loss 与 train_main_loss 同值；分项未拆分",
+ "val_loss_note": "验证 loss 为普通验证采样点交叉熵（求和/有效点数），不是训练目标本身"
+}
