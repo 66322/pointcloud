@@ -1,0 +1,23 @@
+{
+  "job": "F0-masked_max_valid_rows",
+  "status": "completed",
+  "gpus": [
+    "1"
+  ],
+  "commands": [
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "-m",
+      "torch.distributed.run",
+      "--standalone",
+      "--nproc_per_node=1",
+      "experiments/fusion/invalid_visual_isolation/train.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows",
+      "--treatment",
+      "masked_max_valid_rows"
+    ]
+  ]
+}

@@ -1,0 +1,144 @@
+D0 GPU=1 completed   
+F0-masked_max_valid_rows GPU=1 completed   
+R01-author-eval GPU=1 blocked   
+rgb-_rgb_base GPU=1 failed   Command '('/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python', 'experiments/image/_rgb_base/train.py', '--paths', '/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json', '--out', '/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/rgb-_rgb_base', '--gpu', '0')' returned non-zero exit status 1.
+geometry-yaw GPU=0 completed   
+large-c_direct-clean GPU=1 blocked   
+D0-eval GPU=1 running  after=D0 
+F0-masked_max_valid_rows-eval GPU=1 running  after=F0-masked_max_valid_rows 
+F0-original GPU=1 pending   
+F0-original-eval GPU=1 pending  after=F0-original 
+F0-masked_max GPU=1 pending   
+F0-masked_max-eval GPU=1 pending  after=F0-masked_max 
+F0-valid_rows GPU=1 pending   
+F0-valid_rows-eval GPU=1 pending  after=F0-valid_rows 
+F GPU=1 pending   
+F-eval GPU=1 pending  after=F 
+scale-four_layer GPU=1 pending   
+scale-four_layer-eval GPU=1 pending  after=scale-four_layer 
+scale-coarsest_only GPU=1 pending   
+scale-coarsest_only-eval GPU=1 pending  after=scale-coarsest_only 
+scale-coarse_semantic_fine_detail GPU=1 pending   
+scale-coarse_semantic_fine_detail-eval GPU=1 pending  after=scale-coarse_semantic_fine_detail 
+scale-same_capacity_point GPU=1 pending   
+scale-same_capacity_point-eval GPU=1 pending  after=scale-same_capacity_point 
+point-_ptv3_base GPU=1 pending   
+point-_ptv3_base-eval GPU=1 pending  after=point-_ptv3_base 
+point-local_global_encoder GPU=1 pending   
+point-local_global_encoder-eval GPU=1 pending  after=point-local_global_encoder 
+point-parent_child_decoder GPU=1 pending   
+point-parent_child_decoder-eval GPU=1 pending  after=point-parent_child_decoder 
+point-ema_training GPU=1 pending   
+point-ema_training-eval GPU=1 pending  after=point-ema_training 
+point-raw_point_head-zero GPU=1 pending   
+point-raw_point_head-zero-eval GPU=1 pending  after=point-raw_point_head-zero 
+point-raw_point_head-geom GPU=1 pending   
+point-raw_point_head-geom-eval GPU=1 pending  after=point-raw_point_head-geom 
+point-scan_neighborhood-e0 GPU=1 pending   
+point-scan_neighborhood-e0-eval GPU=1 pending  after=point-scan_neighborhood-e0 
+point-scan_neighborhood-e1 GPU=1 pending   
+point-scan_neighborhood-e1-eval GPU=1 pending  after=point-scan_neighborhood-e1 
+point-scan_neighborhood-s0 GPU=1 pending   
+point-scan_neighborhood-s0-eval GPU=1 pending  after=point-scan_neighborhood-s0 
+point-scan_neighborhood-s1 GPU=1 pending   
+point-scan_neighborhood-s1-eval GPU=1 pending  after=point-scan_neighborhood-s1 
+point-beam_sparsify-beam GPU=1 pending   
+point-beam_sparsify-beam-eval GPU=1 pending  after=point-beam_sparsify-beam 
+point-beam_sparsify-uniform GPU=1 pending   
+point-beam_sparsify-uniform-eval GPU=1 pending  after=point-beam_sparsify-uniform 
+point-class_balance-freq GPU=1 pending   
+point-class_balance-freq-eval GPU=1 pending  after=point-class_balance-freq 
+point-class_balance-bgfp GPU=1 pending   
+point-class_balance-bgfp-eval GPU=1 pending  after=point-class_balance-bgfp 
+point-occupancy_aux-self GPU=1 pending   
+point-occupancy_aux-self-eval GPU=1 pending  after=point-occupancy_aux-self 
+point-occupancy_aux-history GPU=1 blocked   
+point-occupancy_aux-history-eval GPU=1 blocked  after=point-occupancy_aux-history 
+point-full_point_model-full GPU=1 pending   
+point-full_point_model-full-eval GPU=1 pending  after=point-full_point_model-full 
+point-full_point_model-minus_beam GPU=1 pending   
+point-full_point_model-minus_beam-eval GPU=1 pending  after=point-full_point_model-minus_beam 
+point-full_point_model-minus_encoder GPU=1 pending   
+point-full_point_model-minus_encoder-eval GPU=1 pending  after=point-full_point_model-minus_encoder 
+point-full_point_model-minus_decoder GPU=1 pending   
+point-full_point_model-minus_decoder-eval GPU=1 pending  after=point-full_point_model-minus_decoder 
+point-full_point_model-zero_geom GPU=1 pending   
+point-full_point_model-zero_geom-eval GPU=1 pending  after=point-full_point_model-zero_geom 
+rgb-_rgb_base-eval GPU=1 blocked  after=rgb-_rgb_base 
+rgb-rgb_feature_variants-multilayer_equal_capacity GPU=1 pending   
+rgb-rgb_feature_variants-multilayer_equal_capacity-eval GPU=1 pending  after=rgb-rgb_feature_variants-multilayer_equal_capacity 
+rgb-rgb_feature_variants-semantic_detail GPU=1 pending   
+rgb-rgb_feature_variants-semantic_detail-eval GPU=1 pending  after=rgb-rgb_feature_variants-semantic_detail 
+rgb-rgb_feature_variants-intra_patch_rgb GPU=1 pending   
+rgb-rgb_feature_variants-intra_patch_rgb-eval GPU=1 pending  after=rgb-rgb_feature_variants-intra_patch_rgb 
+rgb-rgb_feature_variants-intra_patch_shuffled GPU=1 pending   
+rgb-rgb_feature_variants-intra_patch_shuffled-eval GPU=1 pending  after=rgb-rgb_feature_variants-intra_patch_shuffled 
+rgb-rgb_depth_aux-aux_head GPU=1 pending   
+rgb-rgb_depth_aux-aux_head-eval GPU=1 pending  after=rgb-rgb_depth_aux-aux_head 
+rgb-rgb_depth_aux-depth_head GPU=1 pending   
+rgb-rgb_depth_aux-depth_head-eval GPU=1 pending  after=rgb-rgb_depth_aux-depth_head 
+rgb-rgb_quality_consistency-blur GPU=1 pending   
+rgb-rgb_quality_consistency-blur_consistency GPU=1 pending   
+rgb-teacher_relation-t1 GPU=1 pending   
+rgb-teacher_relation-t1-eval GPU=1 pending  after=rgb-teacher_relation-t1 
+rgb-teacher_relation-t2 GPU=1 pending   
+rgb-teacher_relation-t2-eval GPU=1 pending  after=rgb-teacher_relation-t2 
+rgb-teacher_relation-t3 GPU=1 pending   
+rgb-teacher_relation-t3-eval GPU=1 pending  after=rgb-teacher_relation-t3 
+rgb-quality-eval GPU=1 blocked  after=rgb-_rgb_base,rgb-rgb_quality_consistency-blur,rgb-rgb_quality_consistency-blur_consistency 
+matching-local GPU=1 pending   
+matching-local-eval GPU=1 pending  after=matching-local 
+matching-coords GPU=1 pending   
+matching-coords-eval GPU=1 pending  after=matching-coords 
+frozen-pca GPU=1 blocked   
+frozen-t0/p GPU=1 blocked  after=frozen-pca 
+frozen-t0/v GPU=1 blocked  after=frozen-pca 
+frozen-t0-eval GPU=1 blocked  after=frozen-t0/p,frozen-t0/v 
+frozen-t3/p GPU=1 blocked  after=rgb-teacher_relation-t3,frozen-pca 
+frozen-t3/v GPU=1 blocked  after=rgb-teacher_relation-t3,frozen-pca 
+frozen-t3-eval GPU=1 blocked  after=frozen-t3/p,frozen-t3/v 
+geometry-translation GPU=0 completed   
+geometry-visibility GPU=0 completed   
+geometry-timesync GPU=0 completed   
+geometry-multicam GPU=0 completed   
+transfer-semantickitti GPU=1 blocked missing=semantickitti_root: missing directory (/home/jovyan/zzx/pointcloud_data/SemanticKITTI)  
+transfer-semanticstf GPU=1 blocked   
+large-b_upsampled-clean GPU=1 blocked   
+large-b_upsampled-yaw_m3 GPU=1 blocked   
+large-b_upsampled-yaw_p3 GPU=1 blocked   
+large-c_direct-yaw_m3 GPU=1 blocked   
+large-c_direct-yaw_p3 GPU=1 blocked   
+R01-train GPU=2 blocked   
+R02-train GPU=2 blocked missing=VOLT_DATA: missing setting  
+R02-author-eval GPU=1 blocked missing=VOLT_DATA: missing setting,VOLT_AUTHOR_WEIGHT: missing setting  
+R03-pretrain GPU=2 blocked missing=R03_NUSCENES_PROCESSED: missing setting,R03_PYTHON: missing setting  
+R03-ft-self GPU=2 blocked missing=R03_NUSCENES_PROCESSED: missing setting,R03_PYTHON: missing setting after=R03-pretrain 
+R03-ft-author GPU=2 blocked missing=R03_NUSCENES_PROCESSED: missing setting,R03_PYTHON: missing setting,R03_WEIGHTS_DIR: missing setting  
+R03-eval-author GPU=2 blocked missing=R03_NUSCENES_PROCESSED: missing setting,R03_PYTHON: missing setting,R03_WEIGHTS_DIR: missing setting  
+R03-eval-selftrain GPU=2 blocked missing=R03_NUSCENES_PROCESSED: missing setting,R03_PYTHON: missing setting after=R03-ft-self 
+R04-train GPU=2 blocked   
+R04-eval-author GPU=1 blocked missing=R04_AUTHOR_RUN_DIR: missing setting  
+R04-eval-selftrain GPU=1 blocked  after=R04-train 
+R05-train GPU=2 blocked missing=TINYVIM_WEIGHT: missing setting,R05_PYTHON: missing setting  
+R05-author-eval GPU=1 blocked missing=RANGEVIM_AUTHOR_WEIGHT: missing setting,R05_PYTHON: missing setting  
+R05-selftrain-eval GPU=1 blocked missing=R05_PYTHON: missing setting after=R05-train 
+R06-source GPU=1 blocked missing=GEOID_SOURCE_CONFIG: missing setting,R06_PYTHON: missing setting  
+R06-adapt GPU=1 blocked missing=NUSCENES_C: missing setting,GEOID_ADAPT_CONFIG: missing setting,R06_PYTHON: missing setting after=R06-source 
+R07-lin GPU=2 blocked missing=POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_train.pkl),POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_val.pkl)  
+R07-dec GPU=2 blocked missing=POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_train.pkl),POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_val.pkl)  
+R07-ft GPU=2 blocked missing=POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_train.pkl),POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_val.pkl)  
+R07-lin_nocolor GPU=2 blocked missing=POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_train.pkl),POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_val.pkl)  
+R07-dec_nocolor GPU=2 blocked missing=POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_train.pkl),POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_val.pkl)  
+R07-ft_nocolor GPU=2 blocked missing=POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_train.pkl),POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_val.pkl)  
+R07-lin_nonormal GPU=2 blocked missing=POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_train.pkl),POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_val.pkl)  
+R07-dec_nonormal GPU=2 blocked missing=POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_train.pkl),POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_val.pkl)  
+R07-ft_nonormal GPU=2 blocked missing=POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_train.pkl),POINTCEPT_ROOT: missing file (/home/jovyan/zzx/pointcloud/external/Pointcept-77f87ab/data/nuscenes/info/nuscenes_infos_10sweeps_val.pkl)  
+R08-s1_lin GPU=2 blocked missing=VINO_DATA: missing setting  
+R08-s2_lin GPU=2 blocked missing=VINO_DATA: missing setting  
+R08-s1_ft GPU=2 blocked missing=VINO_DATA: missing setting  
+R08-s2_ft GPU=2 blocked missing=VINO_DATA: missing setting  
+A01-clean GPU=1 blocked   
+A01-yaw_m3 GPU=1 blocked   
+A01-yaw_p3 GPU=1 blocked   
+A01-blur GPU=1 blocked   
+A01-only_front GPU=1 blocked   

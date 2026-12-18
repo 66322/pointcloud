@@ -1,0 +1,162 @@
+{
+  "id": "geometry_50",
+  "study": [
+    "visibility"
+  ],
+  "frames": {
+    "expected": 6019,
+    "index": 6019,
+    "selected": 6019,
+    "subset": false,
+    "limit": null,
+    "seed": 20261101,
+    "seed_use": "只用于 --limit 抽样与调试子集（select_infos 稳定哈希）；6019 帧全量时无效"
+  },
+  "batch": 1,
+  "pixel_space": {
+    "name": "network_378x672",
+    "network_hw": [
+      378,
+      672
+    ],
+    "note": "全部像素指标属于 378×672 输入像素；原生 1600×900 下同一阈值需 ÷0.42（8 px→19.05 px，0.25 px→0.60 px）",
+    "native_fallback_hw": [
+      900,
+      1600
+    ]
+  },
+  "denominators": {
+    "points_total": 208978400,
+    "reference_visible": 116123645,
+    "front_in": 16885085,
+    "other_only": 99238560,
+    "no_view": 92854755,
+    "bands": {
+      "near": 180592959,
+      "mid": 19974347,
+      "far": 8411094
+    },
+    "mean_views_per_point": 0.6027825746584335,
+    "definition": "以未扰动原始标定分前视内 / 仅其他相机可投影 / 全部无投影，三组互斥；距离按激光系欧氏距离分档（§10.3）"
+  },
+  "studies": {
+    "visibility": {
+      "study": "visibility",
+      "disclaimer": "四档全部是几何代理，不是真实遮挡标注；本包不读取也不构造遮挡真值。拒止判据只用到点云在该相机内的稀疏深度",
+      "thresholds": {
+        "soft_threshold_m": 0.3,
+        "soft_depth_ratio": 0.01,
+        "conflict_margin_m": 0.5,
+        "neighborhood": 3,
+        "fixed_coverage": 0.5
+      },
+      "definitions": {
+        "retention": "保留点数 / 该相机图内点数",
+        "conflict_rate": "保留点中 3×3 邻域存在更近 > conflict_margin_m 的点比例",
+        "fixed_coverage": "每 (帧, 相机) 内按连续分数取前 fixed_coverage 比例",
+        "fixed_coverage_cross_view_mixed_rate": "重叠点中，固定覆盖率下各视角判定不一致（有保留也有丢弃）的比例",
+        "pairwise_jaccard": "固定覆盖率下两代理保留集合的 Jaccard"
+      },
+      "in_image_points": 125968538,
+      "overlap_points": 9844893,
+      "proxies": {
+        "positive_depth": {
+          "in_image_points": 125968538,
+          "retained": 125968538,
+          "retention": 1.0,
+          "conflict_rate": 0.005899766813202198,
+          "score": {
+            "count": 125968538,
+            "mean": 1.0,
+            "median": 0.995,
+            "p90": 0.999,
+            "resolution": 0.01
+          },
+          "fixed_coverage_kept": 62984292,
+          "fixed_coverage_points": 125968538,
+          "fixed_coverage_retention": 0.5000001825852738,
+          "fixed_coverage_conflict_rate": 0.005723903350378218,
+          "fixed_coverage_cross_view_mixed_rate": 0.6967713107699596
+        },
+        "pixel_nearest": {
+          "in_image_points": 125968538,
+          "retained": 125867390,
+          "retention": 0.9991970375968006,
+          "conflict_rate": 0.005425027086046672,
+          "score": {
+            "count": 125968538,
+            "mean": 0.99957,
+            "median": 0.995,
+            "p90": 0.999,
+            "resolution": 0.01
+          },
+          "fixed_coverage_kept": 62984292,
+          "fixed_coverage_points": 125968538,
+          "fixed_coverage_retention": 0.5000001825852738,
+          "fixed_coverage_conflict_rate": 0.005282063026127212,
+          "fixed_coverage_cross_view_mixed_rate": 0.6968572436490676
+        },
+        "depth_competition_3x3": {
+          "in_image_points": 125968538,
+          "retained": 124852906,
+          "retention": 0.9911435663403508,
+          "conflict_rate": 0.0,
+          "score": {
+            "count": 125968538,
+            "mean": 0.99486,
+            "median": 0.99496,
+            "p90": 0.99899,
+            "resolution": 0.01
+          },
+          "fixed_coverage_kept": 62984292,
+          "fixed_coverage_points": 125968538,
+          "fixed_coverage_retention": 0.5000001825852738,
+          "fixed_coverage_conflict_rate": 0.0,
+          "fixed_coverage_cross_view_mixed_rate": 0.6970294141338053
+        },
+        "soft_confidence": {
+          "in_image_points": 125968538,
+          "retained": 125210860,
+          "retention": 0.9939851806488379,
+          "conflict_rate": 4.432522865828092e-06,
+          "score": {
+            "count": 125968538,
+            "mean": 0.99357,
+            "median": 0.99496,
+            "p90": 0.99899,
+            "resolution": 0.01
+          },
+          "fixed_coverage_kept": 62984292,
+          "fixed_coverage_points": 125968538,
+          "fixed_coverage_retention": 0.5000001825852738,
+          "fixed_coverage_conflict_rate": 0.0,
+          "fixed_coverage_cross_view_mixed_rate": 0.6970294141338053
+        }
+      },
+      "pairwise_jaccard": {
+        "positive_depth|pixel_nearest": 0.9986637346044281,
+        "positive_depth|depth_competition_3x3": 0.9849783182369337,
+        "positive_depth|soft_confidence": 0.9849783182369337,
+        "pixel_nearest|depth_competition_3x3": 0.9862796157785317,
+        "pixel_nearest|soft_confidence": 0.9862796157785317,
+        "depth_competition_3x3|soft_confidence": 1.0
+      }
+    }
+  },
+  "limitations": [
+    "全部可见性判据都是几何代理，本包不构造遮挡真值",
+    "时差补偿用相邻关键帧位姿线性外推，不是真值 ego_pose 插值",
+    "跨视角语义一致性需要图像特征，不在本包范围",
+    "标定估计器结构上不读取注入角、真实扰动、真值类别或评测结果"
+  ],
+  "execution": {
+    "started_at": "2026-12-15T15:43:18.013466+00:00",
+    "seconds": 516.8,
+    "git": {
+      "sha": "2449f4075367e06851934cefa8dcab0eace1a37b",
+      "dirty": "?? full_training/.agent_harnesses.json\n?? full_training/.check_for_skill_update_done\n?? full_training/.check_for_update_done"
+    },
+    "command": "experiments/alignment/geometry_calibration/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json --study visibility --out /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-visibility",
+    "python": "3.10.12"
+  }
+}

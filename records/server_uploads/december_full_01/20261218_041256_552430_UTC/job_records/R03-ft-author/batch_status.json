@@ -1,0 +1,12 @@
+{
+  "job": "R03-ft-author",
+  "status": "blocked",
+  "missing": [
+    "R03_POINTELLIGENCE_DIR: missing setting",
+    "R03_NUSCENES_PROCESSED: missing setting",
+    "R03_PYTHON: missing setting",
+    "R03_WEIGHTS_DIR: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 2
+}

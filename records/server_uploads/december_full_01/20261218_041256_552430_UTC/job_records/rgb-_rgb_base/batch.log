@@ -1,0 +1,18 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/image/_rgb_base/train.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/rgb-_rgb_base --gpu 0
+2026-12-17 20:16:35,321 INFO 验证集场景：6019 帧 / 150 个场景（info+sample.json:lidar->sample->scene）
+2026-12-17 20:16:35,351 INFO 数据：train=28130 帧（2345 步/轮，batch 12）val=6019 帧；50 轮总步数=117250 预热=5862
+Traceback (most recent call last):
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/full-training/full_training/experiments/image/_rgb_base/train.py", line 458, in <module>
+    main()
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/full-training/full_training/experiments/image/_rgb_base/train.py", line 111, in main
+    run(config, values, paths, output, args, limit)
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/full-training/full_training/experiments/image/_rgb_base/train.py", line 178, in run
+    model = modelmod.RGBSparseSegmentor.build(hidden=values["hidden"],
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/full-training/full_training/experiments/image/_rgb_base/model.py", line 257, in build
+    return cls(FrozenDino(), hidden=hidden, classes=classes)
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/full-training/full_training/experiments/image/_rgb_base/model.py", line 91, in __init__
+    self.vit = _create_vit(timm, name, self.input_hw)
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/full-training/full_training/experiments/image/_rgb_base/model.py", line 73, in _create_vit
+    raise RuntimeError(f"timm 无法构建 {name}（离线加载请核对 paths.hf_cache 与 HF_HUB_OFFLINE）："
+RuntimeError: timm 无法构建 vit_large_patch14_dinov2（离线加载请核对 paths.hf_cache 与 HF_HUB_OFFLINE）：逐条尝试记录：["{'pretrained': True, 'num_classes': 0, 'img_size': (378, 672), 'dynamic_img_size': True}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.", "{'pretrained': True, 'num_classes': 0, 'img_size': (378, 672)}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.", "{'pretrained': True, 'num_classes': 0, 'dynamic_img_size': True}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.", "{'pretrained': True, 'num_classes': 0}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on."]

@@ -1,0 +1,10 @@
+{
+  "job": "transfer-semantickitti",
+  "status": "blocked",
+  "missing": [
+    "t0_weight: missing setting",
+    "semantickitti_root: missing directory (/home/jovyan/zzx/pointcloud_data/SemanticKITTI)"
+  ],
+  "dependencies": [],
+  "cards": 1
+}

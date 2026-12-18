@@ -1,0 +1,57 @@
+{
+  "job": "D0-eval",
+  "status": "running",
+  "gpus": [
+    "0"
+  ],
+  "commands": [
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/fusion/_ditr_base/evaluate.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/eval",
+      "--weight",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/model/model_best.pth",
+      "--gpu",
+      "0",
+      "--condition",
+      "clean",
+      "--tta",
+      "10"
+    ],
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/fusion/_ditr_base/evaluate.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/eval",
+      "--weight",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/model/model_best.pth",
+      "--gpu",
+      "0",
+      "--condition",
+      "only_front",
+      "--tta",
+      "10"
+    ],
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/fusion/_ditr_base/evaluate.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/eval",
+      "--weight",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/model/model_best.pth",
+      "--gpu",
+      "0",
+      "--condition",
+      "none",
+      "--tta",
+      "10"
+    ]
+  ]
+}

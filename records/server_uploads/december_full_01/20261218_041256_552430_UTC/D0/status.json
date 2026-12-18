@@ -1,0 +1,12 @@
+{
+ "status": "completed",
+ "rank_world": [
+  0,
+  1
+ ],
+ "total_epochs": 50,
+ "plan_epochs": 50,
+ "best_epoch": 42,
+ "best_miou": 82.10942265387902,
+ "updates": 117152
+}

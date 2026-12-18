@@ -1,0 +1,7 @@
+{
+ "status": "failed",
+ "treatment": "rgb_original_patch",
+ "subset_debug": false,
+ "error": "RuntimeError: timm 无法构建 vit_large_patch14_dinov2（离线加载请核对 paths.hf_cache 与 HF_HUB_OFFLINE）：逐条尝试记录：[\"{'pretrained': True, 'num_classes': 0, 'img_size': (378, 672), 'dynamic_img_size': True}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.\", \"{'pretrained': True, 'num_classes': 0, 'img_size': (378, 672)}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.\", \"{'pretrained': True, 'num_classes': 0, 'dynamic_img_size': True}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.\", \"{'pretrained': True, 'num_classes': 0}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.\"]",
+ "ended_at": "2026-12-17T20:17:01+0800"
+}

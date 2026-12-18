@@ -1,0 +1,13 @@
+{
+  "job": "R03-eval-selftrain",
+  "status": "blocked",
+  "missing": [
+    "R03_POINTELLIGENCE_DIR: missing setting",
+    "R03_NUSCENES_PROCESSED: missing setting",
+    "R03_PYTHON: missing setting"
+  ],
+  "dependencies": [
+    "R03-ft-self"
+  ],
+  "cards": 2
+}

@@ -1,0 +1,10 @@
+{
+  "job": "R07-dec_nocolor",
+  "status": "blocked",
+  "missing": [
+    "POINTCEPT_ROOT: missing setting",
+    "UTONIA_WEIGHT: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 2
+}

@@ -1,0 +1,11 @@
+{
+  "job": "R02-train",
+  "status": "blocked",
+  "missing": [
+    "VOLT_REPO: missing setting",
+    "VOLT_DATA: missing setting",
+    "VOLT_TEACHER_WEIGHT: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 2
+}

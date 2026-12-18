@@ -1,0 +1,11 @@
+{
+  "job": "R03-pretrain",
+  "status": "blocked",
+  "missing": [
+    "R03_POINTELLIGENCE_DIR: missing setting",
+    "R03_NUSCENES_PROCESSED: missing setting",
+    "R03_PYTHON: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 2
+}

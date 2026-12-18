@@ -1,0 +1,9 @@
+{
+  "job": "rgb-quality-eval",
+  "status": "blocked",
+  "missing": [],
+  "dependencies": [
+    "rgb-_rgb_base"
+  ],
+  "cards": 1
+}

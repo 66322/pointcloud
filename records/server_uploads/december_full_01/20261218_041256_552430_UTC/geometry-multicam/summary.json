@@ -1,0 +1,139 @@
+{
+  "id": "geometry_50",
+  "study": [
+    "multicam"
+  ],
+  "frames": {
+    "expected": 6019,
+    "index": 6019,
+    "selected": 6019,
+    "subset": false,
+    "limit": null,
+    "seed": 20261101,
+    "seed_use": "只用于 --limit 抽样与调试子集（select_infos 稳定哈希）；6019 帧全量时无效"
+  },
+  "batch": 1,
+  "pixel_space": {
+    "name": "network_378x672",
+    "network_hw": [
+      378,
+      672
+    ],
+    "note": "全部像素指标属于 378×672 输入像素；原生 1600×900 下同一阈值需 ÷0.42（8 px→19.05 px，0.25 px→0.60 px）",
+    "native_fallback_hw": [
+      900,
+      1600
+    ]
+  },
+  "denominators": {
+    "points_total": 208978400,
+    "reference_visible": 116123645,
+    "front_in": 16885085,
+    "other_only": 99238560,
+    "no_view": 92854755,
+    "bands": {
+      "near": 180592959,
+      "mid": 19974347,
+      "far": 8411094
+    },
+    "mean_views_per_point": 0.6027825746584335,
+    "definition": "以未扰动原始标定分前视内 / 仅其他相机可投影 / 全部无投影，三组互斥；距离按激光系欧氏距离分档（§10.3）"
+  },
+  "studies": {
+    "multicam": {
+      "study": "multicam",
+      "definition": "只在未扰动标定下的原始重叠区（≥2 路可投影）比较；身份切换 = 与 3D 最近邻所选相机不同的点数",
+      "overlap_points": 9844893,
+      "mean_overlap_views": 2.0,
+      "overlap_view_counts": {
+        "2": 9844893,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 0
+      },
+      "note": "跨视角语义一致性需要图像特征，不在本包范围；这里只报几何量",
+      "policies": {
+        "last_valid": {
+          "overlap_points": 9844893,
+          "chosen_per_camera": {
+            "FRONT": 0,
+            "FRONT_RIGHT": 1229379,
+            "BACK_RIGHT": 3445113,
+            "BACK": 0,
+            "BACK_LEFT": 3347882,
+            "FRONT_LEFT": 1822519
+          },
+          "switches": 88,
+          "switch_rate": 8.938644635345453e-06,
+          "chosen": 9844893,
+          "mean_cosine": 0.870502842731926,
+          "depth_support_rate": 0.994888720476698,
+          "agreement_with_center": 0.47727791454919827
+        },
+        "center": {
+          "overlap_points": 9844893,
+          "chosen_per_camera": {
+            "FRONT": 1534058,
+            "FRONT_RIGHT": 1691561,
+            "BACK_RIGHT": 1578507,
+            "BACK": 1005593,
+            "BACK_LEFT": 1602403,
+            "FRONT_LEFT": 2432771
+          },
+          "switches": 586459,
+          "switch_rate": 0.05956987038863703,
+          "chosen": 9844893,
+          "mean_cosine": 0.8717437455459635,
+          "depth_support_rate": 0.9931555375970059,
+          "agreement_with_center": 1.0
+        },
+        "mean": {
+          "overlap_points": 9844893,
+          "chosen_per_camera": {
+            "FRONT": 0,
+            "FRONT_RIGHT": 0,
+            "BACK_RIGHT": 0,
+            "BACK": 0,
+            "BACK_LEFT": 0,
+            "FRONT_LEFT": 0
+          },
+          "mean_views_per_point": 2.0
+        },
+        "angle_depth": {
+          "overlap_points": 9844893,
+          "chosen_per_camera": {
+            "FRONT": 1467637,
+            "FRONT_RIGHT": 1658441,
+            "BACK_RIGHT": 2243233,
+            "BACK": 11400,
+            "BACK_LEFT": 2010575,
+            "FRONT_LEFT": 2453607
+          },
+          "switches": 485506,
+          "switch_rate": 0.04931551820827306,
+          "chosen": 9844893,
+          "mean_cosine": 0.8835281030321488,
+          "depth_support_rate": 0.9994645955014443,
+          "agreement_with_center": 0.8239573553516529
+        }
+      }
+    }
+  },
+  "limitations": [
+    "全部可见性判据都是几何代理，本包不构造遮挡真值",
+    "时差补偿用相邻关键帧位姿线性外推，不是真值 ego_pose 插值",
+    "跨视角语义一致性需要图像特征，不在本包范围",
+    "标定估计器结构上不读取注入角、真实扰动、真值类别或评测结果"
+  ],
+  "execution": {
+    "started_at": "2026-12-15T15:58:11.589334+00:00",
+    "seconds": 549.3,
+    "git": {
+      "sha": "2449f4075367e06851934cefa8dcab0eace1a37b",
+      "dirty": "?? full_training/.agent_harnesses.json\n?? full_training/.check_for_skill_update_done\n?? full_training/.check_for_update_done"
+    },
+    "command": "experiments/alignment/geometry_calibration/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json --study multicam --out /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-multicam",
+    "python": "3.10.12"
+  }
+}

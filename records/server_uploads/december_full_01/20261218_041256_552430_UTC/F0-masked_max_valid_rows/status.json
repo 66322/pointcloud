@@ -1,0 +1,13 @@
+{
+ "status": "completed",
+ "rank_world": [
+  0,
+  1
+ ],
+ "total_epochs": 50,
+ "treatment": "masked_max_valid_rows",
+ "plan_epochs": 50,
+ "best_epoch": 43,
+ "best_miou": 81.66566285493819,
+ "updates": 117156
+}
