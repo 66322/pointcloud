@@ -65,7 +65,7 @@ image 378×672 ──(冻结 ViT-L/14, patch 14, 27×48 token)──▶ 27×48×
 `x = 2(u+0.5)/672 - 1` 只依赖原像素坐标，**与预测分辨率无关**：换成 54×96 的输出只换粗网格，
 同一批评测点仍然落在同一位置（`smoke.py` 用 27×48 与 54×96 两张"同一函数"的图断言取值一致）。
 
-- 编码器：`timm` 的 `vit_large_patch14_dinov2`，`pretrained=True` 且 `HF_HOME=paths.hf_cache`、
+- 编码器：`timm` 的 `vit_large_patch14_reg4_dinov2`，`pretrained=True` 且 `HF_HOME=paths.hf_cache`、
   `HF_HUB_OFFLINE=1`。缓存缺失会直接报错（不会静默给随机权重，也不会联网）。
 - 冻结：构造时 `requires_grad_(False)` + `eval`，`FrozenDino.train()` 永远返回 eval；
   **不进优化器**；`setup.audit_frozen` 在建优化器前后各查一次（参数、训练态、优化器泄漏、
@@ -167,6 +167,10 @@ DINOv2 构建方式与本仓库既有图像实验（`experiments/image/teacher_r
 ```
 
 ```bash
+# 0) 先核对离线 timm 模型、缓存和 patch token 形状（不读 nuScenes、不训练）
+python experiments/image/_rgb_base/preflight.py --paths configs/paths.local.json \
+  --config experiments/image/_rgb_base/configs/rgb_sparse_50ep.json --gpu 0
+
 # 0) 先看稀疏标签覆盖与投影冲突（不训练，几分钟）
 python experiments/image/_rgb_base/labels.py --paths configs/paths.local.json --split train \
   --out runs/image_rgb_base/label_coverage_train.json
@@ -235,8 +239,9 @@ empty_images/wall_seconds/peak_gpu_bytes`。`summary.json` 另存协议、路径
    pickle 的键名**；键错会在第一帧读图/投影时就报错，不会静默跑偏。
 2. nuScenes `CAM_FRONT` 原图是否为 900×1600：代码以 JPEG 实际尺寸为准，`paths.NATIVE_HW`
    只做核对（`labels.py --audit` 会打印 actual/expected）。
-3. DINOv2-L/14 是否真的从 `paths.hf_cache` 离线加载成功：缓存缺失时 timm 会报错；但本包**没有**
-   校验权重内容（只记录抽样指纹 `fingerprint` 供多次运行互相对照）。
+3. DINOv2-L/14 是否真的从 `paths.hf_cache` 离线加载成功：先用 `preflight.py` 构建
+   `vit_large_patch14_reg4_dinov2` 并核对 `(27,48,1024)` token；缓存缺失或模型名不匹配在训练前失败。
+   正式训练仍记录抽样指纹 `fingerprint` 供多次运行互相对照。
 4. 训练集 28130 帧是否与本服务器的 info 索引一致（不一致只告警并写进 summary；val 6019 不一致
    直接拒绝训练）。
 5. 稀疏投影是否覆盖全部 16 类、每帧评测点数量规模、`pixels_tie_ignored` 的实际比例：用 §7 第 0 步

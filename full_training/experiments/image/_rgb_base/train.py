@@ -95,10 +95,8 @@ def main():
     values = pathmod.verify_protocol(config)
     paths = pathmod.load(args.paths)
     output = pathmod.prepare_output(args.out, args.resume)
-    # DINOv2 只从 hf_cache 离线读取；缺缓存直接报错，不联网
-    os.environ.setdefault("HF_HOME", paths["hf_cache"])
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
+    # DINOv2 只从 paths.hf_cache 离线读取；缓存/模型名不匹配在预检或建网时直接报错。
+    offline_env = pathmod.configure_offline_environment(paths)
     status_path = output / "status.json"
 
     def write_status(state, **extra):
@@ -128,7 +126,8 @@ def run(config, values, paths, output, args, limit):
         "protocol_config": config, "values": values, "subset_limit": limit,
         "paths": {key: paths.get(key) for key in ("data_root", "train_info", "val_info",
                                                   "hf_cache", "ditr_root", "paths_file")},
-        "metric_scope": pathmod.METRIC_SCOPE, "forbidden_controls": pathmod.FORBIDDEN_CONTROLS})
+        "metric_scope": pathmod.METRIC_SCOPE, "forbidden_controls": pathmod.FORBIDDEN_CONTROLS,
+        "offline_environment": offline_env})
 
     # ---- 数据索引（官方 train/val 划分）
     train_infos = choose(load_infos(paths["train_info"]), limit)

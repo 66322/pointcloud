@@ -65,7 +65,7 @@
     "coordinate_map": "原图连续坐标 → 输入栅格 (u+0.5)*s-0.5（s=672/1600=378/900），与 PIL BILINEAR / align_corners=False 同口径"
   },
   "model": {
-    "name": "vit_large_patch14_dinov2",
+    "name": "vit_large_patch14_reg4_dinov2",
     "timm_note": "timm.create_model(..., pretrained=True, num_classes=0, img_size=(378,672), dynamic_img_size=True)；HF_HOME=paths.hf_cache 且 HF_HUB_OFFLINE=1，缓存缺失直接报错",
     "frozen": true,
     "frozen_note": "构造时 requires_grad_(False) + eval；不进优化器；审计见 setup.audit_frozen",

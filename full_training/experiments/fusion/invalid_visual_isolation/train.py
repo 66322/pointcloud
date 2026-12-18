@@ -1,4 +1,4 @@
-"""F0′（无效视觉特征隔离）—— 单卡优先训练入口（torchrun，50 轮 DITR D0 协议，四组各训一次）。
+"""F0′（无效视觉特征隔离）—— 单卡优先训练入口（torchrun，50 轮 DITR D0 协议，五组各训一次）。
 
 协议：照抄 ``experiments/fusion/_ditr_base``（上游 DITR ``f66d1da`` + 作者 nuScenes image
 配置；默认单卡 12、可选双卡各 6；``DistributedSampler``；不开 SyncBN；AMP 与 FlashAttention 按
@@ -7,13 +7,14 @@
 block 组 0.0002、其余 0.002；AdamW wd 0.005；Mix3D 0.8；选模=六路正常输入普通验证全场
 mIoU 最高）。**本文件只替换 ``install`` 与记录字段**，协议常量一个字不改。
 
-用法（服务器，工作目录为仓库根；四组各一个 --out）：
+用法（服务器，工作目录为仓库根；五组各一个 --out）：
 
     torchrun --standalone --nproc_per_node=1 experiments/fusion/invalid_visual_isolation/train.py \\
         --paths configs/paths.local.json \\
         --config experiments/fusion/invalid_visual_isolation/configs/f0_50ep.json \\
         --treatment original --out runs/f0_isolated_50ep/original
-    # 四组：original / masked_max / valid_rows / masked_max_valid_rows
+    # 严格 2×2：original / masked_max_all_rows / valid_rows / masked_max_valid_rows；
+    # masked_max 仍保留历史全行投影后置零语义，不能混入主效应结论。
     # 续训：同一 --out 加 --resume（每轮末覆盖 model/model_resume.pth）
     # 自检（无数据/GPU）：... train.py --self-check
 
@@ -52,7 +53,7 @@ def parse_args():
     parser.add_argument("--paths", help="paths.json（ditr_root/config/data_root/hf_cache/info）")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="协议 JSON")
     parser.add_argument("--treatment", choices=experiment_model.TREATMENTS,
-                        help="四组之一（每组各自完整 50 轮、互不共享权重）")
+                        help="五组之一（四组严格 2×2 主组 + 一个历史组；各自完整 50 轮）")
     parser.add_argument("--out", help="输出目录（新运行拒绝覆盖已有目录）")
     parser.add_argument("--probe-batch", type=int, metavar="N",
                         help="单卡实测每批 N 帧，3 次更新与 2 帧验证，最多 5 批，不保存权重")
@@ -60,7 +61,7 @@ def parse_args():
     parser.add_argument("--epochs", type=int,
                         help="只用于服务器链路验证：覆盖实际训练轮数；调度仍按协议总轮数构建")
     parser.add_argument("--self-check", action="store_true",
-                        help="无数据/GPU：协议常量、四组装配语义、逐层统计、指标折算自检")
+                        help="无数据/GPU：协议常量、五组装配语义、逐层统计、指标折算自检")
     return parser.parse_args()
 
 
@@ -172,7 +173,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
 
     body = protocol["protocol"]
     treatment = args.treatment
-    # 四个组别各自是独立 run：run_id 带组别，检查点/评测按它校验，不会混用权重
+    # 五个组别各自是独立 run：run_id 带组别，检查点/评测按它校验，不会混用权重
     run_protocol = dict(protocol, id=f"{protocol['id']}__{treatment}")
     device = torch.device(f"cuda:{local_rank}")
     # 注意：base 的 setup.build_config 读的是**协议体**的顶层键（seed/epochs/max_lr/...），
@@ -322,6 +323,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     torch.cuda.reset_peak_memory_stats()
     trajectory = (output / "trajectory.jsonl").open("a", encoding="utf-8",
                                                     buffering=1) if rank == 0 else None
+    input_audit_path = output / "input_audit.json"
     try:
         for epoch in range(start_epoch, total_epochs):
             sampler.set_epoch(epoch)
@@ -336,6 +338,36 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                 batch = {key: (value.cuda(local_rank, non_blocking=True)
                                if isinstance(value, torch.Tensor) else value)
                          for key, value in packed.items()}
+                if rank == 0 and epoch == start_epoch and batch_index == 0 and not input_audit_path.exists():
+                    audit_input = {"epoch": epoch + 1, "batch": batch_index + 1}
+                    image = batch.get("image")
+                    coord = batch.get("image_coord")
+                    mask = batch.get("image_mask")
+                    if isinstance(image, torch.Tensor):
+                        audit_input["image_shape"] = list(image.shape)
+                        audit_input["image_dtype"] = str(image.dtype)
+                        audit_input["image_hw"] = [int(image.shape[-2]), int(image.shape[-1])]
+                    if isinstance(coord, torch.Tensor):
+                        finite = torch.isfinite(coord)
+                        finite_coord = finite.all(-1)
+                        audit_input["image_coord_shape"] = list(coord.shape)
+                        audit_input["image_coord_finite_ratio"] = float(finite.float().mean())
+                        if bool(finite.any()):
+                            values = coord[finite]
+                            audit_input["image_coord_min_max"] = [float(values.min()), float(values.max())]
+                    if isinstance(mask, torch.Tensor) and isinstance(coord, torch.Tensor):
+                        finite_coord = torch.isfinite(coord).all(-1)
+                        observed = mask.bool() & finite_coord
+                        audit_input["image_mask_shape"] = list(mask.shape)
+                        audit_input["image_mask_true_ratio"] = float(mask.float().mean())
+                        audit_input["masked_coord_finite_ratio"] = float(finite_coord[mask.bool()].float().mean()) if bool(mask.any()) else None
+                        if isinstance(image, torch.Tensor) and bool(observed.any()):
+                            h, w = image.shape[-2:]
+                            xy = coord / float(install_audit["patch_size"])
+                            in_feature = (xy[..., 0] >= 0) & (xy[..., 0] < w / install_audit["patch_size"])
+                            in_feature &= (xy[..., 1] >= 0) & (xy[..., 1] < h / install_audit["patch_size"])
+                            audit_input["masked_coord_in_feature_ratio"] = float(in_feature[observed].float().mean())
+                    record.write_json(input_audit_path, audit_input)
                 optimizer.zero_grad(set_to_none=True)
                 with torch.autocast("cuda", enabled=amp):
                     result = model(batch)
@@ -392,7 +424,8 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                             "frozen": pipeline.verify_vision_frozen(model),
                             "steps_per_rank_per_epoch": len(loader), "total_steps": total_steps,
                             "world": world, "seed": body["seed"],
-                            "config_audit": audit})
+                            "config_audit": audit,
+                            "input_audit": str(input_audit_path) if input_audit_path.is_file() else None})
                     logger.info("首步验证通过：loss=%g 更新参数=%s", float(loss.detach()), changed)
                     verified = True
                 elif not verified and not successful:
@@ -502,6 +535,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
             "scene_confusion": str(scene_path),
             "initialization": init_info, "protocol": protocol, "config_audit": audit,
             "provenance": provenance,
+            "input_audit": str(input_audit_path) if input_audit_path.is_file() else None,
             "wall_seconds": time.perf_counter() - started,
             "selection": "六路正常输入的普通验证全场 mIoU 最高（同分保留较早轮）",
             "level_stats_semantics": protocol["level_stats"]["semantics"],

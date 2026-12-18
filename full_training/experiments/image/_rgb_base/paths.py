@@ -38,7 +38,10 @@ NATIVE_HW = (900, 1600)                  # nuScenes CAM_FRONT 原图（README「
 PATCH = 14
 GRID = (27, 48)                          # 378/14 × 672/14，正好整除
 CLASSES = 16                             # nuScenes-lidarseg 16 类（pointcloud_lab.metrics）
-DINO_NAME = "vit_large_patch14_dinov2"   # timm 的 DINOv2-L/14（与仓库既有图像实验同名）
+# 与 DITR 服务器实际缓存一致的 timm 标识。旧的
+# ``vit_large_patch14_dinov2`` 在当前离线缓存/版本中不是可构建入口，
+# 会在 timm/huggingface 的 LocalEntryNotFoundError 处失败。
+DINO_NAME = "vit_large_patch14_reg4_dinov2"
 DINO_CHANNELS = 1024
 HIDDEN = 128                             # 末层 1024 → 128 → GELU → 16
 IGNORE = -1                              # 稀疏目标忽略值
@@ -108,6 +111,24 @@ def load(paths_file):
                          "（本包不依赖它，只做快照；写错了请直接删掉这个键）")
     data["paths_file"] = str(source)
     return data
+
+
+def configure_offline_environment(paths):
+    """Make the paths file the single source of truth for offline HF loading."""
+    cache = Path(paths["hf_cache"]).resolve()
+    hub = cache / "hub"
+    if not hub.is_dir():
+        # Some historical runs stored the hub cache itself in ``hf_cache``.
+        hub = cache
+    import os
+
+    os.environ["HF_HOME"] = str(cache)
+    os.environ["HF_HUB_CACHE"] = str(hub)
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
+    return {"hf_home": str(cache), "hf_hub_cache": str(hub),
+            "hf_hub_offline": True, "transformers_offline": True}
 
 
 def prepare_output(path, resume):

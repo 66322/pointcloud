@@ -4,6 +4,15 @@
 
 **2026 年 12 月 15 日 · 科研方案与代码审阅修订。** 已明确按各自直接基线完整训练，组内保持同一有来源的种子。两张 H100，时间和实验数量不设上限。部分代码已在本机 deepseek 分支实现，见[开发范围](../full_training/docs/STATUS.md)。新增训练和协议调整均待确认。每条研究线可以单独选择。
 
+### 2026-12-18 数据驱动修订
+
+服务器重启后的实验数据、代码缺口和下一轮可执行队列已统一写入
+[实验调整与执行计划](EXPERIMENT_EXECUTION_PLAN_20261218.md)。阶段 B 的首批完整训练为
+P0′、RGB 原块、D0 与严格 F0 2×2；短训结果只保留为线索。F0 新增
+`masked_max_all_rows`，RGB 统一使用服务器可离线构建的
+`vit_large_patch14_reg4_dinov2` 并要求预检。复杂频率、小波、教师学生和跨数据集队列待
+基线与资源门禁通过后再排，不代表取消。
+
 [从哪些问题开始](#review) · [12 月 15 日修订](#review-1215) · [训练来源](#controls) · [2026 年基线复现](../full_training/docs/BASELINE_REPRODUCTIONS_2026.md) · [纯点网络](#point) · [图像网络](#image) · [跨模态对应](#alignment) · [融合与架构](#fusion) · [图像作教师](#teacher) · [可选联合研究与旧权重复用](#transfer) · [跨库](#datasets) · [每轮证据](#reporting) · [两卡安排](#schedule)
 
 [全部 288 项评测](../records/analyses/evaluation_evidence_20261214.csv) · [作者 150 轮曲线](../records/analyses/author_training_curves_20261214.csv) · [实跑复盘](RESEARCH_PLAN.md#full-evidence) · [四支论文与备选方向](FOUR_BRANCH_RESEARCH.md) · [前一版](https://github.com/66322/pointcloud/blob/871b7fdd9c0dd9facd07c5eac927dc663dec5971/docs/EXPERIMENT_PROPOSALS.md)

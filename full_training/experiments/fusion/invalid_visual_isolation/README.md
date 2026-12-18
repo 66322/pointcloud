@@ -1,14 +1,16 @@
-# F0′　无效视觉特征隔离（50 轮 DITR D0 协议，四组 2×2）
+# F0′　无效视觉特征隔离（50 轮 DITR D0 协议，严格 2×2 + 历史组）
 
 > **12 月 15 日硬件调整**　作者原记录为两卡各 6，项目优先单卡试 12。正式 D0、F0 与 F 直接对照保持相同卡数、每卡批量、全局 12 及种子。实测用训练入口的 `--probe-batch 12`，只做 3 次更新和 2 帧验证，最多 5 批。正式运行不要传此参数。
 
 DITR 把六路相机的 DINOv2-L 特征按投影赋到点上，再在解码器跳连处逐层注入。一个点在某相机里
 不可见（落在图像外、被遮挡、无掩码）时拿的是**占位（missing）向量**；这些无效行既可能污染
 池化后的视觉特征（赋值侧），也可能污染解码层投影的 BatchNorm 统计与梯度（注入侧）。
-本目录按 [EXPERIMENT_PROPOSALS §6.1](../../../docs/EXPERIMENT_PROPOSALS.md) 把两处拆成 2×2，
-**四组各自在同一条 50 轮 D0 协议下从头训练、互不共享权重**，并直接对照同协议 D0（`../_ditr_base`）。
+本目录按 [EXPERIMENT_PROPOSALS §6.1](../../../docs/EXPERIMENT_PROPOSALS.md) 把两处拆成严格 2×2，
+另保留历史 `masked_max` 组供回溯。主结论只使用 `original`、`masked_max_all_rows`、
+`valid_rows`、`masked_max_valid_rows` 四个组；它们在同一条 50 轮 D0 协议下从头训练、互不共享权重，
+并直接对照同协议 D0（`../_ditr_base`）。
 
-## 一、四个组别
+## 一、五个组别
 
 | 组别 | 池化（赋值侧） | 注入（解码器投影侧） | 空集合 | 无效行进 proj_image_feat / BN |
 |---|---|---|---|---|
@@ -16,14 +18,19 @@ DITR 把六路相机的 DINOv2-L 特征按投影赋到点上，再在解码器�
 | `masked_max` | 有效掩码最大池化 | 全部行投影后按有效掩码置零 | 置零 | 是（置零发生在投影之后） |
 | `valid_rows` | 上游原赋值 | 只有有效行进入 `proj_image_feat`，无效点残差恒 0 | 不适用 | 否 |
 | `masked_max_valid_rows` | 有效掩码最大池化 | 只有有效行进入 `proj_image_feat` | 置零 | 否 |
+| `masked_max_all_rows` | 有效掩码最大池化 | 全部行投影，残差加到所有点 | 置零 | 是 |
 
-- **"赋值"只指池化时图像特征的归约方式。** 四组的**逐点图像赋值**（`image_mask` + 上游
+`masked_max` 是历史组：有效掩码最大池化 + 全行投影后无效置零。它不属于严格 2×2 主效应。
+
+- **"赋值"只指池化时图像特征的归约方式。** 五组的**逐点图像赋值**（`image_mask` + 上游
   missing 嵌入）完全相同，只改池化与注入两条轴 —— 这是与历史 F0 `valid_isolated` 的关键区别
   （后者还换了 `image_mask` 并去掉 missing）。
 - 池化层要求上游 `reduce == "max"`，否则报错：用掩码 + 非 max 归约改的就不只是"掩码"了。
-- 四个组别都会包一层池化/注入（对照组也要记录逐层统计）：`original` 组的池化**直接调用上游
-  `forward`**，注入是与上游逐行等价的实现（只多记录），数值等价已在 `smoke.py` 的最小替身上
-  验证；真实上游是否还有别的项未逐行核对，见「未验证」。
+- 所有组别都会包一层池化/注入（对照组也要记录逐层统计）：`original` 组的池化和反池化都**直接
+  调用上游 `forward`**，只从真实前后张量差异记录统计；数值等价已在 `smoke.py` 的最小替身上
+  验证。真实服务器仍需核对上游字段契约。
+- 真实安装路径按 `image_coord / patch` 检查特征图边界；缺少图像尺寸或 patch 元数据直接失败，
+  不把 `grid_sample(padding_mode="border")` 的边界值当作有效视觉证据。
 - 单行送 BatchNorm（`valid_rows` 组某级只有 1 个有效点、且处于训练态）时用 running stats
   前向且**不更新**统计量（沿用 F0 写法）；0 行时整层跳过投影。
 - 4 级池化 / 4 级反池化**必须全部替换**，数量不符立即报错；对照组的池化保留上游 `forward`。
@@ -37,7 +44,7 @@ DITR 把六路相机的 DINOv2-L 特征按投影赋到点上，再在解码器�
 | 项 | 历史 F0（`experiments/invalid_visual_feature_isolation/`，6 轮） | 本目录（F0′，50 轮） |
 |---|---|---|
 | 周期 / 协议 | 6 轮、seed 20261101、项目内部批次 | **50 轮 D0 协议**：单卡优先、全局 12、seed 24549500、空整网权重 + DINOv2-L 冻结、每轮普通验证、OneCycle 50 轮总步数 |
-| 组数 / 权重 | 2 组（`valid_both` / `valid_isolated`），改了两处 | **4 组 2×2**，各自完整 50 轮、互不共享权重，单变量可归因 |
+| 组数 / 权重 | 2 组（`valid_both` / `valid_isolated`），改了两处 | **4 组严格 2×2 + 1 个历史组**，主组各自完整 50 轮、互不共享权重，单变量可归因 |
 | 逐点图像赋值 | `valid_isolated` 换 `image_mask`、去 missing（多改了一处） | 四组都保持原赋值，只动池化/注入 |
 | 结果使用 | 历史六路 +0.506、13 类上升、20–40 m 与 ≥40 m 约 +0.90/+1.07、前视 +0.127、无图 +0.320 区间覆盖零（[RESEARCH_PLAN §23.4](../../../../docs/RESEARCH_PLAN.md)）。**两处同时改 + 6 轮**，不能把 +0.506 全归给 BN | 只用于设计参照；新对照全部同周期、同选模重建，不做"旧末轮 + 新最佳"拼消融，不用短训排名筛组 |
 | 记录 | 每轮基本损失 | 每轮 + 每 20 步记录**逐层**进入投影行数、有效行占比、无效残差范数、投影输入均值/方差、池化污染簇/空洞簇比例 |
@@ -115,7 +122,7 @@ F0 的差异归给赋值就没有先验依据，单独拆赋值不必再排训�
 | dec（注入侧） | `rows` / `proj_rows` / `valid_ratio` / `invalid_res_norm` / `invalid_proj_norm` / `proj_in_mean` / `proj_in_var` | 该级细层点数；**真正进入 `proj_image_feat` 的行数**；有效行占比；**加到无效点上的残差范数均值**（掩码/隔离组构造为 0）；置零前无效行投影结果范数（只有全行投影组有值）；**投影层输入张量的均值/方差**（判 BN 统计是否被污染） |
 
 `summary.json` 另记：组别定义、`install` 审计（4/4 层级、两条轴取值）、最佳轮与验证指标、
-末轮逐层统计、协议与来源、`*_note`（训练损失只有上游总损失、验证 loss 不是训练目标）。
+末轮逐层统计、协议与来源、`*_note`（训练损失只有上游总损失、验证 loss 不是训练目标）。首批真实 batch 的 `image`/`image_coord`/`image_mask` 形状与 patch 网格边界比例另写入 `input_audit.json`。
 
 **评测**（`<$out>/<treatment>/<condition>/summary.json`）：D0 口径的全部指标 + `level_stats` +
 `strata`（含 `frustum_in/out`）。**净改对**（`<$out>/<treatment>/pairs/summary.json`）：
@@ -133,9 +140,9 @@ S=experiments/fusion/invalid_visual_isolation/run.sh
 # 0) 自检（无数据 / GPU）
 $S self-check
 
-# 1) 四组训练（各自完整 50 轮，互不共享权重；可以按 GPU 排队顺序逐组启动）
+# 1) 四组主组训练（各自完整 50 轮，互不共享权重；可以按 GPU 排队顺序逐组启动）
 $S train original
-$S train masked_max
+$S train masked_max_all_rows
 $S train valid_rows
 $S train masked_max_valid_rows
 # 中断后续训（同一 RUNS/<treatment>，每轮末覆盖 model_resume.pth）
@@ -143,7 +150,7 @@ $S resume valid_rows
 
 # 2) 三条件评测（单次恒等变换 + 原始点，符合 §2 口径）
 $S eval original
-$S eval masked_max
+$S eval masked_max_all_rows
 $S eval valid_rows
 $S eval masked_max_valid_rows
 # 任意一组单独条件 / 十组 TTA（另列，不进主表）

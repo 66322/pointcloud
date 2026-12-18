@@ -1,6 +1,21 @@
-# STATUS — 当前状态（2026-12-16）
+# STATUS — 当前状态（2026-12-18）
 
 `main` 是正式科研资产入口；两轮审查、修复和历史恢复记录见 [审计入口](audits/cleanup_20261216/README.md)。实时分支、保护和 PR 状态以 GitHub 实况为准。历史服务器数字不是实时状态；清理工作未访问服务器，也未训练。
+
+## 当前实验调整（2026-12-18）
+
+服务器重启后的数据快照与中断训练分析见
+[实验调整与执行计划](EXPERIMENT_EXECUTION_PLAN_20261218.md)。当前 `codex` 分支已加入：
+
+- 批调度器的 stale `running` → `interrupted` 恢复和 heartbeat 记录；
+- RGB 的 `vit_large_patch14_reg4_dinov2` 离线模型统一与 `preflight.py` 门禁；
+- F0 严格 2×2 的 `masked_max_all_rows` 组、真实上游路径的原始反池化装配和 patch 特征图边界检查（真实 DITR 单 batch 契约仍待预检确认）；
+- 阶段 B 的完整周期训练、正式终评和记录字段安排。
+
+数据驱动调整原件见
+[`records/analyses/experiment_adjustment_20261218.md`](../records/analyses/experiment_adjustment_20261218.md)。
+
+尚未启动新训练，也没有访问或操作服务器。D0/F0 训练期验证结果不能替代 clean/only_front/none 正式终评；timesync 仍因 `previous_pose`/tracking 链缺失而不可判定。
 
 ## 下一项科研任务
 

@@ -66,8 +66,7 @@ def main():
     values = pathmod.verify_protocol(config)
     paths = pathmod.load(args.paths)
     output = pathmod.prepare_output(args.out, resume=False)
-    os.environ.setdefault("HF_HOME", paths["hf_cache"])
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    offline_env = pathmod.configure_offline_environment(paths)
     start = time.perf_counter()
     if not torch.cuda.is_available():
         raise SystemExit("需要 CUDA：评测同样跑冻结 DINOv2-L/14（CPU 结构检查请跑 smoke.py）")
@@ -173,6 +172,7 @@ def main():
         "config": config, "values": values,
         "paths": {key: paths.get(key) for key in ("data_root", "val_info", "hf_cache",
                                                   "paths_file", "val_info_source")},
+        "offline_environment": offline_env,
         "weight": str(weight), "best_epoch": int(epoch) if epoch is not None else None,
         "best_validation": validation, "weight_identity": lab,
         "freeze_audit": audit, "model": model.describe(),

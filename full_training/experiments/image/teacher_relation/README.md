@@ -143,7 +143,7 @@ Mix3D 把 batch 与自身的一个排列拼起来，同一帧出现两个槽位�
 | C | 上游 `Image*` 变换的键名与顺序（`ImageResize` 是否为 378×672；`ImageNormalize` 是否在 `ImageResize` 之后） | `setup.configure_auxiliary_image` 直接核对并报错；教师断言输入恰为 378×672 | 首步 `image_shape`；`image_aux.kept` |
 | D | 批内 `image` 布局是否为 `[S,V,3,H,W]`、`CAM_FRONT` 在第几路 | `reader.camera_slot` 用索引 `cams` 的键顺序定位并校验全库一致 | 首步 `front_camera_slot` |
 | E | `offset` 是否就是「每帧点数前缀和」 | `model.frame_slots` 用 `diff(prepend=0)`；覆盖率必须 = 1.000 | 首步 `mapping_coverage` |
-| F | `vit_large_patch14_dinov2` 是否给出 `(S,1296,1024)` | `teacher.py` 四条提取路径依次尝试，形状不符即报错 | 首步 `teacher` 段 + 训练日志 |
+| F | `vit_large_patch14_reg4_dinov2` 是否给出 `(S,1296,1024)` | `teacher.py` 四条提取路径依次尝试，形状不符即报错 | 首步 `teacher` 段 + 训练日志 |
 | G | 上游 `ImageNormalize` 的 mean/std 是否就是预训练口径 | `setup.set_pretraining_normalization` 固定并记录 `original` / `effective` / `changed` | 首步 `image_aux.normalization` |
 | H | PTv3 base 是否自带 `criteria`（CE + Lovász） | 优先 `model.criteria`，否则从配置构建；都没有就报错 | `summary.json.criteria` |
 | I | `image_native_hw`（CAM_FRONT 原图 900×1600）与训练时实际形状 | 训练优先用原始图像形状；评测分区用配置登记值 | 首步丢弃率与投影覆盖 |

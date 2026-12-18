@@ -11,11 +11,13 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
 GPU = "{gpu}"
 PYTHON = sys.executable
+HEARTBEAT_SECONDS = 30.0
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,7 @@ def make_jobs(batch, paths):
     # D0 and F0 each reserve one physical card. The torchrun worker sees one GPU.
     for package, method, name in [("_ditr_base", None, "D0"),
                                   ("invalid_visual_isolation", "masked_max_valid_rows", "F0-masked_max_valid_rows"),
+                                  ("invalid_visual_isolation", "masked_max_all_rows", "F0-masked_max_all_rows"),
                                   ("invalid_visual_isolation", "original", "F0-original"),
                                   ("invalid_visual_isolation", "masked_max", "F0-masked_max"),
                                   ("invalid_visual_isolation", "valid_rows", "F0-valid_rows"),
@@ -226,7 +229,8 @@ def make_jobs(batch, paths):
         author("A01_anyup", name, "eval", options=(condition, GPU), env={"OUT_ROOT": str(batch / name)},
                needs=("l2_control_weight", "anyup_repo", "anyup_commit", "anyup_paper_weight"))
     # Let the two proven DITR entry points start first. Queue the remaining work together.
-    front = {"D0": 0, "F0-masked_max_valid_rows": 1, "R01-author-eval": 2,
+    front = {"D0": 0, "F0-masked_max_valid_rows": 1, "F0-masked_max_all_rows": 1,
+             "F0-valid_rows": 1, "F0-original": 1, "R01-author-eval": 2,
              "rgb-_rgb_base": 3, "large-c_direct-clean": 4, "geometry-yaw": 4}
     return sorted(jobs, key=lambda job: front.get(job.name, 5))
 
@@ -240,9 +244,60 @@ def write_status(job, status, **fields):
     job.output.mkdir(parents=True, exist_ok=True)
     target = job.output / "batch_status.json"
     working = target.with_suffix(".tmp")
-    working.write_text(json.dumps({"job": job.name, "status": status, **fields},
+    payload = {"job": job.name, "status": status, "updated_at": time.time(), **fields}
+    working.write_text(json.dumps(payload,
                                   ensure_ascii=False, indent=2), encoding="utf-8")
     working.replace(target)
+
+
+def process_alive(pid):
+    """Return whether a local process id is still alive without requiring psutil."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except (OSError, ProcessLookupError):
+        return False
+    return True
+
+
+def recover_stale_running(job, *, stale_after_seconds=3600.0):
+    """Mark a dead/stale ``running`` marker as ``interrupted``.
+
+    A reboot can leave the JSON marker behind after the child process disappears.
+    A live PID wins over the age check; old markers without a PID use file mtime.
+    """
+    state = read_status(job)
+    if state.get("status") != "running":
+        return state.get("status")
+    now = time.time()
+    marker = job.output / "batch_status.json"
+    try:
+        mtime = marker.stat().st_mtime
+    except OSError:
+        mtime = 0.0
+    # Once a heartbeat exists it is the liveness signal.  ``updated_at`` may be
+    # refreshed by a later status write without a child process heartbeat (for
+    # example while recovering a marker), so taking ``max`` can keep a dead job
+    # looking alive forever.  Old markers without a heartbeat fall back to the
+    # status timestamp and finally the file mtime.
+    raw_last = state.get("heartbeat_at") or state.get("updated_at") or mtime
+    try:
+        last = float(raw_last)
+    except (TypeError, ValueError):
+        last = float(mtime)
+    if process_alive(state.get("pid")):
+        return "running"
+    if last and now - last <= float(stale_after_seconds):
+        return "running"
+    write_status(job, "interrupted", previous_status=state,
+                 interrupted_at=now,
+                 reason="stale running marker: process is not alive")
+    return "interrupted"
 
 
 DIRECTORIES = {
@@ -343,14 +398,29 @@ def dispatch(jobs, paths, gpus, resources, history):
                 effective[target] = effective[source]
         if job.name == "R05-author-eval":
             effective["CKPT"] = effective["RANGEVIM_AUTHOR_WEIGHT"]
-        write_status(job, "running", gpus=devices, commands=commands)
+        write_status(job, "running", gpus=devices, commands=commands,
+                     launcher_pid=os.getpid(), started_at=time.time())
         print(f"[start] {job.name} GPU={selected or 'CPU'}", flush=True)
         with (job.output / "batch.log").open("a", encoding="utf-8") as log:
             try:
                 for command in commands:
                     log.write(f"\n$ {shlex.join(command)}\n")
                     log.flush()
-                    subprocess.run(command, cwd=ROOT, env=effective, stdout=log, stderr=subprocess.STDOUT, check=True)
+                    process = subprocess.Popen(command, cwd=ROOT, env=effective,
+                                               stdout=log, stderr=subprocess.STDOUT)
+                    write_status(job, "running", gpus=devices, commands=commands,
+                                 launcher_pid=os.getpid(), pid=process.pid,
+                                 heartbeat_at=time.time(), started_at=time.time())
+                    while True:
+                        try:
+                            return_code = process.wait(timeout=HEARTBEAT_SECONDS)
+                            break
+                        except subprocess.TimeoutExpired:
+                            write_status(job, "running", gpus=devices, commands=commands,
+                                         launcher_pid=os.getpid(), pid=process.pid,
+                                         heartbeat_at=time.time(), started_at=time.time())
+                    if return_code:
+                        raise subprocess.CalledProcessError(return_code, command)
             except (subprocess.CalledProcessError, OSError) as error:
                 write_status(job, "failed", error=str(error), commands=commands, gpus=devices)
                 print(f"[failed] {job.name}: {error}; {log.name}", flush=True)
@@ -413,6 +483,8 @@ def main():
     parser.add_argument("--gpus", nargs="+", choices=("0", "1"), default=("0", "1"))
     parser.add_argument("--include", nargs="+", default=("*",))
     parser.add_argument("--skip", nargs="*", default=())
+    parser.add_argument("--stale-after-minutes", type=float, default=60.0,
+                        help="running 标记超过该时长且 PID 已退出时标记 interrupted（默认 60）")
     args = parser.parse_args()
     if len(set(args.gpus)) != len(args.gpus):
         parser.error("--gpus 不能重复")
@@ -450,7 +522,14 @@ def main():
         # Keep the paths that actually reach trainers with the batch metadata.
         paths = batch / "paths.effective.json"
         paths.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        history = {job.name: read_status(job).get("status") for job in jobs}
+        stale_after = max(1.0, float(args.stale_after_minutes) * 60.0)
+        history = {}
+        for job in jobs:
+            state = read_status(job)
+            status = state.get("status")
+            if status == "running":
+                status = recover_stale_running(job, stale_after_seconds=stale_after)
+            history[job.name] = status
         return dispatch(selected, paths, args.gpus, resources, history)
 
 
