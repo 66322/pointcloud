@@ -340,7 +340,7 @@ def _prepare(args, protocol, paths, weight, output, paths_module):
     saved_run = (state.get("lab") or {}).get("run_id")
     if saved_run != expected:
         raise SystemExit(f"权重记录的 run_id={saved_run} 与本组 {expected} 不一致；"
-                         "四组各自独立训练，不混用权重")
+                         "五组各自独立训练，不混用权重")
     saved_treatment = (state.get("init") or {}).get("treatment")
     if saved_treatment != args.treatment:
         raise SystemExit(f"权重记录的训练组别={saved_treatment} 与 --treatment={args.treatment} 不一致")

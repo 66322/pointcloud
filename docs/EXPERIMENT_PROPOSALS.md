@@ -1,8 +1,12 @@
-> **当前入口：历史方案与待审候选。** 清理后先深入分析历史实验、执行源码、训练数据与文献，再重写方案；本文不构成训练或服务器操作授权。以下 12 月 15 日稿仅供比较，12 月 14 日稿见 [历史版本](archive/EXPERIMENT_PROPOSALS_20261214.md)。
+> **当前执行范围** 见[精简核心计划](CORE_EXECUTION_PLAN_20261218.md)。以下 12 月 15 日稿仅供比较，12 月 14 日稿见 [历史版本](archive/EXPERIMENT_PROPOSALS_20261214.md)。
 
 # 四个分支的完整训练实验方案
 
 **2026 年 12 月 15 日 · 科研方案与代码审阅修订。** 已明确按各自直接基线完整训练，组内保持同一有来源的种子。两张 H100，时间和实验数量不设上限。部分代码已在本机 deepseek 分支实现，见[开发范围](../full_training/docs/STATUS.md)。新增训练和协议调整均待确认。每条研究线可以单独选择。
+
+### 2026-12-18 数据驱动修订
+
+依据[中断数据与方案评价](EXPERIMENT_EXECUTION_PLAN_20261218.md)，首批采用五次完整训练。P0′ 与纯点整网、RGB 原块与 semantic_detail 分别比较总体收益，local 在同批投影点上比较修正前后。D0/F0 两组已满 50 轮，只读旧权重补评。RGB 先验证离线 `vit_large_patch14_reg4_dinov2`。系统对比允许多变量同时改变，F0 严格 2×2 和单模块消融仅在解释具体机制时选做。短训只作线索。
 
 [从哪些问题开始](#review) · [12 月 15 日修订](#review-1215) · [训练来源](#controls) · [2026 年基线复现](../full_training/docs/BASELINE_REPRODUCTIONS_2026.md) · [纯点网络](#point) · [图像网络](#image) · [跨模态对应](#alignment) · [融合与架构](#fusion) · [图像作教师](#teacher) · [可选联合研究与旧权重复用](#transfer) · [跨库](#datasets) · [每轮证据](#reporting) · [两卡安排](#schedule)
 

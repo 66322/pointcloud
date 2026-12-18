@@ -1,4 +1,4 @@
-"""F0′（无效视觉特征隔离，50 轮 DITR D0 协议）——四个组别的池化与注入实现。
+"""F0′（无效视觉特征隔离，50 轮 DITR D0 协议）——五个组别的池化与注入实现。
 
 研究问题（docs/EXPERIMENT_PROPOSALS.md §6.1）
 --------------------------------------------
@@ -6,10 +6,10 @@ DITR 把六路相机的 DINOv2-L 特征按投影赋到点上，再在解码器�
 不可见（落在图像外、被遮挡、无掩码）时它拿的是占位（missing）向量。历史 F0（6 轮）**同时**
 改了两处：池化侧改成有效掩码最大池化、注入侧改成只有有效行进入投影。因此 6 轮 +0.506
 （六路；docs/RESEARCH_PLAN.md §23.4）不能归给任何一处，且当轮训练损失末差只有约 0.002，
-不能用训练损失判断归一化路径的作用。本次按 §6.1 把两处拆成 2×2，四组各自在同一条 50 轮
+不能用训练损失判断归一化路径的作用。本次按 §6.1 把两处拆成 2×2，四个主组各自在同一条 50 轮
 D0 协议下从头训练、互不共享权重，直接对照同协议的 D0。
 
-四个组别
+五个组别（四个严格 2×2 主组 + 一个历史组）
 --------
 ==========================  ==========================  ==========================================
 组别                        池化（赋值侧）              注入（解码器投影侧）
@@ -18,9 +18,10 @@ D0 协议下从头训练、互不共享权重，直接对照同协议的 D0。
 ``masked_max``              有效掩码最大池化            全部行投影后按有效掩码置零
 ``valid_rows``              上游原赋值                  只有有效行进入 proj_image_feat
 ``masked_max_valid_rows``   有效掩码最大池化            只有有效行进入 proj_image_feat
+``masked_max_all_rows``     有效掩码最大池化            全部行投影并加回（严格 2×2 池化主效应）
 ==========================  ==========================  ==========================================
 
-"赋值" 只指**池化时图像特征的归约方式**。四个组别的逐点图像赋值（``image_mask`` + 上游
+"赋值" 只指**池化时图像特征的归约方式**。五个组别的逐点图像赋值（``image_mask`` + 上游
 missing 嵌入）完全相同 —— 这是与历史 F0 ``valid_isolated``（还换了 ``image_mask``/missing）
 的关键区别。空集合一律置零；单行送 BatchNorm 时用 running stats 前向且不更新（沿用 F0 写法）。
 
@@ -45,13 +46,16 @@ from torch import nn
 from torch.nn import functional as F
 
 STAGES = 4
-TREATMENTS = ("original", "masked_max", "valid_rows", "masked_max_valid_rows")
+TREATMENTS = ("original", "masked_max", "valid_rows", "masked_max_valid_rows",
+              "masked_max_all_rows")
 
 #: 每个组别在两条轴上的取值（见模块说明的表）
 MASKED_POOLING = {"original": False, "masked_max": True,
-                  "valid_rows": False, "masked_max_valid_rows": True}
+                  "valid_rows": False, "masked_max_valid_rows": True,
+                  "masked_max_all_rows": True}
 INJECTION = {"original": "all_rows", "masked_max": "all_rows_masked",
              "valid_rows": "valid_rows", "masked_max_valid_rows": "valid_rows"}
+INJECTION["masked_max_all_rows"] = "all_rows"
 
 #: 逐层统计字段（epochs.csv / summary.json 的列名由这里派生）
 ENCODER_FIELDS = ("valid_ratio", "contaminated_ratio", "empty_ratio")
@@ -63,12 +67,35 @@ _BATCH_NORMS = (nn.BatchNorm1d, nn.SyncBatchNorm)
 
 
 # ------------------------------------------------------------------ 有效性
-def point_validity(data):
-    """逐点视觉有效性：至少一路相机命中，且该点的投影坐标有限。
+def _patch_size_from_model(model):
+    """Extract the frozen image encoder patch size from the DITR contract."""
+    backbone = getattr(model, "backbone", None)
+    image_encoder = getattr(backbone, "img_enc", None)
+    candidates = [model, backbone, image_encoder, getattr(image_encoder, "vit", None),
+                  getattr(getattr(image_encoder, "vit", None), "patch_embed", None)]
+    for candidate in candidates:
+        for name in ("patch_size", "patch", "patch_size_px"):
+            value = getattr(candidate, name, None)
+            if isinstance(value, (tuple, list)):
+                value = value[0] if len(set(value)) == 1 else None
+            if value is not None:
+                try:
+                    value = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if value > 0:
+                    return value
+    return None
 
-    只用数据里已有的 ``image_mask``（N×V）与 ``image_coord``（N×V×2）；不引入上游没有的
-    字段，也不改 ``image_mask``。与历史 F0 的定义相比少了"落在特征图内"的边界检查（那需要
-    再跑一遍图像编码器拿特征图尺寸），差异在 audit 里按实际图像特征图尺寸核对。
+
+def point_validity(data, *, patch_size=None, strict=False):
+    """逐点视觉有效性，含输入图像/patch 特征图边界检查。
+
+    ``image_coord`` 是输入图像像素坐标；当原始 batch 携带 ``image`` 且能解析 patch
+    尺寸时，坐标会同时被检查为 ``0 <= coord/patch < feature_map_size``。旧的 CPU
+    smoke 数据没有图像张量，因此默认允许退化到有限坐标检查；真实安装路径传
+    ``strict=True``，缺少边界所需元数据直接报错，避免把 ``grid_sample`` 的 border
+    padding 当成有效视觉证据。
     """
     mask, coord = data.get("image_mask"), data.get("image_coord")
     if mask is None or coord is None:
@@ -76,7 +103,24 @@ def point_validity(data):
     if mask.dim() != 2 or coord.dim() != 3 or tuple(mask.shape[:2]) != tuple(coord.shape[:2]):
         raise ValueError(f"image_mask{tuple(mask.shape)} 与 image_coord{tuple(coord.shape)} "
                          "形状不匹配，无法判断视觉有效性")
-    return mask.bool().any(-1) & torch.isfinite(coord).all(-1).all(-1)
+    finite = torch.isfinite(coord).all(-1)
+    valid = mask.bool() & finite
+    image = data.get("image")
+    if image is None or patch_size is None:
+        if strict:
+            raise ValueError("严格视觉有效性需要 data['image'] 与可解析的 patch_size")
+        return valid.any(-1)
+    if image.dim() < 2:
+        raise ValueError(f"data['image'] 维度异常：{tuple(image.shape)}")
+    height, width = (int(image.shape[-2]), int(image.shape[-1]))
+    patch = int(patch_size)
+    if patch <= 0 or height % patch or width % patch:
+        raise ValueError(f"图像尺寸 {(height, width)} 不能与 patch={patch} 对齐")
+    feature_height, feature_width = height // patch, width // patch
+    feature_xy = coord / float(patch)
+    valid &= (feature_xy[..., 0] >= 0) & (feature_xy[..., 0] < feature_width)
+    valid &= (feature_xy[..., 1] >= 0) & (feature_xy[..., 1] < feature_height)
+    return valid.any(-1)
 
 
 # ------------------------------------------------------------------ 池化归约
@@ -99,6 +143,8 @@ def masked_visual_max(features, inverse, valid, observed):
 def _tensor_summary(values):
     """张量的全局均值与方差（float32；判 BN 统计是否被污染用）。"""
     flat = values.detach().float()
+    if not flat.numel():
+        return {"mean": None, "var": None}
     return {"mean": float(flat.mean()), "var": float(flat.var(unbiased=False))}
 
 
@@ -276,18 +322,27 @@ def _project_rows(layer, rows):
 
 
 def original_unpool_forward(self, point):
-    """``original`` 的注入：全部行进入 proj_image_feat，残差加到所有点（上游语义）。"""
-    parent = point.pop("pooling_parent")
-    inverse = point.pop("pooling_inverse")
-    point, parent = self.proj(point), self.proj_skip(parent)
-    feature = parent["image_feat"]
-    valid = parent["lab_image_valid"] if "lab_image_valid" in parent else None
-    image = self.proj_image_feat(feature)
-    _record_injection(self, feature, image, valid, pre_mask=image)
-    parent.feat = parent.feat + point.feat[inverse] + image
-    if self.traceable:
-        parent["unpooling_parent"] = point
-    return parent
+    """``original`` 直接走上游 forward，避免重写 DITR 的解码语义。
+
+    直接记录这次图像投影的输入和输出。上游会原地修改 parent，不能事后从它推算残差。
+    """
+    parent = point.get("pooling_parent")
+    inverse = point.get("pooling_inverse")
+    if parent is None or inverse is None:
+        raise RuntimeError("上游反池化缺少 pooling_parent / pooling_inverse")
+    stats = getattr(self, "lab_stats", None)
+    if stats is None or not stats.enabled or "image_feat" not in parent:
+        return self.lab_original_forward(point)
+    valid = parent.get("lab_image_valid")
+
+    def record_projection(_, inputs, output):
+        _record_injection(self, inputs[0], output, valid, pre_mask=output)
+
+    hook = self.proj_image_feat.register_forward_hook(record_projection)
+    try:
+        return self.lab_original_forward(point)
+    finally:
+        hook.remove()
 
 
 def masked_unpool_forward(self, point):
@@ -332,7 +387,7 @@ INJECTION_FORWARD = {"all_rows": original_unpool_forward,
 
 
 # ------------------------------------------------------------------ 装配
-def install_forward(model, stats=None):
+def install_forward(model, stats=None, *, patch_size=None, strict=False):
     """把逐点有效性写进模型输入（不改上游前向，只多一个 ``lab_image_valid`` 键）。
 
     DITR 的 ``Point`` 由 data 字典构造，因此放进 data 的键会随上游序列化一起置换，标签顺序
@@ -344,7 +399,7 @@ def install_forward(model, stats=None):
 
     def forward(self, data):
         values = dict(data)
-        valid = point_validity(values)
+        valid = point_validity(values, patch_size=patch_size, strict=strict)
         values["lab_image_valid"] = valid
         if stats is not None:
             stats.observe_batch(valid)
@@ -354,7 +409,7 @@ def install_forward(model, stats=None):
     model.lab_validity_installed = True
 
 
-def install(model, image_module, treatment, stats=None):
+def install(model, image_module, treatment, stats=None, *, patch_size=None):
     """把一个组别装到真实 DITR 骨干上：4 级池化 / 4 级反池化必须全部替换，不符即报错。"""
     if treatment not in TREATMENTS:
         raise ValueError(f"未知组别：{treatment}（可选 {TREATMENTS}）")
@@ -389,9 +444,12 @@ def install(model, image_module, treatment, stats=None):
         layer.lab_level = index
         layer.lab_stats = stats
         layer.forward = MethodType(forward, layer)
-    install_forward(model, stats)
+    resolved_patch = patch_size or _patch_size_from_model(model)
+    if resolved_patch is None:
+        raise ValueError("无法从真实 DITR 图像编码器解析 patch_size；请显式传入 patch_size")
+    install_forward(model, stats, patch_size=resolved_patch, strict=True)
     model.lab_treatment = treatment
-    return {"treatment": treatment, "label": None,
+    return {"treatment": treatment, "label": None, "patch_size": resolved_patch,
             "pooling": "masked_max" if masked else "original", "injection": injection,
             "pools": len(pools), "unpools": len(unpools),
             "level_stats_enabled": bool(stats.enabled)}

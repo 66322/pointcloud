@@ -1,12 +1,12 @@
-"""F0′（无效视觉特征隔离）—— 纯 CPU 自检：四组语义、空集合置零、单行 BN、赋值诊断、净改对。
+"""F0′（无效视觉特征隔离）—— 纯 CPU 自检：五组语义、空集合置零、单行 BN、赋值诊断、净改对。
 
 本机没有 GPU / 上游 DITR / 数据，所以这里用**最小 DITR 替身**（4 级池化/反池化 +
 ``proj_image_feat`` 带 BatchNorm + 分割头）验证语义，不验证真实精度：
 
-1. 协议常量与 base 一致（50 轮 / 每卡 6 / 双卡 / 全局 12 / seed 24549500 / 6019 帧 /
+1. 协议常量与 base 一致（50 轮 / 单卡全局 12 / seed 24549500 / 6019 帧 /
    0.002 与 0.0002 / OneCycle 0.04-10-100-cos / wd 0.005 / Mix3D 0.8 / 关闭同步 BN /
    空初始权重 + DINOv2-L 冻结 / 三条件 / 10 组 TTA / 4 组 / 逐层统计列）。
-2. 四个组别的装配：2×2 取值一致、层级数不符报错、``reduce != max`` 报错、重复装配报错。
+2. 五个组别的装配：严格 2×2 取值一致、层级数不符报错、``reduce != max`` 报错、重复装配报错。
 3. ``original`` 组与未改动的上游前向**数值一致**（对照组真的走原路径）。
 4. 三种池化/注入语义：掩码最大池化空集合置零、只取有效子点、隔离组无效残差为 0、
    全行组投影行数等于行数、无效行仍进 BN（runing stats 被污染 vs 不被污染）。
@@ -136,6 +136,7 @@ class MockDITR(nn.Module):
         super().__init__()
         self.backbone = nn.Module()
         self.backbone.img_enc = nn.Identity()
+        self.backbone.img_enc.patch_size = 14
         self.backbone.enc = nn.ModuleList([SerializedPooling(channels) for _ in range(stages)])
         self.backbone.dec = nn.ModuleList([SerializedUnpooling(channels) for _ in range(stages)])
         self.seg_head = nn.Linear(channels, record.CLASSES)
@@ -165,6 +166,8 @@ def make_data(points=64, channels=CLASSES, cameras=6, *, valid_ratio=0.6, seed=0
     return {"coord": torch.randn(points, 3, generator=generator),
             "feat": torch.randn(points, channels, generator=generator),
             "image_feat": image_feat,
+            # 严格安装路径用它核对 image_coord / patch 是否落在特征图范围内。
+            "image": torch.zeros(cameras, 3, 14, 14),
             "image_coord": torch.rand(points, cameras, 2, generator=generator) * 4,
             "image_mask": valid[:, None].expand(points, cameras).clone(),
             "segment": torch.randint(0, record.CLASSES, (points,), generator=generator),
@@ -201,7 +204,7 @@ def run_checks(config_path):
 
     # 1) 协议常量与 base 一致（逐项写死，改协议必须同时改这里）
     body = protocol["protocol"]
-    assert protocol["treatments"] and len(protocol["treatments"]) == 4, "四组组别缺失"
+    assert protocol["treatments"] and len(protocol["treatments"]) == 5, "F0 组别缺失"
     assert body["epochs"] == 50 and body["batch_size"] == 12 and body["gpus"] == 1
     assert body["global_batch_size"] == 12 == body["batch_size"] * body["gpus"]
     assert body["seed"] == 24549500 and protocol["validation_frames"] == 6019
@@ -209,7 +212,7 @@ def run_checks(config_path):
     assert body["max_lr"] == 0.002 and body["block_lr"] == 0.0002
     assert body["param_group_keyword"] == "^(?!.*img_enc).*block" and body["mix_prob"] == 0.8
     assert body["sync_bn"] is False and body["initial_weight"] == "empty"
-    assert body["dino"]["name"] == "vit_large_patch14_dinov2" and body["dino"]["frozen"] is True
+    assert body["dino"]["name"] == "vit_large_patch14_reg4_dinov2" and body["dino"]["frozen"] is True
     scheduler = body["scheduler"]
     assert (scheduler["type"], scheduler["pct_start"], scheduler["div_factor"],
             scheduler["final_div_factor"], scheduler["anneal_strategy"]) == (
@@ -222,7 +225,7 @@ def run_checks(config_path):
     assert tuple(protocol["treatments"]) == experiment_model.TREATMENTS
     assert tuple(record.CLASS_NAMES) == record.CLASS_NAMES and len(record.CLASS_NAMES) == 16
     assert protocol["base_protocol"]["id"] == "ditr_d0_nuscenes_50ep"
-    ok("protocol-constants-and-four-treatments")
+    ok("protocol-constants-and-strict-2x2-treatments")
 
     # 2) 2×2 取值：config 与 model 两条轴一致
     for treatment in experiment_model.TREATMENTS:
@@ -233,7 +236,8 @@ def run_checks(config_path):
     assert (experiment_model.MASKED_POOLING["original"] is False
             and experiment_model.MASKED_POOLING["masked_max"] is True
             and experiment_model.INJECTION["valid_rows"] == "valid_rows"
-            and experiment_model.INJECTION["masked_max"] == "all_rows_masked")
+            and experiment_model.INJECTION["masked_max"] == "all_rows_masked"
+            and experiment_model.INJECTION["masked_max_all_rows"] == "all_rows")
     ok("treatment-axes-2x2")
 
     # 3) 装配校验：未知组别 / 层级数不符 / reduce 非 max / 重复装配都要报错
@@ -280,7 +284,7 @@ def run_checks(config_path):
         current = run_model(patched, data)
     assert torch.allclose(reference, current, rtol=0, atol=1e-6), \
         f"original 组与上游前向不一致：{(reference - current).abs().max()}"
-    for treatment in ("masked_max", "valid_rows", "masked_max_valid_rows"):
+    for treatment in ("masked_max", "masked_max_all_rows", "valid_rows", "masked_max_valid_rows"):
         variant = installed(copy.deepcopy(base_model), treatment)
         variant.eval()
         with torch.no_grad():
@@ -317,6 +321,9 @@ def run_checks(config_path):
         "masked_max_valid_rows": {"proj_rows_equal_rows": False,
                                   "invalid_residual_positive": False,
                                   "invalid_proj_norm_present": False},
+        "masked_max_all_rows": {"proj_rows_equal_rows": True,
+                                 "invalid_residual_positive": True,
+                                 "invalid_proj_norm_present": True},
     }
     for treatment, expected in expectations.items():
         stats = experiment_model.LevelStats(enabled=True)

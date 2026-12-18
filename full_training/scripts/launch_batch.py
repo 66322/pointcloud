@@ -11,11 +11,21 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
 GPU = "{gpu}"
 PYTHON = sys.executable
+HEARTBEAT_SECONDS = 30.0
+
+# The December export has 50 completed epochs for both fusion arms.
+PREVIOUS_BATCH = Path("/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01")
+FUSION_PAIR = ("D0", "F0-masked_max_valid_rows")
+CORE_TRAIN = ("point-_ptv3_base", "rgb-_rgb_base", "point-full_point_model-full",
+              "rgb-rgb_feature_variants-semantic_detail", "matching-local")
+CORE_JOBS = (*CORE_TRAIN, *(name + "-eval" for name in CORE_TRAIN),
+             "D0-eval-single", "F0-masked_max_valid_rows-eval")
 
 
 @dataclass(frozen=True)
@@ -29,11 +39,11 @@ class Job:
     env: tuple = ()
 
 
-def make_jobs(batch, paths):
+def make_jobs(batch, paths, fusion_from=None):
     jobs = []
     point_files = ("ditr_root", "data_root")
     ditr_files = point_files + ("config", "hf_cache", "info")
-    rgb_files = ("data_root", "train_info", "hf_cache")
+    rgb_files = ("data_root", "train_info", "val_info", "hf_cache")
 
     def add(name, *commands, cards=1, after=(), requires=(), env=None):
         jobs.append(Job(name, tuple(commands), batch / "job_records" / name, cards, tuple(after),
@@ -50,9 +60,9 @@ def make_jobs(batch, paths):
         out = str(batch / name)
         extra = (argument, method) if method else ()
         add(name, experiment(f"point/{package}", "train", "--out", out, "--gpu", GPU, *extra),
-            requires=point_files + (("raw_root",) if package == "occupancy_aux" and method == "history" else ()))
+            requires=point_files + ("ptv3_config",) + (("raw_root",) if package == "occupancy_aux" and method == "history" else ()))
         if package == "_ptv3_base":
-            evaluate = ("bash", "scripts/run_ptv3_base.sh", "eval", out, GPU)
+            evaluate = ("bash", "scripts/run_ptv3_base.sh", "eval", out, GPU, "10")
         else:
             argv = {
                 "full_point_model": ("eval", out, GPU, "10"),
@@ -67,10 +77,7 @@ def make_jobs(batch, paths):
             }[package]
             evaluate = wrapper(f"point/{package}", *argv)
         if package in {"_ptv3_base", "full_point_model", "raw_point_head", "scan_neighborhood", "local_global_encoder", "parent_child_decoder", "ema_training"}:
-            if package == "_ptv3_base":
-                both = (evaluate, (*evaluate[:-1], "10"))
-            else:
-                both = (evaluate[:-1] + ("1",), evaluate)
+            both = (evaluate[:-1] + ("1",), evaluate)
             add(name + "-eval", *both, after=(name,))
         else:
             add(name + "-eval", evaluate, after=(name,))
@@ -78,6 +85,7 @@ def make_jobs(batch, paths):
     # D0 and F0 each reserve one physical card. The torchrun worker sees one GPU.
     for package, method, name in [("_ditr_base", None, "D0"),
                                   ("invalid_visual_isolation", "masked_max_valid_rows", "F0-masked_max_valid_rows"),
+                                  ("invalid_visual_isolation", "masked_max_all_rows", "F0-masked_max_all_rows"),
                                   ("invalid_visual_isolation", "original", "F0-original"),
                                   ("invalid_visual_isolation", "masked_max", "F0-masked_max"),
                                   ("invalid_visual_isolation", "valid_rows", "F0-valid_rows"),
@@ -90,17 +98,21 @@ def make_jobs(batch, paths):
         train = experiment(package, "train", "--out", out, *options)
         add(name, (PYTHON, "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=1", *train[1:]),
             requires=ditr_files)
-        eval_args = ("--weight", out + "/model/model_best.pth", "--gpu", GPU)
+        reuse = fusion_from is not None and name in FUSION_PAIR
+        weight = (fusion_from if reuse else batch) / name / "model/model_best.pth"
+        eval_args = ("--weight", str(weight), "--gpu", GPU)
+        dependencies = ({"after": (), "requires": (*ditr_files, weight)} if reuse
+                        else {"after": (name,)})
         if name == "D0":
             add("D0-eval", experiment(package, "evaluate", "--out", out + "/eval",
-                                      *eval_args, "--condition", "clean", "--tta", "10"), after=(name,))
+                                      *eval_args, "--condition", "clean", "--tta", "10"), **dependencies)
             add("D0-eval-single", *(experiment(package, "evaluate", "--out", out + "/eval_single",
                                                *eval_args, "--condition", condition, "--tta", "1")
-                                   for condition in ("clean", "only_front", "none")), after=(name,))
+                                   for condition in ("clean", "only_front", "none")), **dependencies)
         else:
             add(name + "-eval", *(experiment(package, "evaluate", "--out", out + "/eval",
                                              *eval_args, "--condition", condition, "--tta", "1", *options)
-                                 for condition in ("clean", "only_front", "none")), after=(name,))
+                                 for condition in ("clean", "only_front", "none")), **dependencies)
 
     for package in ("_ptv3_base", "local_global_encoder", "parent_child_decoder", "ema_training"):
         point(package)
@@ -146,7 +158,9 @@ def make_jobs(batch, paths):
         name = f"matching-{method}"
         out = str(batch / name)
         add(name, wrapper("alignment/learned_matching", "train", method, GPU, out), requires=rgb_files)
-        add(name + "-eval", wrapper("alignment/learned_matching", "eval", method, GPU, out), after=(name,))
+        # Only one physical card is visible to the process, at logical index 0.
+        add(name + "-eval", wrapper("alignment/learned_matching", "eval", method, GPU, out),
+            after=(name,), env={"DEVICE": "cuda:0"})
 
     correction = "fusion/frozen_student_correction"
     config = ("--config", f"experiments/{correction}/configs/correction_50ep.json")
@@ -226,7 +240,8 @@ def make_jobs(batch, paths):
         author("A01_anyup", name, "eval", options=(condition, GPU), env={"OUT_ROOT": str(batch / name)},
                needs=("l2_control_weight", "anyup_repo", "anyup_commit", "anyup_paper_weight"))
     # Let the two proven DITR entry points start first. Queue the remaining work together.
-    front = {"D0": 0, "F0-masked_max_valid_rows": 1, "R01-author-eval": 2,
+    front = {"D0": 0, "F0-masked_max_valid_rows": 1, "F0-masked_max_all_rows": 1,
+             "F0-valid_rows": 1, "F0-original": 1, "R01-author-eval": 2,
              "rgb-_rgb_base": 3, "large-c_direct-clean": 4, "geometry-yaw": 4}
     return sorted(jobs, key=lambda job: front.get(job.name, 5))
 
@@ -240,9 +255,60 @@ def write_status(job, status, **fields):
     job.output.mkdir(parents=True, exist_ok=True)
     target = job.output / "batch_status.json"
     working = target.with_suffix(".tmp")
-    working.write_text(json.dumps({"job": job.name, "status": status, **fields},
+    payload = {"job": job.name, "status": status, "updated_at": time.time(), **fields}
+    working.write_text(json.dumps(payload,
                                   ensure_ascii=False, indent=2), encoding="utf-8")
     working.replace(target)
+
+
+def process_alive(pid):
+    """Return whether a local process id is still alive without requiring psutil."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except (OSError, ProcessLookupError):
+        return False
+    return True
+
+
+def recover_stale_running(job, *, stale_after_seconds=3600.0):
+    """Mark a dead/stale ``running`` marker as ``interrupted``.
+
+    A reboot can leave the JSON marker behind after the child process disappears.
+    A live PID wins over the age check; old markers without a PID use file mtime.
+    """
+    state = read_status(job)
+    if state.get("status") != "running":
+        return state.get("status")
+    now = time.time()
+    marker = job.output / "batch_status.json"
+    try:
+        mtime = marker.stat().st_mtime
+    except OSError:
+        mtime = 0.0
+    # Once a heartbeat exists it is the liveness signal.  ``updated_at`` may be
+    # refreshed by a later status write without a child process heartbeat (for
+    # example while recovering a marker), so taking ``max`` can keep a dead job
+    # looking alive forever.  Old markers without a heartbeat fall back to the
+    # status timestamp and finally the file mtime.
+    raw_last = state.get("heartbeat_at") or state.get("updated_at") or mtime
+    try:
+        last = float(raw_last)
+    except (TypeError, ValueError):
+        last = float(mtime)
+    if process_alive(state.get("pid")):
+        return "running"
+    if last and now - last <= float(stale_after_seconds):
+        return "running"
+    write_status(job, "interrupted", previous_status=state,
+                 interrupted_at=now,
+                 reason="stale running marker: process is not alive")
+    return "interrupted"
 
 
 DIRECTORIES = {
@@ -260,6 +326,8 @@ def configured_value(resources, key):
 
 
 def resource_issue(resources, key):
+    if isinstance(key, Path):
+        return None if key.is_file() else f"missing checkpoint ({key})"
     value = configured_value(resources, key)
     if not value:
         return f"{key}: missing setting"
@@ -305,6 +373,21 @@ def missing_resources(job, resources):
     return missing
 
 
+def resume_command(job, command):
+    """Resume only an interrupted training run with its own saved checkpoint."""
+    if job.name not in (*CORE_TRAIN, *FUSION_PAIR):
+        return command
+    checkpoint = job.output.parents[1] / job.name / "model/model_resume.pth"
+    if not checkpoint.is_file():
+        # A trainer refuses to overwrite an existing interrupted output.
+        # Keep that evidence intact and let dispatch mark the job blocked so
+        # the operator can choose a new batch explicitly.
+        return None
+    if job.name == "matching-local":
+        return (*command[:2], "resume", *command[3:])
+    return (*command, "--resume")
+
+
 def dispatch(jobs, paths, gpus, resources, history):
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 
@@ -327,6 +410,17 @@ def dispatch(jobs, paths, gpus, resources, history):
             effective_paths.write_text(json.dumps(keys, indent=2), encoding="utf-8")
         replace = {"{gpu}": devices[0] if devices else "", "{devices}": selected, "{paths}": str(effective_paths)}
         commands = [tuple(replace.get(arg, arg) for arg in command) for command in job.commands]
+        # A temporarily missing resource may have changed interrupted to blocked.
+        # Keep using the run's checkpoint once that resource is restored.
+        retry_output = job.output.parents[1] / job.name
+        if history.get(job.name) in {"interrupted", "blocked"} and retry_output.is_dir():
+            resumed = [resume_command(job, command) for command in commands]
+            if any(command is None for command in resumed):
+                write_status(job, "blocked", error="Existing run has no model_resume.pth. "
+                             "Use a new batch directory.")
+                print(f"[blocked] {job.name}: no model_resume.pth; use a new batch", flush=True)
+                return "blocked"
+            commands = resumed
         effective = os.environ | resources | {key: replace.get(value, value) for key, value in job.env}
         effective |= {"CUDA_VISIBLE_DEVICES": selected, "PATHS": str(effective_paths)}
         prefixes = {
@@ -343,14 +437,29 @@ def dispatch(jobs, paths, gpus, resources, history):
                 effective[target] = effective[source]
         if job.name == "R05-author-eval":
             effective["CKPT"] = effective["RANGEVIM_AUTHOR_WEIGHT"]
-        write_status(job, "running", gpus=devices, commands=commands)
+        write_status(job, "running", gpus=devices, commands=commands,
+                     launcher_pid=os.getpid(), started_at=time.time())
         print(f"[start] {job.name} GPU={selected or 'CPU'}", flush=True)
         with (job.output / "batch.log").open("a", encoding="utf-8") as log:
             try:
                 for command in commands:
                     log.write(f"\n$ {shlex.join(command)}\n")
                     log.flush()
-                    subprocess.run(command, cwd=ROOT, env=effective, stdout=log, stderr=subprocess.STDOUT, check=True)
+                    process = subprocess.Popen(command, cwd=ROOT, env=effective,
+                                               stdout=log, stderr=subprocess.STDOUT)
+                    write_status(job, "running", gpus=devices, commands=commands,
+                                 launcher_pid=os.getpid(), pid=process.pid,
+                                 heartbeat_at=time.time(), started_at=time.time())
+                    while True:
+                        try:
+                            return_code = process.wait(timeout=HEARTBEAT_SECONDS)
+                            break
+                        except subprocess.TimeoutExpired:
+                            write_status(job, "running", gpus=devices, commands=commands,
+                                         launcher_pid=os.getpid(), pid=process.pid,
+                                         heartbeat_at=time.time(), started_at=time.time())
+                    if return_code:
+                        raise subprocess.CalledProcessError(return_code, command)
             except (subprocess.CalledProcessError, OSError) as error:
                 write_status(job, "failed", error=str(error), commands=commands, gpus=devices)
                 print(f"[failed] {job.name}: {error}; {log.name}", flush=True)
@@ -402,7 +511,8 @@ def dispatch(jobs, paths, gpus, resources, history):
                 free.extend(devices)
                 free.sort(key=gpus.index)
 
-    return int(any(read_status(job).get("status") == "failed" for job in jobs))
+    return int(any(read_status(job).get("status") in {"failed", "blocked", "interrupted"}
+                   for job in jobs))
 
 
 def main():
@@ -413,12 +523,22 @@ def main():
     parser.add_argument("--gpus", nargs="+", choices=("0", "1"), default=("0", "1"))
     parser.add_argument("--include", nargs="+", default=("*",))
     parser.add_argument("--skip", nargs="*", default=())
+    parser.add_argument("--profile", choices=("all", "core"), default="all",
+                        help="core 仅五次训练并补评历史 D0/F0。默认 all 保留完整队列")
+    parser.add_argument("--fusion-from", type=Path, default=PREVIOUS_BATCH,
+                        help="core 只读取此批次的 D0/F0 最佳权重，结果写到新批次")
+    parser.add_argument("--stale-after-minutes", type=float, default=60.0,
+                        help="running 标记超过该时长且 PID 已退出时标记 interrupted（默认 60）")
     args = parser.parse_args()
     if len(set(args.gpus)) != len(args.gpus):
         parser.error("--gpus 不能重复")
     paths = args.paths.resolve()
     batch = args.batch.resolve()
     settings = json.loads(paths.read_text(encoding="utf-8"))
+    if not settings.get("val_info") and settings.get("info"):
+        settings["val_info"] = settings["info"]
+    if not settings.get("info") and settings.get("val_info"):
+        settings["info"] = settings["val_info"]
     if settings.get("data_root") and not settings.get("train_info"):
         info = Path(settings["data_root"]) / "info/nuscenes_infos_10sweeps_train.pkl"
         if info.is_file():
@@ -428,14 +548,25 @@ def main():
         if config.is_file():
             settings["ptv3_config"] = str(config)
     resources = {key: value for key, value in settings.items() if isinstance(value, str) and value}
-    jobs = make_jobs(batch, paths)
-    selected = [job for job in jobs if any(fnmatch(job.name, pattern) for pattern in args.include)
+    fusion_from = args.fusion_from.expanduser().resolve() if args.profile == "core" else None
+    if fusion_from == batch and args.mode == "run":
+        parser.error("请把 --batch 指向新批次，避免覆盖历史 D0/F0 评测")
+    jobs = make_jobs(batch, paths, fusion_from)
+    selected = [job for job in jobs
+                if (args.profile != "core" or job.name in CORE_JOBS)
+                and any(fnmatch(job.name, pattern) for pattern in args.include)
                 and not any(fnmatch(job.name, pattern) for pattern in args.skip)]
+    if args.profile == "core":
+        selected.sort(key=lambda job: 0 if job.name in CORE_TRAIN[:2] else 1)
+        print(f"core: batch={batch} fusion_from={fusion_from} jobs={len(selected)}")
+    if not selected:
+        parser.error("未选中任务，请核对 --profile / --include / --skip")
     if args.mode in ("plan", "status"):
         for job in selected:
             state = read_status(job)
             missing = missing_resources(job, resources)
-            print(job.name, f"GPU={job.cards}", state.get("status", "pending"),
+            print(job.name, f"cards={job.cards}", state.get("status", "pending"),
+                  "GPU=" + ",".join(map(str, state["gpus"])) if state.get("gpus") else "",
                   "missing=" + ",".join(missing) if missing else "",
                   "after=" + ",".join(job.after) if job.after else "", state.get("error", ""))
         return 0
@@ -450,7 +581,15 @@ def main():
         # Keep the paths that actually reach trainers with the batch metadata.
         paths = batch / "paths.effective.json"
         paths.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        history = {job.name: read_status(job).get("status") for job in jobs}
+        stale_after = max(1.0, float(args.stale_after_minutes) * 60.0)
+        history = {}
+        selected_names = {job.name for job in selected}
+        for job in jobs:
+            state = read_status(job)
+            status = state.get("status")
+            if status == "running" and job.name in selected_names:
+                status = recover_stale_running(job, stale_after_seconds=stale_after)
+            history[job.name] = status
         return dispatch(selected, paths, args.gpus, resources, history)
 
 

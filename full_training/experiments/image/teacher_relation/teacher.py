@@ -1,7 +1,7 @@
 """冻结 DINOv2-L/14 教师：前视图像 → `(S, 1296, 1024)` 逐块 L2 归一化向量。
 
 口径（§7）
-    * 模型 `vit_large_patch14_dinov2`，timm 构建，`pretrained=True` 走 `hf_cache` 本地缓存
+    * 模型 `vit_large_patch14_reg4_dinov2`，timm 构建，`pretrained=True` 走 `hf_cache` 本地缓存
       （调用方已设 `HF_HOME` / `HF_HUB_OFFLINE=1`）；
     * `eval()` + `torch.no_grad()`，**所有参数 requires_grad=False**（构造时断言），
       `train()` 被覆盖为恒 eval（即使外部误调 `model.train()` 也不会解冻）；

@@ -76,10 +76,16 @@ def enter_upstream(paths):
     返回 dict 供 config.py / summary.json 记录来源（不做文件哈希）。
     """
     if paths.get("hf_cache"):
-        os.environ.setdefault("HF_HOME", paths["hf_cache"])
+        cache = Path(paths["hf_cache"]).resolve()
+        hub = cache / "hub" if (cache / "hub").is_dir() else cache
+        # The paths file is the run's source of truth.  ``setdefault`` could
+        # silently reuse a stale user's HF_HOME and load a different DINO.
+        os.environ["HF_HOME"] = str(cache)
+        os.environ["HF_HUB_CACHE"] = str(hub)
     # 离线：DINOv2 预训练只允许从 hf_cache 读，缺缓存会直接报错，不会联网
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    os.environ["NO_ALBUMENTATIONS_UPDATE"] = "1"
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ.setdefault(name, "1")
     if paths["ditr_root"] not in sys.path:
@@ -95,5 +101,8 @@ def enter_upstream(paths):
         "nuscenes_samples": str(samples_file(paths)),
         "expected_upstream_commit": paths.get("expected_upstream_commit"),
         "initial_weight": "empty（不以整网权重初始化，视觉来源见训练记录）",
+        "hf_home": os.environ.get("HF_HOME"),
+        "hf_hub_cache": os.environ.get("HF_HUB_CACHE"),
         "hf_offline": os.environ.get("HF_HUB_OFFLINE"),
+        "transformers_offline": os.environ.get("TRANSFORMERS_OFFLINE"),
     }

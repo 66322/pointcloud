@@ -95,10 +95,6 @@ def main():
     values = pathmod.verify_protocol(config)
     paths = pathmod.load(args.paths)
     output = pathmod.prepare_output(args.out, args.resume)
-    # DINOv2 只从 hf_cache 离线读取；缺缓存直接报错，不联网
-    os.environ.setdefault("HF_HOME", paths["hf_cache"])
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
     status_path = output / "status.json"
 
     def write_status(state, **extra):
@@ -117,6 +113,8 @@ def main():
 
 
 def run(config, values, paths, output, args, limit):
+    # 在记录配置和构建 DINOv2 前设置本次训练实际使用的离线缓存。
+    offline_env = pathmod.configure_offline_environment(paths)
     logger = make_logger(output / "train.log", append=args.resume)
     if not torch.cuda.is_available():
         raise SystemExit("需要 CUDA：本入口不提供 CPU 训练（CPU 结构检查请跑 smoke.py）")
@@ -128,7 +126,8 @@ def run(config, values, paths, output, args, limit):
         "protocol_config": config, "values": values, "subset_limit": limit,
         "paths": {key: paths.get(key) for key in ("data_root", "train_info", "val_info",
                                                   "hf_cache", "ditr_root", "paths_file")},
-        "metric_scope": pathmod.METRIC_SCOPE, "forbidden_controls": pathmod.FORBIDDEN_CONTROLS})
+        "metric_scope": pathmod.METRIC_SCOPE, "forbidden_controls": pathmod.FORBIDDEN_CONTROLS,
+        "offline_environment": offline_env})
 
     # ---- 数据索引（官方 train/val 划分）
     train_infos = choose(load_infos(paths["train_info"]), limit)
@@ -324,9 +323,13 @@ def run(config, values, paths, output, args, limit):
                         raise RuntimeError("单轮因 loss 非有限跳过的批次超过 20 个，停止训练")
                     continue
                 loss.backward()
+                sample_step = not verified or batches % TRAJECTORY_EVERY == 0
+                if sample_step:
+                    grad_norm = float(torch.stack([p.grad.detach().float().norm()
+                                                   for p in model.parameters() if p.grad is not None]).norm())
                 current_lr = optimizer.param_groups[0]["lr"]
                 before = (model.head.classify.weight.detach().clone()
-                          if not verified else None)
+                          if sample_step else None)
                 optimizer.step()
                 scheduler.step()
                 updates += 1
@@ -340,7 +343,7 @@ def run(config, values, paths, output, args, limit):
                         raise RuntimeError("首次优化器更新没有改变分类头参数")
                     record.write_json(output / "first_step.json", {
                         "status": "passed", "epoch": epoch, "batch": batch_index,
-                        "loss": float(loss.detach()), "lr": current_lr,
+                        "loss": float(loss.detach()), "lr": current_lr, "grad_norm": grad_norm,
                         "images": int(len(packed["index"])),
                         "valid_pixels": int(info["valid_pixels"]),
                         "head_parameters_changed": True})
@@ -348,10 +351,14 @@ def run(config, values, paths, output, args, limit):
                     logger.info("首步验证通过：loss=%g lr=%g 有效像素=%d", float(loss.detach()),
                                 current_lr, info["valid_pixels"])
                     save_checkpoint(epoch, batch_index + 1)
-                if batches % TRAJECTORY_EVERY == 0:
+                if sample_step:
                     trajectory.write(json.dumps({
                         "epoch": epoch + 1, "batch": batch_index + 1, "batches": batches,
                         "updates": updates, "lr": current_lr, "loss": float(loss.detach()),
+                        "grad_norm": grad_norm,
+                        "classifier_update_l2": float((model.head.classify.weight.detach() - before).norm()),
+                        "encoder_amp": pathmod.AMP, "skipped": skipped,
+                        **getattr(model, "last_stats", {}),
                         "images": int(len(packed["index"])),
                         "valid_pixels": int(info["valid_pixels"]),
                         "empty_images": int(info["empty_images"]),

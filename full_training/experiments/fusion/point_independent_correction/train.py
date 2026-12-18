@@ -127,7 +127,7 @@ def self_check(config_path):
                 "OneCycleLR", 0.04, 10, 100, "cos")
     assert body["mix_prob"] == 0.8 and body["sync_bn"] is False
     assert body["initial_weight"] == "empty"
-    assert body["dino"]["name"] == "vit_large_patch14_dinov2" and body["dino"]["frozen"] is True
+    assert body["dino"]["name"] == "vit_large_patch14_reg4_dinov2" and body["dino"]["frozen"] is True
     assert protocol["eval"]["tta"] == 10 and len(protocol["eval"]["tta_scales"]) == 5
     assert protocol["fusion"]["point_loss_weight"] == 0.5
     assert protocol["fusion"]["levels_cm"] == [40, 20, 10, 5]

@@ -15,6 +15,7 @@
 8. 接口桩：§4.2 三个变体构造即 ``NotImplementedError`` 并指出由后续包实现。
 9. 记录：``epochs.csv`` 字段、TP/FP/FN 由矩阵推出、场景矩阵键与类型。
 10. ``--limit`` 必须配 ``--allow-subset``。
+11. 训练入口能记录离线缓存配置并进入索引读取（模拟单卡环境，不创建模型）。
 """
 import json
 import sys
@@ -510,12 +511,46 @@ def check_pipeline():
        f"factors={ {key: round(value, 4) for key, value in first_factors.items()} }")
 
 
+def check_training_startup():
+    """走正式入口到第一份索引，覆盖编码器预检不会执行的配置记录。"""
+    import os
+    from unittest.mock import patch
+
+    import train
+
+    with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ):
+        root = Path(directory).resolve()
+        (root / "hub").mkdir()
+        index = root / "empty.pkl"
+        index.touch()
+        config = root / "paths.json"
+        record.write_json(config, {"hf_cache": str(root), "data_root": str(root),
+                                   "train_info": str(index), "val_info": str(index)})
+        output = root / "out"
+        argv = ["train.py", "--paths", str(config), "--out", str(output)]
+        with patch.object(sys, "argv", argv), patch.object(train, "make_logger"), \
+                patch.object(torch.cuda, "is_available", return_value=True), \
+                patch.object(torch.cuda, "device_count", return_value=1):
+            try:
+                train.main()
+            except EOFError:  # 空索引让真实入口在构建 DataLoader 和模型之前退出
+                pass
+            else:
+                raise AssertionError("空索引应终止训练")
+        snapshot = (output / "config.py").read_text(encoding="utf-8")
+        offline = json.loads(snapshot.split("CONFIG = ", 1)[1])["offline_environment"]
+        expect(offline["hf_hub_cache"] == str(root / "hub") and offline["hf_hub_offline"],
+               "训练未记录实际离线缓存")
+    ok("训练入口离线缓存和配置记录")
+
+
 def main():
     print(f"RGB 独立语义分割底座自检（Python {sys.version.split()[0]}，"
           f"torch {torch.__version__}，CPU；不读真实数据、不建 DINOv2、不训练）")
     if "pointcept" in sys.modules:
         raise SystemExit("[自检失败] 本自检不应导入上游 pointcept")
     check_protocol()
+    check_training_startup()
     check_labels()
     check_loss()
     check_metrics()

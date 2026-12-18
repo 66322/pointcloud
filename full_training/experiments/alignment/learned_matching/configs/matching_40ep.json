@@ -33,7 +33,7 @@
     "pixel_space": "全部像素指标属于 378×672 网络输入像素"
   },
   "model": {
-    "dino": "vit_large_patch14_dinov2",
+    "dino": "vit_large_patch14_reg4_dinov2",
     "dino_frozen": true,
     "image_channels": 1024,
     "hidden": 128,

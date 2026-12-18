@@ -82,7 +82,7 @@ F 组要回答三个**分开**的问题（§6.2 表）：
 本机用脚本逐字段比较过：`configs/f_group_50ep.json` 的 `protocol` 与 `eval` 块和 D0 配置
 **完全相同**，`validation_frames=6019` 相同；只有 `id`、`baseline.note` 与新增 `fusion` 块不同；
 `train.py --self-check` 会断言 50/6/2/12/24549500/6019/2e-4/2e-3/0.04/10/100/cos/0.8/空权重/
-`vit_large_patch14_dinov2` 冻结/十组 TTA 与 D0 一致。
+`vit_large_patch14_reg4_dinov2` 冻结/十组 TTA 与 D0 一致。
 
 ---
 

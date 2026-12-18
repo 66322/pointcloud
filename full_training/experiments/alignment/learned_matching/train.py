@@ -530,8 +530,7 @@ def run(protocol, values, paths, output, args, limit, write_status):
                     if train["amp_skipped"] > MAX_SKIPPED_PER_EPOCH:
                         raise RuntimeError("单轮因梯度异常跳过的批次超过上限，停止训练")
                     continue
-                grad_norm = float(torch.sqrt(sum(float(grad.detach().float().pow(2).sum())
-                                                 for grad in grads)))
+                grad_norm = float(torch.stack([g.detach().float().norm() for g in grads]).norm())
                 snapshot = (None if verified else
                             {name: parameter.detach().clone()
                              for name, parameter in model.named_parameters()

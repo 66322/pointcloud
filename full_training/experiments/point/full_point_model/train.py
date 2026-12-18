@@ -515,8 +515,13 @@ def run(protocol_json, values, plan_epochs, paths, output, args, plan, settings)
                     scaler.unscale_(optimizer)
                 else:
                     loss.backward()
+                log_step = (attempts + 1) % 20 == 0 or batch_index + 1 == len(loader)
+                grad_norm = None
                 if cfg.clip_grad is not None:
-                    torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.clip_grad)
+                    grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.clip_grad)
+                elif log_step:
+                    grad_norm = torch.stack([p.grad.detach().float().norm()
+                                             for p in model.parameters() if p.grad is not None]).norm()
 
                 watched, finite = [], True
                 if not verified:
@@ -572,10 +577,13 @@ def run(protocol_json, values, plan_epochs, paths, output, args, plan, settings)
                     logger.info("AMP 跳步：attempt=%d loss=%g scale=%g -> %g",
                                 attempts, float(loss.detach()), before_scale, after_scale)
 
-                if attempts % 20 == 0 or batch_index + 1 == len(loader):
+                if log_step:
                     trajectory.write(json.dumps({
                         "epoch": epoch + 1, "step": batch_index + 1, "attempts": attempts,
                         "updates": updates, "lr": used_lrs,
+                        "grad_norm": float(grad_norm) if torch.isfinite(grad_norm) else None,
+                        "amp": scaler is not None, "step_applied": successful,
+                        "scale_before": before_scale, "scale_after": after_scale,
                         "loss": float(loss.detach()), "points": int(len(batch["coord"])),
                         "loss_parts": result.get("loss_parts"),
                         "origin_points": int(len(batch["origin_segment"])),

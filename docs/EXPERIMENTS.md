@@ -2,6 +2,20 @@
 
 # EXPERIMENTS — 科研实验总表
 
+## 2026-12-18 数据快照后的执行修订
+
+本轮服务器重启导致的中断与数据分析不构成算法负结果。D0/F0 同协议 50 轮观察为 D0
+82.1094（epoch 42）、F0 `masked_max_valid_rows` 81.6657（epoch 43），差 −0.4438 pp；
+F0 有 11/50 轮高于 D0，场景 bootstrap 区间为 `[-1.061,+0.362]` pp。由于 F0 同时改变池化、
+注入和梯度/BN 路径，历史四组不能估计严格池化主效应。
+
+下一轮见[核心计划](CORE_EXECUTION_PLAN_20261218.md)。五次训练分为点云 P0′ 与整网、RGB 原块与 semantic_detail、对应 local。D0/F0 不默认重训，补齐相同相机条件的单次终评。历史 `masked_max` 只供回溯，严格 2×2 可按归因需求另选。原 RGB 的离线缓存故障不能用作方法负结果。
+
+具体的价值、证据、可辨识性、资源和失败原因评价，以及服务器命令见
+[2026-12-18 执行计划](EXPERIMENT_EXECUTION_PLAN_20261218.md)。
+数据与决策的轻量原件见
+[`records/analyses/experiment_adjustment_20261218.md`](../records/analyses/experiment_adjustment_20261218.md)。
+
 > [按批次去重的 288 项评测](../records/analyses/evaluation_evidence_20261214.csv) · [训练长度与作者曲线](RESEARCH_PLAN.md#full-evidence) · [四支完整训练设计](EXPERIMENT_PROPOSALS.md)。本表只计项目实跑。
 > [main 旧归档](https://github.com/66322/pointcloud/tree/5e0092fdf52940ffcc8e6f259947505d29c5ddf2/records)与[本分支 12 月 13 日服务器提交](https://github.com/66322/pointcloud/commit/55339d462db591d3aaa3e14c749a7c14729fb07c)合并统计，
 > 机器汇总见 `records/analyses/all_job_receipts.csv`（逐任务）与

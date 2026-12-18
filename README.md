@@ -1,4 +1,4 @@
-> **当前阶段**：先深入分析历史实验及真实执行证据，再重写科研方案；旧队列和候选实现不构成新训练授权。入口：[状态](docs/STATUS.md) · [实验](docs/EXPERIMENTS.md) · [方案](docs/EXPERIMENT_PROPOSALS.md) · [两轮审计与修复](docs/audits/cleanup_20261216/README.md)。
+> **当前阶段**：按[服务器核心计划](docs/CORE_EXECUTION_PLAN_20261218.md)进行五次训练与旧权重补评。入口：[状态](docs/STATUS.md) · [实验](docs/EXPERIMENTS.md) · [方案](docs/EXPERIMENT_PROPOSALS.md) · [两轮审计与修复](docs/audits/cleanup_20261216/README.md)。
 
 # 点云与图像语义分割 · 硕士论文研究
 

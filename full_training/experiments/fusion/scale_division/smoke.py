@@ -294,7 +294,7 @@ def run_checks(config_path):
     assert body["max_lr"] == 0.002 and body["block_lr"] == 0.0002
     assert body["param_group_keyword"] == "^(?!.*img_enc).*block" and body["mix_prob"] == 0.8
     assert body["sync_bn"] is False and body["initial_weight"] == "empty"
-    assert body["dino"]["name"] == "vit_large_patch14_dinov2" and body["dino"]["frozen"] is True
+    assert body["dino"]["name"] == "vit_large_patch14_reg4_dinov2" and body["dino"]["frozen"] is True
     scheduler = body["scheduler"]
     assert (scheduler["type"], scheduler["pct_start"], scheduler["div_factor"],
             scheduler["final_div_factor"], scheduler["anneal_strategy"]) == (

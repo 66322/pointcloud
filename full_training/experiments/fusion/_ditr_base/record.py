@@ -304,7 +304,7 @@ def self_check(config_path):
                 "OneCycleLR", 0.04, 10, 100, "cos")
     assert body["mix_prob"] == 0.8 and body["sync_bn"] is False
     assert body["initial_weight"] == "empty"
-    assert body["dino"]["name"] == "vit_large_patch14_dinov2" and body["dino"]["frozen"] is True
+    assert body["dino"]["name"] == "vit_large_patch14_reg4_dinov2" and body["dino"]["frozen"] is True
     ok("constants:optimizer/scheduler/mix/sync_bn/init/dino")
 
     # 4) 基准三者分列且来源非空

@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# F0′（无效视觉特征隔离，50 轮 DITR D0 协议）—— 四组训练 / 续训 / 三条件评测 / 净改对 /
+# F0′（无效视觉特征隔离，50 轮 DITR D0 协议）—— 严格 2×2 + 历史组训练 / 续训 / 三条件评测 /
 # 同协议对比表 / 赋值诊断 / 自检。
 #
 # 用法（在仓库根目录或任意目录执行都可以，脚本自己 cd 到仓库根）：
 #   ./experiments/fusion/invalid_visual_isolation/run.sh train  original
 #   ./experiments/fusion/invalid_visual_isolation/run.sh train  masked_max
+#   ./experiments/fusion/invalid_visual_isolation/run.sh train  masked_max_all_rows
 #   ./experiments/fusion/invalid_visual_isolation/run.sh train  valid_rows
 #   ./experiments/fusion/invalid_visual_isolation/run.sh train  masked_max_valid_rows
 #   ./experiments/fusion/invalid_visual_isolation/run.sh resume valid_rows
 #   ./experiments/fusion/invalid_visual_isolation/run.sh eval   valid_rows      # 三条件，单次原始点
 #   ./experiments/fusion/invalid_visual_isolation/run.sh eval-one valid_rows clean 10
 #   ./experiments/fusion/invalid_visual_isolation/run.sh pairs  valid_rows      # 净改对 + 视锥内外
-#   ./experiments/fusion/invalid_visual_isolation/run.sh compare                # 四组同协议对比表
+#   ./experiments/fusion/invalid_visual_isolation/run.sh compare                # 同协议对比表
 #   ./experiments/fusion/invalid_visual_isolation/run.sh audit                  # 赋值诊断（paths.weight）
 #   ./experiments/fusion/invalid_visual_isolation/run.sh audit <weight.pth> 150
 #   ./experiments/fusion/invalid_visual_isolation/run.sh self-check
@@ -20,7 +21,7 @@
 #           GPU_EVAL（默认 0）、TTA（默认 1=单次恒等；10=五尺度×原/翻）、RUNS（默认 runs/f0_isolated_50ep）。
 # 注意：
 #   * 双卡训练用 torchrun --nproc_per_node=2（协议要求每卡 batch 6、全局 12、50 轮、seed 24549500）；
-#   * 本脚本不排队、不自动启动训练；四组各自完整 50 轮、互不共享权重；
+#   * 本脚本不排队、不自动启动训练；五组各自完整 50 轮、互不共享权重；
 #   * 评测只读 model/model_best.pth；训练正常结束后 model/model_resume.pth 会被删除（AGENTS §4）。
 set -euo pipefail
 
@@ -46,7 +47,7 @@ run_dir() {
 case "${1:-}" in
   train|resume)
     MODE="$1"
-    TREATMENT="${2:?需要组别：original|masked_max|valid_rows|masked_max_valid_rows}"
+    TREATMENT="${2:?需要组别：original|masked_max|masked_max_all_rows|valid_rows|masked_max_valid_rows}"
     OUT="${3:-$(run_dir "$TREATMENT")}"
     EXTRA=""
     if [ "$MODE" = "resume" ]; then EXTRA="--resume"; fi

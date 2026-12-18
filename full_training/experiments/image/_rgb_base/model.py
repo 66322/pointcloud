@@ -116,30 +116,34 @@ class FrozenDino(nn.Module):
     def _patch_tokens(self, image):
         expected = (image.shape[0], self.grid[0] * self.grid[1], self.channels)
         errors = []
-        for name in ("forward_features_dict", "get_intermediate_layers"):
+        for name in ("forward_features", "get_intermediate_layers"):
             function = getattr(self, f"_{name}", None)
             try:
                 tokens = function(self.vit, image)
             except Exception as error:                      # noqa: BLE001 - 逐条降级后统一报错
                 errors.append(f"{name}: {type(error).__name__}: {error}")
                 continue
+            # timm may return patch-only tokens or include CLS/register tokens.
+            prefix = int(getattr(self.vit, "num_prefix_tokens", 1))
+            if (prefix and torch.is_tensor(tokens) and
+                    tuple(tokens.shape) == (expected[0], expected[1] + prefix, expected[2])):
+                tokens = tokens[:, prefix:]
             if tokens is not None and tuple(tokens.shape) == expected:
                 return tokens, name
             errors.append(f"{name}: 形状 {None if tokens is None else tuple(tokens.shape)}")
         raise RuntimeError(f"无法从 timm DINOv2 取到 {expected} 的空间 token；尝试记录：{errors}")
 
-    def _forward_features_dict(self, vit, image):
+    def _forward_features(self, vit, image):
         output = vit.forward_features(image)
-        if not isinstance(output, dict):
-            return None
-        return output.get("x_norm_patchtokens", output.get("x_patchtokens"))
+        if isinstance(output, dict):
+            return output.get("x_norm_patchtokens", output.get("x_patchtokens"))
+        return output if torch.is_tensor(output) else None
 
     def _get_intermediate_layers(self, vit, image):
         if not hasattr(vit, "get_intermediate_layers"):
             return None
         layers = vit.get_intermediate_layers(image, n=1, reshape=False, norm=True)
-        tokens = layers[-1] if isinstance(layers, (list, tuple)) else layers
-        return tokens[:, int(getattr(vit, "num_prefix_tokens", 1)):]
+        return layers[-1] if isinstance(layers, (list, tuple)) else layers
 
     def fingerprint(self):
         """抽样权重指纹（首层卷积 + 最后一层 block 的 qkv），用于核对各次运行同一份冻结权重。"""

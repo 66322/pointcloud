@@ -4,7 +4,7 @@
   "base_protocol": {
     "config": "experiments/fusion/_ditr_base/configs/ditr_nuscenes_50ep.json",
     "id": "ditr_d0_nuscenes_50ep",
-    "note": "下面的 protocol 逐项照抄该文件，本实验不改任何协议常量（50 轮 / 优先单卡 12 / 全局 12 / seed 24549500 / AdamW wd 0.005 / block 0.0002 与其余 0.002 / OneCycle pct_start 0.04 div 10 final_div 100 cos / Mix3D 0.8 / 关闭同步 BN / 整网空权重 + DINOv2-L 冻结 / 6019 帧普通验证每轮 / 普通验证全场 mIoU 选模）。四个组别各自完整 50 轮、互不共享权重，直接对照同协议 D0。"
+    "note": "下面的 protocol 逐项照抄该文件，本实验不改任何协议常量（50 轮 / 优先单卡 12 / 全局 12 / seed 24549500 / AdamW wd 0.005 / block 0.0002 与其余 0.002 / OneCycle pct_start 0.04 div 10 final_div 100 cos / Mix3D 0.8 / 关闭同步 BN / 整网空权重 + DINOv2-L 冻结 / 6019 帧普通验证每轮 / 普通验证全场 mIoU 选模）。五个组别各自完整 50 轮、互不共享权重，直接对照同协议 D0。"
   },
   "protocol": {
     "epochs": 50,
@@ -14,7 +14,7 @@
     "seed": 24549500,
     "initial_weight": "empty",
     "dino": {
-      "name": "vit_large_patch14_dinov2",
+      "name": "vit_large_patch14_reg4_dinov2",
       "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
       "frozen": true
     },
@@ -85,12 +85,23 @@
       "pooling": "masked_max",
       "injection": "valid_rows",
       "note": "两处同时改（对应历史 F0 6 轮的做法），用于与拆开的两个单变量组构成 2×2"
+    },
+    "masked_max_all_rows": {
+      "label": "掩码最大池化 + 全部行投影并加回",
+      "pooling": "masked_max",
+      "injection": "all_rows",
+      "note": "严格 2×2 的池化主效应：只改池化归约，保留原始全行注入；与 masked_max_valid_rows 配对区分池化与注入"
     }
   },
   "treatment_axes": {
     "pooling": ["original", "masked_max"],
     "injection": ["all_rows", "all_rows_masked", "valid_rows"],
-    "note": "『赋值』只指池化时图像特征的归约方式；四个组别的逐点图像赋值（image_mask + 上游 missing 嵌入）完全相同，这是与历史 F0 valid_isolated（还换了 image_mask/missing）的关键区别。空集合一律置零"
+    "strict_2x2": {
+      "groups": ["original", "masked_max_all_rows", "valid_rows", "masked_max_valid_rows"],
+      "factor_comparison": "固定注入为 all_rows 比较 original/masked_max_all_rows；固定池化为 masked_max 比较 masked_max_all_rows/masked_max_valid_rows；valid_rows 是 original/valid_rows 的同一注入主效应参照",
+      "legacy_group": "masked_max 保留历史『全行投影后无效置零』语义，只作历史回溯，不进入严格 2×2 主结论"
+    },
+    "note": "『赋值』只指池化时图像特征的归约方式；逐点 image_mask + 上游 missing 嵌入对所有组相同。空集合一律置零；真实安装严格检查投影点是否落在 patch 特征图范围内"
   },
   "level_stats": {
     "levels": 4,

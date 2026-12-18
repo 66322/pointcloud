@@ -65,7 +65,7 @@
     "occasion_order": "在 §5.1 筛选与 5 cm 网格采样之后、Mix3D 之前"
   },
   "teacher": {
-    "model": "vit_large_patch14_dinov2",
+    "model": "vit_large_patch14_reg4_dinov2",
     "timm_note": "timm.create_model(..., pretrained=True, num_classes=0, img_size=[378,672], dynamic_img_size=True)；pretrained 走 hf_cache 本地缓存（HF_HOME / HF_HUB_OFFLINE=1）",
     "channels": 1024,
     "patch": 14,
