@@ -47,7 +47,10 @@ F   = z + m · g · δ                              # m = 本点自身有效掩�
 ``pointcept.models.point_transformer_v3.point_transformer_v3m1_image`` 模块）；
 ``PointIndependentCorrection`` 本身只依赖 torch，``smoke.py`` 用合成层级 Point 在 CPU 上验证。
 """
+import importlib
 import math
+from pathlib import Path
+import sys
 from types import MethodType
 
 import torch
@@ -64,21 +67,44 @@ VIEWS = 6                      # nuScenes 六路相机（协议固定，不在�
 GATE_BINS = 10                 # 门控直方图分箱（evaluate.py 用）
 
 
+def _v3_masks():
+    """V3 公共掩码定义（full_training 根目录显式入 sys.path，避免依赖 cwd）。"""
+    root = str(Path(__file__).resolve().parents[3])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    return importlib.import_module("experiments.v3.masks")
+
+
 # ---------------------------------------------------------------- 有效性 / 池化 / 祖先索引
 def point_validity(image_coord, image_mask, features, patch_size):
-    """逐视角有效掩码：相机掩码 & 坐标有限 & 落在特征图内。
+    """逐视角有效掩码（V3）：相机掩码 & 坐标有限 & 落在特征图内。
 
-    与 ``experiments/invalid_visual_feature_isolation/pipeline.py:point_validity`` 同一写法，
-    但这里显式要求 5 维视觉特征 ``(B, V, C, H, W)``（上游 ``get_image_feat`` 契约），
-    不静默接受别的形状。
+    与 V3 公共定义 ``experiments.v3.masks.legal_views`` 同一口径；显式要求 5 维视觉特征
+    ``(B, V, C, H, W)``（上游 ``get_image_feat`` 契约），不静默接受别的形状。
+
+    - 逐视角判断：掩码关闭的相机即使含 NaN/inf 也只在该列非法，不连坐同点其它有效相机；
+    - ``u = coord_x / patch`` 必须在 ``[0, W)``、``v = coord_y / patch`` 必须在 ``[0, H)``；
+      u=672、u<0、v=378 等越界视角判非法，(671.99, 377.99) 仍在图内；
+    - 返回 (N, V) 布尔，供 F05a 自身修正掩码 ``m = any(-1)`` 与逐票回退共用。
     """
     if features.dim() != 5:
         raise ValueError(f"视觉特征必须是 5 维 (B,V,C,H,W)，实际 {tuple(features.shape)}")
-    uv = image_coord / patch_size
     height, width = features.shape[-2:]
-    return (image_mask.bool() & torch.isfinite(uv).all(-1)
-            & (uv[..., 0] >= 0) & (uv[..., 0] < width)
-            & (uv[..., 1] >= 0) & (uv[..., 1] < height))
+    return _v3_masks().legal_views(image_coord, image_mask.bool(), patch_size,
+                                   (int(height), int(width)))
+
+
+def ticket_common_views(origin_views, rep_views):
+    """每票原点/代表点的共同合格视角（逐视角交集）。
+
+    ``origin_views``/``rep_views``: (N, V) 布尔（同一票/同一 TTA 变换下）。返回 (N,) 布尔：
+    本点自身在该票是否**可写**——至少有一个视角同时是本点合法且代表点合法。空交集时禁止
+    借代表点写入（evaluate 的逐票回退据此改用同一票的点头概率）。
+    """
+    if origin_views.shape != rep_views.shape or origin_views.dim() != 2:
+        raise ValueError(f"origin_views{tuple(origin_views.shape)} 与 rep_views{tuple(rep_views.shape)} "
+                         "形状必须一致的 (N,V)")
+    return (origin_views.bool() & rep_views.bool()).any(-1)
 
 
 def masked_max_to_cells(values, valid, cells, size):
@@ -170,12 +196,14 @@ class PointIndependentCorrection(nn.Module):
     """
 
     def __init__(self, point_channels, *, image_channels=IMAGE_CHANNELS, width=WIDTH,
-                 hidden=HIDDEN, classes=16, views=VIEWS):
+                 hidden=HIDDEN, classes=16, views=VIEWS, gradient_cut=False):
         super().__init__()
         if len(point_channels) != len(LEVELS_CM):
             raise ValueError(f"需要 4 层点特征通道，实际 {len(point_channels)}")
         self.views = int(views)
         self.width = int(width)
+        # F05a-G：只断开四级点特征 → point_proj 的反向路径；前向逐位不变，保留经 z 的直通梯度。
+        self.gradient_cut = bool(gradient_cut)
         self.point_channels = tuple(int(value) for value in point_channels)
         self.point_proj = nn.ModuleList([row_projection(channels, self.width)
                                          for channels in self.point_channels])
@@ -198,7 +226,7 @@ class PointIndependentCorrection(nn.Module):
         if len(level_feats) != len(LEVELS_CM) or len(pooled_images) != len(LEVELS_CM):
             raise ValueError("四层点特征/视觉特征数量不是 4")
         # 投影在 AMP 的 dtype 下跑（省显存），投影输出统一升到 fp32 再拼 256 维。
-        point_parts = [module(feat).float()
+        point_parts = [module(feat.detach() if self.gradient_cut else feat).float()
                        for module, feat in zip(self.point_proj, level_feats)]
         image_parts = [project_valid_rows(module, pooled, observed[index], self.width)
                        for index, (module, pooled)
@@ -263,7 +291,11 @@ def _run_point_backbone(model, api, data):
 
 
 def _collect_visual(api, backbone, data, point_count, image_channels):
-    """逐点视觉特征与自身有效掩码（m）；只保留真正有效的视角，无效点特征为 0。"""
+    """逐点视觉特征与自身有效掩码（m）；只保留真正有效的视角，无效点特征为 0。
+
+    V3：赋值前把无效视角的坐标（NaN/inf/越界）替换成安全值 0 并保持 ``image_mask`` 为假，
+    避免上游 ``assign_image_feat`` 在索引前被 NaN/越界坐标破坏；合法视角坐标原样传入。
+    """
     maps, _, patch_size = api.get_image_feat(backbone.img_enc, data)
     valid_views = point_validity(data["image_coord"], data["image_mask"], maps, patch_size)
     if valid_views.shape[1] != VIEWS:
@@ -272,11 +304,15 @@ def _collect_visual(api, backbone, data, point_count, image_channels):
     view_counts = valid_views.sum(-1)
     if len(own) != point_count:
         raise RuntimeError(f"视觉特征点数 {len(own)} 与点云 {point_count} 不一致")
+    coord = data["image_coord"]
+    safe_coord = torch.where(valid_views.unsqueeze(-1) & torch.isfinite(coord),
+                             coord, torch.zeros_like(coord))
     # missing=None：无图点严格取 0（不引入可达上游 missing 嵌入），并只让有效视角写入
-    visual = api.assign_image_feat(dict(data, image_mask=valid_views), maps, patch_size, None)
+    visual = api.assign_image_feat(
+        dict(data, image_coord=safe_coord, image_mask=valid_views), maps, patch_size, None)
     if visual.shape != (point_count, image_channels):
         raise RuntimeError(f"视觉特征形状异常：{tuple(visual.shape)}")
-    return visual, own, view_counts
+    return visual, own, view_counts, valid_views
 
 
 def vision_parameters(encoder):
@@ -365,11 +401,16 @@ def _pool_visual(visual, own, cells, sizes):
 
 # ---------------------------------------------------------------- 装载到真实 DITR
 def install(model, api, *, loss_weight=0.5, views=VIEWS, width=WIDTH, hidden=HIDDEN,
-            image_channels=None):
+            image_channels=None, conditions=()):
     """把 F 组装到真实 DITR：纯点解码路径 + 四层视觉收集 + 逐点修正 + 双损失。"""
     loss_weight = float(loss_weight)
     if loss_weight < 0:
         raise ValueError(f"纯点损失权重必须 >= 0，实际 {loss_weight}")
+    conditions = tuple(conditions)
+    unknown_conditions = set(conditions) - {"F05a-G"}
+    if unknown_conditions:
+        raise ValueError(f"F05a 入口未接线的条件模块：{sorted(unknown_conditions)}（不静默忽略）")
+    gradient_cut = "F05a-G" in conditions
     backbone = model.backbone
     stages = [layer for layer in backbone.dec.modules()
               if isinstance(layer, api.SerializedUnpooling)]
@@ -387,7 +428,7 @@ def install(model, api, *, loss_weight=0.5, views=VIEWS, width=WIDTH, hidden=HID
     image_channels = int(image_channels)
     correction = PointIndependentCorrection(
         point_channels, image_channels=image_channels, width=width, hidden=hidden,
-        classes=int(model.seg_head.out_features), views=views)
+        classes=int(model.seg_head.out_features), views=views, gradient_cut=gradient_cut)
     model.lab_correction = correction
     model.lab_point_loss_weight = loss_weight
     model.lab_image_channels = image_channels
@@ -396,6 +437,7 @@ def install(model, api, *, loss_weight=0.5, views=VIEWS, width=WIDTH, hidden=HID
         "point_channels": list(point_channels), "image_channels": image_channels,
         "projection_width": int(width), "hidden_width": int(hidden),
         "point_loss_weight": loss_weight, "views": int(views),
+        "conditions": list(conditions), "gradient_cut": gradient_cut,
         "point_path": "SerializedUnpooling 去掉 image_feat 加法（proj_image_feat=Identity）",
         "mask": "本点自身有效掩码（image_mask & finite & 图内），父格有图不等于子点有图",
     }
@@ -410,8 +452,8 @@ def install(model, api, *, loss_weight=0.5, views=VIEWS, width=WIDTH, hidden=HID
                 "逐点对应假设不成立，不能按本点掩码修正")
         sizes = [int(feat.shape[0]) for feat in level_feats]
         cells = ancestor_cells(inverses, sizes)
-        visual, own, view_counts = _collect_visual(api, self.backbone, data, point_count,
-                                                   self.lab_image_channels)
+        visual, own, view_counts, valid_views = _collect_visual(
+            api, self.backbone, data, point_count, self.lab_image_channels)
         pooled, observed = _pool_visual(visual, own, cells, sizes)
 
         correction, delta, gate, _ = self.lab_correction(
@@ -420,20 +462,21 @@ def install(model, api, *, loss_weight=0.5, views=VIEWS, width=WIDTH, hidden=HID
 
         # 锥外硬校验：m=0 的点 F 与 z 逐位相同，argmax 必不可能改变
         changed = fused_logits.detach().argmax(-1) != point_logits.detach().argmax(-1)
-        inside = int((changed & own).sum())
-        outside = int((changed & ~own).sum())
-        if outside:
-            raise RuntimeError(f"锥外点被改动 {outside} 个（违反 m=0 约束）")
+        inside = (changed & own).sum()
+        outside = (changed & ~own).sum()
+        # 只在这里做一次必要的非法写入安全同步；其余统计保持设备标量，交 V3 设备端累加器。
+        if bool(outside.detach()):
+            raise RuntimeError(f"锥外点被改动 {int(outside.detach())} 个（违反 m=0 约束）")
 
         result = {
             "seg_logits": fused_logits,
             "point_logits": point_logits,
             "correction_mask": own.detach(),
+            # V3：逐视角合法掩码（N,V），供评测逐票回退判断"本点自身在该票是否可写"。
+            "correction_views": valid_views.detach(),
             "correction_gate": gate.detach(),
-            "lab_corrected_points": torch.as_tensor(float(inside),
-                                                    device=fused_logits.device),
-            "lab_outside_changes": torch.as_tensor(float(outside),
-                                                   device=fused_logits.device),
+            "lab_corrected_points": inside.detach(),
+            "lab_outside_changes": outside.detach(),
             "lab_gate_mean": gate.detach().mean(),
             "lab_valid_points": own.detach().sum().float(),
         }

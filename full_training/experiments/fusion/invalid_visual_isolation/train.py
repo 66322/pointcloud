@@ -36,6 +36,9 @@ for _entry in (str(BASE), str(HERE)):
     if _entry in sys.path:
         sys.path.remove(_entry)
     sys.path.insert(0, _entry)      # 本目录必须在最前：_ditr_base 也有 evaluate.py 等同名模块
+PROJECT_ROOT = HERE.parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.append(str(PROJECT_ROOT))
 
 import numpy as np
 import torch
@@ -95,6 +98,15 @@ def check_finite_loss(loss, where):
         raise RuntimeError(f"非有限 loss：{where}")
 
 
+def require_finite_json(payload, where):
+    """JSON 标准不允许 NaN/Infinity：落盘前用 allow_nan=False 严格校验（空统计应为 None/null）。"""
+    try:
+        json.dumps(payload, ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError) as error:
+        raise RuntimeError(f"{where} 含非标准 JSON 数值（NaN/Infinity）：{error}") from error
+    return payload
+
+
 def main():
     args = parse_args()
     config_path = Path(args.config).resolve()
@@ -102,6 +114,13 @@ def main():
         import smoke
 
         passed = smoke.run_checks(config_path)
+        protocol_for_check = json.loads(config_path.read_text(encoding="utf-8"))
+        if (protocol_for_check.get("v3") or {}).get("enabled"):
+            from experiments.v3 import selfcheck
+
+            passed = selfcheck.check_training_config(
+                config_path, expected_family="invalid_visual_isolation",
+                expected_group="F01a") + list(passed)
         print("自检通过：")
         for name in passed:
             print(f"  - {name}")
@@ -111,6 +130,10 @@ def main():
     import paths as paths_module
 
     protocol = json.loads(config_path.read_text(encoding="utf-8"))
+    if (protocol.get("v3") or {}).get("enabled") and protocol["v3"].get("train_view") != "six":
+        raise SystemExit(
+            f"V3 训练入口尚未实现 train_view={protocol['v3'].get('train_view')!r} 的数据接线"
+            "（当前 build_dataset 仍按六路 clean 读取）；拒绝把六路训练结果当作该视野配置")
     if args.treatment not in protocol["treatments"]:
         raise SystemExit(f"协议 JSON 里没有组别 {args.treatment}（{list(protocol['treatments'])}）")
     paths = paths_module.load(args.paths)
@@ -172,8 +195,9 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
 
     body = protocol["protocol"]
     treatment = args.treatment
-    # 四个组别各自是独立 run：run_id 带组别，检查点/评测按它校验，不会混用权重
-    run_protocol = dict(protocol, id=f"{protocol['id']}__{treatment}")
+    v3_enabled = bool((protocol.get("v3") or {}).get("enabled"))
+    # 旧协议四组各自是独立 run：run_id 带组别；V3 使用生成的唯一 run_id（组别单列在 v3.treatment）
+    run_protocol = protocol if v3_enabled else dict(protocol, id=f"{protocol['id']}__{treatment}")
     device = torch.device(f"cuda:{local_rank}")
     # 注意：base 的 setup.build_config 读的是**协议体**的顶层键（seed/epochs/max_lr/...），
     # 它们在 config JSON 的 "protocol" 下面；这里传 body，不能传整份 JSON（也不要改底座）。
@@ -189,7 +213,9 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     # ---- 模型：空整网权重 + 上游 DINOv2-L 离线加载+ 显式冻结 + 组别装配
     stats = experiment_model.LevelStats(enabled=True)
     model, vision_init = setup.build_training_model(cfg.model, paths, probe=bool(args.probe_batch))
-    install_audit = experiment_model.install(model, image_module, treatment, stats)
+    patch_size = experiment_model.protocol_patch_size(protocol)
+    install_audit = experiment_model.install(model, image_module, treatment, stats,
+                                             patch_size=patch_size)
     install_audit["label"] = protocol["treatments"][treatment]["label"]
     frozen = pipeline.freeze_vision(model)
     model = model.cuda(local_rank)
@@ -199,6 +225,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                  "dino_config_switch": audit["dinov2_frozen_config"],
                  "frozen": frozen, "hf_offline": provenance.get("hf_offline"),
                  "treatment": treatment, "install": install_audit,
+                 "patch_size": patch_size,
                  "note": "仅冻结视觉分支使用预训练参数，点云、融合及分类头均从头初始化"}
     logger.info("模型就绪：treatment=%s world=%d frozen=%s install=%s", treatment, world,
                 frozen, install_audit)
@@ -240,7 +267,39 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     scene_path = output / "scene_confusion.npz"
     columns = record.epoch_columns(groups=len(optimizer.param_groups), peak_ranks=world) \
         + experiment_model.level_stat_columns()
-    if rank == 0:
+    lc = None
+    if v3_enabled:
+        from experiments.v3 import checkpoint as v3_checkpoint
+        from experiments.v3 import train_state as v3_train_state
+
+        lc = v3_train_state.CheckpointLifecycle(
+            output, protocol=run_protocol, rank=rank, world=world, total_epochs=total_epochs)
+
+        def write_v3_summary(manifest):
+            if rank != 0:
+                return
+            summary = dict(manifest or {})
+            summary.update({
+                "schema": "v3_train_summary_v1", "run_id": run_protocol["id"],
+                "protocol_id": protocol["id"], "treatment": treatment,
+                "treatment_definition": protocol["treatments"][treatment],
+                "install": install_audit, "protocol": protocol, "config_audit": audit,
+                "initialization": init_info, "provenance": provenance,
+                "training_status": summary.get("status"), "eval_status": "pending",
+                "selection": "V3：每轮普通验证采样点全场 mIoU 严格提高更新 best（同分取早）；"
+                             "last 仅真实第 50 轮；正式评测按角色/tta/条件独立进行",
+                "outputs": {
+                    "best_checkpoint": str(lc.best_path),
+                    "last_checkpoint": str(lc.last_path) if manifest.get("last_weight") else None,
+                    "resume_checkpoint": str(lc.resume_path),
+                },
+            })
+            record.write_json(output / "summary.json", summary)
+            write_status(summary["status"], best_epoch=summary.get("best_epoch"),
+                         best_miou=(summary.get("best_validation") or {}).get("miou_pct"),
+                         updates=summary.get("updates"), eval_status="pending")
+
+    if not v3_enabled and rank == 0:
         record.ensure_epochs_csv(csv_path, columns)
     dist.barrier()
 
@@ -248,7 +307,24 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     metrics = None
     attempts = updates = 0
     start_epoch = 0
-    if args.resume:
+    if v3_enabled:
+        outcome = lc.resume_or_finalize(model=model, optimizer=optimizer,
+                                        scheduler=scheduler, scaler=scaler)
+        if outcome.action == "repair_needed":
+            raise SystemExit("V3 恢复/收尾受阻（保留断点，不继续训练）："
+                             + "；".join(outcome.problems))
+        if outcome.action == "completed":
+            write_v3_summary(outcome.manifest)
+            dist.barrier()
+            return
+        start_epoch = outcome.state.epoch
+        attempts, updates = outcome.state.attempts, outcome.state.updates
+        if outcome.state.best and outcome.state.best.get("validation"):
+            best.update(**outcome.state.best)
+        logger.info("V3 %s：epoch=%d attempts=%d updates=%d 最佳=%s(%.4f)", outcome.action,
+                    start_epoch, attempts, updates, best["epoch"],
+                    best["validation"]["miou_pct"] if best["validation"] else float("nan"))
+    elif args.resume:
         if not resume_path.is_file():
             raise SystemExit(f"--resume 但找不到 {resume_path}")
         restored = checkpoint.restore_resume(resume_path, model, optimizer, scheduler, scaler,
@@ -264,7 +340,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
         logger.info("续训：epoch=%d attempts=%d updates=%d 最佳=%s(%.4f)", start_epoch,
                     attempts, updates, best["epoch"],
                     best["validation"]["miou_pct"] if best["validation"] else float("nan"))
-    if start_epoch >= total_epochs:
+    if not v3_enabled and start_epoch >= total_epochs:
         raise SystemExit(f"该 run 已完成 {start_epoch} 轮（计划 {total_epochs}），没有剩余轮次")
 
     scene_epochs = {}
@@ -382,7 +458,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                     if not changed:
                         raise RuntimeError("首次优化器更新没有产生任何参数变化")
                     if rank == 0:
-                        record.write_json(output / "first_step.json", {
+                        record.write_json(output / "first_step.json", require_finite_json({
                             "status": "passed", "epoch": epoch, "batch": batch_index,
                             "loss": float(loss.detach()), "points": int(len(batch["coord"])),
                             "attempts": attempts, "updates": updates, "amp": amp,
@@ -392,7 +468,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                             "frozen": pipeline.verify_vision_frozen(model),
                             "steps_per_rank_per_epoch": len(loader), "total_steps": total_steps,
                             "world": world, "seed": body["seed"],
-                            "config_audit": audit})
+                            "config_audit": audit}, "first_step.json"))
                     logger.info("首步验证通过：loss=%g 更新参数=%s", float(loss.detach()), changed)
                     verified = True
                 elif not verified and not successful:
@@ -408,7 +484,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                         "level_stats": step_stats,
                         "wall_seconds": time.perf_counter() - started,
                         "peak_gpu_bytes": torch.cuda.max_memory_allocated(),
-                    }, ensure_ascii=False) + "\n")
+                    }, ensure_ascii=False, allow_nan=False) + "\n")
                     logger.info("epoch %d/%d batch %d/%d attempts=%d updates=%d loss=%.6f",
                                 epoch + 1, total_epochs, batch_index + 1, len(loader),
                                 attempts, updates, float(loss.detach()))
@@ -428,15 +504,22 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
             metrics, scene_matrix, val_seconds = validate()
             model.train()
             peaks = peak_per_rank()   # 本轮训练 + 验证的每卡显存峰值
-            improved = (best["validation"] is None
-                        or metrics["miou_pct"] > best["validation"]["miou_pct"])
-            if improved:
-                best.update(epoch=epoch + 1, validation=metrics)
-                if rank == 0:
-                    checkpoint.save_best(best_path, model, protocol=run_protocol,
-                                         epoch=epoch + 1, validation=metrics, init=init_info)
-                logger.info("新最佳权重：epoch=%d val_mIoU=%.4f -> %s",
-                            epoch + 1, metrics["miou_pct"], best_path)
+            if v3_enabled:
+                new_best = lc.preview_best(metrics, epoch=epoch + 1)
+                if new_best["epoch"] == epoch + 1:
+                    best.update(new_best)
+                    logger.info("新最佳权重：epoch=%d val_mIoU=%.4f -> %s",
+                                epoch + 1, metrics["miou_pct"], lc.best_path)
+            else:
+                improved = (best["validation"] is None
+                            or metrics["miou_pct"] > best["validation"]["miou_pct"])
+                if improved:
+                    best.update(epoch=epoch + 1, validation=metrics)
+                    if rank == 0:
+                        checkpoint.save_best(best_path, model, protocol=run_protocol,
+                                             epoch=epoch + 1, validation=metrics, init=init_info)
+                    logger.info("新最佳权重：epoch=%d val_mIoU=%.4f -> %s",
+                                epoch + 1, metrics["miou_pct"], best_path)
             row = {"epoch": epoch + 1, "steps_per_rank": len(loader),
                    "global_updates": updates, "amp_skipped": attempts - updates,
                    "train_total_loss": mean_loss,
@@ -451,7 +534,27 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                 row[f"peak_bytes_rank{index}"] = value
             row.update(record.metrics_fields(metrics))
             row.update(epoch_level_stats)
-            if rank == 0:
+            if v3_enabled:
+                def write_scene_v3(epoch_number):
+                    scene_epochs[f"epoch_{epoch_number:02d}_clean"] = scene_matrix
+                    temporary = str(scene_path) + ".tmp.npz"
+                    np.savez_compressed(temporary, class_names=np.array(record.CLASS_NAMES),
+                                        scenes=np.array(scene_tokens), **scene_epochs)
+                    os.replace(temporary, scene_path)
+
+                rng = v3_checkpoint.capture_rng_all(rank=rank, world=world)
+                lc.commit_epoch(
+                    epoch=epoch + 1, model=model, optimizer=optimizer, scheduler=scheduler,
+                    scaler=scaler, validation=metrics, init=init_info, attempts=attempts,
+                    updates=updates, stats={"epoch": epoch + 1, "mean_train_loss": mean_loss,
+                                            "attempts": attempts, "updates": updates,
+                                            "treatment": treatment},
+                    rng=rng, row=row, columns=columns, scene_writer=write_scene_v3)
+                if rank == 0:
+                    logger.info("epoch %d 完成：mean_loss=%.6f val_mIoU=%.4f lr=%s peak=%s",
+                                epoch + 1, mean_loss, metrics["miou_pct"],
+                                [round(value, 8) for value in learning_rates], peaks)
+            elif rank == 0:
                 record.append_epoch_row(csv_path, columns, row)
                 scene_epochs[f"epoch_{epoch + 1:02d}_clean"] = scene_matrix
                 temporary = str(scene_path) + ".tmp.npz"
@@ -472,6 +575,21 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     finally:
         if trajectory is not None:
             trajectory.close()
+
+    if v3_enabled:
+        if updates <= 0:
+            raise RuntimeError("训练结束但没有任何有效参数更新（全部被 AMP 跳过），不能标记完成")
+        final = lc.finalize() if rank == 0 else None
+        if rank == 0:
+            if not final.ok:
+                raise RuntimeError("V3 收尾核验失败（保留恢复权重，不标记完成）："
+                                   + "；".join(final.problems))
+            write_v3_summary(final.manifest)
+            logger.info("V3 训练收尾：status=%s best_epoch=%s last_epoch=%s updates=%d",
+                        final.status, final.manifest.get("best_epoch"),
+                        final.manifest.get("last_epoch"), updates)
+        dist.barrier()
+        return
 
     if updates <= 0:
         raise RuntimeError("训练结束但没有任何有效参数更新（全部被 AMP 跳过），不能标记完成")
@@ -511,7 +629,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
             "level_stats_note": "逐层统计按每步快照等权平均到轮；验证期不收集；"
                                 "enc 侧来自池化、dec 侧来自注入投影",
         }
-        record.write_json(output / "summary.json", summary)
+        record.write_json(output / "summary.json", require_finite_json(summary, "summary.json"))
         if resume_path.is_file():
             resume_path.unlink()
             logger.info("已删除本次恢复权重：%s", resume_path)

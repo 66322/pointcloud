@@ -202,9 +202,19 @@ def run_checks(config_path):
     # 1) 协议常量与 base 一致（逐项写死，改协议必须同时改这里）
     body = protocol["protocol"]
     assert protocol["treatments"] and len(protocol["treatments"]) == 4, "四组组别缺失"
-    assert body["epochs"] == 50 and body["batch_size"] == 12 and body["gpus"] == 1
-    assert body["global_batch_size"] == 12 == body["batch_size"] * body["gpus"]
-    assert body["seed"] == 24549500 and protocol["validation_frames"] == 6019
+    v3 = protocol.get("v3") or {}
+    if v3.get("enabled"):
+        assert body["epochs"] == 50 and protocol["validation_frames"] == 6019
+        assert body["gpus"] in (1, 2) and body["batch_size"] * body["gpus"] == 12
+        assert body["global_batch_size"] == 12 and body["seed"] in (24549500, 24549501)
+        assert protocol["eval"]["tta"] == 1 and protocol["eval"]["tta_default"] == 1
+        assert protocol["eval"].get("tta_values") == [1, 10]
+        assert protocol["eval"].get("tta10_roles") == ["last"]
+        assert v3["family"] == "invalid_visual_isolation"
+    else:
+        assert body["epochs"] == 50 and body["batch_size"] == 12 and body["gpus"] == 1
+        assert body["global_batch_size"] == 12 == body["batch_size"] * body["gpus"]
+        assert body["seed"] == 24549500 and protocol["validation_frames"] == 6019
     assert body["optimizer"] == "AdamW" and body["weight_decay"] == 0.005
     assert body["max_lr"] == 0.002 and body["block_lr"] == 0.0002
     assert body["param_group_keyword"] == "^(?!.*img_enc).*block" and body["mix_prob"] == 0.8
@@ -214,14 +224,16 @@ def run_checks(config_path):
     assert (scheduler["type"], scheduler["pct_start"], scheduler["div_factor"],
             scheduler["final_div_factor"], scheduler["anneal_strategy"]) == (
                 "OneCycleLR", 0.04, 10, 100, "cos")
-    assert protocol["eval"]["conditions"] == ["clean", "only_front", "none"]
-    assert protocol["eval"]["tta"] == 10 and len(protocol["eval"]["tta_scales"]) == 5
-    assert protocol["eval"]["tta_default"] == 1
-    assert protocol["eval"]["net_correction"]["pairs"] == ["clean:none", "only_front:none"]
-    assert protocol["audit"]["frames"] == 150
+    if not v3.get("enabled"):
+        assert protocol["eval"]["conditions"] == ["clean", "only_front", "none"]
+        assert protocol["eval"]["tta"] == 10 and len(protocol["eval"]["tta_scales"]) == 5
+        assert protocol["eval"]["tta_default"] == 1
+        assert protocol["eval"]["net_correction"]["pairs"] == ["clean:none", "only_front:none"]
+        assert protocol["audit"]["frames"] == 150
     assert tuple(protocol["treatments"]) == experiment_model.TREATMENTS
     assert tuple(record.CLASS_NAMES) == record.CLASS_NAMES and len(record.CLASS_NAMES) == 16
-    assert protocol["base_protocol"]["id"] == "ditr_d0_nuscenes_50ep"
+    if not v3.get("enabled"):
+        assert protocol["base_protocol"]["id"] == "ditr_d0_nuscenes_50ep"
     ok("protocol-constants-and-four-treatments")
 
     # 2) 2×2 取值：config 与 model 两条轴一致

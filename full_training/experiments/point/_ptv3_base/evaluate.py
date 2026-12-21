@@ -29,6 +29,9 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+PROJECT_ROOT = HERE.parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 import numpy as np
 import torch
@@ -49,6 +52,10 @@ def parse_args():
                         help="1=单次恒等；10=五尺度×原向/翻转")
     parser.add_argument("--gpu", choices=("0", "1"), default="0")
     parser.add_argument("--out", required=True, help="评测输出目录（与训练目录分开）")
+    parser.add_argument("--weight-role", choices=("best", "last"), default=None,
+                        help="V3 必填：显式声明权重角色 best|last；旧协议缺省保持 model_best.pth")
+    parser.add_argument("--condition", choices=("none",), default="none",
+                        help="V3 纯点只评 none（无视觉输入）；旧协议忽略")
     parser.add_argument("--compare-to", help="十组 TTA 时与单次评测 summary.json 核对差异")
     parser.add_argument("--allow-subset", action="store_true")
     return parser.parse_args()
@@ -304,36 +311,78 @@ def accumulate_strata(strata, masks, predicted, label):
 
 def main():
     args = parse_args()
-    output = pathmod.absolute_path(args.out)
+    protocol_json = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    v3_enabled = bool((protocol_json.get("v3") or {}).get("enabled"))
+    weight = pathmod.absolute_path(args.weight)
+    if not weight.is_file():
+        raise SystemExit(f"找不到权重：{weight}")
+    preloaded_state = None
+    weight_meta = None
+    if v3_enabled:
+        if args.weight_role is None:
+            raise SystemExit("V3 评测必须显式传 --weight-role best|last")
+        from experiments.v3 import checkpoint as v3_checkpoint
+
+        # 权重只读盘/哈希一次：后续 _main 复用这份已校验 payload 与元数据。
+        preloaded_state, weight_meta = v3_checkpoint.load_weight_for_eval_with_report(
+            weight, args.weight_role, protocol_json, tta=args.tta)
+        out_arg = pathmod.absolute_path(args.out)
+        output = v3_checkpoint.evaluation_output_dir(
+            out_arg.parent if out_arg.name == "eval" else out_arg,
+            run_id=protocol_json["v3"]["run_id"], role=args.weight_role,
+            tta=args.tta, condition="none", head="main",
+            epoch=weight_meta["epoch"], protocol_hash=weight_meta["protocol_hash"],
+            weight_hash=weight_meta["weight_hash"])
+    else:
+        output = pathmod.absolute_path(args.out)
     output.mkdir(parents=True, exist_ok=True)
     status_path = output / "status.json"
-    record.write_json(status_path, {"status": "running", "gpu": args.gpu})
+    record.write_json(status_path, {"status": "running", "gpu": args.gpu,
+                                    "role": args.weight_role or "best",
+                                    "tta": args.tta, "condition": "none", "head": "main"})
     try:
-        _main(args, output)
+        _main(args, output, state=preloaded_state, weight_meta=weight_meta)
     except BaseException as error:
         record.write_json(status_path,
                           {"status": "failed", "error": f"{type(error).__name__}: {error}"})
         raise
-    record.write_json(status_path, {"status": "completed"})
+    record.write_json(status_path, {"status": "completed", "role": args.weight_role or "best",
+                                    "tta": args.tta, "condition": "none", "head": "main"})
 
 
-def _main(args, output):
-    os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
+def _main(args, output, *, state=None, weight_meta=None):
+    protocol_json = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    v3_enabled = bool((protocol_json.get("v3") or {}).get("enabled"))
+    if v3_enabled:
+        selected_gpu = os.environ.get("CUDA_VISIBLE_DEVICES")
+        if selected_gpu is not None and selected_gpu != str(args.gpu):
+            raise SystemExit(f"评测器不得二次覆盖已选卡：环境={selected_gpu} 参数={args.gpu}")
+        os.environ.setdefault("CUDA_VISIBLE_DEVICES", str(args.gpu))
+    else:
+        os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ.setdefault(name, "1")
 
-    protocol_json = json.loads(Path(args.config).read_text(encoding="utf-8"))
     values = pathmod.verify_protocol(protocol_json)
     paths = pathmod.load(args.paths)
     weight = pathmod.absolute_path(args.weight)
     if not weight.is_file():
         raise SystemExit(f"找不到权重：{weight}（评测只读训练输出的 model_best.pth）")
     compare_to = pathmod.absolute_path(args.compare_to) if args.compare_to else None
-    state = torch.load(weight, map_location="cpu", weights_only=False)
+    if v3_enabled:
+        from experiments.v3 import checkpoint as v3_checkpoint
+
+        if state is None or weight_meta is None:
+            state, weight_meta = v3_checkpoint.load_weight_for_eval_with_report(
+                weight, args.weight_role, protocol_json, tta=args.tta)
+    else:
+        state = torch.load(weight, map_location="cpu", weights_only=False)
     recorded = (state.get("lab") or {}).get("treatment")
-    if recorded != pathmod.TREATMENT:
+    if not v3_enabled and recorded != pathmod.TREATMENT:
         raise SystemExit(f"权重不是本底座的检查点（lab.treatment={recorded}，"
                          f"应为 {pathmod.TREATMENT}）")
+    if v3_enabled and recorded not in (pathmod.TREATMENT, "t0_new"):
+        raise SystemExit(f"权重 treatment={recorded} 与 V3 T0-new 不一致")
 
     if paths.get("hf_cache"):
         os.environ.setdefault("HF_HOME", paths["hf_cache"])
@@ -424,6 +473,10 @@ def _main(args, output):
         "status": "completed",
         "baseline": protocol_json.get("baseline"),
         "treatment": pathmod.TREATMENT,
+        "role": (args.weight_role or "best"),
+        "weight_role": (args.weight_role or "best"),
+        "epoch": state.get("epoch"),
+        "v3_weight": weight_meta,
         "weight": str(weight),
         "weight_epoch": state.get("epoch"),
         "weight_validation": record.public_metrics(state.get("validation") or {}),
@@ -433,7 +486,7 @@ def _main(args, output):
         "frames": frames,
         "batch_size": 1,
         "subset": frames != values["validation_frames"],
-        "condition": values["conditions"][0],
+        "condition": "none" if v3_enabled else values["conditions"][0],
         "point_level": "5cm fragment index accumulation -> 2.5cm inverse -> original points",
         **record.scores(matrix),
         "strata": {name: record.scores(value) for name, value in sorted(strata.items())},

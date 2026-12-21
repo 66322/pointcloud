@@ -100,6 +100,27 @@ def protocol_values(protocol_json):
     """把 configs/ptv3_50ep.json 摊平成训练/评测直接使用的值。"""
     block = protocol_json["protocol"]
     scheduler = block["scheduler"]
+    v3 = protocol_json.get("v3") or {}
+    if v3.get("enabled"):
+        tta_raw = protocol_json.get("eval", {}).get("tta_values", [1, 10])
+        return {
+            "epochs": int(block["epochs"]),
+            "batch_size": int(block["batch_size"]),
+            "seed": int(block["seed"]),
+            "max_lr": float(block["max_lr"]),
+            "block_lr": float(block["block_lr"]),
+            "weight_decay": float(block["weight_decay"]),
+            "mix_prob": float(block["mix_prob"]),
+            "workers": int(block["workers"]),
+            "prefetch_factor": int(block["prefetch_factor"]),
+            "pct_start": float(scheduler["pct_start"]),
+            "div_factor": float(scheduler["div_factor"]),
+            "final_div_factor": float(scheduler["final_div_factor"]),
+            "validation_frames": int(protocol_json["validation_frames"]),
+            "conditions": tuple(protocol_json.get("eval", {}).get("conditions", ["none"])),
+            "tta": tuple(int(value) for value in tta_raw),
+            "v3": True,
+        }
     return {
         "epochs": int(block["epochs"]),
         "batch_size": int(block["batch_size"]),
@@ -116,18 +137,35 @@ def protocol_values(protocol_json):
         "validation_frames": int(protocol_json["validation_frames"]),
         "conditions": tuple(protocol_json["eval"]["conditions"]),
         "tta": tuple(int(value) for value in protocol_json["eval"]["tta"]),
+        "v3": False,
     }
 
 
 def verify_protocol(protocol_json):
     """协议 JSON 与常量逐项核对；不一致直接报错（不允许悄悄改协议）。"""
     values = protocol_values(protocol_json)
+    if values.get("v3"):
+        v3 = protocol_json["v3"]
+        # V3 独立纯点 T0-new 只允许 s1、C03 名额、无视觉输入；旧 28024989 不用于 V3。
+        if int(values["seed"]) != 24549500:
+            raise SystemExit(f"V3 T0-new 只允许 s1=24549500，实际 seed={values['seed']}")
+        if str(v3.get("slot")) != "C03" or str(v3.get("treatment")) != "t0_new":
+            raise SystemExit(f"V3 纯点只登记 C03/T0-new，实际 slot={v3.get('slot')} "
+                             f"treatment={v3.get('treatment')}")
+        if str(v3.get("train_view")) != "none" or str(v3.get("input_strategy")) != "point_only":
+            raise SystemExit("V3 T0-new 必须是 train_view=none、input_strategy=point_only（无视觉输入）")
+        if values["conditions"] != ("none",):
+            raise SystemExit(f"V3 纯点只评 none，实际 conditions={values['conditions']}")
+        if values["tta"] != TTA_COUNTS:
+            raise SystemExit(f"V3 纯点 TTA 允许 1/10，实际 {values['tta']}")
     expected = {
-        "epochs": EPOCHS, "batch_size": BATCH_SIZE, "seed": SEED, "max_lr": BASE_LR,
-        "block_lr": BLOCK_LR, "weight_decay": WEIGHT_DECAY, "mix_prob": MIX_PROB,
-        "workers": WORKERS, "prefetch_factor": PREFETCH_FACTOR, "pct_start": PCT_START,
-        "div_factor": DIV_FACTOR, "final_div_factor": FINAL_DIV_FACTOR,
-        "validation_frames": VALIDATION_FRAMES, "conditions": CONDITIONS, "tta": TTA_COUNTS,
+        "epochs": EPOCHS, "batch_size": BATCH_SIZE,
+        "seed": 24549500 if values.get("v3") else SEED,
+        "max_lr": BASE_LR, "block_lr": BLOCK_LR, "weight_decay": WEIGHT_DECAY,
+        "mix_prob": MIX_PROB, "workers": WORKERS, "prefetch_factor": PREFETCH_FACTOR,
+        "pct_start": PCT_START, "div_factor": DIV_FACTOR,
+        "final_div_factor": FINAL_DIV_FACTOR, "validation_frames": VALIDATION_FRAMES,
+        "conditions": ("none",) if values.get("v3") else CONDITIONS, "tta": TTA_COUNTS,
     }
     mismatches = {key: (expected[key], values[key]) for key in expected
                   if values[key] != expected[key]}
