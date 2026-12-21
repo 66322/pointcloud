@@ -1,5 +1,7 @@
 # §5.2 学习式局部匹配与全局姿态估计（learned matching）
 
+> **2026-12-21 核心批次实测更新**　核心队列中 local 在构建冻结 DINOv2-L/14 reg4 时出现 LocalEntryNotFoundError，训练首步未完成，终评阻塞。核对实际缓存环境及权重来源后再补跑，尚无匹配收益结论。 [完整证据及候选结论](../../../../records/analyses/core_batch_observation_20261221.md)。
+
 同一份数据、同一份冻结 DINOv2 特征、同一个末端 Kabsch 求解器下，比较两种**估计目标**：
 
 - **方法 A（local）**：局部像素目标——预测失准投影该往哪个像素走（3×7 候选 + ±7 px 细偏移 + 拒绝头）。
