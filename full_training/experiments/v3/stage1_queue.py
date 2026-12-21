@@ -10,6 +10,7 @@ from . import configgen
 
 
 STAGE1 = (("E01", "E01_s1_d0_v3_r01"), ("E02", "E02_s1_f05a_v3_r01"))
+DINO_REPO = "timm/vit_large_patch14_reg4_dinov2.lvd142m"
 
 
 def read_json(path):
@@ -76,6 +77,23 @@ def run_command(command, env, cwd, gpu, gpu_idle):
                    check=True)
 
 
+def prepare_dino_cache(paths):
+    """Bind and check the author-weight cache before creating any training output."""
+    home = Path(paths["hf_cache"])
+    cache = home / "hub"
+    os.environ.update(HF_HOME=str(home), HF_HUB_CACHE=str(cache), HF_HUB_OFFLINE="1")
+    from huggingface_hub import try_to_load_from_cache
+
+    for filename in ("model.safetensors", "pytorch_model.bin"):
+        weight = try_to_load_from_cache(DINO_REPO, filename, cache_dir=str(cache))
+        if isinstance(weight, str) and Path(weight).is_file():
+            print(f"[queue] DINOv2 pretrained cache: {weight}", flush=True)
+            return
+    raise RuntimeError(f"Missing DINOv2 pretrained weights in {cache}. "
+                       "Populate the cache using the CPU timm command in "
+                       "experiments/fusion/_ditr_base/README.md before launching the queue.")
+
+
 def run_plan(plan, gpu, gpu_idle, atomic_json):
     directory = Path(plan["run_dir"])
     completion = completed_training(plan)
@@ -137,7 +155,9 @@ def main():
         from pointcloud_lab.campaign import atomic_json, controller_lock, gpu_idle, project_gpu_lock
         from experiments.fusion._ditr_base import paths as ditr_paths
 
-        ditr_paths.samples_file(ditr_paths.load(paths))
+        resolved_paths = ditr_paths.load(paths)
+        ditr_paths.samples_file(resolved_paths)
+        prepare_dino_cache(resolved_paths)
         run_root.mkdir(parents=True, exist_ok=True)
         with controller_lock(run_root), project_gpu_lock(run_root, diagnostic_gpu=args.gpu):
             print(f"[queue] code={code_commit}, GPU={args.gpu}, root={run_root}", flush=True)

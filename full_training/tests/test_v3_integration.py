@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 import torch
@@ -18,7 +19,37 @@ if str(ROOT) not in sys.path:
 if str(F05A) not in sys.path:
     sys.path.insert(0, str(F05A))
 
-from experiments.v3 import protocol as v3_protocol, selfcheck as v3_selfcheck
+from experiments.v3 import configgen, protocol as v3_protocol, selfcheck as v3_selfcheck
+
+
+class TrainingLayoutWiringTests(unittest.TestCase):
+    def test_training_layout_preserves_checkpoint_identity(self):
+        from experiments.fusion._ditr_base.setup import training_layout
+        from experiments.v3.train_state import CheckpointLifecycle
+
+        args = SimpleNamespace(probe_batch=None, resume=False, epochs=None)
+        for slot in ("E01", "E02"):
+            for world in (1, 2):
+                with self.subTest(slot=slot, world=world), tempfile.TemporaryDirectory() as temp:
+                    config = configgen.build_effective_config(slot, f"{slot}_layout_r01", nproc=world)
+                    digest = config["v3"]["protocol_hash"]
+                    training_layout(config, world, args)
+                    self.assertEqual(v3_protocol.verify_config_protocol_hash(config), digest)
+                    lifecycle = CheckpointLifecycle(temp, protocol=config, world=world)
+                    self.assertEqual(lifecycle.identity["protocol_hash"], digest)
+                    with self.assertRaises(SystemExit):
+                        training_layout(config, 3 - world, args)
+
+    def test_v3_probe_matches_registered_layout(self):
+        from experiments.fusion._ditr_base.setup import training_layout
+
+        config = configgen.build_effective_config("E01", "E01_probe_r01")
+        args = SimpleNamespace(probe_batch=12, resume=False, epochs=None)
+        training_layout(config, 1, args)
+        v3_protocol.verify_config_protocol_hash(config)
+        args.probe_batch = 6
+        with self.assertRaises(SystemExit):
+            training_layout(config, 1, args)
 
 
 class GradientCutWiringTests(unittest.TestCase):

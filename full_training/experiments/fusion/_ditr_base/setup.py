@@ -24,8 +24,9 @@ def protocol_body(protocol):
     return protocol["protocol"] if isinstance(protocol, dict) and "protocol" in protocol else protocol
 
 
-def training_layout(body, world, args):
-    """按实际卡数分配全局批量。不同批量只用于显存实测。"""
+def training_layout(protocol, world, args):
+    """V3 核对已登记布局；旧协议按实际卡数分配全局批量。"""
+    body = protocol_body(protocol)
     total = body["global_batch_size"]
     if args.probe_batch is not None:
         if world != 1 or args.probe_batch <= 0 or args.resume or args.epochs is not None:
@@ -33,6 +34,14 @@ def training_layout(body, world, args):
         total = args.probe_batch
     if world not in (1, 2) or total % world:
         raise SystemExit(f"无法将全局批量 {total} 平分给 {world} 张卡")
+    if (protocol.get("v3") or {}).get("enabled"):
+        from experiments.v3.protocol import verify_config_protocol_hash
+
+        verify_config_protocol_hash(protocol)
+        if (world != body["gpus"] or total != body["global_batch_size"]
+                or total // world != body["batch_size"]):
+            raise SystemExit("V3 实际卡数或 probe batch 与固定协议布局不一致；请使用登记的布局")
+        return
     body.update(gpus=world, batch_size=total // world, global_batch_size=total)
     body["distributed"]["launcher"] = f"torchrun --nproc_per_node={world}"
 
