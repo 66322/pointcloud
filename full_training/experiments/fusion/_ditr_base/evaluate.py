@@ -30,6 +30,9 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+PROJECT_ROOT = HERE.parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 import numpy as np
 import torch
@@ -55,6 +58,8 @@ def parse_args():
     parser.add_argument("--weight", help="待评权重，默认 <out 的训练目录>/model/model_best.pth")
     parser.add_argument("--train-out", help="训练输出目录；与 --weight 二选一")
     parser.add_argument("--out", help="评测根目录；结果写 <out>/<condition>/summary.json")
+    parser.add_argument("--weight-role", choices=("best", "last"), default=None,
+                        help="V3 必填：显式声明权重角色 best|last；旧协议缺省保持 model_best.pth")
     parser.add_argument("--gpu", choices=("0", "1"), default="0")
     parser.add_argument("--allow-subset", action="store_true", help="允许少于 6019 帧（调试用）")
     parser.add_argument("--self-check", action="store_true",
@@ -116,7 +121,14 @@ def main():
     args = parse_args()
     config_path = Path(args.config).resolve()
     if args.self_check:
-        passed = record.self_check(config_path)
+        protocol_for_check = json.loads(config_path.read_text(encoding="utf-8"))
+        if (protocol_for_check.get("v3") or {}).get("enabled"):
+            from experiments.v3 import selfcheck
+
+            passed = selfcheck.check_training_config(
+                config_path, expected_family="ditr_base", expected_group="D0")
+        else:
+            passed = record.self_check(config_path)
         print("自检通过：")
         for name in passed:
             print(f"  - {name}")
@@ -128,6 +140,14 @@ def main():
         raise SystemExit("评测需要 --weight（model_best.pth）或 --train-out（训练输出目录）")
     output_root = absolute(args.out)
     protocol = json.loads(config_path.read_text(encoding="utf-8"))
+    v3_enabled = bool((protocol.get("v3") or {}).get("enabled"))
+    if v3_enabled:
+        if args.weight_role is None:
+            raise SystemExit("V3 评测必须显式传 --weight-role best|last")
+        if not args.weight:
+            raise SystemExit("V3 评测必须显式传 --weight（按角色给出真实权重路径）")
+        if args.train_out:
+            raise SystemExit("V3 评测不允许 --train-out 隐式选权重，请显式传 --weight")
     import paths as paths_module
 
     paths = paths_module.load(args.paths)
@@ -135,31 +155,66 @@ def main():
               else absolute(Path(args.train_out) / "model/model_best.pth"))
     if not weight.is_file():
         raise SystemExit(f"找不到权重：{weight}（评测只读 model_best.pth）")
-    condition_out = output_root / args.condition
-    condition_out.mkdir(parents=True, exist_ok=True)
+    preloaded_state = None
+    if v3_enabled:
+        if output_root.name != "eval":
+            raise SystemExit("V3 评测 --out 必须是 <run_dir>/eval")
+        from experiments.v3 import checkpoint as v3_checkpoint
+
+        # 权重只读盘/哈希一次：后续 _main 直接用这份已校验 payload 与元数据。
+        preloaded_state, weight_meta = v3_checkpoint.load_weight_for_eval_with_report(
+            weight, args.weight_role, protocol, tta=args.tta)
+        condition_out = v3_checkpoint.evaluation_output_dir(
+            output_root.parent, run_id=protocol["v3"]["run_id"], role=args.weight_role,
+            tta=args.tta, condition=args.condition, head="main",
+            epoch=weight_meta["epoch"], protocol_hash=weight_meta["protocol_hash"],
+            weight_hash=weight_meta["weight_hash"])
+    else:
+        weight_meta = None
+        condition_out = output_root / args.condition
+        condition_out.mkdir(parents=True, exist_ok=True)
     status_path = condition_out / "status.json"
     status_path.write_text(json.dumps({"status": "running", "gpu": args.gpu,
-                                       "condition": args.condition},
+                                       "condition": args.condition,
+                                       "role": args.weight_role or "best",
+                                       "tta": args.tta, "head": "main"},
                                       ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     try:
-        summary = _main(args, protocol, paths, weight, condition_out, paths_module)
+        summary = _main(args, protocol, paths, weight, condition_out, paths_module,
+                        state=preloaded_state, weight_meta=weight_meta)
     except BaseException as error:
         status_path.write_text(json.dumps(
             {"status": "failed", "error": f"{type(error).__name__}: {error}"},
             ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         raise
     status_path.write_text(json.dumps({"status": "completed", "condition": args.condition,
+                                       "role": args.weight_role or "best",
+                                       "tta": args.tta, "head": "main",
                                        "test_aug_count": summary["test_aug_count"]},
                                       ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def _main(args, protocol, paths, weight, output, paths_module):
-    os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
+def _main(args, protocol, paths, weight, output, paths_module, *, state=None, weight_meta=None):
+    v3_enabled = bool((protocol.get("v3") or {}).get("enabled"))
+    if v3_enabled:
+        selected_gpu = os.environ.get("CUDA_VISIBLE_DEVICES")
+        if selected_gpu is not None and selected_gpu != str(args.gpu):
+            raise SystemExit(f"评测器不得二次覆盖已选卡：环境={selected_gpu} 参数={args.gpu}")
+        os.environ.setdefault("CUDA_VISIBLE_DEVICES", str(args.gpu))
+    else:
+        os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     import checkpoint
     import pipeline
     import setup
 
-    state = checkpoint.load_best_state(weight)
+    if v3_enabled:
+        from experiments.v3 import checkpoint as v3_checkpoint
+
+        if state is None or weight_meta is None:
+            state, weight_meta = v3_checkpoint.load_weight_for_eval_with_report(
+                weight, args.weight_role, protocol, tta=args.tta)
+    else:
+        state = checkpoint.load_best_state(weight)
     saved_run = (state.get("lab") or {}).get("run_id")
     if saved_run != protocol["id"]:
         raise SystemExit(f"权重记录的 run_id={saved_run} 与协议 {protocol['id']} 不一致")
@@ -198,6 +253,8 @@ def _main(args, protocol, paths, weight, output, paths_module):
 
     matrix = np.zeros((record.CLASSES, record.CLASSES), dtype=np.int64)
     strata_matrices = {}
+    v3_regions = ({name: np.zeros((record.CLASSES, record.CLASSES), dtype=np.int64)
+                   for name in ("front", "other", "outside")} if v3_enabled else None)
     frame_seconds = []
     torch.cuda.reset_peak_memory_stats()
     with torch.inference_mode():
@@ -211,6 +268,16 @@ def _main(args, protocol, paths, weight, output, paths_module):
             predicted_original = probabilities.argmax(-1).cpu().numpy()
             confusion = record.matrix_from(predicted_original, labels)
             matrix += confusion
+            if v3_regions is not None:
+                raw6 = np.asarray(dataset.get_data.raw6, dtype=bool)
+                observed = (labels >= 0) & (labels < record.CLASSES)
+                front = raw6[:, 0] & observed
+                any_view = raw6.any(-1)
+                other = any_view & ~raw6[:, 0] & observed
+                outside = ~any_view & observed
+                for name, keep in (("front", front), ("other", other), ("outside", outside)):
+                    if keep.any():
+                        v3_regions[name] += record.matrix_from(predicted_original[keep], labels[keep])
             scene_matrix[scene_rows[index]] += confusion.reshape(-1)
             accumulate_strata(strata_matrices, masks, predicted_original, labels)
             frame_seconds.append(time.perf_counter() - started)
@@ -222,6 +289,10 @@ def _main(args, protocol, paths, weight, output, paths_module):
         "test_aug_count": len(pipelines), "tta": args.tta,
         "tta_pipelines": pipelines,
         "best_epoch": state.get("epoch"),
+        "epoch": state.get("epoch"),
+        "role": (args.weight_role or "best"),
+        "weight_role": (args.weight_role or "best"),
+        "v3_weight": weight_meta,
         "best_validation_miou": (state.get("validation") or {}).get("miou_pct"),
         "run_id": saved_run, "protocol_id": protocol["id"],
         "point_level": "fragment_list 前向 -> index 累加概率 -> 质量归一化 -> origin_segment/inverse 回填原始点",
@@ -254,6 +325,9 @@ def _main(args, protocol, paths, weight, output, paths_module):
         "peak_gpu_bytes": int(torch.cuda.max_memory_allocated()),
         "protocol": protocol, "config_audit": audit, "provenance": provenance,
     }
+    summary["head"] = "main"
+    if v3_regions is not None:
+        summary["regions"] = {name: value.tolist() for name, value in v3_regions.items()}
     record.write_json(output / "summary.json", summary)
     print(f"[{args.condition}/tta{len(pipelines)}] frames={frames} "
           f"mIoU={metrics['miou_pct']:.2f} mAcc={metrics['macc_pct']:.2f} "

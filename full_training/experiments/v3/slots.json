@@ -1,0 +1,520 @@
+{
+  "schema": "three_branch_v3_slots_v1",
+  "protocol_schema": "three_branch_plan_v3.0",
+  "notes": [
+    "V3 名额登记（13 个正式训练位）：E01-E08 探索（s1），C01/C02 复核（s2），C03 独立纯点 T0-new（s1），V01/V02 永久前视专训（s1）。",
+    "本文件只登记身份与名额，不构成训练授权；启动仍由 root 接线后的显式命令触发，dry-run 只打印。",
+    "train_view: six=六路; only_front=永久前视仅 CAM_FRONT; none=纯点无图。input_strategy: six_view=六路输入; only_front=前视输入; point_only=纯点输入; camera_dropout=F07a 按种子/轮次/原帧保留 k 路。",
+    "group 是训练/评测入口组别（D0=ditr_base, F05a=point_independent_correction, F01a=invalid_visual_isolation, F04b=scale_division, P=ptv3_base），与 root 的 selfcheck expected_group 对齐；具体条件方法写在 model/treatment/conditions。",
+    "stage=阶段 1..6（训练排程登记表）；phase: exploration(E)/confirmation(C)/permanent_front(V)。",
+    "条件模块模型（P10c/C0/I*/PI/I+D2/F07a/B3/D2 等）在 task-1 中只完成名额与身份登记，默认挂在 F05a 晚修正族；实际 H/R3 锁定后由 root 在接线时按真实宿主扩展/调整，不改变已登记名额。",
+    "F04b 是 scale_division 的 coarse_semantic_fine_detail 组别；F01a 是 invalid_visual_isolation 的 masked_max_valid_rows 组别；F05a-Z/F05a-G 在 F05a 基础上启用对应条件（v3.conditions）。"
+  ],
+  "seeds": {
+    "s1": 24549500,
+    "s2": 24549501
+  },
+  "families": {
+    "ditr_base": {
+      "group": "D0",
+      "package": "experiments/fusion/_ditr_base",
+      "trainer": "experiments/fusion/_ditr_base/train.py",
+      "evaluator": "experiments/fusion/_ditr_base/evaluate.py",
+      "base_config": "experiments/fusion/_ditr_base/configs/ditr_nuscenes_50ep.json",
+      "launcher": "torchrun",
+      "train_requires_treatment": false,
+      "supports_two_card_fallback": true,
+      "eval_conditions": ["clean", "only_front", "none"]
+    },
+    "point_independent_correction": {
+      "group": "F05a",
+      "package": "experiments/fusion/point_independent_correction",
+      "trainer": "experiments/fusion/point_independent_correction/train.py",
+      "evaluator": "experiments/fusion/point_independent_correction/evaluate.py",
+      "base_config": "experiments/fusion/point_independent_correction/configs/f_group_50ep.json",
+      "launcher": "torchrun",
+      "train_requires_treatment": false,
+      "supports_two_card_fallback": true,
+      "eval_conditions": ["clean", "only_front", "none"]
+    },
+    "invalid_visual_isolation": {
+      "group": "F01a",
+      "package": "experiments/fusion/invalid_visual_isolation",
+      "trainer": "experiments/fusion/invalid_visual_isolation/train.py",
+      "evaluator": "experiments/fusion/invalid_visual_isolation/evaluate.py",
+      "base_config": "experiments/fusion/invalid_visual_isolation/configs/f0_50ep.json",
+      "launcher": "torchrun",
+      "train_requires_treatment": true,
+      "supports_two_card_fallback": true,
+      "eval_conditions": ["clean", "only_front", "none"]
+    },
+    "scale_division": {
+      "group": "F04b",
+      "package": "experiments/fusion/scale_division",
+      "trainer": "experiments/fusion/scale_division/train.py",
+      "evaluator": "experiments/fusion/scale_division/evaluate.py",
+      "base_config": "experiments/fusion/scale_division/configs/scale_division_50ep.json",
+      "launcher": "torchrun",
+      "train_requires_treatment": true,
+      "supports_two_card_fallback": true,
+      "eval_conditions": ["clean", "only_front", "none"]
+    },
+    "ptv3_base": {
+      "group": "P",
+      "package": "experiments/point/_ptv3_base",
+      "trainer": "experiments/point/_ptv3_base/train.py",
+      "evaluator": "experiments/point/_ptv3_base/evaluate.py",
+      "base_config": "experiments/point/_ptv3_base/configs/ptv3_50ep.json",
+      "launcher": "python",
+      "train_requires_treatment": false,
+      "supports_two_card_fallback": false,
+      "eval_conditions": ["none"]
+    }
+  },
+  "models": {
+    "D0-V3": {
+      "group": "D0",
+      "family": "ditr_base",
+      "treatment": "d0_v3",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": [],
+      "candidate": false,
+      "config_status": "base"
+    },
+    "F05a-V3": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "f05a_v3",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": [],
+      "candidate": true,
+      "config_status": "base"
+    },
+    "F05a-Z": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "f05a_z",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["F05a-Z"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "F05a-G": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "f05a_g",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["F05a-G"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "F01a": {
+      "group": "F01a",
+      "family": "invalid_visual_isolation",
+      "treatment": "masked_max_valid_rows",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": [],
+      "candidate": true,
+      "config_status": "base"
+    },
+    "F04b": {
+      "group": "F04b",
+      "family": "scale_division",
+      "treatment": "coarse_semantic_fine_detail",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": [],
+      "candidate": true,
+      "config_status": "base"
+    },
+    "T0-new": {
+      "group": "P",
+      "family": "ptv3_base",
+      "treatment": "t0_new",
+      "train_view": "none",
+      "input_strategy": "point_only",
+      "conditions": [],
+      "candidate": false,
+      "config_status": "base"
+    },
+    "P10c": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "p10c",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["P10c"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "C0": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "c0",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["C0"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "I-continuous": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "i_continuous_rgb",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["I-continuous"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "I08a": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "i08a",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["I08a"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "I-layer": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "i_layer_semantic",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["I-layer"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "PI": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "pi",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["PI"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "I+D2": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "i_plus_d2",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["I+D2"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "F07a": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "f07a",
+      "train_view": "six",
+      "input_strategy": "camera_dropout",
+      "front_input_strategy": "only_front",
+      "conditions": ["F07a"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "B3": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "b3",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["B3"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "D2": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "d2",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["D2"],
+      "candidate": true,
+      "config_status": "condition_module"
+    },
+    "I-control": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "i_first_control",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["I-control"],
+      "candidate": false,
+      "config_status": "condition_module"
+    },
+    "P-control": {
+      "group": "F05a",
+      "family": "point_independent_correction",
+      "treatment": "p_first_control",
+      "train_view": "six",
+      "input_strategy": "six_view",
+      "conditions": ["P-control"],
+      "candidate": false,
+      "config_status": "condition_module"
+    }
+  },
+  "slots": {
+    "E01": {
+      "phase": "exploration",
+      "stage": 1,
+      "batch": 1,
+      "planned_method": "D0-V3",
+      "reference": "自身基线",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": false,
+      "preferred_gpu": 0,
+      "allowed": [
+        {"model": "D0-V3"}
+      ]
+    },
+    "E02": {
+      "phase": "exploration",
+      "stage": 1,
+      "batch": 1,
+      "planned_method": "F05a-V3",
+      "reference": "E01",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": false,
+      "preferred_gpu": 1,
+      "allowed": [
+        {"model": "F05a-V3"}
+      ]
+    },
+    "E03": {
+      "phase": "exploration",
+      "stage": 2,
+      "batch": 2,
+      "planned_method": "F01a / masked_max_valid_rows",
+      "reference": "E01",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": true,
+      "require_trigger_model": false,
+      "preferred_gpu": 0,
+      "trigger_rule": "真实投影中至少 10 场景出现有效与无效子点同父格且累计受影响有效点 >=1000，或固定诊断帧投影重放相对同输入重复计算噪声出现可复现差异；未触发跳过且不得回填。",
+      "allowed": [
+        {"model": "F01a"}
+      ]
+    },
+    "E04": {
+      "phase": "exploration",
+      "stage": 2,
+      "batch": 2,
+      "planned_method": "F05a-Z / F05a-G / F04b 三选一",
+      "reference": "F05a-Z/F05a-G 对 E02；F04b 对 E01",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": true,
+      "require_trigger_model": true,
+      "preferred_gpu": 1,
+      "trigger_rule": "三选一。F05a-Z: d=E02.last-E01.last >= -0.30 且 Z 触发线通过；F05a-G: d >= -0.30 且 G 触发；F04b: 其余情况中 d > -0.30 且 E01 的 40cm 同帧同相机跨 >=2 有效块可见错点通过触发线。d <= -0.60 默认多层路线不追加晚修正；-0.60 < d <= -0.30 也不追加晚修正。",
+      "allowed": [
+        {"model": "F05a-Z", "trigger_rule": "d >= -0.30 且 Z 触发线通过", "reference": "E02"},
+        {"model": "F05a-G", "trigger_rule": "d >= -0.30 且 G 触发", "reference": "E02"},
+        {"model": "F04b", "trigger_rule": "d > -0.30 且 F04b 跨块触发线通过", "reference": "E01"}
+      ]
+    },
+    "E05": {
+      "phase": "exploration",
+      "stage": 3,
+      "batch": 3,
+      "planned_method": "P 或仅有的单项",
+      "reference": "H",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": true,
+      "require_trigger_model": false,
+      "preferred_gpu": 0,
+      "trigger_rule": "按 H 的切片选择：P10c/C0 触发线通过，或只有一个信号可用时的对应单项（I 变体）。未触发不占位、不补位。",
+      "allowed": [
+        {"model": "P10c"},
+        {"model": "C0"},
+        {"model": "I-continuous"},
+        {"model": "I08a"},
+        {"model": "I-layer"}
+      ]
+    },
+    "E06": {
+      "phase": "exploration",
+      "stage": 3,
+      "batch": 3,
+      "planned_method": "I / PI / I+D2 / 首对照",
+      "reference": "H 与对应单项",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": true,
+      "require_trigger_model": false,
+      "preferred_gpu": 1,
+      "trigger_rule": "按 H 的真实观察表选择 I、PI、I+D2，或只有一个信号可用时的同方法换位置/容量匹配首对照（I-control/P-control）。未触发不占位、不补位。",
+      "allowed": [
+        {"model": "I-continuous"},
+        {"model": "I08a"},
+        {"model": "I-layer"},
+        {"model": "PI"},
+        {"model": "I+D2"},
+        {"model": "I-control"},
+        {"model": "P-control"}
+      ]
+    },
+    "E07": {
+      "phase": "exploration",
+      "stage": 4,
+      "batch": 4,
+      "planned_method": "PI / 补单项 / 归因",
+      "reference": "H 与最强已晋级单项",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": true,
+      "require_trigger_model": false,
+      "preferred_gpu": 0,
+      "trigger_rule": "按阶段 3 观察选择组合 PI、补缺单项或归因对照；有组合或归因价值才做。未触发不占位、不补位。",
+      "allowed": [
+        {"model": "PI"},
+        {"model": "P10c"},
+        {"model": "C0"},
+        {"model": "I-continuous"},
+        {"model": "I08a"},
+        {"model": "I-layer"},
+        {"model": "I+D2"},
+        {"model": "I-control"},
+        {"model": "P-control"}
+      ]
+    },
+    "E08": {
+      "phase": "exploration",
+      "stage": 4,
+      "batch": 4,
+      "planned_method": "F07a / B3 / D2 三选一",
+      "reference": "R3",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": true,
+      "require_trigger_model": true,
+      "preferred_gpu": 1,
+      "trigger_rule": "从阶段 3 已锁定参照 R3 出发，按方法卡顺序只做一项：F07a（only_front/none 较 clean 下降 >=0.50pp 且 best 同向）、B3（B 达线且有可读图前纯几何节点与教师邻点对）、D2（前两条未触发、晚修正 H 的 D 达线且未试同一门）。E08 与 E07 并行时不读取 E07。",
+      "allowed": [
+        {"model": "F07a", "trigger_rule": "临时缺失触发线：only_front 或 none 较 clean 下降 >=0.50pp 且同工况 best 也下降"},
+        {"model": "B3", "trigger_rule": "B 达线且有可读图前纯几何节点与可用教师邻点对"},
+        {"model": "D2", "trigger_rule": "F07a/B3 未触发，晚修正 H 的 D 达线且尚未试同一门"}
+      ]
+    },
+    "C01": {
+      "phase": "confirmation",
+      "stage": 5,
+      "batch": 5,
+      "planned_method": "D0-V3",
+      "reference": "E01",
+      "seed": "s2",
+      "seeds": ["s2"],
+      "requires_trigger": false,
+      "preferred_gpu": 1,
+      "note": "复核种子，D0 换卡（E01 物理 0，C01 物理 1），其余配置不改。",
+      "allowed": [
+        {"model": "D0-V3"}
+      ]
+    },
+    "C02": {
+      "phase": "confirmation",
+      "stage": 5,
+      "batch": 5,
+      "planned_method": "锁定候选",
+      "reference": "C01",
+      "seed": "s2",
+      "seeds": ["s2"],
+      "requires_trigger": false,
+      "requires_lock": true,
+      "preferred_gpu": 0,
+      "note": "复核种子；沿用已冻结的锁定候选模型与原配置，只换 s2。锁定证据：evidence.locks.candidate = 模型名或 {model, confirmed:true}。",
+      "allowed": [
+        {"model": "F05a-V3"},
+        {"model": "F05a-Z"},
+        {"model": "F05a-G"},
+        {"model": "F01a"},
+        {"model": "F04b"},
+        {"model": "P10c"},
+        {"model": "C0"},
+        {"model": "I-continuous"},
+        {"model": "I08a"},
+        {"model": "I-layer"},
+        {"model": "PI"},
+        {"model": "I+D2"},
+        {"model": "F07a"},
+        {"model": "B3"},
+        {"model": "D2"}
+      ]
+    },
+    "C03": {
+      "phase": "confirmation",
+      "stage": 5,
+      "batch": 6,
+      "planned_method": "T0-new",
+      "reference": "独立纯点，仅同 s1 比",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": false,
+      "preferred_gpu": 0,
+      "note": "独立纯点 T0-new，只用 s1=24549500，禁止载入融合权重；旧 T0 的 28024989 仅作历史参照。",
+      "allowed": [
+        {"model": "T0-new"}
+      ]
+    },
+    "V01": {
+      "phase": "permanent_front",
+      "stage": 6,
+      "batch": 7,
+      "planned_method": "D0-Front",
+      "reference": "D0",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": false,
+      "preferred_gpu": 0,
+      "note": "永久前视专训：只允许 CAM_FRONT 输入，训练/验证/终评一致。",
+      "allowed": [
+        {"model": "D0-V3", "train_view": "only_front", "input_strategy": "only_front"}
+      ]
+    },
+    "V02": {
+      "phase": "permanent_front",
+      "stage": 6,
+      "batch": 7,
+      "planned_method": "候选-Front",
+      "reference": "V01",
+      "seed": "s1",
+      "seeds": ["s1"],
+      "requires_trigger": false,
+      "requires_lock": true,
+      "preferred_gpu": 1,
+      "note": "锁定候选的永久前视专训：沿用锁定候选的模型/条件与 s1，只开放 CAM_FRONT。锁定证据同 C02。",
+      "allowed": [
+        {"model": "F05a-V3", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "F05a-Z", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "F05a-G", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "F01a", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "F04b", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "P10c", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "C0", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "I-continuous", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "I08a", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "I-layer", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "PI", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "I+D2", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "F07a", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "B3", "train_view": "only_front", "input_strategy": "only_front"},
+        {"model": "D2", "train_view": "only_front", "input_strategy": "only_front"}
+      ]
+    }
+  }
+}

@@ -1,0 +1,294 @@
+{
+  "schema": "three_branch_plan_v3.0",
+  "kind": "planning_spec_not_an_existing_trainer_config",
+  "repository_commit": "3e973c7b26438f50b5fb0ed4d88e75eb3e3637a5",
+  "authorization": {
+    "auto_train": false,
+    "auto_queue": false,
+    "server_access": false
+  },
+  "data": {
+    "dataset": "nuScenes-lidarseg",
+    "split": "B",
+    "train_scenes": 700,
+    "development_scenes": 150,
+    "development_frames": 6019,
+    "internal_fold": false,
+    "calibrate_on_development": false,
+    "classes": [
+      "barrier",
+      "bicycle",
+      "bus",
+      "car",
+      "construction_vehicle",
+      "motorcycle",
+      "pedestrian",
+      "traffic_cone",
+      "trailer",
+      "truck",
+      "driveable_surface",
+      "other_flat",
+      "sidewalk",
+      "terrain",
+      "manmade",
+      "vegetation"
+    ],
+    "ignore": [
+      -1,
+      255
+    ],
+    "front": "CAM_FRONT",
+    "raw_view_count": 6,
+    "regions": [
+      "front",
+      "other",
+      "outside"
+    ],
+    "overlap_additive": false,
+    "frame_key": [
+      "data_version",
+      "scene_token",
+      "lidar_frame_token",
+      "original_index"
+    ]
+  },
+  "budget": {
+    "exploration_max": 8,
+    "confirmation_slots": 3,
+    "permanent_front_slots": 2,
+    "max_full_starts": 13,
+    "epochs_per_full_run": 50,
+    "exact_resume_new_slot": false,
+    "rerun_from_scratch_new_slot": true,
+    "allow_untriggered_fill": false
+  },
+  "train": {
+    "s1": 24549500,
+    "s2": 24549501,
+    "global_batch": 12,
+    "layout_preferred": [
+      12
+    ],
+    "layout_fusion_fallback": [
+      6,
+      6
+    ],
+    "ports_if_static": [
+      29531,
+      29532
+    ],
+    "optimizer": "AdamW",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "scheduler": "OneCycleLR",
+    "anneal": "cos",
+    "pct_start": 0.04,
+    "div_factor": 10,
+    "final_div_factor": 100,
+    "mix3d": 0.8,
+    "sync_bn": false,
+    "ce": 1,
+    "lovasz": 1,
+    "f05a_point_loss": 0.5,
+    "vision_frozen": "DINOv2-L/14",
+    "image_hw": [
+      378,
+      672
+    ],
+    "patch_size": 14,
+    "d0_levels_cm": [
+      40,
+      20,
+      10,
+      5
+    ],
+    "posthoc_temperature_fit": false,
+    "gate_fit_inputs": "raw_train_only"
+  },
+  "eval": {
+    "primary": "last",
+    "secondary": "best",
+    "best_metric": "ordinary_sampled_val_miou",
+    "tie": "earliest",
+    "last_epoch": 50,
+    "roles": [
+      "last",
+      "best"
+    ],
+    "metric": "global_original_point_miou_16_pct",
+    "units": "pp",
+    "exploration_tta": 1,
+    "conditions": [
+      "clean",
+      "only_front",
+      "none"
+    ],
+    "final_tta": 10,
+    "tta10_scales": [
+      0.9,
+      0.95,
+      1,
+      1.05,
+      1.1
+    ],
+    "tta10_flip": [
+      false,
+      true
+    ],
+    "tta10_roles": [
+      "last"
+    ],
+    "tta10_slots": [
+      "E01",
+      "locked_candidate_s1",
+      "C01",
+      "C02",
+      "C03",
+      "V01",
+      "V02"
+    ],
+    "store_per_point": false,
+    "empty_union_mean_value": 0,
+    "empty_union_class_value": null
+  },
+  "selection": {
+    "primary_min_last_pp": 0.2,
+    "best_strictly_above_pp": 0,
+    "min_loo_strictly_above_pp": 0,
+    "positive_blocks_min": 3,
+    "blocks": 5,
+    "scenes_per_block": 30,
+    "protected": [
+      "truck",
+      "bicycle",
+      "traffic_cone",
+      "sidewalk",
+      "pedestrian",
+      "motorcycle",
+      "construction_vehicle"
+    ],
+    "protection_min_gt_scenes": 10,
+    "protection_both_delta_lte_pp": -1,
+    "special_both_clean_min_pp": -0.3,
+    "special_same_condition_last_min_pp": 0.5,
+    "special_same_condition_best_gt_pp": 0,
+    "tie_window_pp": 0.05,
+    "p50_soft_budget_ratio": 0.15,
+    "final_mean_last_min_pp": 0.2,
+    "final_both_seeds_positive_for_both_roles": true,
+    "paired_scene_bootstrap": {
+      "seed": 20261101,
+      "generator": "PCG64",
+      "repeats": 2000,
+      "quantiles": [
+        0.025,
+        0.975
+      ],
+      "share_resample_within_pair": true
+    },
+    "block_shuffle": {
+      "seed": 20261101,
+      "generator": "PCG64",
+      "sort": "scene_token",
+      "reset_before_permutation": true
+    }
+  },
+  "route": {
+    "slice_scenes_min": 10,
+    "actionable_errors_min": 1000,
+    "max_scene_share": 0.5,
+    "oracle_min_pp": 0.2,
+    "late_extra_min_delta_pp": -0.3,
+    "multilevel_clear_by_pp": 0.6,
+    "overlap_intersection_over_smaller_min": 0.5,
+    "identical_vector_ratio_min": 0.5,
+    "far_min_m": 30,
+    "temporary_dropout_loss_min_pp": 0.5,
+    "teacher_temperature": 0.1,
+    "teacher_loss_weight": 0.1,
+    "teacher_radius_m": 2,
+    "teacher_neighbors": [
+      2,
+      8
+    ],
+    "camera_dropout_keep_k": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "projection": {
+    "mask_order": [
+      "raw6",
+      "available",
+      "legal",
+      "write_views"
+    ],
+    "depth_window": 3,
+    "gap_tau_intercept_m": 0.3,
+    "gap_tau_slope": 0.01,
+    "near_max_m": 0.3,
+    "jump_min_m": 1,
+    "pair_radius_px": 7,
+    "depth_uses_unlabelled": true,
+    "unknown_depth_policy": "retain_and_flag",
+    "default_depth_action": "diagnostic_only"
+  },
+  "telemetry": {
+    "first_successful_updates": 5,
+    "progress_every_attempts": 100,
+    "deep_epochs": [
+      5,
+      15,
+      30,
+      50
+    ],
+    "gate_bins": 100,
+    "deep_training_batches": 2,
+    "development_diagnostic_frames_per_scene": 1,
+    "training_warmup_updates": 10,
+    "training_timed_updates": 50,
+    "latency_warmup_frames": 50,
+    "latency_min_frames": 500,
+    "scalar_log_soft_target_bytes": 5000000
+  },
+  "stress": {
+    "slot_pair": [
+      "E01",
+      "locked_candidate_s1"
+    ],
+    "seed": 24549500,
+    "role": "last",
+    "tta": 1,
+    "single_camera_outages": 6,
+    "repeat_drop_chunk_frames": 5,
+    "drop_cameras": 2,
+    "yaw_degrees": [
+      -1,
+      -0.5,
+      0.5,
+      1
+    ],
+    "front_central_rect_hw_fraction": [
+      0.5,
+      0.5
+    ],
+    "blur_kernel": 11,
+    "blur_sigma": 2,
+    "exposure_multiplier": 1.8,
+    "exposure_add": 0.1
+  },
+  "outputs": [
+    "conditions.csv",
+    "regions.csv",
+    "transitions.csv",
+    "residuals.csv",
+    "stability.csv",
+    "cost.csv"
+  ]
+}

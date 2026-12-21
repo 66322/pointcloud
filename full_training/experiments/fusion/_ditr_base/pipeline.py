@@ -17,7 +17,10 @@
 相机证据，保留相机槽位与点顺序。
 """
 import functools
+import importlib
 import multiprocessing as mp
+from pathlib import Path
+import sys
 from types import MethodType
 
 import numpy as np
@@ -28,6 +31,14 @@ RING = ("CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_RIGHT",
         "CAM_BACK", "CAM_BACK_LEFT", "CAM_FRONT_LEFT")
 CONDITIONS = ("clean", "only_front", "none")
 MISSING = {"none": (), "only_front": ("CAM_FRONT",)}
+
+
+def _v3_masks():
+    """V3 掩码模块：把 full_training 根目录显式加入 sys.path（上游会 chdir 到 ditr_root）。"""
+    root = str(Path(__file__).resolve().parents[3])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    return importlib.import_module("experiments.v3.masks")
 
 
 # ---------------------------------------------------------------- 训练数据
@@ -91,14 +102,29 @@ def spawn_safe_reader(dataset, reader):
 
 
 class NamedCameraReader:
-    """只屏蔽被去掉的相机（原版口径），保留相机槽位与点顺序。"""
+    """只屏蔽被去掉的相机（原版口径），保留相机槽位与点顺序；另存 V3 原始六路与原点身份。
 
-    def __init__(self, dataset, reader, condition):
+    - ``original`` 保持旧语义不变：``(coord.copy(), 切换后 mask.any(-1), segment.copy())``，
+      旧调用 ``coords, frustum, labels = dataset.get_data.original`` 逐项兼容。
+    - 新增（V3，不替换旧字段）：
+      ``raw6`` 未施加工况的六列布尔掩码（按相机名重排为 ``RING`` 规范列序）；
+      ``origin_index`` 原点行号；``origin_coord`` / ``origin_labels`` 原点坐标与标签副本；
+      ``origin_image_coord`` 原点像素坐标副本（原始列序）；``origin_available`` 与
+      ``origin_legal_views``（``raw6 & keep & finite & 图内``，规范列序，逐视角布尔）；
+      ``origin_identity`` 帧身份（dataset 行号、frame name、原点数、相机名、工况）与
+      ``origin_meta``（data_list 条目副本）。
+    - 有 worker 时这些属性属于执行 ``__call__`` 的进程；需要随帧显式传递时用
+      ``attach_extras=True``，返回字典带 ``v3_frame_info``（是否被上游 Collect/collate 保留
+      未在本机核对，默认关闭，避免给旧训练批引入未知键）。
+    """
+
+    def __init__(self, dataset, reader, condition, *, attach_extras=False):
         if condition not in CONDITIONS:
             raise ValueError(f"未知相机条件：{condition}（可选 {CONDITIONS}）")
         self.dataset = dataset
         self.reader = spawn_safe_reader(dataset, reader)
         self.condition = condition
+        self.attach_extras = bool(attach_extras)
 
     def __call__(self, index):
         frame = self.reader(index)
@@ -107,15 +133,82 @@ class NamedCameraReader:
         if frame["image_mask"].shape[1] != len(names) or set(names) != set(RING):
             raise ValueError("原始 image_mask 的列必须与 nuScenes 六个具名相机一致")
         keep = np.array([name in chosen for name in names], dtype=bool)
-        mask = frame["image_mask"] & keep
+        raw_mask = frame["image_mask"]
+        mask = raw_mask & keep
         # 上游 prepare_test_data 不保留原点掩码，分片后不能再拿代表点的可见性代替它。
         self.original = (frame["coord"].copy(), mask.any(-1), frame["segment"].copy())
+
+        # ---- V3 附加信息：未切换 raw6 与原点身份（不改变上面 original 的旧语义）
+        v3_masks = _v3_masks()
+        permutation = list(v3_masks.camera_permutation(names))
+        raw6 = np.asarray(v3_masks.canonicalize_views(raw_mask, names), dtype=bool)
+        keep_canonical = v3_masks.keep_camera_mask(self.condition, v3_masks.CAMERA_ORDER)
+        available = raw6 & keep_canonical[None, :]
+        coord = frame.get("image_coord")
+        legal = None
+        bounds_checked = False
+        if coord is not None:
+            coord_array = np.asarray(coord)
+            if coord_array.ndim != 3 or coord_array.shape[:2] != raw_mask.shape \
+                    or coord_array.shape[-1] != 2:
+                raise ValueError(f"image_coord{tuple(coord_array.shape)} 与 image_mask"
+                                 f"{tuple(raw_mask.shape)} 不匹配，无法计算原点合法视角")
+            coord_canonical = coord_array[:, permutation, :]
+            finite = np.isfinite(coord_canonical).all(-1)
+            image = frame.get("image")
+            if image is not None and hasattr(image, "shape") and len(image.shape) in (3, 4, 5):
+                shape = tuple(int(size) for size in image.shape)
+                if len(shape) in (3, 4) and shape[-1] == 3:
+                    # 上游 NuScenesDataset.get_data 返回 np.stack(images)：原始帧是通道在最后的
+                    # (CAM, H, W, 3)（如 (6, 900, 1600, 3)），不是训练批的 (B, V, C, H, W)。
+                    height, width = shape[-3], shape[-2]
+                else:
+                    height, width = shape[-2], shape[-1]
+                u, v = coord_canonical[..., 0], coord_canonical[..., 1]
+                inside = (u >= 0) & (u < width) & (v >= 0) & (v < height)
+                bounds_checked = True
+            else:
+                inside = np.ones_like(finite, dtype=bool)
+            legal = available & finite & inside
+        self.raw6 = raw6
+        self.camera_names = names
+        self.origin_available = available
+        self.origin_legal_views = legal
+        self.origin_legal_bounds_checked = bounds_checked
+        self.origin_index = np.arange(len(raw6), dtype=np.int64)
+        self.origin_coord = np.array(frame["coord"], copy=True)
+        self.origin_labels = np.array(frame["segment"], copy=True)
+        self.origin_image_coord = None if coord is None else np.array(coord, copy=True)
+        self.origin_identity = {
+            "dataset_index": int(index % len(self.dataset.data_list)),
+            "frame_name": frame.get("name"),
+            "n_origin": int(len(raw6)),
+            "camera_names": tuple(names),
+            "condition": self.condition,
+        }
+        meta = self.dataset.data_list[index % len(self.dataset.data_list)]
+        self.origin_meta = {key: value for key, value in dict(meta).items() if key != "cams"}
+        if self.attach_extras:
+            extras = {
+                "raw6": raw6, "origin_index": self.origin_index.copy(),
+                "origin_coord": self.origin_coord.copy(),
+                "origin_labels": self.origin_labels.copy(),
+                "origin_image_coord": None if self.origin_image_coord is None
+                else self.origin_image_coord.copy(),
+                "camera_names": tuple(names), "condition": self.condition,
+                "frame_name": frame.get("name"),
+                "origin_legal_views": None if legal is None else legal.copy(),
+                "origin_available": available.copy(),
+                "origin_identity": dict(self.origin_identity),
+            }
+            return dict(frame, image_mask=mask, v3_frame_info=extras)
         return dict(frame, image_mask=mask)
 
 
-def condition_dataset(dataset, condition):
+def condition_dataset(dataset, condition, *, attach_extras=False):
     """把 data_root 数据集接到某个相机条件上（评测入口用，训练期用 clean 原样数据集）。"""
-    dataset.get_data = NamedCameraReader(dataset, dataset.get_data, condition)
+    dataset.get_data = NamedCameraReader(dataset, dataset.get_data, condition,
+                                         attach_extras=attach_extras)
     return dataset
 
 

@@ -34,6 +34,9 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+PROJECT_ROOT = HERE.parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 import torch
 
@@ -105,7 +108,7 @@ def require_effective_updates(updates):
 def main():
     args = parse_args()
     if args.self_check:
-        self_check()
+        self_check(args.config)
         return
     os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
@@ -113,6 +116,7 @@ def main():
 
     protocol_json = json.loads(Path(args.config).read_text(encoding="utf-8"))
     values = pathmod.verify_protocol(protocol_json)
+    v3_enabled = bool((protocol_json.get("v3") or {}).get("enabled"))
     if args.epochs and args.epochs != values["epochs"]:
         if not args.plan_epochs:
             raise SystemExit("提前结束默认禁止（AGENTS §3、方案 §10.2）。"
@@ -147,7 +151,8 @@ def main():
         write_status("failed", error=f"{type(error).__name__}: {error}",
                      treatment=pathmod.TREATMENT)
         raise
-    write_status("completed", treatment=pathmod.TREATMENT)
+    write_status("completed", treatment=pathmod.TREATMENT, v3=v3_enabled,
+                 eval_status="pending" if v3_enabled else None)
 
 
 def run(protocol_json, values, plan_epochs, paths, output, args):
@@ -229,6 +234,50 @@ def run(protocol_json, values, plan_epochs, paths, output, args):
                 [round(group["lr"], 8) for group in optimizer.param_groups],
                 scaler is not None)
 
+    v3_enabled = bool((protocol_json.get("v3") or {}).get("enabled"))
+    v3_init = {"initialization": "random", "note": "T0-new 纯点从头随机初始化，不加载融合权重或旧 T0 权重"}
+    lc = None
+    if v3_enabled:
+        from experiments.v3 import train_state as v3_train_state
+
+        lc = v3_train_state.CheckpointLifecycle(
+            output, protocol=protocol_json, total_epochs=values["epochs"])
+
+        def write_v3_summary(manifest, *, wall_seconds=None):
+            summary = dict(manifest or {})
+            summary.update({
+                "schema": "v3_train_summary_v1", "baseline": protocol_json.get("baseline"),
+                "protocol": protocol_json, "treatment": pathmod.TREATMENT,
+                "v3_treatment": "t0_new", "initialization": "random",
+                "model_config": paths["ptv3_config"],
+                "model_config_source": paths["ptv3_config_source"],
+                "data_root": paths["data_root"], "paths_file": paths["paths_file"],
+                "epochs": values["epochs"], "plan_epochs": plan_epochs,
+                "steps_per_epoch": len(loader), "total_steps": total_steps,
+                "amp_skipped": int(summary.get("attempts", 0)) - int(summary.get("updates", 0)),
+                "train_frames": len(dataset), "validation_frames": len(val_dataset),
+                "validation_grid": setup.grid_summary(cfg),
+                "observation_epochs": list(pathmod.OBSERVATION_EPOCHS),
+                "early_stop": "禁止（第 2/6/10/20/50 轮只是观察点）",
+                "best_checkpoint": str(lc.best_path),
+                "last_checkpoint": str(lc.last_path) if summary.get("last_weight") else None,
+                "resume_checkpoint": str(lc.resume_path),
+                "epochs_csv": str(epochs_csv), "trajectory": str(trajectory_path),
+                "scene_confusion": str(scene_path), "scene_source": scene_source,
+                "scene_ids_resolved": scenes is not None,
+                "peak_gpu_bytes": peak_seen, "peak_gpu_mb": record.peak_mb(peak_seen),
+                "torch": torch.__version__, "gpu": args.gpu, "command": " ".join(sys.argv),
+                "training_status": summary.get("status"), "eval_status": "pending",
+                "selection": "V3：每轮普通验证采样点全场 mIoU 严格提高更新 best（同分取早）；"
+                             "last 仅真实第 50 轮；正式评测按角色/tta/none 独立进行",
+            })
+            if wall_seconds is not None:
+                summary["wall_seconds"] = wall_seconds
+            record.write_json(output / "summary.json", summary)
+            logger.info("V3 训练收尾：status=%s best_epoch=%s last_epoch=%s updates=%s",
+                        summary.get("status"), summary.get("best_epoch"),
+                        summary.get("last_epoch"), summary.get("updates"))
+
     best = {"epoch": None, "validation": None}
     peak_seen = 0
 
@@ -279,8 +328,66 @@ def run(protocol_json, values, plan_epochs, paths, output, args):
             scene_source=scene_source)
         record.write_epoch_row(epochs_csv, row, columns)
 
+    def commit_epoch_v3(epoch_index, *, train_steps, updates_epoch, loss_total, loss_main,
+                        lr_stats, train_seconds, train_peak, validation, val_seconds, val_peak):
+        public = record.public_metrics(validation)
+        new_best = lc.preview_best(public, epoch=epoch_index + 1)
+        best.update(new_best)
+        if new_best["epoch"] == epoch_index + 1:
+            logger.info("新最佳权重：epoch=%d val_mIoU=%.4f -> %s", epoch_index + 1,
+                        validation["miou_pct"], lc.best_path)
+        else:
+            logger.info("epoch=%d val_mIoU=%.4f（未超过最佳 %.4f）", epoch_index + 1,
+                        validation["miou_pct"], new_best["validation"]["miou_pct"])
+        row = record.epoch_row(
+            epoch=epoch_index + 1, train_steps=train_steps, updates=updates_epoch,
+            amp_skipped=train_steps - updates_epoch,
+            loss_total=loss_total, loss_main=loss_main, loss_aux=loss_total - loss_main,
+            lr_stats=lr_stats, validation=public, best=new_best,
+            train_seconds=train_seconds, val_seconds=val_seconds,
+            train_peak_bytes=train_peak, val_peak_bytes=val_peak,
+            scene_confusion="scene_confusion.npz", scene_frames=int(validation["frames"]),
+            scene_source=scene_source)
+
+        def write_scene(epoch_number):
+            if scenes is not None:
+                order = sorted(validation["scenes"])
+                record.write_scene_confusion(
+                    scene_path, order, [validation["scenes"][scene] for scene in order],
+                    [validation["scene_frames"][scene] for scene in order],
+                    epoch_number, scene_source)
+            else:
+                record.write_scene_confusion(
+                    scene_path, ["<scene-id-missing>"], [validation["matrix"]],
+                    [validation["frames"]], epoch_number, scene_source)
+
+        lc.commit_epoch(
+            epoch=epoch_index + 1, model=model, optimizer=optimizer, scheduler=scheduler,
+            scaler=scaler, validation=public, init=v3_init, attempts=attempts, updates=updates,
+            stats={"epoch": epoch_index + 1, "train_steps": train_steps,
+                   "updates_epoch": updates_epoch, "mean_total": loss_total,
+                   "mean_main": loss_main, "peak_seen": peak_seen},
+            rng=None, row=row, columns=columns, scene_writer=write_scene)
+
     start_epoch, next_batch, attempts, updates = 0, 0, 0, 0
-    if args.resume:
+    if v3_enabled:
+        outcome = lc.resume_or_finalize(model=model, optimizer=optimizer,
+                                        scheduler=scheduler, scaler=scaler)
+        if outcome.action == "repair_needed":
+            raise SystemExit("V3 恢复/收尾受阻（保留断点，不继续训练）："
+                             + "；".join(outcome.problems))
+        if outcome.action == "completed":
+            write_v3_summary(outcome.manifest)
+            return
+        start_epoch = outcome.state.epoch
+        next_batch = outcome.state.next_batch
+        attempts, updates = outcome.state.attempts, outcome.state.updates
+        if outcome.state.best and outcome.state.best.get("validation"):
+            best.update(**outcome.state.best)
+        logger.info("V3 %s：epoch=%d next_batch=%d attempts=%d updates=%d 最佳=%s(%.4f)",
+                    outcome.action, start_epoch, next_batch, attempts, updates, best["epoch"],
+                    best["validation"]["miou_pct"] if best["validation"] else float("nan"))
+    elif args.resume:
         if not resume_path.is_file():
             raise SystemExit(f"--resume 但找不到 {resume_path}")
         start_epoch, next_batch, attempts, updates, restored_best = (
@@ -298,6 +405,14 @@ def run(protocol_json, values, plan_epochs, paths, output, args):
                     best["validation"]["miou_pct"] if best["validation"] else float("nan"))
 
     def save_checkpoint(epoch, batch):
+        if v3_enabled:
+            lc.save_resume(
+                model=model, optimizer=optimizer, scheduler=scheduler, scaler=scaler,
+                epoch=epoch, next_batch=batch, attempts=attempts, updates=updates,
+                init=v3_init,
+                stats={"epoch": epoch, "next_batch": batch, "attempts": attempts,
+                       "updates": updates})
+            return
         checkpoint.save_training_checkpoint(
             resume_path, model, optimizer, scheduler, scaler,
             treatment=pathmod.TREATMENT, protocol=lab_protocol, epoch=epoch, next_batch=batch,
@@ -401,17 +516,35 @@ def run(protocol_json, values, plan_epochs, paths, output, args):
             mean_main = loss_main / max(train_steps, 1)
             validation, val_seconds, val_peak = validate()
             peak_seen = max(peak_seen, train_peak, val_peak)
-            record_epoch(epoch, train_steps=train_steps, updates_epoch=updates_epoch,
-                         loss_total=mean_total, loss_main=mean_main,
-                         lr_stats={"first": lr_first, "last": lr_last,
-                                   "min": lr_min, "max": lr_max},
-                         train_seconds=train_seconds, train_peak=train_peak,
-                         validation=validation, val_seconds=val_seconds, val_peak=val_peak)
-            save_checkpoint(epoch + 1, 0)
+            if v3_enabled:
+                commit_epoch_v3(
+                    epoch, train_steps=train_steps, updates_epoch=updates_epoch,
+                    loss_total=mean_total, loss_main=mean_main,
+                    lr_stats={"first": lr_first, "last": lr_last,
+                              "min": lr_min, "max": lr_max},
+                    train_seconds=train_seconds, train_peak=train_peak,
+                    validation=validation, val_seconds=val_seconds, val_peak=val_peak)
+            else:
+                record_epoch(epoch, train_steps=train_steps, updates_epoch=updates_epoch,
+                             loss_total=mean_total, loss_main=mean_main,
+                             lr_stats={"first": lr_first, "last": lr_last,
+                                       "min": lr_min, "max": lr_max},
+                             train_seconds=train_seconds, train_peak=train_peak,
+                             validation=validation, val_seconds=val_seconds, val_peak=val_peak)
+                save_checkpoint(epoch + 1, 0)
             logger.info("epoch %d 完成：loss=%.6f（主 %.6f）lr=%s train=%.1fs val=%.1fs "
                         "val_mIoU=%.4f 已保存 %s", epoch + 1, mean_total, mean_main,
                         [round(value, 8) for value in lr_last], train_seconds, val_seconds,
                         validation["miou_pct"], resume_path)
+
+    if v3_enabled:
+        require_effective_updates(updates)
+        final = lc.finalize()
+        if not final.ok:
+            raise RuntimeError("V3 收尾核验失败（保留恢复权重，不标记完成）："
+                               + "；".join(final.problems))
+        write_v3_summary(final.manifest, wall_seconds=time.perf_counter() - started)
+        return
 
     require_effective_updates(updates)
     if best["validation"] is None:
@@ -453,7 +586,7 @@ def run(protocol_json, values, plan_epochs, paths, output, args):
                 attempts, updates, best["epoch"], best["validation"]["miou_pct"])
 
 
-def self_check():
+def self_check(config_path=None):
     """CPU 结构自检：只 import 本包模块、核对协议常量与记录函数；不需要数据/GPU。"""
     import tempfile
 
@@ -474,7 +607,15 @@ def self_check():
         raise SystemExit("[自检失败] 自检不应导入上游 pointcept")
     ok("导入本包模块（未加载上游 pointcept）")
 
-    protocol_json = json.loads(PROTOCOL_CONFIG.read_text(encoding="utf-8"))
+    selected_config = Path(config_path) if config_path else PROTOCOL_CONFIG
+    protocol_json = json.loads(selected_config.read_text(encoding="utf-8"))
+    if (protocol_json.get("v3") or {}).get("enabled"):
+        from experiments.v3 import selfcheck
+
+        v3_passed = selfcheck.check_training_config(
+            selected_config, expected_family="ptv3_base", expected_group="P")
+        for name in v3_passed:
+            ok(name)
     values = pathmod.verify_protocol(protocol_json)
     ok("协议常量与 configs/ptv3_50ep.json 一致",
        f"epochs={values['epochs']} batch={values['batch_size']} seed={values['seed']} "

@@ -287,9 +287,19 @@ def run_checks(config_path):
     # 1) 协议常量与 base 一致（逐项写死，改协议必须同时改这里）
     body = protocol["protocol"]
     assert protocol["treatments"] and len(protocol["treatments"]) == 4, "四组组别缺失"
-    assert body["epochs"] == 50 and body["batch_size"] == 12 and body["gpus"] == 1
-    assert body["global_batch_size"] == 12 == body["batch_size"] * body["gpus"]
-    assert body["seed"] == 24549500 and protocol["validation_frames"] == 6019
+    v3 = protocol.get("v3") or {}
+    if v3.get("enabled"):
+        assert body["epochs"] == 50 and protocol["validation_frames"] == 6019
+        assert body["gpus"] in (1, 2) and body["batch_size"] * body["gpus"] == 12
+        assert body["global_batch_size"] == 12 and body["seed"] in (24549500, 24549501)
+        assert protocol["eval"]["tta"] == 1 and protocol["eval"]["tta_default"] == 1
+        assert protocol["eval"].get("tta_values") == [1, 10]
+        assert protocol["eval"].get("tta10_roles") == ["last"]
+        assert v3["family"] == "scale_division"
+    else:
+        assert body["epochs"] == 50 and body["batch_size"] == 12 and body["gpus"] == 1
+        assert body["global_batch_size"] == 12 == body["batch_size"] * body["gpus"]
+        assert body["seed"] == 24549500 and protocol["validation_frames"] == 6019
     assert body["optimizer"] == "AdamW" and body["weight_decay"] == 0.005
     assert body["max_lr"] == 0.002 and body["block_lr"] == 0.0002
     assert body["param_group_keyword"] == "^(?!.*img_enc).*block" and body["mix_prob"] == 0.8
@@ -299,16 +309,18 @@ def run_checks(config_path):
     assert (scheduler["type"], scheduler["pct_start"], scheduler["div_factor"],
             scheduler["final_div_factor"], scheduler["anneal_strategy"]) == (
                 "OneCycleLR", 0.04, 10, 100, "cos")
-    assert protocol["eval"]["conditions"] == ["clean", "only_front", "none"]
-    assert protocol["eval"]["tta"] == 10 and len(protocol["eval"]["tta_scales"]) == 5
-    assert protocol["eval"]["tta_default"] == 1
+    if not v3.get("enabled"):
+        assert protocol["eval"]["conditions"] == ["clean", "only_front", "none"]
+        assert protocol["eval"]["tta"] == 10 and len(protocol["eval"]["tta_scales"]) == 5
+        assert protocol["eval"]["tta_default"] == 1
     assert protocol["image"]["patch_size"] == PATCH and protocol["image"]["views"] == VIEWS
     assert protocol["image"]["resolution"] == [378, 672]
     assert protocol["image"]["feature_grid"] == [protocol["image"]["resolution"][0] // PATCH,
                                                  protocol["image"]["resolution"][1] // PATCH]
     assert (GRID[0] * PATCH, GRID[1] * PATCH) == IMAGE_HW       # 替身用同一种 patch 规则
     assert tuple(protocol["treatments"]) == tuple(experiment_model.TREATMENTS)
-    assert protocol["base_protocol"]["id"] == "ditr_d0_nuscenes_50ep"
+    if not v3.get("enabled"):
+        assert protocol["base_protocol"]["id"] == "ditr_d0_nuscenes_50ep"
     assert len(record.CLASS_NAMES) == 16 and record.CLASSES == 16
     ok("protocol-constants-and-four-treatments")
 

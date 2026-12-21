@@ -42,6 +42,9 @@ for _path in (str(BASE), str(HERE)):
     if _path in sys.path:
         sys.path.remove(_path)
     sys.path.insert(0, _path)
+PROJECT_ROOT = HERE.parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.append(str(PROJECT_ROOT))
 
 import numpy as np
 import torch
@@ -112,6 +115,13 @@ def self_check(config_path):
     import smoke
 
     protocol = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    if (protocol.get("v3") or {}).get("enabled"):
+        from experiments.v3 import selfcheck
+
+        passed = selfcheck.check_training_config(
+            config_path, expected_family="point_independent_correction", expected_group="F05a")
+        passed.extend(smoke.run())
+        return passed
     body = protocol["protocol"]
     assert protocol["id"] == "ditr_f_point_independent_correction_50ep", protocol["id"]
     assert (body["epochs"], body["batch_size"], body["gpus"], body["global_batch_size"],
@@ -150,6 +160,10 @@ def main():
     import paths as paths_module
 
     protocol = json.loads(config_path.read_text(encoding="utf-8"))
+    if (protocol.get("v3") or {}).get("enabled") and protocol["v3"].get("train_view") != "six":
+        raise SystemExit(
+            f"V3 训练入口尚未实现 train_view={protocol['v3'].get('train_view')!r} 的数据接线"
+            "（当前 build_dataset 仍按六路 clean 读取）；拒绝把六路训练结果当作该视野配置")
     paths = paths_module.load(args.paths)
     output = paths_module.absolute(args.out)
     total_epochs = args.epochs or protocol["protocol"]["epochs"]
@@ -230,7 +244,8 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     # _ditr_base/pipeline.freeze_vision 只支持 nn.Module，所以这里用 F 自带的兼容版本。
     frozen = freeze_vision(model)
     correction = install(model, image_api, loss_weight=fusion["point_loss_weight"],
-                         width=fusion["projection_width"], hidden=fusion["hidden_width"])
+                         width=fusion["projection_width"], hidden=fusion["hidden_width"],
+                         conditions=tuple((protocol.get("v3") or {}).get("conditions") or ()))
     point_parameters = sum(parameter.numel() for parameter in correction.parameters())
     trainable_parameters = sum(parameter.numel() for parameter in model.parameters()
                                if parameter.requires_grad)
@@ -286,7 +301,41 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     scene_path = output / "scene_confusion.npz"
     columns = record.epoch_columns(groups=len(optimizer.param_groups),
                                    peak_ranks=world) + EXTRA_COLUMNS
-    if rank == 0:
+    v3_enabled = bool((protocol.get("v3") or {}).get("enabled"))
+    lc = None
+    if v3_enabled:
+        from experiments.v3 import checkpoint as v3_checkpoint
+        from experiments.v3 import train_state as v3_train_state
+
+        lc = v3_train_state.CheckpointLifecycle(
+            output, protocol=protocol, rank=rank, world=world, total_epochs=total_epochs)
+
+        def write_v3_summary(manifest):
+            if rank != 0:
+                return
+            summary = dict(manifest or {})
+            summary.update({
+                "schema": "v3_train_summary_v1", "run_id": protocol["id"],
+                "protocol_id": protocol["id"], "protocol": protocol,
+                "config_audit": audit, "initialization": init_info, "provenance": provenance,
+                "training_status": summary.get("status"), "eval_status": "pending",
+                "selection": "V3：每轮普通验证采样点修正后 F 全场 mIoU 严格提高更新 best（同分取早）；"
+                             "last 仅真实第 50 轮；正式评测按角色/tta/条件/输出头独立进行",
+                "outputs": {
+                    "best_checkpoint": str(lc.best_path),
+                    "last_checkpoint": str(lc.last_path) if manifest.get("last_weight") else None,
+                    "resume_checkpoint": str(lc.resume_path),
+                },
+                "fusion": fusion,
+                "parameters": {"correction_head": int(point_parameters),
+                               "trainable_total": int(trainable_parameters)},
+            })
+            record.write_json(output / "summary.json", summary)
+            write_status(summary["status"], best_epoch=summary.get("best_epoch"),
+                         best_miou=(summary.get("best_validation") or {}).get("miou_pct"),
+                         updates=summary.get("updates"), eval_status="pending")
+
+    if not v3_enabled and rank == 0:
         record.ensure_epochs_csv(csv_path, columns)
     dist.barrier()
 
@@ -294,7 +343,24 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     metrics = metrics_point = None
     attempts = updates = 0
     start_epoch = 0
-    if args.resume:
+    if v3_enabled:
+        outcome = lc.resume_or_finalize(model=model, optimizer=optimizer,
+                                        scheduler=scheduler, scaler=scaler)
+        if outcome.action == "repair_needed":
+            raise SystemExit("V3 恢复/收尾受阻（保留断点，不继续训练）："
+                             + "；".join(outcome.problems))
+        if outcome.action == "completed":
+            write_v3_summary(outcome.manifest)
+            dist.barrier()
+            return
+        start_epoch = outcome.state.epoch
+        attempts, updates = outcome.state.attempts, outcome.state.updates
+        if outcome.state.best and outcome.state.best.get("validation"):
+            best.update(**outcome.state.best)
+        logger.info("V3 %s：epoch=%d attempts=%d updates=%d 最佳=%s(%.4f)", outcome.action,
+                    start_epoch, attempts, updates, best["epoch"],
+                    best["validation"]["miou_pct"] if best["validation"] else float("nan"))
+    elif args.resume:
         if not resume_path.is_file():
             raise SystemExit(f"--resume 但找不到 {resume_path}")
         restored = checkpoint.restore_resume(resume_path, model, optimizer, scheduler, scaler,
@@ -310,7 +376,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
         logger.info("续训：epoch=%d attempts=%d updates=%d 最佳=%s(%.4f)", start_epoch,
                     attempts, updates, best["epoch"],
                     best["validation"]["miou_pct"] if best["validation"] else float("nan"))
-    if start_epoch >= total_epochs:
+    if not v3_enabled and start_epoch >= total_epochs:
         raise SystemExit(f"该 run 已完成 {start_epoch} 轮（计划 {total_epochs}），没有剩余轮次")
 
     scene_epochs = {}
@@ -362,6 +428,41 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
         return [int(item.item()) for item in gathered]
 
     verified = bool(args.resume and (output / "first_step.json").is_file())
+    telemetry_acc = grad_probe = diag_probe = None
+    fixed_batch_cpu = None
+    if v3_enabled:
+        from experiments.v3 import diagnostics as v3_diagnostics
+        from experiments.v3 import telemetry as v3_telemetry
+
+        telemetry_acc = v3_telemetry.DeviceAccumulator(
+            device=device, progress_every=100, initial_attempts=attempts)
+        restored_telemetry = (outcome.state.stats or {}).get("telemetry_state") if v3_enabled else None
+        if restored_telemetry:
+            telemetry_acc.load_state_dict(restored_telemetry)
+        if not verified or updates < 5:
+            base_model = getattr(model, "module", model)
+            named = dict(base_model.named_parameters())
+            watched_names = {}
+            for name, parameter in named.items():
+                if not parameter.requires_grad:
+                    continue
+                if ("lab_correction.delta.weight" in name
+                        and "new_correction_head" not in watched_names):
+                    watched_names["new_correction_head"] = name
+                if ("backbone.dec" in name and ".proj." in name and name.endswith(".weight")
+                        and "adjacent_shared_decoder" not in watched_names):
+                    watched_names["adjacent_shared_decoder"] = name
+            frozen_vision = {}
+            encoder = vision_encoder(model)
+            frozen_vision["img_enc"] = vision_parameters(encoder)
+            grad_probe = v3_telemetry.GradientProbe(
+                model,
+                watched=({label: named[name] for label, name in watched_names.items()}
+                         or None),
+                frozen_parameters=frozen_vision, initial_attempts=attempts,
+                initial_updates=updates, initial_scheduler_steps=updates)
+            # 续训时前 updates 条已记录在 first_updates.jsonl；只补剩余前 5 成功更新。
+            grad_probe._recorded = min(int(updates), 5)
     started = time.perf_counter()
     torch.cuda.reset_peak_memory_stats()
     trajectory = (output / "trajectory.jsonl").open("a", encoding="utf-8",
@@ -385,13 +486,31 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                     result = model(batch)
                     loss = result["loss"]
                 check_finite_loss(loss, f"epoch={epoch} batch={batch_index}")
+                if v3_enabled and rank == 0 and fixed_batch_cpu is None:
+                    valid_points_t = result.get("lab_valid_points")
+                    if valid_points_t is not None and float(valid_points_t.detach()) > 0:
+                        # 固定诊断批：第一个有图支持的训练批，只读 CPU 副本，仅 rank0 保存。
+                        fixed_batch_cpu = {
+                            key: (value.detach().cpu().clone() if torch.is_tensor(value) else value)
+                            for key, value in batch.items()
+                        }
                 if scaler is not None:
                     scaler.scale(loss).backward()
+                    if grad_probe is not None and grad_probe.active:
+                        grad_probe.capture_pre_unscale(scaler=scaler)
                     scaler.unscale_(optimizer)
                 else:
                     loss.backward()
+                    if grad_probe is not None and grad_probe.active:
+                        grad_probe.capture_pre_unscale(scaler=None)
+                if grad_probe is not None and grad_probe.active:
+                    grad_probe.capture_unscaled(scaler=scaler)
+                learning_rates = [group["lr"] for group in optimizer.param_groups]
+                clipped_norm = None
                 if clip_grad is not None:
-                    torch.nn.utils.clip_grad_norm_(model.parameters(), clip_grad)
+                    clipped_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), clip_grad)
+                if grad_probe is not None and grad_probe.active:
+                    grad_probe.capture_clipped(clipped_norm, lr=learning_rates)
 
                 watched, finite = [], True
                 if not verified:
@@ -407,19 +526,45 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                 if scaler is None and not finite:
                     raise RuntimeError("非有限梯度（无 AMP 时不能安全跳步）")
 
-                learning_rates = [group["lr"] for group in optimizer.param_groups]
                 successful, before_scale, after_scale = setup.apply_optimizer_step(
                     scaler, optimizer, scheduler)
                 attempts += 1
                 if successful:
                     updates += 1
-                loss_total += float(loss.detach())
-                fused_total += float(result["lab_fused_loss"])
-                point_total += float(result["lab_point_loss"])
-                weighted_total += float(result["lab_point_loss_weighted"])
-                for key in LAB_SCALARS:
-                    lab_totals[key] += float(result[key])
                 loss_steps += 1
+                if v3_enabled:
+                    progress = telemetry_acc.add(
+                        result, successful=successful, samples=int(batch["coord"].shape[0]),
+                        epoch=epoch + 1)
+                    if rank == 0 and progress is not None:
+                        v3_telemetry.write_jsonl(
+                            output / "events.jsonl",
+                            [{"kind": "progress", "epoch": epoch + 1, **progress}], mode="a")
+                        logger.info("V3 progress attempt=%d update=%d mean_loss=%s", attempts,
+                                    updates, (progress.get("losses", {}).get("loss") or {}).get("mean"))
+                    if grad_probe is not None and grad_probe.active:
+                        valid_points_t = result.get("lab_valid_points")
+                        valid_points = (float(valid_points_t.detach())
+                                        if valid_points_t is not None else None)
+                        rec = grad_probe.finish_attempt(
+                            attempt=attempts, update=updates, successful=successful,
+                            optimizer=optimizer, scaler=scaler, before_scale=before_scale,
+                            after_scale=after_scale, lr=learning_rates,
+                            valid_inputs={"image_points": valid_points,
+                                          "points": int(batch["coord"].shape[0])},
+                            has_image_support=(None if valid_points is None else valid_points > 0),
+                            epoch=epoch + 1, batch=batch_index, loss=float(loss.detach()),
+                            extra={"treatment": protocol["v3"]["treatment"]})
+                        if rank == 0 and rec is not None:
+                            v3_telemetry.write_jsonl(
+                                output / "first_updates.jsonl", [rec], mode="a")
+                else:
+                    loss_total += float(loss.detach())
+                    fused_total += float(result["lab_fused_loss"])
+                    point_total += float(result["lab_point_loss"])
+                    weighted_total += float(result["lab_point_loss_weighted"])
+                    for key in LAB_SCALARS:
+                        lab_totals[key] += float(result[key])
 
                 if not verified and successful:
                     changed = [name for name, parameter, before in watched
@@ -444,7 +589,9 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                     logger.info("AMP 跳步：attempt=%d loss=%g scale=%g -> %g", attempts,
                                 float(loss.detach()), before_scale, after_scale)
 
-                if rank == 0 and (args.probe_batch or attempts % 20 == 0 or batch_index + 1 == len(loader)):
+                if (not v3_enabled and rank == 0
+                        and (args.probe_batch or attempts % 20 == 0
+                             or batch_index + 1 == len(loader))):
                     trajectory.write(json.dumps({
                         "epoch": epoch + 1, "batch": batch_index + 1,
                         "attempts": attempts, "updates": updates,
@@ -471,27 +618,102 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                 return record.finish_probe(output, body, attempts, updates, validate, write_status,
                                            epoch_started, vision_init)
 
-            global_sum, global_steps = record.reduce_float_scalars(device, loss_total, loss_steps)
-            mean_loss = global_sum / max(global_steps, 1)
-            fused_sum, point_sum = record.reduce_float_scalars(device, fused_total, point_total)
-            mean_fused = fused_sum / max(global_steps, 1)
-            mean_point = point_sum / max(global_steps, 1)
-            mean_weighted = weighted_total / max(loss_steps, 1)
-            mean_labs = {key: value / max(loss_steps, 1) for key, value in lab_totals.items()}
+            epoch_telemetry = None
+            if v3_enabled:
+                epoch_telemetry = telemetry_acc.epoch_merge(reset=True)
+                def _loss_mean(name):
+                    return (epoch_telemetry.get("losses", {}).get(name) or {}).get("mean")
+                mean_loss = _loss_mean("loss")
+                mean_fused = _loss_mean("fused_loss")
+                mean_point = _loss_mean("point_loss")
+                mean_weighted = _loss_mean("point_loss_weighted")
+                mean_labs = {name: (entry or {}).get("mean")
+                             for name, entry in epoch_telemetry.get("scalars", {}).items()}
+                if rank == 0:
+                    v3_telemetry.write_jsonl(
+                        output / "telemetry_epochs.jsonl",
+                        [{"kind": "epoch", "epoch": epoch + 1, **epoch_telemetry}], mode="a")
+            else:
+                global_sum, global_steps = record.reduce_float_scalars(device, loss_total, loss_steps)
+                mean_loss = global_sum / max(global_steps, 1)
+                fused_sum, point_sum = record.reduce_float_scalars(device, fused_total, point_total)
+                mean_fused = fused_sum / max(global_steps, 1)
+                mean_point = point_sum / max(global_steps, 1)
+                mean_weighted = weighted_total / max(loss_steps, 1)
+                mean_labs = {key: value / max(loss_steps, 1) for key, value in lab_totals.items()}
             train_seconds = time.perf_counter() - epoch_started
             setup.assert_replicas_consistent(model, world)
             metrics, metrics_point, scene_matrix, val_seconds = validate()
             model.train()
             peaks = peak_per_rank()
-            improved = (best["validation"] is None
-                        or metrics["miou_pct"] > best["validation"]["miou_pct"])
-            if improved:
-                best.update(epoch=epoch + 1, validation=metrics)
-                if rank == 0:
-                    checkpoint.save_best(best_path, model, protocol=protocol, epoch=epoch + 1,
-                                         validation=metrics, init=init_info)
-                logger.info("新最佳权重：epoch=%d val_mIoU(F)=%.4f -> %s",
-                            epoch + 1, metrics["miou_pct"], best_path)
+            if v3_enabled and rank == 0 and v3_diagnostics.deep_check_due(epoch + 1):
+                try:
+                    if fixed_batch_cpu is None:
+                        v3_telemetry.write_jsonl(
+                            output / "diagnostics.jsonl",
+                            [{"kind": "deep_check_missing", "epoch": epoch + 1,
+                              "reason": "未捕获到有图支持的固定训练批"}], mode="a")
+                    else:
+                        base_model = getattr(model, "module", model)
+                        if diag_probe is None:
+                            stages = [layer for layer in base_model.backbone.dec.modules()
+                                      if isinstance(layer, image_api.SerializedUnpooling)]
+                            if len(stages) != 4:
+                                raise RuntimeError(f"深检需要 4 级解码，实际 {len(stages)}")
+                            shared = []
+                            for stage_index, layer in enumerate(stages[-2:], start=1):
+                                for name, parameter in layer.named_parameters():
+                                    if parameter.requires_grad:
+                                        shared.append((f"shared_last2_stage{stage_index}.{name}",
+                                                       parameter))
+                            diag_probe = v3_diagnostics.DualHeadGradientProbe(
+                                base_model, shared_params=shared, criteria=base_model.criteria,
+                                loss_weight=float(base_model.lab_point_loss_weight))
+                        diag_batch = {
+                            key: (value.to(device) if torch.is_tensor(value) else value)
+                            for key, value in fixed_batch_cpu.items()
+                        }
+                        rec = diag_probe.run(
+                            lambda: base_model(diag_batch),
+                            target=diag_batch["segment"].reshape(-1),
+                            epoch=epoch + 1, update=updates, kind="deep_check",
+                            extra={"fixed_batch": "first_supported_training_batch",
+                                   "valid_points": (None if epoch_telemetry is None else
+                                                    (epoch_telemetry.get("scalars", {}).get(
+                                                        "lab_valid_points") or {}).get("mean")),
+                                   "gate_mean": (None if epoch_telemetry is None else
+                                                 (epoch_telemetry.get("scalars", {}).get(
+                                                     "lab_gate_mean") or {}).get("mean"))})
+                        v3_telemetry.write_jsonl(
+                            output / "diagnostics.jsonl",
+                            [{"kind": "dual_head_gradient", **v3_telemetry.json_safe(rec)}],
+                            mode="a")
+                except Exception as error:  # 诊断不得改变正式训练；失败如实记录
+                    logger.warning("V3 深检失败（不影响正式训练）：%s: %s",
+                                   type(error).__name__, error)
+                    v3_telemetry.write_jsonl(
+                        output / "diagnostics.jsonl",
+                        [{"kind": "deep_check_failed", "epoch": epoch + 1,
+                          "error": f"{type(error).__name__}: {error}"}], mode="a")
+            v3_metrics = None
+            if v3_enabled:
+                v3_metrics = dict(metrics, point_miou_pct=metrics_point["miou_pct"],
+                                  point_macc_pct=metrics_point["macc_pct"])
+                new_best = lc.preview_best(v3_metrics, epoch=epoch + 1)
+                if new_best["epoch"] == epoch + 1:
+                    best.update(new_best)
+                    logger.info("新最佳权重：epoch=%d val_mIoU(F)=%.4f -> %s",
+                                epoch + 1, metrics["miou_pct"], lc.best_path)
+            else:
+                improved = (best["validation"] is None
+                            or metrics["miou_pct"] > best["validation"]["miou_pct"])
+                if improved:
+                    best.update(epoch=epoch + 1, validation=metrics)
+                    if rank == 0:
+                        checkpoint.save_best(best_path, model, protocol=protocol, epoch=epoch + 1,
+                                             validation=metrics, init=init_info)
+                    logger.info("新最佳权重：epoch=%d val_mIoU(F)=%.4f -> %s",
+                                epoch + 1, metrics["miou_pct"], best_path)
             row = {"epoch": epoch + 1, "steps_per_rank": len(loader),
                    "global_updates": updates, "amp_skipped": attempts - updates,
                    "train_total_loss": mean_loss,
@@ -513,7 +735,33 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
             for key, value in mean_labs.items():
                 row[key.removeprefix("lab_")] = value
             row.update(record.metrics_fields(metrics))
-            if rank == 0:
+            if v3_enabled:
+                def write_scene_v3(epoch_number):
+                    scene_epochs[f"epoch_{epoch_number:02d}_clean"] = scene_matrix
+                    temporary = str(scene_path) + ".tmp.npz"
+                    np.savez_compressed(temporary, class_names=np.array(record.CLASS_NAMES),
+                                        scenes=np.array(scene_tokens), **scene_epochs)
+                    os.replace(temporary, scene_path)
+
+                rng = v3_checkpoint.capture_rng_all(rank=rank, world=world)
+                lc.commit_epoch(
+                    epoch=epoch + 1, model=model, optimizer=optimizer, scheduler=scheduler,
+                    scaler=scaler, validation=v3_metrics, init=init_info, attempts=attempts,
+                    updates=updates, stats={"epoch": epoch + 1, "mean_train_loss": mean_loss,
+                                            "mean_fused_loss": mean_fused,
+                                            "mean_point_loss": mean_point,
+                                            "mean_point_loss_weighted": mean_weighted,
+                                            "attempts": attempts, "updates": updates,
+                                            "telemetry_state": v3_telemetry.json_safe(
+                                                telemetry_acc.state_dict())},
+                    rng=rng, row=row, columns=columns, scene_writer=write_scene_v3)
+                if rank == 0:
+                    logger.info("epoch %d 完成：loss=%.6f fused=%.6f point=%.6f(加权 %.6f) "
+                                "val_mIoU F=%.4f z=%.4f lr=%s peak=%s",
+                                epoch + 1, mean_loss, mean_fused, mean_point, mean_weighted,
+                                metrics["miou_pct"], metrics_point["miou_pct"],
+                                [round(value, 8) for value in learning_rates], peaks)
+            elif rank == 0:
                 record.append_epoch_row(csv_path, columns, row)
                 scene_epochs[f"epoch_{epoch + 1:02d}_clean"] = scene_matrix
                 temporary = str(scene_path) + ".tmp.npz"
@@ -532,6 +780,21 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     finally:
         if trajectory is not None:
             trajectory.close()
+
+    if v3_enabled:
+        if updates <= 0:
+            raise RuntimeError("训练结束但没有任何有效参数更新（全部被 AMP 跳过），不能标记完成")
+        final = lc.finalize() if rank == 0 else None
+        if rank == 0:
+            if not final.ok:
+                raise RuntimeError("V3 收尾核验失败（保留恢复权重，不标记完成）："
+                                   + "；".join(final.problems))
+            write_v3_summary(final.manifest)
+            logger.info("V3 训练收尾：status=%s best_epoch=%s last_epoch=%s updates=%d",
+                        final.status, final.manifest.get("best_epoch"),
+                        final.manifest.get("last_epoch"), updates)
+        dist.barrier()
+        return
 
     if updates <= 0:
         raise RuntimeError("训练结束但没有任何有效参数更新（全部被 AMP 跳过），不能标记完成")

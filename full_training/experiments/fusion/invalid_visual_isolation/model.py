@@ -40,6 +40,11 @@ missing 嵌入）完全相同 —— 这是与历史 F0 ``valid_isolated``（还
 """
 from types import MethodType
 
+import importlib
+from pathlib import Path
+import re
+import sys
+
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -63,20 +68,122 @@ _BATCH_NORMS = (nn.BatchNorm1d, nn.SyncBatchNorm)
 
 
 # ------------------------------------------------------------------ 有效性
-def point_validity(data):
-    """逐点视觉有效性：至少一路相机命中，且该点的投影坐标有限。
+def _v3_masks():
+    """V3 公共掩码定义（full_training 根目录显式入 sys.path，避免依赖 cwd）。"""
+    root = str(Path(__file__).resolve().parents[3])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    return importlib.import_module("experiments.v3.masks")
 
-    只用数据里已有的 ``image_mask``（N×V）与 ``image_coord``（N×V×2）；不引入上游没有的
-    字段，也不改 ``image_mask``。与历史 F0 的定义相比少了"落在特征图内"的边界检查（那需要
-    再跑一遍图像编码器拿特征图尺寸），差异在 audit 里按实际图像特征图尺寸核对。
+
+def view_validity(image_mask, image_coord, patch_size=None, height=None, width=None):
+    """逐视角有效性（V3）：``image_mask & finite(u,v)``，并可选按特征图网格做图内检查。
+
+    与旧 ``point_validity`` 的关键区别：
+    - 逐视角判断，**某列关闭/非有限不连坐同点其它有效相机**；返回 (...,V) 布尔而非点级 any；
+    - 给出 ``patch_size,height,width`` 时按 ``uv=coord/patch`` 做 ``0<=u<W & 0<=v<H``
+      边界检查（u=672、u<0、v=378 等越界视角判非法），与 F05a/F04b 的 legal 定义一致；
+    - 不带边界参数时退化为旧口径 ``mask & finite(coord)``（旧自检直接调用两参形态仍兼容）。
+
+    ``patch_size/height/width`` 必须同时给出或同时省略，否则 ``ValueError``。
     """
-    mask, coord = data.get("image_mask"), data.get("image_coord")
+    mask, coord = image_mask, image_coord
     if mask is None or coord is None:
         raise ValueError("数据缺少 image_mask / image_coord，无法判断视觉有效性")
     if mask.dim() != 2 or coord.dim() != 3 or tuple(mask.shape[:2]) != tuple(coord.shape[:2]):
         raise ValueError(f"image_mask{tuple(mask.shape)} 与 image_coord{tuple(coord.shape)} "
                          "形状不匹配，无法判断视觉有效性")
-    return mask.bool().any(-1) & torch.isfinite(coord).all(-1).all(-1)
+    if coord.shape[-1] != 2:
+        raise ValueError(f"image_coord 最后一维必须为 2，实际 {coord.shape[-1]}")
+    bounds = (patch_size is not None, height is not None, width is not None)
+    if any(bounds) and not all(bounds):
+        raise ValueError("patch_size/height/width 必须同时给出或同时省略")
+    views = mask.bool() & torch.isfinite(coord).all(-1)
+    if all(bounds):
+        return _v3_masks().legal_views(coord, views, patch_size, (height, width))
+    return views
+
+
+def point_validity(data, image_mask=None, features=None, patch_size=None, *,
+                   height=None, width=None):
+    """逐点视觉有效性：至少一路相机命中且该视角合法（V3 逐视角，不再要求全部视角有限）。
+
+    兼容三种调用形态：
+    1. ``point_validity(data)``：旧自检/旧调用，data 为含 ``image_mask``/``image_coord`` 的字典；
+       若字典同时带 ``patch_size``/``patch`` 与 ``image`` 或 ``feature_hw`` 则自动做图内检查；
+    2. ``point_validity(data, patch_size=14, height=27, width=48)``：显式图内检查；
+    3. ``point_validity(image_coord, image_mask, features, patch_size)``：与 F05a 同形的
+       ``features (B,V,C,H,W)`` 契约，``height,width = features.shape[-2:]``。
+
+    返回 (N,) 布尔：本点自身是否至少有一个合法视角。逐视角结果用 ``view_validity``。
+    """
+    if isinstance(data, dict):
+        mask, coord = data.get("image_mask"), data.get("image_coord")
+        if mask is None or coord is None:
+            raise ValueError("数据缺少 image_mask / image_coord，无法判断视觉有效性")
+        if patch_size is None and height is None and width is None:
+            patch = data.get("patch_size", data.get("patch"))
+            grid = data.get("feature_hw")
+            image = data.get("image")
+            if patch is not None and grid is None and image is not None \
+                    and hasattr(image, "shape") and len(image.shape) in (4, 5):
+                patch = int(patch)
+                if patch > 0 and int(image.shape[-2]) % patch == 0 and int(image.shape[-1]) % patch == 0:
+                    grid = (int(image.shape[-2]) // patch, int(image.shape[-1]) // patch)
+            if grid is not None and patch is not None:
+                height, width, patch_size = int(grid[0]), int(grid[1]), int(patch)
+        views = view_validity(mask, coord, patch_size, height, width)
+        return views.any(-1)
+    coord = data
+    if image_mask is None or features is None or patch_size is None:
+        raise TypeError("point_validity 非字典形态需要 (image_coord, image_mask, features, patch_size)")
+    if not torch.is_tensor(features) or features.dim() != 5:
+        raise ValueError(f"视觉特征必须是 5 维 (B,V,C,H,W)，实际 "
+                         f"{tuple(features.shape) if torch.is_tensor(features) else type(features).__name__}")
+    return view_validity(image_mask, coord, patch_size,
+                         int(features.shape[-2]), int(features.shape[-1])).any(-1)
+
+
+def resolve_patch_size(encoder, explicit=None):
+    """视觉块大小：显式值优先，其次编码器自报 ``patch_size``；两者冲突直接报错。
+
+    都没有时返回 ``None``（由调用方决定是否必须报错）；不猜分辨率。
+    """
+    candidates = []
+    if explicit is not None:
+        candidates.append(("install(patch_size=...)", int(explicit)))
+    reported = getattr(encoder, "patch_size", None)
+    if reported is not None:
+        if isinstance(reported, (tuple, list)):
+            if len(set(int(value) for value in reported)) != 1:
+                raise RuntimeError(f"视觉块不是正方形：{reported}")
+            reported = int(reported[0])
+        candidates.append((f"{type(encoder).__name__}.patch_size", int(reported)))
+    if not candidates:
+        return None
+    resolved = candidates[0][1]
+    if resolved <= 0:
+        raise RuntimeError(f"视觉块大小非法：{resolved}")
+    for source, value in candidates[1:]:
+        if value != resolved:
+            raise RuntimeError(f"视觉块大小不一致：{candidates[0][0]}={resolved} 与 {source}={value}")
+    return resolved
+
+
+def protocol_patch_size(protocol):
+    """从协议 JSON 解析视觉块大小（DINOv2 模型名 ``...patch14...`` 或 image.patch_size）。"""
+    body = protocol.get("protocol", protocol) if isinstance(protocol, dict) else protocol
+    if isinstance(body, dict):
+        name = (body.get("dino") or {}).get("name", "") if isinstance(body.get("dino"), dict) else ""
+        match = re.search(r"patch[_]?(\d+)", str(name))
+        if match:
+            return int(match.group(1))
+        for container in (body, protocol):
+            if isinstance(container, dict):
+                image = container.get("image")
+                if isinstance(image, dict) and image.get("patch_size") is not None:
+                    return int(image["patch_size"])
+    raise ValueError("无法从协议解析视觉 patch_size：请提供 dino.name（含 patchN）或 image.patch_size")
 
 
 # ------------------------------------------------------------------ 池化归约
@@ -88,24 +195,44 @@ def cluster_observed(inverse, valid, size):
 
 
 def masked_visual_max(features, inverse, valid, observed):
-    """只在有效观测上做 max 归约；完全没有观测的簇置零（与 F0 语义一致）。"""
+    """只在有效观测上做 max 归约；完全没有观测的簇置零（与 F0 语义一致）。
+
+    空集合严格置零；有效观测里若含非有限值直接报错（不把 NaN 悄悄替换掉掩盖故障）。
+    """
     values = features.masked_fill(~valid[:, None], -torch.inf)
     pooled = features.new_full((observed.shape[0], features.shape[1]), -torch.inf)
     pooled.scatter_reduce_(0, inverse[:, None].expand_as(values), values, reduce="amax")
-    return pooled.masked_fill(~observed[:, None], 0)
+    pooled = pooled.masked_fill(~observed[:, None], 0)
+    if not bool(torch.isfinite(pooled).all()):
+        raise RuntimeError("掩码最大池化产生了非有限值（检查有效行输入；空集合应已置零）")
+    return pooled
 
 
 # ------------------------------------------------------------------ 统计
 def _tensor_summary(values):
-    """张量的全局均值与方差（float32；判 BN 统计是否被污染用）。"""
+    """张量的全局均值与方差（float32；判 BN 统计是否被污染用）。
+
+    空张量（例如整批没有有效行/空投影，support=0）没有可报告的统计量：均值/方差返回
+    ``None``（JSON null、CSV 空），**绝不返回 NaN**。非空但含非有限值直接报错，不用
+    ``nan_to_num`` 掩盖上游污染。
+    """
     flat = values.detach().float()
-    return {"mean": float(flat.mean()), "var": float(flat.var(unbiased=False))}
+    if flat.numel() == 0:
+        return {"mean": None, "var": None}
+    mean = flat.mean()
+    variance = flat.var(unbiased=False)
+    if not bool(torch.isfinite(mean)) or not bool(torch.isfinite(variance)):
+        raise RuntimeError("投影统计遇到非有限值（空张量应走 support=0/nulls，不在此替换）")
+    return {"mean": float(mean), "var": float(variance)}
 
 
 class LevelStats:
     """逐层统计收集器：每次前向累积，``snapshot()`` 取均值并清空。
 
     ``enabled=False`` 时所有 observe 都是空操作（验证期用它，不把验证统计混进训练）。
+    显式 ``None``（如空投影的 ``proj_in_mean/var``）记为 null：若整个快照周期都没有数值
+    观测，``snapshot()`` 保留键并给 ``None``（JSON null / CSV 空），不写 NaN；若有数值观测，
+    只对数值求均值。
     """
 
     def __init__(self, enabled=True):
@@ -115,6 +242,7 @@ class LevelStats:
     def clear(self):
         self._sum = {}
         self._count = {}
+        self._null = {}
         self._batch_sum = 0.0
         self._batch_count = 0
 
@@ -129,16 +257,23 @@ class LevelStats:
         if not self.enabled:
             return
         for key, value in values.items():
-            if value is None:
-                continue
             name = f"{role}{int(level)}_{key}"
+            if value is None:
+                self._null[name] = self._null.get(name, 0) + 1
+                continue
             self._sum[name] = self._sum.get(name, 0.0) + float(value)
             self._count[name] = self._count.get(name, 0) + 1
 
     # ---- 读取
     def snapshot(self, reset=True):
-        """返回 {字段: 均值}；没有任何观测的字段不出现（CSV 写空）。"""
+        """返回 {字段: 均值}；无数值观测但观测到 null 的字段保留为 None。
+
+        没有任何观测（既无数值也无 null）的字段不出现（CSV 写空）。
+        """
         values = {name: self._sum[name] / count for name, count in self._count.items() if count}
+        for name in self._null:
+            if name not in values:
+                values[name] = None
         if self._batch_count:
             values["vis_valid_ratio"] = self._batch_sum / self._batch_count
         if reset:
@@ -147,22 +282,31 @@ class LevelStats:
 
     @property
     def empty(self):
-        return not self._sum and not self._batch_count
+        return not self._sum and not self._null and not self._batch_count
 
 
 def merge_snapshot(accumulator, snapshot):
-    """把一次快照并入 ``{"sum": {...}, "count": {...}}`` 累加器（按快照次数等权）。"""
+    """把一次快照并入 ``{"sum","count","null"}`` 累加器（按快照次数等权；None 只计 null 次数）。"""
     sums, counts = accumulator.setdefault("sum", {}), accumulator.setdefault("count", {})
+    nulls = accumulator.setdefault("null", {})
     for key, value in snapshot.items():
-        sums[key] = sums.get(key, 0.0) + value
+        if value is None:
+            nulls[key] = nulls.get(key, 0) + 1
+            continue
+        sums[key] = sums.get(key, 0.0) + float(value)
         counts[key] = counts.get(key, 0) + 1
     return accumulator
 
 
 def merged_mean(accumulator):
-    """累加器的按快照次数均值；没有观测的字段不出现。"""
+    """累加器的按快照次数均值；无数值观测但观测到 null 的字段返回 None（JSON null）。"""
     sums, counts = accumulator.get("sum", {}), accumulator.get("count", {})
-    return {key: sums[key] / counts[key] for key in sums if counts.get(key)}
+    nulls = accumulator.get("null", {})
+    values = {key: sums[key] / counts[key] for key in sums if counts.get(key)}
+    for key in nulls:
+        if key not in values:
+            values[key] = None
+    return values
 
 
 def level_stat_columns(levels=STAGES):
@@ -243,14 +387,19 @@ def _record_injection(layer, proj_input, applied, valid, pre_mask=None):
     summary = _tensor_summary(proj_input)
     values["proj_in_mean"], values["proj_in_var"] = summary["mean"], summary["var"]
     if valid is not None and valid.numel() == applied.shape[0]:
-        values["valid_ratio"] = float(valid.detach().float().mean())
-        invalid = ~valid
-        if bool(invalid.any()):
-            values["invalid_res_norm"] = float(
-                applied[invalid].detach().float().norm(dim=1).mean())
-            if pre_mask is not None:
-                values["invalid_proj_norm"] = float(
-                    pre_mask[invalid].detach().float().norm(dim=1).mean())
+        if applied.shape[0]:
+            values["valid_ratio"] = float(valid.detach().float().mean())
+            invalid = ~valid
+            if bool(invalid.any()):
+                invalid_residual = applied[invalid].detach().float()
+                if not bool(torch.isfinite(invalid_residual).all()):
+                    raise RuntimeError("无效行残差出现非有限值")
+                values["invalid_res_norm"] = float(invalid_residual.norm(dim=1).mean())
+                if pre_mask is not None:
+                    values["invalid_proj_norm"] = float(
+                        pre_mask[invalid].detach().float().norm(dim=1).mean())
+        else:
+            values["valid_ratio"] = None
     stats.observe("dec", layer.lab_level, **values)
 
 
@@ -308,6 +457,22 @@ def masked_unpool_forward(self, point):
     return parent
 
 
+def _keepalive(layer):
+    """把未接数据的投影参数留在计算图里（输出严格 0），避免 DDP 判成未使用参数。
+
+    整空分支（某层没有任何有效行）时投影层的参数不会出现在前向图里；训练态加一个
+    ``param * 0`` 的零项连图。数值严格不变（加 0），不改变 BN，也不靠跳过 batch 或
+    ``find_unused_parameters`` 掩盖空支持。
+    """
+    if not layer.training:
+        return None
+    total = None
+    for parameter in layer.proj_image_feat.parameters():
+        term = parameter.reshape(-1)[:1].sum() * 0
+        total = term if total is None else total + term
+    return total
+
+
 def valid_rows_unpool_forward(self, point):
     """``valid_rows`` 的注入：只有有效点进入投影层，无效点残差恒为 0。"""
     parent = point.pop("pooling_parent")
@@ -319,6 +484,10 @@ def valid_rows_unpool_forward(self, point):
     residual = torch.zeros_like(base)
     if selection.shape[0]:
         residual[valid] = _project_rows(self, selection).to(residual.dtype)
+    else:
+        keepalive = _keepalive(self)
+        if keepalive is not None:
+            residual = residual + keepalive.to(residual.dtype)
     _record_injection(self, selection, residual, valid)
     parent.feat = base + residual
     if self.traceable:
@@ -332,19 +501,60 @@ INJECTION_FORWARD = {"all_rows": original_unpool_forward,
 
 
 # ------------------------------------------------------------------ 装配
-def install_forward(model, stats=None):
-    """把逐点有效性写进模型输入（不改上游前向，只多一个 ``lab_image_valid`` 键）。
+def install_forward(model, stats=None, *, patch_size=None):
+    """把 V3 逐视角合法性与逐点有效性写进模型输入（不改上游前向，只多 ``lab_image_valid``）。
 
     DITR 的 ``Point`` 由 data 字典构造，因此放进 data 的键会随上游序列化一起置换，标签顺序
-    始终一致。``image_mask`` 被评测条件改过（only_front/none）时有效性自动跟随，不需要另写分支。
+    始终一致。``image_mask`` 被评测条件改过（only_front/none）时合法性自动跟随。
+
+    V3 修正（协议 03 §3）：
+    - ``views = mask & finite & 图内``（逐视角）；``lab_image_valid = views.any(-1)``；
+    - **把合法视角真正传给上游赋值函数**：返回给上游的 ``image_mask`` 换成 ``views``，
+      并把非法/关闭视角的坐标（可能是 NaN/inf/越界）在索引前替换为安全值 0，同时保持
+      mask 为假；合法视角坐标原样保留。旧版只改 ``lab_image_valid`` 而把原始 ``image_mask``
+      交给 ``assign_image_feat``，越界/NaN 仍可能被索引。
+    - 图内检查需要 ``image`` 的像素尺寸与 ``patch_size``（显式传入或编码器自报）。旧自检的
+      最小替身没有 ``image`` 键时退化为 ``mask & finite``（不猜尺寸）；有 ``image`` 但无法
+      确定 patch 时直接报错，不静默跳过边界检查。
     """
     if getattr(model, "lab_validity_installed", False):
         raise RuntimeError("install_forward 已装配过，拒绝重复包装")
     original = model.forward
+    resolved = {"patch_size": None if patch_size is None else int(patch_size)}
 
     def forward(self, data):
         values = dict(data)
-        valid = point_validity(values)
+        mask, coord = values.get("image_mask"), values.get("image_coord")
+        if mask is None or coord is None:
+            raise ValueError("数据缺少 image_mask / image_coord，无法判断视觉有效性")
+        image = values.get("image")
+        grid = None
+        if image is not None:
+            if resolved["patch_size"] is None:
+                encoder = getattr(getattr(self, "backbone", None), "img_enc", None)
+                resolved["patch_size"] = resolve_patch_size(encoder)
+            if resolved["patch_size"] is None:
+                raise RuntimeError("数据含 image 但无法确定视觉 patch_size；"
+                                   "请在 install/install_forward 显式传 patch_size")
+            if not hasattr(image, "shape") or len(image.shape) not in (4, 5):
+                raise ValueError(f"image 必须为 5 维 (B,V,C,H,W) 或 4 维 (B*V,C,H,W)，"
+                                 f"实际 {tuple(image.shape) if hasattr(image, 'shape') else type(image).__name__}")
+            patch = resolved["patch_size"]
+            height_px, width_px = int(image.shape[-2]), int(image.shape[-1])
+            if height_px % patch or width_px % patch:
+                raise RuntimeError(f"图像尺寸 {tuple(image.shape[-2:])} 不能被 patch_size {patch} 整除")
+            grid = (patch, height_px // patch, width_px // patch)
+        if grid is None:
+            views = view_validity(mask, coord)
+        else:
+            views = view_validity(mask, coord, grid[0], grid[1], grid[2])
+        valid = views.any(-1)
+        # 无效视角坐标安全化（保持 mask=False）；合法视角坐标不动。
+        coord_tensor = coord if isinstance(coord, torch.Tensor) else torch.as_tensor(coord)
+        safe = torch.where(views.to(coord_tensor.device)[..., None] & torch.isfinite(coord_tensor),
+                           coord_tensor, torch.zeros_like(coord_tensor))
+        values["image_coord"] = safe
+        values["image_mask"] = views
         values["lab_image_valid"] = valid
         if stats is not None:
             stats.observe_batch(valid)
@@ -354,7 +564,7 @@ def install_forward(model, stats=None):
     model.lab_validity_installed = True
 
 
-def install(model, image_module, treatment, stats=None):
+def install(model, image_module, treatment, stats=None, *, patch_size=None):
     """把一个组别装到真实 DITR 骨干上：4 级池化 / 4 级反池化必须全部替换，不符即报错。"""
     if treatment not in TREATMENTS:
         raise ValueError(f"未知组别：{treatment}（可选 {TREATMENTS}）")
@@ -389,9 +599,11 @@ def install(model, image_module, treatment, stats=None):
         layer.lab_level = index
         layer.lab_stats = stats
         layer.forward = MethodType(forward, layer)
-    install_forward(model, stats)
+    install_forward(model, stats, patch_size=patch_size)
     model.lab_treatment = treatment
     return {"treatment": treatment, "label": None,
             "pooling": "masked_max" if masked else "original", "injection": injection,
             "pools": len(pools), "unpools": len(unpools),
-            "level_stats_enabled": bool(stats.enabled)}
+            "level_stats_enabled": bool(stats.enabled),
+            "validity": "per-view legal: image_mask & finite & 0<=coord/patch<特征图（合法视角传给赋值函数）",
+            "patch_size": None if patch_size is None else int(patch_size)}

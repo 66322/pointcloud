@@ -70,6 +70,10 @@ Mix3D 会把两帧点云混进同一批。40 cm 父格均值因此**不能**跨�
 """
 from types import MethodType
 
+import importlib
+from pathlib import Path
+import sys
+
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -106,12 +110,20 @@ _BATCH_NORMS = (nn.BatchNorm1d, nn.SyncBatchNorm)
 
 
 # ---------------------------------------------------------------- 有效性 / 分组
+def _v3_masks():
+    """V3 公共掩码定义（full_training 根目录显式入 sys.path，避免依赖 cwd）。"""
+    root = str(Path(__file__).resolve().parents[3])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    return importlib.import_module("experiments.v3.masks")
+
+
 def view_validity(image_mask, image_coord, patch_size, height, width):
     """逐视角有效掩码：相机掩码 & 坐标有限 & 落在视觉特征图内。
 
-    与 ``point_independent_correction/model.py:point_validity`` 同一口径（``uv = coord / patch``，
-    ``0 <= uv < H/W``）。上游 ``assign_image_feat`` 是否也做同一套边界检查未核实；若它已经做过，
-    这里的检查是 no-op，差别见 README「未验证」。
+    与 V3 公共定义 ``experiments.v3.masks.legal_views``、F05a ``point_validity`` 同一口径
+    （``uv = coord / patch``，``0 <= uv < H/W``）。逐视角判断：掩码关闭的相机即使含
+    NaN/inf 也不连坐同点其它有效相机；u=672、u<0、v=378 等越界视角判非法。
     """
     if image_mask.dim() != 2 or image_coord.dim() != 3:
         raise ValueError(f"image_mask{tuple(image_mask.shape)} / "
@@ -122,10 +134,8 @@ def view_validity(image_mask, image_coord, patch_size, height, width):
         raise ValueError(f"image_coord 最后一维必须是 2，实际 {image_coord.shape[-1]}")
     if not patch_size or patch_size <= 0 or height <= 0 or width <= 0:
         raise ValueError(f"patch_size/H/W 非法：{patch_size}/{height}/{width}")
-    uv = image_coord / patch_size
-    finite = torch.isfinite(uv).all(-1)
-    inside = (uv[..., 0] >= 0) & (uv[..., 0] < width) & (uv[..., 1] >= 0) & (uv[..., 1] < height)
-    return image_mask.bool() & finite & inside
+    return _v3_masks().legal_views(image_coord, image_mask.bool(), patch_size,
+                                   (int(height), int(width)))
 
 
 def own_validity(views):
@@ -616,6 +626,71 @@ def resolve_patch_size(encoder, explicit=None):
     return resolved
 
 
+def _offset_frames(values, points):
+    """从 ``unmix3d_offset``（Mix3D 前）或 ``offset`` 取原帧分段；返回 (帧数, 偏移表, 键名)。"""
+    key = "unmix3d_offset" if values.get("unmix3d_offset") is not None else "offset"
+    offsets = values.get(key)
+    if offsets is None:
+        raise ValueError("数据缺少 offset/unmix3d_offset，无法按原帧分组")
+    offsets = [int(value) for value in torch.as_tensor(offsets).reshape(-1).tolist()]
+    if not offsets:
+        raise ValueError(f"{key} 为空，无法确定帧数")
+    previous = 0
+    for value in offsets:
+        if value < previous:
+            raise ValueError(f"{key} 非单调：{offsets}")
+        previous = value
+    if points is not None and offsets[-1] != int(points):
+        raise ValueError(f"{key} 分段点数 {offsets[-1]} 与点数 {int(points)} 不一致（不能跨帧分组）")
+    return len(offsets), offsets, key
+
+
+def _image_grid(values, patch):
+    """按实际 collate 形状取视觉特征网格 ``(H/ patch, W/ patch)``，并证明帧归属才适配扁平输入。
+
+    已核对的上游契约（frozen_student_correction/frozen.py 与 README，batch 12 实测路径）：
+    每个样本的图像是 ``[V,3,H,W]``，上游 collate 沿第 0 维 ``cat`` 各样本，因此训练/评测批里
+    是**扁平** ``[B*V,3,H,W]``（batch 1 → ``[6,3,H,W]``）；Mix3D 只合并 offset、不改点序与帧归属。
+    也接受显式的 5 维 ``[B,V,3,H,W]``（合成/旧自检替身）。两种形态都只从最后两维取 H/W。
+
+    - 4 维扁平：要求 ``N % V == 0``，``B = N / V``，且必须能从 ``unmix3d_offset``/``offset``
+      取到帧分段并证明 **B == 帧数**（必要时核对分段总点数 == 点数）；顺序为帧优先、每帧
+      相机按 ``CAMERA_ORDER`` 排列。证明不了直接报错，**拒绝含糊 reshape**。
+    - 5 维：要求第 1 维 == 6；正常的 ``(B,V,C,H,W)``。
+    - 其余维度（含被压扁的 3 维单图）直接报错，不猜 B/V。
+    返回值只用于计算视觉网格与合法视角；不重写 ``values["image"]``，保持上游输入原样。
+    """
+    image = values.get("image")
+    if not torch.is_tensor(image):
+        raise ValueError(f"数据缺少张量 image（5 维 B,V,C,H,W 或 4 维 B*V,C,H,W），实际 "
+                         f"{None if image is None else type(image).__name__}")
+    if image.dim() == 5:
+        if int(image.shape[1]) != VIEWS:
+            raise ValueError(f"5 维 image 的视角维应为 {VIEWS}，实际 {tuple(image.shape)}")
+    elif image.dim() == 4:
+        rows = int(image.shape[0])
+        if rows <= 0 or rows % VIEWS:
+            raise ValueError(f"扁平 image 第 0 维 {rows} 不是视角数 {VIEWS} 的正整数倍："
+                             f"{tuple(image.shape)}")
+        frames_in_image = rows // VIEWS
+        points = None
+        coord = values.get("coord")
+        if torch.is_tensor(coord):
+            points = int(coord.shape[0])
+        frames, offsets, key = _offset_frames(values, points)
+        if frames != frames_in_image:
+            raise ValueError(f"扁平 image{tuple(image.shape)} 给出 B={frames_in_image}，"
+                             f"但 {key} 记录 {frames} 个原帧：帧归属不能证明，拒绝 reshape")
+    else:
+        raise ValueError(f"image 必须为 5 维 (B,V,C,H,W) 或 4 维 (B*V,C,H,W)，实际 {tuple(image.shape)}")
+    patch = int(patch)
+    height_px, width_px = int(image.shape[-2]), int(image.shape[-1])
+    if height_px <= 0 or width_px <= 0 or height_px % patch or width_px % patch:
+        raise RuntimeError(f"图像尺寸 {tuple(image.shape[-2:])} 不能被 patch_size "
+                           f"{patch} 整除，视觉块定义不成立")
+    return height_px // patch, width_px // patch
+
+
 def install_forward(model, stats=None, state=None, patch_size=None):
     """把逐点有效性/自身相机/视觉块/原帧组写进模型输入（不改上游前向）。
 
@@ -632,14 +707,7 @@ def install_forward(model, stats=None, state=None, patch_size=None):
         if resolved["patch_size"] is None:
             resolved["patch_size"] = resolve_patch_size(vision_encoder(self))
         patch = resolved["patch_size"]
-        image = values.get("image")
-        if image is None or image.dim() != 5:
-            raise ValueError(f"数据缺少 5 维 image（B,V,C,H,W），实际 "
-                             f"{None if image is None else tuple(image.shape)}")
-        height, width = int(image.shape[-2]) // patch, int(image.shape[-1]) // patch
-        if height * patch != int(image.shape[-2]) or width * patch != int(image.shape[-1]):
-            raise RuntimeError(f"图像尺寸 {tuple(image.shape[-2:])} 不能被 patch_size "
-                               f"{patch} 整除，视觉块定义不成立")
+        height, width = _image_grid(values, patch)
         views = view_validity(values["image_mask"], values["image_coord"],
                               patch, height, width)
         if views.shape[1] != VIEWS:
@@ -654,10 +722,19 @@ def install_forward(model, stats=None, state=None, patch_size=None):
             state["patch_size"] = patch
         valid = own_validity(views)
         camera = own_camera(views)
+        # V3：把合法视角真正传给上游赋值函数（assign_image_feat 读 image_mask/image_coord）；
+        # 非法/关闭视角的坐标在索引前替换成安全值 0，mask 保持为假；合法视角坐标原样保留。
+        coord = values["image_coord"]
+        if not torch.is_tensor(coord):
+            coord = torch.as_tensor(coord)
+        safe_coord = torch.where(views.to(coord.device)[..., None] & torch.isfinite(coord),
+                                 coord, torch.zeros_like(coord))
+        values["image_coord"] = safe_coord
+        values["image_mask"] = views
         values["lab_image_valid"] = valid
         values["lab_own_camera"] = camera
         values["lab_frame_group"] = frame_groups(values, int(valid.numel())).to(valid.device)
-        values["lab_block"] = image_blocks(values["image_coord"], camera, patch, width)
+        values["lab_block"] = image_blocks(safe_coord, camera, patch, width)
         if stats is not None:
             stats.observe_batch(valid)
         return original(values)
