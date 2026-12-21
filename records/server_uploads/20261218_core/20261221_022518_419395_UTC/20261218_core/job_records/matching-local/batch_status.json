@@ -1,0 +1,19 @@
+{
+  "job": "matching-local",
+  "status": "failed",
+  "updated_at": 1797738197.3435402,
+  "error": "Command '('bash', 'experiments/alignment/learned_matching/run.sh', 'train', 'local', '0', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/matching-local')' returned non-zero exit status 1.",
+  "commands": [
+    [
+      "bash",
+      "experiments/alignment/learned_matching/run.sh",
+      "train",
+      "local",
+      "0",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/matching-local"
+    ]
+  ],
+  "gpus": [
+    "0"
+  ]
+}

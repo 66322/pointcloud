@@ -1,0 +1,33 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/alignment/geometry_calibration/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json --study yaw --out /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-yaw
+[200/6019] 87s
+[400/6019] 170s
+[600/6019] 253s
+[800/6019] 339s
+[1000/6019] 423s
+[1200/6019] 507s
+[1400/6019] 592s
+[1600/6019] 677s
+[1800/6019] 761s
+[2000/6019] 846s
+[2200/6019] 930s
+[2400/6019] 1014s
+[2600/6019] 1098s
+[2800/6019] 1182s
+[3000/6019] 1267s
+[3200/6019] 1352s
+[3400/6019] 1436s
+[3600/6019] 1521s
+[3800/6019] 1617s
+[4000/6019] 1701s
+[4200/6019] 1785s
+[4400/6019] 1875s
+[4600/6019] 2007s
+[4800/6019] 2137s
+[5000/6019] 2271s
+[5200/6019] 2404s
+[5400/6019] 2536s
+[5600/6019] 2667s
+[5800/6019] 2793s
+[6000/6019] 2919s
+/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-yaw/summary.json

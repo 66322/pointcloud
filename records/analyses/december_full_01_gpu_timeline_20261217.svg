@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 408" width="1200" height="408" role="img" aria-labelledby="title desc">
+<title id="title">2026 年 12 月 17 日两张 H800 的任务时间线</title>
+<desc id="desc">13:30 至 21:30 两卡共七次同时逐轮验证，合计约 224.5 分钟。D0 和 F0 在 20:17 及 21:17 先后留下 clean 终评初始化日志。斜线区只表示末次记录到通知的间隔。</desc>
+<defs><pattern id="hatched" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="9" height="9" fill="#ebe7fc"/><path d="M 0 0 V 9" stroke="#aa95dd" stroke-width="3"/></pattern></defs>
+<rect width="1200" height="408" fill="#f7f9fc"/>
+<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<text x="36" y="45" font-size="27" fill="#172940" font-weight="700" text-anchor="start">两张卡有 7 次同时验证，合计约 224.5 分钟</text>
+<text x="36" y="77" font-size="17" fill="#43576e" font-weight="400" text-anchor="start">2026 年 12 月 17 日  ·  北京时间  ·  按平台通知时间回推 8 小时</text>
+<rect x="37" y="101" width="23" height="16" fill="#126858" rx="2"/>
+<text x="69" y="116" font-size="16" fill="#172940" font-weight="400" text-anchor="start">训练</text>
+<rect x="142" y="101" width="23" height="16" fill="#b65717" rx="2"/>
+<text x="174" y="116" font-size="16" fill="#172940" font-weight="400" text-anchor="start">逐轮验证</text>
+<rect x="292" y="101" width="23" height="16" fill="#64748b" rx="2"/>
+<text x="324" y="116" font-size="16" fill="#172940" font-weight="400" text-anchor="start">任务切换等</text>
+<rect x="454" y="101" width="23" height="16" fill="url(#hatched)" rx="2"/>
+<text x="486" y="116" font-size="16" fill="#172940" font-weight="400" text-anchor="start">终评初始化至通知（进度未知）</text>
+<text x="1136" y="115" font-size="17" fill="#a52843" font-weight="700" text-anchor="end">21:30  平台通知</text>
+<path d="M 176 161 L 176 324" stroke="#d2dbe5" stroke-width="1"/>
+<text x="176" y="151" font-size="16" fill="#43576e" font-weight="600" text-anchor="middle">13:30</text>
+<path d="M 296 161 L 296 324" stroke="#d2dbe5" stroke-width="1"/>
+<text x="296" y="151" font-size="16" fill="#43576e" font-weight="600" text-anchor="middle">14:30</text>
+<path d="M 416 161 L 416 324" stroke="#d2dbe5" stroke-width="1"/>
+<text x="416" y="151" font-size="16" fill="#43576e" font-weight="600" text-anchor="middle">15:30</text>
+<path d="M 536 161 L 536 324" stroke="#d2dbe5" stroke-width="1"/>
+<text x="536" y="151" font-size="16" fill="#43576e" font-weight="600" text-anchor="middle">16:30</text>
+<path d="M 656 161 L 656 324" stroke="#d2dbe5" stroke-width="1"/>
+<text x="656" y="151" font-size="16" fill="#43576e" font-weight="600" text-anchor="middle">17:30</text>
+<path d="M 776 161 L 776 324" stroke="#d2dbe5" stroke-width="1"/>
+<text x="776" y="151" font-size="16" fill="#43576e" font-weight="600" text-anchor="middle">18:30</text>
+<path d="M 896 161 L 896 324" stroke="#d2dbe5" stroke-width="1"/>
+<text x="896" y="151" font-size="16" fill="#43576e" font-weight="600" text-anchor="middle">19:30</text>
+<path d="M 1016 161 L 1016 324" stroke="#d2dbe5" stroke-width="1"/>
+<text x="1016" y="151" font-size="16" fill="#43576e" font-weight="600" text-anchor="middle">20:30</text>
+<path d="M 1136 161 L 1136 324" stroke="#a52843" stroke-width="2"/>
+<text x="1136" y="151" font-size="16" fill="#a52843" font-weight="600" text-anchor="middle">21:30</text>
+<text x="37" y="202" font-size="18" fill="#172940" font-weight="650" text-anchor="start">GPU 0  /  D0</text>
+<rect x="176" y="173" width="43.88" height="44" fill="#126858" rx="0"/>
+<rect x="219.88" y="173" width="63.64" height="44" fill="#b65717" rx="0"/>
+<text x="197.94" y="201" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">44</text>
+<rect x="283.52" y="173" width="49.25" height="44" fill="#126858" rx="0"/>
+<rect x="332.77" y="173" width="66.42" height="44" fill="#b65717" rx="0"/>
+<text x="308.145" y="201" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">45</text>
+<rect x="399.19" y="173" width="49.32" height="44" fill="#126858" rx="0"/>
+<rect x="448.51" y="173" width="65.66" height="44" fill="#b65717" rx="0"/>
+<text x="423.85" y="201" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">46</text>
+<rect x="514.17" y="173" width="49.31" height="44" fill="#126858" rx="0"/>
+<rect x="563.48" y="173" width="67.92" height="44" fill="#b65717" rx="0"/>
+<text x="538.825" y="201" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">47</text>
+<rect x="631.4" y="173" width="49.25" height="44" fill="#126858" rx="0"/>
+<rect x="680.65" y="173" width="70.47" height="44" fill="#b65717" rx="0"/>
+<text x="656.025" y="201" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">48</text>
+<rect x="751.12" y="173" width="49.16" height="44" fill="#126858" rx="0"/>
+<rect x="800.28" y="173" width="70.24" height="44" fill="#b65717" rx="0"/>
+<text x="775.7" y="201" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">49</text>
+<rect x="870.52" y="173" width="49.16" height="44" fill="#126858" rx="0"/>
+<rect x="919.68" y="173" width="68.76" height="44" fill="#b65717" rx="0"/>
+<text x="895.0999999999999" y="201" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">50</text>
+<rect x="988.44" y="173" width="2.6" height="44" fill="#64748b" rx="0"/>
+<rect x="991.04" y="173" width="144.96" height="44" fill="url(#hatched)" rx="0"/>
+<text x="1063.52" y="201" font-size="16" fill="#37215e" font-weight="700" text-anchor="middle">D0 · TTA 10</text>
+<text x="37" y="264" font-size="18" fill="#172940" font-weight="650" text-anchor="start">GPU 1  /  F0</text>
+<rect x="176" y="235" width="36.79" height="44" fill="#126858" rx="0"/>
+<rect x="212.79" y="235" width="62.59" height="44" fill="#b65717" rx="0"/>
+<text x="194.39499999999998" y="263" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">43</text>
+<rect x="275.38" y="235" width="50.39" height="44" fill="#126858" rx="0"/>
+<rect x="325.77" y="235" width="67.22" height="44" fill="#b65717" rx="0"/>
+<text x="300.575" y="263" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">44</text>
+<rect x="392.99" y="235" width="50.45" height="44" fill="#126858" rx="0"/>
+<rect x="443.44" y="235" width="67.34" height="44" fill="#b65717" rx="0"/>
+<text x="418.21500000000003" y="263" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">45</text>
+<rect x="510.78" y="235" width="50.77" height="44" fill="#126858" rx="0"/>
+<rect x="561.55" y="235" width="70.22" height="44" fill="#b65717" rx="0"/>
+<text x="536.165" y="263" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">46</text>
+<rect x="631.77" y="235" width="50.63" height="44" fill="#126858" rx="0"/>
+<rect x="682.4" y="235" width="68.95" height="44" fill="#b65717" rx="0"/>
+<text x="657.085" y="263" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">47</text>
+<rect x="751.35" y="235" width="50.43" height="44" fill="#126858" rx="0"/>
+<rect x="801.78" y="235" width="70.72" height="44" fill="#b65717" rx="0"/>
+<text x="776.565" y="263" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">48</text>
+<rect x="872.5" y="235" width="50.28" height="44" fill="#126858" rx="0"/>
+<rect x="922.78" y="235" width="69.61" height="44" fill="#b65717" rx="0"/>
+<text x="897.64" y="263" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">49</text>
+<rect x="992.39" y="235" width="50.44" height="44" fill="#126858" rx="0"/>
+<rect x="1042.83" y="235" width="66.49" height="44" fill="#b65717" rx="0"/>
+<text x="1017.6099999999999" y="263" font-size="15" fill="#ffffff" font-weight="600" text-anchor="middle">50</text>
+<rect x="1109.32" y="235" width="1.33" height="44" fill="#64748b" rx="0"/>
+<rect x="1110.65" y="235" width="25.35" height="44" fill="url(#hatched)" rx="0"/>
+<text x="37" y="316" font-size="16" fill="#43576e" font-weight="600" text-anchor="start">两卡同时验证</text>
+<rect x="219.88" y="293" width="55.5" height="31" fill="#fee7cb" rx="0"/>
+<text x="247.63" y="314" font-size="14" fill="#823a10" font-weight="600" text-anchor="middle">27.8 分</text>
+<rect x="332.77" y="293" width="60.22" height="31" fill="#fee7cb" rx="0"/>
+<text x="362.88" y="314" font-size="14" fill="#823a10" font-weight="600" text-anchor="middle">30.1 分</text>
+<rect x="448.51" y="293" width="62.27" height="31" fill="#fee7cb" rx="0"/>
+<text x="479.645" y="314" font-size="14" fill="#823a10" font-weight="600" text-anchor="middle">31.1 分</text>
+<rect x="563.48" y="293" width="67.92" height="31" fill="#fee7cb" rx="0"/>
+<text x="597.44" y="314" font-size="14" fill="#823a10" font-weight="600" text-anchor="middle">34.0 分</text>
+<rect x="682.4" y="293" width="68.72" height="31" fill="#fee7cb" rx="0"/>
+<text x="716.76" y="314" font-size="14" fill="#823a10" font-weight="600" text-anchor="middle">34.4 分</text>
+<rect x="801.78" y="293" width="68.74" height="31" fill="#fee7cb" rx="0"/>
+<text x="836.15" y="314" font-size="14" fill="#823a10" font-weight="600" text-anchor="middle">34.4 分</text>
+<rect x="922.78" y="293" width="65.66" height="31" fill="#fee7cb" rx="0"/>
+<text x="955.61" y="314" font-size="14" fill="#823a10" font-weight="600" text-anchor="middle">32.8 分</text>
+<path d="M 36 343 L 1164 343" stroke="#dae2eb" stroke-width="1"/>
+<text x="37" y="369" font-size="16" fill="#43576e" font-weight="600" text-anchor="start">终评数据集初始化记录</text>
+<text x="260" y="369" font-size="16" fill="#172940" font-weight="600" text-anchor="start">GPU 0    20:17:31  ·  D0 clean / TTA 10</text>
+<text x="716" y="369" font-size="16" fill="#172940" font-weight="600" text-anchor="start">GPU 1    21:17:19  ·  F0 clean / TTA 1</text>
+<text x="37" y="394" font-size="15" fill="#43576e" font-weight="400" text-anchor="start">训练色块内的数字标明轮次。阶段依据日志时间估算，包含少量写盘开销。图中未测量 GPU 功耗或利用率。</text>
+</g>
+</svg>

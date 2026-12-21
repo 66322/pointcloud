@@ -1,0 +1,11 @@
+{
+ "status": "passed",
+ "epoch": 0,
+ "batch": 0,
+ "loss": 2.849943161010742,
+ "lr": 1.7059024223814397e-07,
+ "grad_norm": 2.480975389480591,
+ "images": 12,
+ "valid_pixels": 32659,
+ "head_parameters_changed": true
+}

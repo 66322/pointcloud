@@ -1,0 +1,13 @@
+{
+  "job": "R05-selftrain-eval",
+  "status": "blocked",
+  "missing": [
+    "RANGEVIM_REPO: missing setting",
+    "NUSCENES_RAW: missing setting",
+    "R05_PYTHON: missing setting"
+  ],
+  "dependencies": [
+    "R05-train"
+  ],
+  "cards": 1
+}

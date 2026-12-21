@@ -1,0 +1,62 @@
+{
+ "status": "passed",
+ "epoch": 0,
+ "batch": 0,
+ "loss": 4.5635175704956055,
+ "points": 263181,
+ "attempts": 1,
+ "updates": 1,
+ "amp": true,
+ "updated_parameters": [
+  "module.seg_head.bias",
+  "module.backbone.embedding.stem.norm.weight",
+  "module.backbone.embedding.stem.norm.bias",
+  "module.backbone.enc.enc0.block0.cpe.0.bias"
+ ],
+ "init": {
+  "initial_weight": "empty",
+  "dino": {
+   "source": "timm_pretrained",
+   "cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache"
+  },
+  "dino_config_switch": "未提供（上游结构开关，按作者配置使用）",
+  "frozen": {
+   "trainable_parameters": 0,
+   "parameters": 0,
+   "training": false,
+   "wrapper": "FrozenDINOv2",
+   "note": "img_enc 为上游冻结包装（dinov2_frozen=True），未做任何改写"
+  },
+  "hf_offline": "1",
+  "note": "仅冻结视觉分支使用预训练参数，点云、融合及分类头均从头初始化"
+ },
+ "frozen": {
+  "training": false,
+  "trainable_parameters": 0,
+  "wrapper": "FrozenDINOv2"
+ },
+ "steps_per_rank_per_epoch": 2344,
+ "total_steps": 117200,
+ "world": 1,
+ "seed": 24549500,
+ "config_audit": {
+  "mix_prob_config": 0.8,
+  "sync_bn_config": false,
+  "optimizer_lr_config": 0.002,
+  "weight_decay_config": 0.005,
+  "scheduler_config": {
+   "type": "OneCycleLR",
+   "max_lr": [
+    0.002,
+    0.0002
+   ],
+   "pct_start": 0.04,
+   "anneal_strategy": "cos",
+   "div_factor": 10.0,
+   "final_div_factor": 100.0
+  },
+  "dinov2_frozen_config": "未提供（上游结构开关，按作者配置使用）",
+  "test_aug_transform_config": "[[{'type': 'RandomRotateTargetAngle', 'angle': [0], 'axis': 'z', 'center': [0, 0, 0], 'p': 1}]]",
+  "enable_amp_config": true
+ }
+}

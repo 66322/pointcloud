@@ -1,0 +1,33 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/alignment/geometry_calibration/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json --study translation --out /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-translation
+[200/6019] 170s
+[400/6019] 342s
+[600/6019] 513s
+[800/6019] 676s
+[1000/6019] 843s
+[1200/6019] 1010s
+[1400/6019] 1178s
+[1600/6019] 1347s
+[1800/6019] 1511s
+[2000/6019] 1681s
+[2200/6019] 1842s
+[2400/6019] 2008s
+[2600/6019] 2148s
+[2800/6019] 2283s
+[3000/6019] 2391s
+[3200/6019] 2497s
+[3400/6019] 2603s
+[3600/6019] 2714s
+[3800/6019] 2826s
+[4000/6019] 2934s
+[4200/6019] 3043s
+[4400/6019] 3147s
+[4600/6019] 3251s
+[4800/6019] 3357s
+[5000/6019] 3462s
+[5200/6019] 3588s
+[5400/6019] 3729s
+[5600/6019] 3878s
+[5800/6019] 4042s
+[6000/6019] 4206s
+/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-translation/summary.json

@@ -1,0 +1,23 @@
+{
+  "job": "point-full_point_model-full",
+  "status": "failed",
+  "updated_at": 1797719897.1013455,
+  "error": "Command '('/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python', 'experiments/point/full_point_model/train.py', '--paths', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json', '--out', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-full_point_model-full', '--gpu', '0', '--ablation', 'full')' returned non-zero exit status 1.",
+  "commands": [
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/point/full_point_model/train.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-full_point_model-full",
+      "--gpu",
+      "0",
+      "--ablation",
+      "full"
+    ]
+  ],
+  "gpus": [
+    "0"
+  ]
+}

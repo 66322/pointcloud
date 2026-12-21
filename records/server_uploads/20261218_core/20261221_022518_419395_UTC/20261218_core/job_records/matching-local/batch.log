@@ -1,0 +1,21 @@
+
+$ bash experiments/alignment/learned_matching/run.sh train local 0 /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/matching-local
+2026-12-20 11:42:59,169 INFO 数据：train=28130 帧（7033 步/轮，batch 4，6 workers），val=6019 帧（固定每帧一台相机、7 条件按帧号分配）；子集=None
+Traceback (most recent call last):
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/alignment/learned_matching/train.py", line 750, in <module>
+    main()
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/alignment/learned_matching/train.py", line 354, in main
+    run(protocol, values, paths, output, args, values_limit, write_status)
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/alignment/learned_matching/train.py", line 410, in run
+    model = module.build(hidden=values["hidden"]).to(device)
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/alignment/learned_matching/model_local.py", line 105, in build
+    return LocalMatchingModel(extractor=extractor, hidden=hidden)
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/alignment/learned_matching/model_local.py", line 42, in __init__
+    self.extractor = FeatureExtractor() if extractor is None else extractor
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/alignment/learned_matching/features.py", line 88, in __init__
+    self.encoder = rgb_api().FrozenDino() if encoder is None else encoder
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/image/_rgb_base/model.py", line 91, in __init__
+    self.vit = _create_vit(timm, name, self.input_hw)
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/image/_rgb_base/model.py", line 73, in _create_vit
+    raise RuntimeError(f"timm 无法构建 {name}（离线加载请核对 paths.hf_cache 与 HF_HUB_OFFLINE）："
+RuntimeError: timm 无法构建 vit_large_patch14_reg4_dinov2（离线加载请核对 paths.hf_cache 与 HF_HUB_OFFLINE）：逐条尝试记录：["{'pretrained': True, 'num_classes': 0, 'img_size': (378, 672), 'dynamic_img_size': True}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.", "{'pretrained': True, 'num_classes': 0, 'img_size': (378, 672)}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.", "{'pretrained': True, 'num_classes': 0, 'dynamic_img_size': True}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.", "{'pretrained': True, 'num_classes': 0}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on."]

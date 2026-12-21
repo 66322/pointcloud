@@ -1,0 +1,17 @@
+{
+  "job": "geometry-visibility",
+  "status": "completed",
+  "gpus": [],
+  "commands": [
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/alignment/geometry_calibration/evaluate.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+      "--study",
+      "visibility",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-visibility"
+    ]
+  ]
+}

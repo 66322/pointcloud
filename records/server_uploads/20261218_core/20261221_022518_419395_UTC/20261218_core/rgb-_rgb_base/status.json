@@ -1,0 +1,7 @@
+{
+ "status": "failed",
+ "treatment": "rgb_original_patch",
+ "subset_debug": false,
+ "error": "NameError: name 'offline_env' is not defined",
+ "ended_at": "2026-12-18T16:17:53+0800"
+}

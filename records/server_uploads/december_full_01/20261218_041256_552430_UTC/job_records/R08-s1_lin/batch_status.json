@@ -1,0 +1,11 @@
+{
+  "job": "R08-s1_lin",
+  "status": "blocked",
+  "missing": [
+    "VINO_REPO: missing setting",
+    "VINO_DATA: missing setting",
+    "VINO_WEIGHTS_DIR: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 2
+}

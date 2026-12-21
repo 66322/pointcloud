@@ -1,0 +1,12 @@
+{
+  "job": "R05-train",
+  "status": "blocked",
+  "missing": [
+    "RANGEVIM_REPO: missing setting",
+    "NUSCENES_RAW: missing setting",
+    "TINYVIM_WEIGHT: missing setting",
+    "R05_PYTHON: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 2
+}

@@ -1,0 +1,11 @@
+{
+  "job": "frozen-t3/p",
+  "status": "blocked",
+  "missing": [
+    "t0_weight: missing setting"
+  ],
+  "dependencies": [
+    "frozen-pca"
+  ],
+  "cards": 1
+}

@@ -1,0 +1,9 @@
+{
+  "job": "point-occupancy_aux-history-eval",
+  "status": "blocked",
+  "missing": [],
+  "dependencies": [
+    "point-occupancy_aux-history"
+  ],
+  "cards": 1
+}

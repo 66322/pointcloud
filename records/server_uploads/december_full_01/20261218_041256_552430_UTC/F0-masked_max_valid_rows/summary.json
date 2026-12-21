@@ -1,0 +1,648 @@
+{
+ "status": "completed",
+ "run_id": "fusion_invalid_visual_isolation_50ep__masked_max_valid_rows",
+ "protocol_id": "fusion_invalid_visual_isolation_50ep",
+ "treatment": "masked_max_valid_rows",
+ "treatment_definition": {
+  "label": "掩码最大池化 + 只有有效行进投影",
+  "pooling": "masked_max",
+  "injection": "valid_rows",
+  "note": "两处同时改（对应历史 F0 6 轮的做法），用于与拆开的两个单变量组构成 2×2"
+ },
+ "install": {
+  "treatment": "masked_max_valid_rows",
+  "label": "掩码最大池化 + 只有有效行进投影",
+  "pooling": "masked_max",
+  "injection": "valid_rows",
+  "pools": 4,
+  "unpools": 4,
+  "level_stats_enabled": true
+ },
+ "plan_epochs": 50,
+ "completed_epochs": 50,
+ "full_protocol": true,
+ "world_size": 1,
+ "batch_size_per_gpu": 12,
+ "global_batch_size": 12,
+ "seed": 24549500,
+ "steps_per_rank_per_epoch": 2344,
+ "total_planned_steps": 117200,
+ "attempts": 117200,
+ "updates": 117156,
+ "best_epoch": 43,
+ "best_validation": {
+  "miou_pct": 81.66566285493819,
+  "macc_pct": 89.51351384172116,
+  "oa_pct": 94.48957627520845,
+  "labelled_points": 127518524,
+  "classes": 16,
+  "per_class": {
+   "barrier": {
+    "iou_pct": 79.92663134207122,
+    "tp": 1122719,
+    "fp": 147364,
+    "fn": 134604,
+    "support": 1257323,
+    "predicted": 1270083
+   },
+   "bicycle": {
+    "iou_pct": 66.98519687726633,
+    "tp": 15702,
+    "fp": 2732,
+    "fn": 5007,
+    "support": 20709,
+    "predicted": 18434
+   },
+   "bus": {
+    "iou_pct": 96.36896423739569,
+    "tp": 643922,
+    "fp": 15168,
+    "fn": 9094,
+    "support": 653016,
+    "predicted": 659090
+   },
+   "car": {
+    "iou_pct": 94.67010891285453,
+    "tp": 4363351,
+    "fp": 73902,
+    "fn": 171753,
+    "support": 4535104,
+    "predicted": 4437253
+   },
+   "construction_vehicle": {
+    "iou_pct": 53.843315919350395,
+    "tp": 154701,
+    "fp": 102889,
+    "fn": 29727,
+    "support": 184428,
+    "predicted": 257590
+   },
+   "motorcycle": {
+    "iou_pct": 91.5598086124402,
+    "tp": 62192,
+    "fp": 1862,
+    "fn": 3871,
+    "support": 66063,
+    "predicted": 64054
+   },
+   "pedestrian": {
+    "iou_pct": 84.28875771761992,
+    "tp": 310583,
+    "fp": 18643,
+    "fn": 39249,
+    "support": 349832,
+    "predicted": 329226
+   },
+   "traffic_cone": {
+    "iou_pct": 73.7637070773324,
+    "tp": 79847,
+    "fp": 11316,
+    "fn": 17084,
+    "support": 96931,
+    "predicted": 91163
+   },
+   "trailer": {
+    "iou_pct": 73.7635184194436,
+    "tp": 308839,
+    "fp": 58341,
+    "fn": 51508,
+    "support": 360347,
+    "predicted": 367180
+   },
+   "truck": {
+    "iou_pct": 85.4114635019128,
+    "tp": 1852192,
+    "fp": 120709,
+    "fn": 195651,
+    "support": 2047843,
+    "predicted": 1972901
+   },
+   "driveable_surface": {
+    "iou_pct": 96.55158406282519,
+    "tp": 42165190,
+    "fp": 834843,
+    "fn": 671120,
+    "support": 42836310,
+    "predicted": 43000033
+   },
+   "other_flat": {
+    "iou_pct": 76.51100683546326,
+    "tp": 1350241,
+    "fp": 204369,
+    "fn": 210157,
+    "support": 1560398,
+    "predicted": 1554610
+   },
+   "sidewalk": {
+    "iou_pct": 74.98851871691198,
+    "tp": 8596917,
+    "fp": 1290399,
+    "fn": 1576995,
+    "support": 10173912,
+    "predicted": 9887316
+   },
+   "terrain": {
+    "iou_pct": 76.50624352876297,
+    "tp": 10134105,
+    "fp": 1583598,
+    "fn": 1528412,
+    "support": 11662517,
+    "predicted": 11717703
+   },
+   "manmade": {
+    "iou_pct": 91.54295513269453,
+    "tp": 29141972,
+    "fp": 1430436,
+    "fn": 1261797,
+    "support": 30403769,
+    "predicted": 30572408
+   },
+   "vegetation": {
+    "iou_pct": 89.96882478466605,
+    "tp": 20189240,
+    "fp": 1130240,
+    "fn": 1120782,
+    "support": 21310022,
+    "predicted": 21319480
+   }
+  },
+  "frames": 6019,
+  "frames_this_rank": 6019,
+  "loss": 0.22608915028211243
+ },
+ "last_epoch_validation": {
+  "miou_pct": 81.65358909481215,
+  "macc_pct": 89.46764683182056,
+  "oa_pct": 94.47939644289683,
+  "labelled_points": 127518539,
+  "classes": 16,
+  "per_class": {
+   "barrier": {
+    "iou_pct": 80.03962096607081,
+    "tp": 1124002,
+    "fp": 147003,
+    "fn": 133302,
+    "support": 1257304,
+    "predicted": 1271005
+   },
+   "bicycle": {
+    "iou_pct": 66.68095503450641,
+    "tp": 15556,
+    "fp": 2618,
+    "fn": 5155,
+    "support": 20711,
+    "predicted": 18174
+   },
+   "bus": {
+    "iou_pct": 95.71395214986518,
+    "tp": 643572,
+    "fp": 19374,
+    "fn": 9445,
+    "support": 653017,
+    "predicted": 662946
+   },
+   "car": {
+    "iou_pct": 94.60231510874732,
+    "tp": 4362862,
+    "fp": 76696,
+    "fn": 172234,
+    "support": 4535096,
+    "predicted": 4439558
+   },
+   "construction_vehicle": {
+    "iou_pct": 54.77114207116869,
+    "tp": 154304,
+    "fp": 97296,
+    "fn": 30125,
+    "support": 184429,
+    "predicted": 251600
+   },
+   "motorcycle": {
+    "iou_pct": 91.60721407364736,
+    "tp": 62019,
+    "fp": 1642,
+    "fn": 4040,
+    "support": 66059,
+    "predicted": 63661
+   },
+   "pedestrian": {
+    "iou_pct": 84.38359732373961,
+    "tp": 311016,
+    "fp": 18759,
+    "fn": 38799,
+    "support": 349815,
+    "predicted": 329775
+   },
+   "traffic_cone": {
+    "iou_pct": 73.75729578711515,
+    "tp": 79992,
+    "fp": 11499,
+    "fn": 16962,
+    "support": 96954,
+    "predicted": 91491
+   },
+   "trailer": {
+    "iou_pct": 73.77410651992219,
+    "tp": 309821,
+    "fp": 59611,
+    "fn": 50527,
+    "support": 360348,
+    "predicted": 369432
+   },
+   "truck": {
+    "iou_pct": 85.4573279473121,
+    "tp": 1854477,
+    "fp": 122222,
+    "fn": 193363,
+    "support": 2047840,
+    "predicted": 1976699
+   },
+   "driveable_surface": {
+    "iou_pct": 96.53426400064838,
+    "tp": 42163869,
+    "fp": 840992,
+    "fn": 672759,
+    "support": 42836628,
+    "predicted": 43004861
+   },
+   "other_flat": {
+    "iou_pct": 76.25420778958313,
+    "tp": 1350780,
+    "fp": 211093,
+    "fn": 209544,
+    "support": 1560324,
+    "predicted": 1561873
+   },
+   "sidewalk": {
+    "iou_pct": 74.89285236571709,
+    "tp": 8577745,
+    "fp": 1279642,
+    "fn": 1595969,
+    "support": 10173714,
+    "predicted": 9857387
+   },
+   "terrain": {
+    "iou_pct": 76.47909888637817,
+    "tp": 10121195,
+    "fp": 1571410,
+    "fn": 1541331,
+    "support": 11662526,
+    "predicted": 11692605
+   },
+   "manmade": {
+    "iou_pct": 91.53148958021518,
+    "tp": 29173893,
+    "fp": 1469285,
+    "fn": 1229889,
+    "support": 30403782,
+    "predicted": 30643178
+   },
+   "vegetation": {
+    "iou_pct": 89.97798591235764,
+    "tp": 20173643,
+    "fp": 1110651,
+    "fn": 1136349,
+    "support": 21309992,
+    "predicted": 21284294
+   }
+  },
+  "frames": 6019,
+  "frames_this_rank": 6019,
+  "loss": 0.22629873221333224
+ },
+ "last_epoch_level_stats": {
+  "enc0_valid_ratio": 0.8087726618853038,
+  "enc0_contaminated_ratio": 0.0014852676434081236,
+  "enc0_empty_ratio": 0.1285749275885751,
+  "enc0_clusters": 198513.7521331058,
+  "enc0_rows": 263023.84513651876,
+  "enc1_valid_ratio": 0.8714250729454255,
+  "enc1_contaminated_ratio": 0.0029338587398494596,
+  "enc1_empty_ratio": 0.0840237018153224,
+  "enc1_clusters": 136496.489334471,
+  "enc1_rows": 198513.7521331058,
+  "enc2_valid_ratio": 0.9159762981401776,
+  "enc2_contaminated_ratio": 0.005796724197942662,
+  "enc2_empty_ratio": 0.04347443518009507,
+  "enc2_clusters": 84431.2273890785,
+  "enc2_rows": 136496.489334471,
+  "enc3_valid_ratio": 0.9565255642700113,
+  "enc3_contaminated_ratio": 0.008325455301447609,
+  "enc3_empty_ratio": 0.020134589534710597,
+  "enc3_clusters": 46532.340017064846,
+  "enc3_rows": 84431.2273890785,
+  "dec0_rows": 84431.2273890785,
+  "dec0_proj_rows": 80771.0226109215,
+  "dec0_proj_in_mean": 0.09079286052429025,
+  "dec0_proj_in_var": 0.5104347800537181,
+  "dec0_valid_ratio": 0.9565255642700113,
+  "dec0_invalid_res_norm": 0.0,
+  "dec1_rows": 136496.489334471,
+  "dec1_proj_rows": 125047.06868600682,
+  "dec1_proj_in_mean": 0.0516002349326635,
+  "dec1_proj_in_var": 0.5103042420927982,
+  "dec1_valid_ratio": 0.9159762981401776,
+  "dec1_invalid_res_norm": 0.0,
+  "dec2_rows": 198513.7521331058,
+  "dec2_proj_rows": 173018.31015358362,
+  "dec2_proj_in_mean": 0.0268440618093917,
+  "dec2_proj_in_var": 0.5123277407508254,
+  "dec2_valid_ratio": 0.8714250729454255,
+  "dec2_invalid_res_norm": 0.0,
+  "dec3_rows": 263023.84513651876,
+  "dec3_proj_rows": 212766.15059726962,
+  "dec3_proj_in_mean": 0.01385192742726985,
+  "dec3_proj_in_var": 0.5141467459677836,
+  "dec3_valid_ratio": 0.8087726618853038,
+  "dec3_invalid_res_norm": 0.0,
+  "vis_valid_ratio": 0.8087726618853038
+ },
+ "best_checkpoint": "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/model/model_best.pth",
+ "resume_checkpoint": "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/model/model_resume.pth",
+ "scene_confusion": "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/scene_confusion.npz",
+ "initialization": {
+  "initial_weight": "empty",
+  "dino": {
+   "source": "timm_pretrained",
+   "cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache"
+  },
+  "dino_config_switch": "未提供（上游结构开关，按作者配置使用）",
+  "frozen": {
+   "trainable_parameters": 0,
+   "parameters": 0,
+   "training": false,
+   "wrapper": "FrozenDINOv2",
+   "note": "img_enc 为上游冻结包装（dinov2_frozen=True），未做任何改写"
+  },
+  "hf_offline": "1",
+  "treatment": "masked_max_valid_rows",
+  "install": {
+   "treatment": "masked_max_valid_rows",
+   "label": "掩码最大池化 + 只有有效行进投影",
+   "pooling": "masked_max",
+   "injection": "valid_rows",
+   "pools": 4,
+   "unpools": 4,
+   "level_stats_enabled": true
+  },
+  "note": "仅冻结视觉分支使用预训练参数，点云、融合及分类头均从头初始化"
+ },
+ "protocol": {
+  "schema": "fusion_invalid_visual_isolation_v1",
+  "id": "fusion_invalid_visual_isolation_50ep",
+  "base_protocol": {
+   "config": "experiments/fusion/_ditr_base/configs/ditr_nuscenes_50ep.json",
+   "id": "ditr_d0_nuscenes_50ep",
+   "note": "下面的 protocol 逐项照抄该文件，本实验不改任何协议常量（50 轮 / 优先单卡 12 / 全局 12 / seed 24549500 / AdamW wd 0.005 / block 0.0002 与其余 0.002 / OneCycle pct_start 0.04 div 10 final_div 100 cos / Mix3D 0.8 / 关闭同步 BN / 整网空权重 + DINOv2-L 冻结 / 6019 帧普通验证每轮 / 普通验证全场 mIoU 选模）。四个组别各自完整 50 轮、互不共享权重，直接对照同协议 D0。"
+  },
+  "protocol": {
+   "epochs": 50,
+   "batch_size": 12,
+   "gpus": 1,
+   "global_batch_size": 12,
+   "seed": 24549500,
+   "initial_weight": "empty",
+   "dino": {
+    "name": "vit_large_patch14_dinov2",
+    "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
+    "frozen": true
+   },
+   "optimizer": "AdamW",
+   "weight_decay": 0.005,
+   "max_lr": 0.002,
+   "block_lr": 0.0002,
+   "param_group_keyword": "^(?!.*img_enc).*block",
+   "scheduler": {
+    "type": "OneCycleLR",
+    "anneal_strategy": "cos",
+    "pct_start": 0.04,
+    "div_factor": 10,
+    "final_div_factor": 100,
+    "total_steps": "epochs * 每卡步数（50 轮总步数一次性构建）"
+   },
+   "amp": "上游 cfg.enable_amp（作者配置，不覆盖）",
+   "flash_attention": "上游配置（不覆盖）",
+   "sync_bn": false,
+   "sync_bn_source": "作者 nuScenes 训练日志关闭同步 BN；本实现不调用 convert_sync_batchnorm 且强制 cfg.sync_bn=False",
+   "mix_prob": 0.8,
+   "augmentation": {
+    "point": "上游 data.transforms 原样（绕 z ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、抖动 std 0.005 截断 0.02、Mix3D p=0.8）",
+    "image": "上游 ImageResize 378×672 / ImageColorJitter(0.4,0.4,0.2,0.1) / 水平翻转 / 归一化",
+    "note": "不覆盖任何增强参数，只覆写 mix_prob 并核对"
+   },
+   "workers": 16,
+   "prefetch_factor": 2,
+   "distributed": {
+    "launcher": "torchrun --nproc_per_node=1",
+    "sampler": "DistributedSampler(shuffle=True, drop_last=True)，每轮 set_epoch",
+    "broadcast_buffers": false,
+    "find_unused_parameters": false,
+    "note": "沿用 D0 底座默认值；AMP 跳步若两卡不一致会终止训练"
+   },
+   "validation": {
+    "every_epoch": true,
+    "batch_per_gpu": 1,
+    "augmentation": "identity（[[]]，非 TTA）",
+    "reduce": "torch.distributed.all_reduce 合并混淆矩阵后再算指标",
+    "selection": "六路正常输入的普通验证全场 mIoU 最高；同分保留较早轮",
+    "best_weight": "model/model_best.pth",
+    "resume_weight": "model/model_resume.pth（覆盖式，正常结束后删除）"
+   }
+  },
+  "validation_frames": 6019,
+  "treatments": {
+   "original": {
+    "label": "D0 原赋值 + 原注入（对照）",
+    "pooling": "original",
+    "injection": "all_rows",
+    "note": "池化走上游 forward（无效点占位向量参与 max 归约）；注入时全部行进入 proj_image_feat 且残差加到所有点。只加测量，不改计算"
+   },
+   "masked_max": {
+    "label": "有效掩码最大池化 + 全行投影后无效置零",
+    "pooling": "masked_max",
+    "injection": "all_rows_masked",
+    "note": "池化只在有效点上取 max，空集合置零；注入仍让全部行进入 proj_image_feat，投影后按有效掩码置零（无效行仍参与该层 BN 统计与梯度）"
+   },
+   "valid_rows": {
+    "label": "原赋值/池化 + 只有有效行进投影",
+    "pooling": "original",
+    "injection": "valid_rows",
+    "note": "池化与 original 完全相同；注入时只有有效点进入 proj_image_feat，无效点残差恒为 0，不参与该层 BN 统计与梯度"
+   },
+   "masked_max_valid_rows": {
+    "label": "掩码最大池化 + 只有有效行进投影",
+    "pooling": "masked_max",
+    "injection": "valid_rows",
+    "note": "两处同时改（对应历史 F0 6 轮的做法），用于与拆开的两个单变量组构成 2×2"
+   }
+  },
+  "treatment_axes": {
+   "pooling": [
+    "original",
+    "masked_max"
+   ],
+   "injection": [
+    "all_rows",
+    "all_rows_masked",
+    "valid_rows"
+   ],
+   "note": "『赋值』只指池化时图像特征的归约方式；四个组别的逐点图像赋值（image_mask + 上游 missing 嵌入）完全相同，这是与历史 F0 valid_isolated（还换了 image_mask/missing）的关键区别。空集合一律置零"
+  },
+  "level_stats": {
+   "levels": 4,
+   "encoder": [
+    "valid_ratio",
+    "contaminated_ratio",
+    "empty_ratio"
+   ],
+   "decoder": [
+    "rows",
+    "proj_rows",
+    "valid_ratio",
+    "invalid_res_norm",
+    "invalid_proj_norm",
+    "proj_in_mean",
+    "proj_in_var"
+   ],
+   "batch": [
+    "vis_valid_ratio"
+   ],
+   "semantics": {
+    "enc.valid_ratio": "进入该级池化的点里自身有有效视觉投影的比例",
+    "enc.contaminated_ratio": "该级簇中『部分子点无效』的簇比例 —— 原赋值下这些簇的池化值含无效占位向量",
+    "enc.empty_ratio": "该级簇中全部子点都无效的比例（修正赋值下这些簇的池化值置零）",
+    "dec.rows": "该级注入的细层点数",
+    "dec.proj_rows": "真正进入 proj_image_feat 的行数（全行注入=rows；只有有效行注入=有效点数）",
+    "dec.valid_ratio": "该级细层点自身有有效投影的比例",
+    "dec.invalid_res_norm": "加到无效点上的残差范数均值（掩码/隔离组按构造为 0；原注入组>0）",
+    "dec.invalid_proj_norm": "置零之前，无效行投影结果的范数均值（只有全行投影组有值；隔离组为空）",
+    "dec.proj_in_mean/var": "进入 proj_image_feat 的输入张量的均值/方差（全体元素），用于判断该层 BN 统计是否被无效行污染",
+    "vis_valid_ratio": "每个训练 batch 里逐点视觉有效占比"
+   },
+   "note": "训练期每步取一次快照，epochs.csv 每轮写该轮按步平均；trajectory.jsonl 每 20 步写当步数值；验证期关闭收集（不混入训练统计）"
+  },
+  "eval": {
+   "conditions": [
+    "clean",
+    "only_front",
+    "none"
+   ],
+   "batch": 1,
+   "tta_default": 1,
+   "tta": 10,
+   "tta_scales": [
+    0.9,
+    0.95,
+    1.0,
+    1.05,
+    1.1
+   ],
+   "tta_directions": [
+    "original",
+    "flip"
+   ],
+   "strata": [
+    "all",
+    "dist_0_20",
+    "dist_20_40",
+    "dist_40_plus",
+    "boundary",
+    "interior",
+    "frustum_in",
+    "frustum_out"
+   ],
+   "distances_m": [
+    0,
+    20,
+    40
+   ],
+   "point_level": "fragment_list 前向 -> index 累加概率 -> 质量归一化 -> origin_segment/inverse 回填原始点",
+   "single_augmentation": "三条件主表均为单次恒等变换（tta=1）+ 原始点；十组 TTA 只作另列",
+   "skip_vision": "未实现：none 条件仍走上游 get_image_feat（不跳视觉编码），与 D0 一致",
+   "net_correction": {
+    "pairs": [
+     "clean:none",
+     "only_front:none"
+    ],
+    "semantics": "pair=A:B，A 为图像条件、B 为参照（none=无图）。错转对= B 判错且 A 判对；对转错= B 判对且 A 判错；净改对=错转对−对转错。按 A 的逐点投影掩码分视锥内/外，并按真值类分列。同一次前向、同一权重、同一原始点",
+    "limitation": "DITR 的 none 条件不是独立纯点头（视觉编码仍前向，点上走 missing 向量）；该口径只回答『同一权重下图像这一路注入的净纠错量』，不能替代同协议无图训练对照"
+   }
+  },
+  "audit": {
+   "flag": "--audit-assignment",
+   "frames": 150,
+   "frame_selection": "cfg.data.test 数据集顺序的前 150 帧（固定，不随机、不按结果挑选）",
+   "weight": "默认 paths.weight（作者兼容权重）；也可 --weight 指向某组 D0/F0′ 的 model_best.pth",
+   "replay": "同一权重、eval 模式、无梯度；每帧跑两次前向（原赋值一次、修正赋值一次），两次的池化索引只依赖坐标，形状一致，按解码调用序号对齐",
+   "tolerance": {
+    "rtol": 0.0001,
+    "atol": 1e-06
+   },
+   "records": [
+    "每级：细层点数、有效点数、有效占比",
+    "原始与修正掩码分歧数（污染簇=部分子点无效、空洞簇=全部子点无效）",
+    "池化后差异（行数、比例、平均/最大绝对差）",
+    "有效特征不同数（有效点注入残差在原/修正赋值下不同的个数）",
+    "无效点残差范数、注入口径一致性检查"
+   ],
+   "conclusion_rule": "全级有效特征不同数为 0 时明确写『赋值修正不改变有效点的有效特征，在此权重上把差异归给赋值无依据』，不输出其他结论；否则报告受影响有效点数与占比。结论只对本次所用权重成立，不外推到其它权重"
+  },
+  "provenance": {
+   "proposal": "docs/EXPERIMENT_PROPOSALS.md §6.1（无效视觉特征隔离：四类干预、只有确认赋值会改变有效特征后才单独拆赋值）",
+   "protocol_doc": "docs/EXPERIMENT_PROPOSALS.md §2.1–2.2（DITR 系列协议）",
+   "records_doc": "docs/EXPERIMENT_PROPOSALS.md §10.1（每轮与终评要保留的数值）",
+   "history": "docs/RESEARCH_PLAN.md §23.4（历史 F0 六路 +0.506、13 类上升、20–40 m 与 ≥40 m 约 +0.90/+1.07、前视 +0.127、无图差值 +0.320 区间覆盖零；两组同时改了图像赋值与投影行，不能全归给 BN）",
+   "f0_6ep_code": "experiments/invalid_visual_feature_isolation/real_model.py（历史 6 轮版本，本次不修改它）",
+   "base": "experiments/fusion/_ditr_base/（D0 底座：paths/pipeline/setup/checkpoint/record 直接复用，训练与评测骨架照抄）"
+  }
+ },
+ "config_audit": {
+  "mix_prob_config": 0.8,
+  "sync_bn_config": false,
+  "optimizer_lr_config": 0.002,
+  "weight_decay_config": 0.005,
+  "scheduler_config": {
+   "type": "OneCycleLR",
+   "max_lr": [
+    0.002,
+    0.0002
+   ],
+   "pct_start": 0.04,
+   "anneal_strategy": "cos",
+   "div_factor": 10.0,
+   "final_div_factor": 100.0
+  },
+  "dinov2_frozen_config": "未提供（上游结构开关，按作者配置使用）",
+  "test_aug_transform_config": "[[{'type': 'RandomRotateTargetAngle', 'angle': [0], 'axis': 'z', 'center': [0, 0, 0], 'p': 1}]]",
+  "enable_amp_config": true
+ },
+ "provenance": {
+  "paths_file": "/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json",
+  "ditr_root": "/home/jovyan/zzx/pointcloud_repro/DITR",
+  "config": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+  "data_root": "/home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR",
+  "hf_cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache",
+  "info": "/home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+  "nuscenes_samples": "/home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR/raw/v1.0-trainval/sample.json",
+  "expected_upstream_commit": "f66d1dadb82e97ded7750567a043e4783305b01c",
+  "initial_weight": "empty（不以整网权重初始化，视觉来源见训练记录）",
+  "hf_offline": "1"
+ },
+ "wall_seconds": 171638.3351316601,
+ "selection": "六路正常输入的普通验证全场 mIoU 最高（同分保留较早轮）",
+ "level_stats_semantics": {
+  "enc.valid_ratio": "进入该级池化的点里自身有有效视觉投影的比例",
+  "enc.contaminated_ratio": "该级簇中『部分子点无效』的簇比例 —— 原赋值下这些簇的池化值含无效占位向量",
+  "enc.empty_ratio": "该级簇中全部子点都无效的比例（修正赋值下这些簇的池化值置零）",
+  "dec.rows": "该级注入的细层点数",
+  "dec.proj_rows": "真正进入 proj_image_feat 的行数（全行注入=rows；只有有效行注入=有效点数）",
+  "dec.valid_ratio": "该级细层点自身有有效投影的比例",
+  "dec.invalid_res_norm": "加到无效点上的残差范数均值（掩码/隔离组按构造为 0；原注入组>0）",
+  "dec.invalid_proj_norm": "置零之前，无效行投影结果的范数均值（只有全行投影组有值；隔离组为空）",
+  "dec.proj_in_mean/var": "进入 proj_image_feat 的输入张量的均值/方差（全体元素），用于判断该层 BN 统计是否被无效行污染",
+  "vis_valid_ratio": "每个训练 batch 里逐点视觉有效占比"
+ },
+ "train_main_loss_note": "上游 forward 只返回一个总损失（CE+Lovász 各 1），因此 train_total_loss 与 train_main_loss 同值；分项未拆分",
+ "val_loss_note": "验证 loss 为普通验证采样点交叉熵（求和/有效点数），不是训练目标本身",
+ "level_stats_note": "逐层统计按每步快照等权平均到轮；验证期不收集；enc 侧来自池化、dec 侧来自注入投影"
+}

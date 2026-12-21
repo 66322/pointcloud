@@ -1,0 +1,129 @@
+{
+ "status": "passed",
+ "epoch": 0,
+ "batch": 0,
+ "loss": 4.517706871032715,
+ "points": 263181,
+ "attempts": 1,
+ "updates": 1,
+ "amp": true,
+ "treatment": "masked_max_valid_rows",
+ "install": {
+  "treatment": "masked_max_valid_rows",
+  "label": "掩码最大池化 + 只有有效行进投影",
+  "pooling": "masked_max",
+  "injection": "valid_rows",
+  "pools": 4,
+  "unpools": 4,
+  "level_stats_enabled": true
+ },
+ "level_stats": {
+  "enc0_valid_ratio": 0.810028076171875,
+  "enc0_contaminated_ratio": 0.0012876050313934684,
+  "enc0_empty_ratio": 0.12677419185638428,
+  "enc0_clusters": 200372.0,
+  "enc0_rows": 263181.0,
+  "enc1_valid_ratio": 0.873225748538971,
+  "enc1_contaminated_ratio": 0.0025433592963963747,
+  "enc1_empty_ratio": 0.08296811580657959,
+  "enc1_clusters": 139186.0,
+  "enc1_rows": 200372.0,
+  "enc2_valid_ratio": 0.9170318841934204,
+  "enc2_contaminated_ratio": 0.005242524202913046,
+  "enc2_empty_ratio": 0.04300939291715622,
+  "enc2_clusters": 86981.0,
+  "enc2_rows": 139186.0,
+  "enc3_valid_ratio": 0.9569905996322632,
+  "enc3_contaminated_ratio": 0.007961115799844265,
+  "enc3_empty_ratio": 0.019358081743121147,
+  "enc3_clusters": 47732.0,
+  "enc3_rows": 86981.0,
+  "dec0_rows": 86981.0,
+  "dec0_proj_rows": 83240.0,
+  "dec0_proj_in_mean": 0.08762462437152863,
+  "dec0_proj_in_var": 0.5113282799720764,
+  "dec0_valid_ratio": 0.9569905996322632,
+  "dec0_invalid_res_norm": 0.0,
+  "dec1_rows": 139186.0,
+  "dec1_proj_rows": 127638.0,
+  "dec1_proj_in_mean": 0.04945274069905281,
+  "dec1_proj_in_var": 0.5109780430793762,
+  "dec1_valid_ratio": 0.9170318841934204,
+  "dec1_invalid_res_norm": 0.0,
+  "dec2_rows": 200372.0,
+  "dec2_proj_rows": 174970.0,
+  "dec2_proj_in_mean": 0.02574319764971733,
+  "dec2_proj_in_var": 0.5127950310707092,
+  "dec2_valid_ratio": 0.873225748538971,
+  "dec2_invalid_res_norm": 0.0,
+  "dec3_rows": 263181.0,
+  "dec3_proj_rows": 213184.0,
+  "dec3_proj_in_mean": 0.01377857569605112,
+  "dec3_proj_in_var": 0.5143427848815918,
+  "dec3_valid_ratio": 0.810028076171875,
+  "dec3_invalid_res_norm": 0.0,
+  "vis_valid_ratio": 0.810028076171875
+ },
+ "updated_parameters": [
+  "module.seg_head.bias",
+  "module.backbone.embedding.stem.norm.weight",
+  "module.backbone.embedding.stem.norm.bias",
+  "module.backbone.enc.enc0.block0.cpe.0.bias"
+ ],
+ "init": {
+  "initial_weight": "empty",
+  "dino": {
+   "source": "timm_pretrained",
+   "cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache"
+  },
+  "dino_config_switch": "未提供（上游结构开关，按作者配置使用）",
+  "frozen": {
+   "trainable_parameters": 0,
+   "parameters": 0,
+   "training": false,
+   "wrapper": "FrozenDINOv2",
+   "note": "img_enc 为上游冻结包装（dinov2_frozen=True），未做任何改写"
+  },
+  "hf_offline": "1",
+  "treatment": "masked_max_valid_rows",
+  "install": {
+   "treatment": "masked_max_valid_rows",
+   "label": "掩码最大池化 + 只有有效行进投影",
+   "pooling": "masked_max",
+   "injection": "valid_rows",
+   "pools": 4,
+   "unpools": 4,
+   "level_stats_enabled": true
+  },
+  "note": "仅冻结视觉分支使用预训练参数，点云、融合及分类头均从头初始化"
+ },
+ "frozen": {
+  "training": false,
+  "trainable_parameters": 0,
+  "wrapper": "FrozenDINOv2"
+ },
+ "steps_per_rank_per_epoch": 2344,
+ "total_steps": 117200,
+ "world": 1,
+ "seed": 24549500,
+ "config_audit": {
+  "mix_prob_config": 0.8,
+  "sync_bn_config": false,
+  "optimizer_lr_config": 0.002,
+  "weight_decay_config": 0.005,
+  "scheduler_config": {
+   "type": "OneCycleLR",
+   "max_lr": [
+    0.002,
+    0.0002
+   ],
+   "pct_start": 0.04,
+   "anneal_strategy": "cos",
+   "div_factor": 10.0,
+   "final_div_factor": 100.0
+  },
+  "dinov2_frozen_config": "未提供（上游结构开关，按作者配置使用）",
+  "test_aug_transform_config": "[[{'type': 'RandomRotateTargetAngle', 'angle': [0], 'axis': 'z', 'center': [0, 0, 0], 'p': 1}]]",
+  "enable_amp_config": true
+ }
+}

@@ -1,0 +1,12 @@
+{
+  "job": "A01-yaw_p3",
+  "status": "blocked",
+  "missing": [
+    "l2_control_weight: missing setting",
+    "anyup_repo: missing setting",
+    "anyup_commit: missing setting",
+    "anyup_paper_weight: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 1
+}

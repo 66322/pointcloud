@@ -1,0 +1,49 @@
+{
+  "batch": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry",
+  "rows": [
+    {
+      "job": "rgb-_rgb_base",
+      "batch_status": "completed",
+      "summary_status": "completed",
+      "condition": null,
+      "tta": null,
+      "frames": null,
+      "best_epoch": 22,
+      "best_miou": null,
+      "best_sparse_miou": 59.999013712435925,
+      "best_selection_px": null,
+      "miou": null,
+      "macc": null,
+      "oa": null,
+      "head_off_miou": null,
+      "sparse_miou": null,
+      "wall_seconds": 18059.19080542028,
+      "peak_gpu_mb": 1799.7,
+      "summary_path": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/rgb-_rgb_base/summary.json",
+      "model_best": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/rgb-_rgb_base/model/model_best.pth",
+      "error": null
+    },
+    {
+      "job": "rgb-_rgb_base-eval",
+      "batch_status": "completed",
+      "summary_status": "completed",
+      "condition": null,
+      "tta": null,
+      "frames": 6019,
+      "best_epoch": 22,
+      "best_miou": null,
+      "best_sparse_miou": 59.999013712435925,
+      "best_selection_px": null,
+      "miou": null,
+      "macc": 71.64484663225493,
+      "oa": 90.62663079706695,
+      "head_off_miou": null,
+      "sparse_miou": 59.999013712435925,
+      "wall_seconds": 114.77283149957657,
+      "peak_gpu_mb": 1780.8,
+      "summary_path": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/rgb-_rgb_base/eval/summary.json",
+      "model_best": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/rgb-_rgb_base/model/model_best.pth",
+      "error": null
+    }
+  ]
+}

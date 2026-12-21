@@ -1,0 +1,9 @@
+{
+  "job": "point-occupancy_aux-history",
+  "status": "blocked",
+  "missing": [
+    "raw_root: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 1
+}

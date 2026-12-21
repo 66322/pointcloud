@@ -1,0 +1,12 @@
+{
+  "job": "R04-eval-selftrain",
+  "status": "blocked",
+  "missing": [
+    "R04_VAVIT_DIR: missing setting",
+    "NUSCENES_RAW: missing setting"
+  ],
+  "dependencies": [
+    "R04-train"
+  ],
+  "cards": 1
+}

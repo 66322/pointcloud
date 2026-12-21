@@ -1,0 +1,18 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/fusion/invalid_visual_isolation/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/F0-masked_max_valid_rows/eval --weight /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/model/model_best.pth --gpu 0 --condition clean --tta 1 --treatment masked_max_valid_rows
+/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/lib/python3.10/site-packages/albumentations/core/composition.py:243: UserWarning: Got processor for keypoints, but no transform to process it.
+  self._set_keys()
+[2026-12-19 17:35:26,507 INFO defaults.py line 69 925845] Totally 6019 x 1 samples in val set.
+[masked_max_valid_rows/clean/tta1] frames=6019 mIoU=81.90 mAcc=89.90 OA=94.67 中位耗时=1066.0 ms/帧 视锥内=81.69 视锥外=77.27
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/fusion/invalid_visual_isolation/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/F0-masked_max_valid_rows/eval --weight /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/model/model_best.pth --gpu 0 --condition only_front --tta 1 --treatment masked_max_valid_rows
+/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/lib/python3.10/site-packages/albumentations/core/composition.py:243: UserWarning: Got processor for keypoints, but no transform to process it.
+  self._set_keys()
+[2026-12-19 19:23:58,438 INFO defaults.py line 69 982439] Totally 6019 x 1 samples in val set.
+[masked_max_valid_rows/only_front/tta1] frames=6019 mIoU=46.87 mAcc=52.84 OA=87.10 中位耗时=1081.0 ms/帧 视锥内=76.14 视锥外=42.84
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/fusion/invalid_visual_isolation/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/F0-masked_max_valid_rows/eval --weight /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/F0-masked_max_valid_rows/model/model_best.pth --gpu 0 --condition none --tta 1 --treatment masked_max_valid_rows
+/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/lib/python3.10/site-packages/albumentations/core/composition.py:243: UserWarning: Got processor for keypoints, but no transform to process it.
+  self._set_keys()
+[2026-12-19 21:14:01,119 INFO defaults.py line 69 1039770] Totally 6019 x 1 samples in val set.
+[masked_max_valid_rows/none/tta1] frames=6019 mIoU=34.11 mAcc=40.18 OA=84.18 中位耗时=1082.6 ms/帧 视锥内=0.00 视锥外=34.11

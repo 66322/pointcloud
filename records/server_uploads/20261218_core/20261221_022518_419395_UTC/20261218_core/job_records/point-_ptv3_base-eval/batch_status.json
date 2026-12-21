@@ -1,0 +1,26 @@
+{
+  "job": "point-_ptv3_base-eval",
+  "status": "completed",
+  "updated_at": 1797719866.6205444,
+  "gpus": [
+    "0"
+  ],
+  "commands": [
+    [
+      "bash",
+      "scripts/run_ptv3_base.sh",
+      "eval",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-_ptv3_base",
+      "0",
+      "1"
+    ],
+    [
+      "bash",
+      "scripts/run_ptv3_base.sh",
+      "eval",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-_ptv3_base",
+      "0",
+      "10"
+    ]
+  ]
+}

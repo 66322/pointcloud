@@ -1,0 +1,41 @@
+
+$ bash scripts/run_ptv3_base.sh eval /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-_ptv3_base 0 1
+/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/lib/python3.10/site-packages/albumentations/__init__.py:24: UserWarning: A new version of Albumentations is available: 2.0.8 (you have 1.4.21). Upgrade using: pip install -U albumentations. To disable automatic update checks, set the environment variable NO_ALBUMENTATIONS_UPDATE to 1.
+  check_for_updates()
+[2026-12-19 23:04:01,907 INFO defaults.py line 69 1096895] Totally 6019 x 1 samples in val set.
+评测：frames=6019 test_aug_count=1 tta_spec_verified=True scene_ids=ok
+  500/6019 frames  mIoU=74.94  186s
+  1000/6019 frames  mIoU=79.11  368s
+  1500/6019 frames  mIoU=80.52  552s
+  2000/6019 frames  mIoU=80.52  738s
+  2500/6019 frames  mIoU=79.29  921s
+  3000/6019 frames  mIoU=79.13  1103s
+  3500/6019 frames  mIoU=79.41  1286s
+  4000/6019 frames  mIoU=79.37  1471s
+  4500/6019 frames  mIoU=79.26  1650s
+  5000/6019 frames  mIoU=79.12  1834s
+  5500/6019 frames  mIoU=78.74  2019s
+  6000/6019 frames  mIoU=78.43  2204s
+[ptv3_base/tta1] frames=6019 mIoU=78.45 mAcc=86.01 OA=94.20 test_aug_count=1 peak=423.2MB total=2211s
+已写入 /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-_ptv3_base/eval/summary.json
+
+$ bash scripts/run_ptv3_base.sh eval /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-_ptv3_base 0 10
+/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/lib/python3.10/site-packages/albumentations/__init__.py:24: UserWarning: A new version of Albumentations is available: 2.0.8 (you have 1.4.21). Upgrade using: pip install -U albumentations. To disable automatic update checks, set the environment variable NO_ALBUMENTATIONS_UPDATE to 1.
+  check_for_updates()
+[2026-12-19 23:41:09,152 INFO defaults.py line 69 1116004] Totally 6019 x 1 samples in val set.
+评测：frames=6019 test_aug_count=10 tta_spec_verified=True scene_ids=ok
+  500/6019 frames  mIoU=76.07  2115s
+  1000/6019 frames  mIoU=80.54  4174s
+  1500/6019 frames  mIoU=81.86  6244s
+  2000/6019 frames  mIoU=82.04  8328s
+  2500/6019 frames  mIoU=81.14  10413s
+  3000/6019 frames  mIoU=80.95  12451s
+  3500/6019 frames  mIoU=81.17  14456s
+  4000/6019 frames  mIoU=81.08  16596s
+  4500/6019 frames  mIoU=80.92  18586s
+  5000/6019 frames  mIoU=80.78  20664s
+  5500/6019 frames  mIoU=80.38  22778s
+  6000/6019 frames  mIoU=80.00  24916s
+[ptv3_base/tta10] frames=6019 mIoU=80.02 mAcc=86.75 OA=94.56 test_aug_count=10 peak=436.0MB total=24995s
+  与单次差异：mIoU +1.56 pt，mAcc +0.73 pt，OA +0.37 pt
+已写入 /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-_ptv3_base/eval_tta10/summary.json

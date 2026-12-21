@@ -1,0 +1,14 @@
+{
+  "job": "R06-adapt",
+  "status": "blocked",
+  "missing": [
+    "GEOID_REPO: missing setting",
+    "NUSCENES_C: missing setting",
+    "GEOID_ADAPT_CONFIG: missing setting",
+    "R06_PYTHON: missing setting"
+  ],
+  "dependencies": [
+    "R06-source"
+  ],
+  "cards": 1
+}

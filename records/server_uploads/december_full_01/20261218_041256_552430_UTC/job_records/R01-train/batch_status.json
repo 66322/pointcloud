@@ -1,0 +1,10 @@
+{
+  "job": "R01-train",
+  "status": "blocked",
+  "missing": [
+    "LITEPT_REPO: missing setting",
+    "LITEPT_DATA: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 2
+}

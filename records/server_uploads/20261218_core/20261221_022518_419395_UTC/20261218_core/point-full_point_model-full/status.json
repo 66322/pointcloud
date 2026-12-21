@@ -1,0 +1,6 @@
+{
+ "status": "failed",
+ "treatment": "full_point_model",
+ "ablation": "full",
+ "error": "SystemExit: lab_child_unpool 应全部在 0.002 组（新增层取 0.002），实际 lr=[0.0002000000000000001]"
+}

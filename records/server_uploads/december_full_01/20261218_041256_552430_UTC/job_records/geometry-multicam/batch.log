@@ -1,0 +1,33 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/alignment/geometry_calibration/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/paths.effective.json --study multicam --out /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-multicam
+[200/6019] 18s
+[400/6019] 36s
+[600/6019] 53s
+[800/6019] 70s
+[1000/6019] 88s
+[1200/6019] 106s
+[1400/6019] 124s
+[1600/6019] 143s
+[1800/6019] 160s
+[2000/6019] 178s
+[2200/6019] 197s
+[2400/6019] 216s
+[2600/6019] 235s
+[2800/6019] 253s
+[3000/6019] 271s
+[3200/6019] 290s
+[3400/6019] 309s
+[3600/6019] 328s
+[3800/6019] 346s
+[4000/6019] 365s
+[4200/6019] 383s
+[4400/6019] 402s
+[4600/6019] 421s
+[4800/6019] 439s
+[5000/6019] 456s
+[5200/6019] 474s
+[5400/6019] 493s
+[5600/6019] 511s
+[5800/6019] 530s
+[6000/6019] 548s
+/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/geometry-multicam/summary.json

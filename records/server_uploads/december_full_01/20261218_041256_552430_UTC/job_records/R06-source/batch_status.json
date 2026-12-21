@@ -1,0 +1,12 @@
+{
+  "job": "R06-source",
+  "status": "blocked",
+  "missing": [
+    "GEOID_REPO: missing setting",
+    "NUSCENES_RAW: missing setting",
+    "GEOID_SOURCE_CONFIG: missing setting",
+    "R06_PYTHON: missing setting"
+  ],
+  "dependencies": [],
+  "cards": 1
+}
