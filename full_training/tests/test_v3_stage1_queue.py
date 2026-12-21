@@ -1,6 +1,9 @@
 import json
+import os
 from pathlib import Path
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +16,23 @@ def write_json(path, content):
 
 
 class Stage1QueueTests(unittest.TestCase):
+    def test_dino_cache_binding_and_missing_weight_preflight(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            weight = home / "hub" / "pytorch_model.bin"
+            weight.parent.mkdir()
+            weight.touch()
+            lookup = lambda repo, filename, cache_dir: str(weight) if filename == weight.name else None
+            hf = SimpleNamespace(try_to_load_from_cache=lookup)
+            with patch.dict(sys.modules, {"huggingface_hub": hf}), patch.dict(os.environ, {"HF_HOME": "old"}):
+                queue.prepare_dino_cache({"hf_cache": str(home)})
+                self.assertEqual(os.environ["HF_HOME"], str(home))
+                self.assertEqual(os.environ["HF_HUB_CACHE"], str(home / "hub"))
+                self.assertEqual(os.environ["HF_HUB_OFFLINE"], "1")
+                weight.unlink()
+                with self.assertRaisesRegex(RuntimeError, "Missing DINOv2"):
+                    queue.prepare_dino_cache({"hf_cache": str(home)})
+
     def test_only_stage1_and_all_commands_use_gpu_zero(self):
         with tempfile.TemporaryDirectory() as temp:
             plans = list(queue.plans(Path(temp), Path("paths.json"), "0", "test-commit"))

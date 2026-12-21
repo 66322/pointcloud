@@ -141,7 +141,7 @@ def main():
     status_path = None
     try:
         import setup
-        setup.training_layout(protocol["protocol"], world, args)
+        setup.training_layout(protocol, world, args)
         output = prepare_output(output, args.resume, rank)
         dist.barrier()
         status_path = output / "status.json"
