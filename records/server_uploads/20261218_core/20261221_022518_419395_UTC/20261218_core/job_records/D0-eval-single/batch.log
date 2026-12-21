@@ -1,0 +1,18 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/fusion/_ditr_base/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/D0/eval_single --weight /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/model/model_best.pth --gpu 0 --condition clean --tta 1
+/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/lib/python3.10/site-packages/albumentations/core/composition.py:243: UserWarning: Got processor for keypoints, but no transform to process it.
+  self._set_keys()
+[2026-12-19 12:14:32,851 INFO defaults.py line 69 758945] Totally 6019 x 1 samples in val set.
+[clean/tta1] frames=6019 mIoU=82.41 mAcc=89.66 OA=94.70 中位耗时=1066.0 ms/帧
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/fusion/_ditr_base/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/D0/eval_single --weight /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/model/model_best.pth --gpu 0 --condition only_front --tta 1
+/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/lib/python3.10/site-packages/albumentations/core/composition.py:243: UserWarning: Got processor for keypoints, but no transform to process it.
+  self._set_keys()
+[2026-12-19 14:02:24,361 INFO defaults.py line 69 815153] Totally 6019 x 1 samples in val set.
+[only_front/tta1] frames=6019 mIoU=50.77 mAcc=57.57 OA=88.74 中位耗时=1046.2 ms/帧
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/fusion/_ditr_base/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/D0/eval_single --weight /home/jovyan/zzx/pointcloud/runs/full_training/december_full_01/D0/model/model_best.pth --gpu 0 --condition none --tta 1
+/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/lib/python3.10/site-packages/albumentations/core/composition.py:243: UserWarning: Got processor for keypoints, but no transform to process it.
+  self._set_keys()
+[2026-12-19 15:49:38,154 INFO defaults.py line 69 870802] Totally 6019 x 1 samples in val set.
+[none/tta1] frames=6019 mIoU=40.40 mAcc=47.21 OA=86.74 中位耗时=1034.0 ms/帧

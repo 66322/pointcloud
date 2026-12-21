@@ -1,0 +1,188 @@
+{
+ "sparse_miou_pct": 59.999013712435925,
+ "miou_all16_pct": 59.999013712435925,
+ "macc_pct": 71.64484663225493,
+ "oa_pct": 90.62663079706695,
+ "eval_points": 16801600,
+ "classes_scored": 16,
+ "metric_scope": "稀疏 mIoU：只在投影到的 nuScenes-lidarseg 标注像素上计算；不是密集图像 mIoU，也不是点云全场 mIoU",
+ "per_class": {
+  "barrier": {
+   "iou_pct": 67.21852908521075,
+   "support": 120822,
+   "predicted": 117140,
+   "tp": 95656,
+   "fp": 21484,
+   "fn": 25166
+  },
+  "bicycle": {
+   "iou_pct": 25.849602313810554,
+   "support": 1955,
+   "predicted": 1526,
+   "tp": 715,
+   "fp": 811,
+   "fn": 1240
+  },
+  "bus": {
+   "iou_pct": 83.9273709278609,
+   "support": 163528,
+   "predicted": 159305,
+   "tp": 147311,
+   "fp": 11994,
+   "fn": 16217
+  },
+  "car": {
+   "iou_pct": 77.32291379561926,
+   "support": 489989,
+   "predicted": 494350,
+   "tp": 429228,
+   "fp": 65122,
+   "fn": 60761
+  },
+  "construction_vehicle": {
+   "iou_pct": 29.42948742709259,
+   "support": 13947,
+   "predicted": 19561,
+   "tp": 7619,
+   "fp": 11942,
+   "fn": 6328
+  },
+  "motorcycle": {
+   "iou_pct": 50.09155413138018,
+   "support": 7112,
+   "predicted": 6003,
+   "tp": 4377,
+   "fp": 1626,
+   "fn": 2735
+  },
+  "pedestrian": {
+   "iou_pct": 45.331902997204345,
+   "support": 47512,
+   "predicted": 41902,
+   "tp": 27890,
+   "fp": 14012,
+   "fn": 19622
+  },
+  "traffic_cone": {
+   "iou_pct": 30.487486965589156,
+   "support": 10720,
+   "predicted": 9302,
+   "tp": 4678,
+   "fp": 4624,
+   "fn": 6042
+  },
+  "trailer": {
+   "iou_pct": 52.09222767664687,
+   "support": 61225,
+   "predicted": 48143,
+   "tp": 37459,
+   "fp": 10684,
+   "fn": 23766
+  },
+  "truck": {
+   "iou_pct": 69.21746883792103,
+   "support": 279840,
+   "predicted": 281918,
+   "tp": 229784,
+   "fp": 52134,
+   "fn": 50056
+  },
+  "driveable_surface": {
+   "iou_pct": 95.53208030365391,
+   "support": 8230795,
+   "predicted": 8316164,
+   "tp": 8084430,
+   "fp": 231734,
+   "fn": 146365
+  },
+  "other_flat": {
+   "iou_pct": 60.81329977531556,
+   "support": 173068,
+   "predicted": 160462,
+   "tp": 126128,
+   "fp": 34334,
+   "fn": 46940
+  },
+  "sidewalk": {
+   "iou_pct": 58.48785961456265,
+   "support": 831061,
+   "predicted": 752266,
+   "tp": 584306,
+   "fp": 167960,
+   "fn": 246755
+  },
+  "terrain": {
+   "iou_pct": 60.585770274606446,
+   "support": 920516,
+   "predicted": 926177,
+   "tp": 696720,
+   "fp": 229457,
+   "fn": 223796
+  },
+  "manmade": {
+   "iou_pct": 73.1814681573354,
+   "support": 2478912,
+   "predicted": 2509265,
+   "tp": 2107859,
+   "fp": 401406,
+   "fn": 371053
+  },
+  "vegetation": {
+   "iou_pct": 80.41519711516516,
+   "support": 2970598,
+   "predicted": 2958116,
+   "tp": 2642564,
+   "fp": 315552,
+   "fn": 328034
+  }
+ },
+ "split": "val",
+ "images": 6019,
+ "valid_pixels": 16801600,
+ "empty_images": 0,
+ "epoch": 22,
+ "weight": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/rgb-_rgb_base/model/model_best.pth",
+ "loss": 0.2595315171072384,
+ "coverage": {
+  "frames": 6019,
+  "empty_frames": 0,
+  "empty_frame_rate_pct": 0.0,
+  "points_total": 208978400,
+  "points_labelled_in_image": 16803701,
+  "points_outside_image": 192111565,
+  "points_ignored_label": 63134,
+  "pixels_occupied": 16801600,
+  "eval_points": 16801600,
+  "eval_points_per_frame": 2791.427,
+  "supervision_rate_pct": 99.9875,
+  "pixel_density_pct": 1.098918,
+  "points_overwritten_farther": 2101,
+  "points_tie_dropped_same_class": 0,
+  "pixels_tie_ignored": 0,
+  "points_tie_ignored": 0,
+  "tie_ignore_rate_pct": 0.0,
+  "class_support": {
+   "barrier": 120822,
+   "bicycle": 1955,
+   "bus": 163528,
+   "car": 489989,
+   "construction_vehicle": 13947,
+   "motorcycle": 7112,
+   "pedestrian": 47512,
+   "traffic_cone": 10720,
+   "trailer": 61225,
+   "truck": 279840,
+   "driveable_surface": 8230795,
+   "other_flat": 173068,
+   "sidewalk": 831061,
+   "terrain": 920516,
+   "manmade": 2478912,
+   "vegetation": 2970598
+  }
+ },
+ "per_frame_ms_median": 5.098999788363774,
+ "per_frame_ms_p95": 9.854615976413092,
+ "scene_source": "info+sample.json:lidar->sample->scene",
+ "scene_ids_resolved": true,
+ "tta": "无（二维任务不设 TTA；单次前向、无增强）"
+}

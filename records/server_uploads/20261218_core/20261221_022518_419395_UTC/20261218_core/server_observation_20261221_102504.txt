@@ -1,0 +1,91 @@
+===== 当前时间 =====
+2026-12-21 10:25:04 CST
+===== 服务器代码版本 =====
+ad4188a Fix RGB startup offline environment and queue affected runs after the active batch
+===== GPU 和相关进程 =====
+Mon Dec 21 10:25:05 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 590.48.01              Driver Version: 590.48.01      CUDA Version: 13.1     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA H800                    On  |   00000000:18:00.0 Off |                    0 |
+| N/A   35C    P0             72W /  700W |       4MiB /  81559MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA H800                    On  |   00000000:3A:00.0 Off |                    0 |
+| N/A   54C    P0            574W /  700W |   77993MiB /  81559MiB |    100%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|    1   N/A  N/A          188177      C   VLLM::Worker_TP0_EP0                  77274MiB |
+|    1   N/A  N/A          738729      C   python                                  638MiB |
++-----------------------------------------------------------------------------------------+
+
+===== 批次 /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core =====
+core: batch=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core fusion_from=/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01 jobs=12
+rgb-_rgb_base cards=1 failed GPU=0   Command '('/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python', 'experiments/image/_rgb_base/train.py', '--paths', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json', '--out', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-_rgb_base', '--gpu', '0')' returned non-zero exit status 1.
+point-_ptv3_base cards=1 completed GPU=0   
+D0-eval-single cards=1 completed GPU=0   
+F0-masked_max_valid_rows-eval cards=1 completed GPU=0   
+point-_ptv3_base-eval cards=1 completed GPU=0  after=point-_ptv3_base 
+point-full_point_model-full cards=1 failed GPU=0   Command '('/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python', 'experiments/point/full_point_model/train.py', '--paths', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json', '--out', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-full_point_model-full', '--gpu', '0', '--ablation', 'full')' returned non-zero exit status 1.
+point-full_point_model-full-eval cards=1 blocked   after=point-full_point_model-full 
+rgb-_rgb_base-eval cards=1 blocked   after=rgb-_rgb_base 
+rgb-rgb_feature_variants-semantic_detail cards=1 completed GPU=0   
+rgb-rgb_feature_variants-semantic_detail-eval cards=1 completed GPU=0  after=rgb-rgb_feature_variants-semantic_detail 
+matching-local cards=1 failed GPU=0   Command '('bash', 'experiments/alignment/learned_matching/run.sh', 'train', 'local', '0', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/matching-local')' returned non-zero exit status 1.
+matching-local-eval cards=1 blocked   after=matching-local 
+collected=17 csv=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/core_results_observed_20261221_102504.csv json=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/core_results_observed_20261221_102504.json
+===== /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/nohup.log 最后 20 行 =====
+[failed] rgb-_rgb_base: Command '('/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python', 'experiments/image/_rgb_base/train.py', '--paths', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json', '--out', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-_rgb_base', '--gpu', '0')' returned non-zero exit status 1.; /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/job_records/rgb-_rgb_base/batch.log
+[start] point-_ptv3_base GPU=0
+[blocked] rgb-_rgb_base-eval: ['rgb-_rgb_base']
+[done] point-_ptv3_base
+[start] D0-eval-single GPU=0
+[done] D0-eval-single
+[start] F0-masked_max_valid_rows-eval GPU=0
+[done] F0-masked_max_valid_rows-eval
+[start] point-_ptv3_base-eval GPU=0
+[done] point-_ptv3_base-eval
+[start] point-full_point_model-full GPU=0
+[failed] point-full_point_model-full: Command '('/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python', 'experiments/point/full_point_model/train.py', '--paths', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json', '--out', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-full_point_model-full', '--gpu', '0', '--ablation', 'full')' returned non-zero exit status 1.; /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/job_records/point-full_point_model-full/batch.log
+[blocked] point-full_point_model-full-eval: ['point-full_point_model-full']
+[start] rgb-rgb_feature_variants-semantic_detail GPU=0
+[done] rgb-rgb_feature_variants-semantic_detail
+[start] rgb-rgb_feature_variants-semantic_detail-eval GPU=0
+[done] rgb-rgb_feature_variants-semantic_detail-eval
+[start] matching-local GPU=0
+[failed] matching-local: Command '('bash', 'experiments/alignment/learned_matching/run.sh', 'train', 'local', '0', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/matching-local')' returned non-zero exit status 1.; /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/job_records/matching-local/batch.log
+[blocked] matching-local-eval: ['matching-local']
+===== /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/retry-rgb.log 最后 20 行 =====
+[wait] 等待原批次释放调度锁，等待期间不占 GPU：/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core
+[retry] /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry：rgb-_rgb_base rgb-_rgb_base-eval
+core: batch=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry fusion_from=/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01 jobs=2
+[start] rgb-_rgb_base GPU=0
+[done] rgb-_rgb_base
+[start] rgb-_rgb_base-eval GPU=0
+[done] rgb-_rgb_base-eval
+
+===== 批次 /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry =====
+core: batch=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry fusion_from=/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01 jobs=12
+rgb-_rgb_base cards=1 completed GPU=0   
+point-_ptv3_base cards=1 pending    
+D0-eval-single cards=1 pending    
+F0-masked_max_valid_rows-eval cards=1 pending    
+point-_ptv3_base-eval cards=1 pending   after=point-_ptv3_base 
+point-full_point_model-full cards=1 pending    
+point-full_point_model-full-eval cards=1 pending   after=point-full_point_model-full 
+rgb-_rgb_base-eval cards=1 completed GPU=0  after=rgb-_rgb_base 
+rgb-rgb_feature_variants-semantic_detail cards=1 pending    
+rgb-rgb_feature_variants-semantic_detail-eval cards=1 pending   after=rgb-rgb_feature_variants-semantic_detail 
+matching-local cards=1 pending    
+matching-local-eval cards=1 pending   after=matching-local 
+collected=2 csv=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/core_results_observed_20261221_102504.csv json=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/core_results_observed_20261221_102504.json

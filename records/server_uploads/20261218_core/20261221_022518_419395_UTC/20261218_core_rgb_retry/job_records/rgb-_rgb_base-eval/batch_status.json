@@ -1,0 +1,22 @@
+{
+  "job": "rgb-_rgb_base-eval",
+  "status": "completed",
+  "updated_at": 1797756390.0052307,
+  "gpus": [
+    "0"
+  ],
+  "commands": [
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/image/_rgb_base/evaluate.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/rgb-_rgb_base/eval",
+      "--gpu",
+      "0",
+      "--weight",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/rgb-_rgb_base/model/model_best.pth"
+    ]
+  ]
+}

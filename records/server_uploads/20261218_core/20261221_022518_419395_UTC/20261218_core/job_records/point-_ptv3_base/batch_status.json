@@ -1,0 +1,20 @@
+{
+  "job": "point-_ptv3_base",
+  "status": "completed",
+  "updated_at": 1797653620.0231586,
+  "gpus": [
+    "0"
+  ],
+  "commands": [
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/point/_ptv3_base/train.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-_ptv3_base",
+      "--gpu",
+      "0"
+    ]
+  ]
+}

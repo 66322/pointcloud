@@ -1,0 +1,7 @@
+[wait] 等待原批次释放调度锁，等待期间不占 GPU：/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core
+[retry] /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry：rgb-_rgb_base rgb-_rgb_base-eval
+core: batch=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry fusion_from=/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01 jobs=2
+[start] rgb-_rgb_base GPU=0
+[done] rgb-_rgb_base
+[start] rgb-_rgb_base-eval GPU=0
+[done] rgb-_rgb_base-eval

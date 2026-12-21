@@ -1,0 +1,10 @@
+{
+  "job": "point-full_point_model-full-eval",
+  "status": "blocked",
+  "updated_at": 1797719897.1049175,
+  "missing": [],
+  "dependencies": [
+    "point-full_point_model-full"
+  ],
+  "cards": 1
+}

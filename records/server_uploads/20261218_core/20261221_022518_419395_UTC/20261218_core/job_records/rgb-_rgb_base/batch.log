@@ -1,0 +1,10 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/image/_rgb_base/train.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-_rgb_base --gpu 0
+Traceback (most recent call last):
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/image/_rgb_base/train.py", line 465, in <module>
+    main()
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/image/_rgb_base/train.py", line 109, in main
+    run(config, values, paths, output, args, limit)
+  File "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/image/_rgb_base/train.py", line 130, in run
+    "offline_environment": offline_env})
+NameError: name 'offline_env' is not defined

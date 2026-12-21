@@ -1,0 +1,21 @@
+{
+  "job": "rgb-_rgb_base",
+  "status": "failed",
+  "updated_at": 1797581873.796088,
+  "error": "Command '('/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python', 'experiments/image/_rgb_base/train.py', '--paths', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json', '--out', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-_rgb_base', '--gpu', '0')' returned non-zero exit status 1.",
+  "commands": [
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/image/_rgb_base/train.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-_rgb_base",
+      "--gpu",
+      "0"
+    ]
+  ],
+  "gpus": [
+    "0"
+  ]
+}

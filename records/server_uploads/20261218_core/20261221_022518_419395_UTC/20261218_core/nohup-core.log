@@ -1,0 +1,8 @@
+usage: launch_batch.py [-h] --batch BATCH --paths PATHS
+                       [--gpus {0,1} [{0,1} ...]]
+                       [--include INCLUDE [INCLUDE ...]] [--skip [SKIP ...]]
+                       [--profile {all,core}] [--fusion-from FUSION_FROM]
+                       [--stale-after-minutes STALE_AFTER_MINUTES]
+                       {plan,status,run}
+launch_batch.py: error: 已有批次进程在使用 /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core
+core: batch=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core fusion_from=/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01 jobs=12

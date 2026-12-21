@@ -1,0 +1,24 @@
+{
+  "job": "rgb-rgb_feature_variants-semantic_detail-eval",
+  "status": "completed",
+  "updated_at": 1797738172.6052353,
+  "gpus": [
+    "0"
+  ],
+  "commands": [
+    [
+      "/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python",
+      "experiments/image/rgb_feature_variants/evaluate.py",
+      "--paths",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json",
+      "--out",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/eval",
+      "--gpu",
+      "0",
+      "--weight",
+      "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/model/model_best.pth",
+      "--variant",
+      "semantic_detail"
+    ]
+  ]
+}

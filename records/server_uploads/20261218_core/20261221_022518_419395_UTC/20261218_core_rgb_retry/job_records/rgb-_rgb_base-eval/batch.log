@@ -1,0 +1,12 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/image/_rgb_base/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/rgb-_rgb_base/eval --gpu 0 --weight /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core_rgb_retry/rgb-_rgb_base/model/model_best.pth
+{
+ "sparse_miou_pct": 59.999013712435925,
+ "miou_all16_pct": 59.999013712435925,
+ "macc_pct": 71.64484663225493,
+ "oa_pct": 90.62663079706695,
+ "eval_points": 16801600,
+ "images": 6019,
+ "empty_images": 0,
+ "metric_scope": "稀疏 mIoU：只在投影到的 nuScenes-lidarseg 标注像素上计算；不是密集图像 mIoU，也不是点云全场 mIoU"
+}

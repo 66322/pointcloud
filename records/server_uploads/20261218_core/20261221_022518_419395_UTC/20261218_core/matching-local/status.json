@@ -1,0 +1,10 @@
+{
+  "status": "failed",
+  "method": "local",
+  "subset_debug": false,
+  "gpu": "0",
+  "updated_at": "2026-12-20T03:43:15.315312+00:00",
+  "command": "/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/alignment/learned_matching/train.py --method local --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --config /home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/alignment/learned_matching/configs/matching_40ep.json --gpu 0 --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/matching-local",
+  "error": "RuntimeError: timm 无法构建 vit_large_patch14_reg4_dinov2（离线加载请核对 paths.hf_cache 与 HF_HUB_OFFLINE）：逐条尝试记录：[\"{'pretrained': True, 'num_classes': 0, 'img_size': (378, 672), 'dynamic_img_size': True}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.\", \"{'pretrained': True, 'num_classes': 0, 'img_size': (378, 672)}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.\", \"{'pretrained': True, 'num_classes': 0, 'dynamic_img_size': True}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.\", \"{'pretrained': True, 'num_classes': 0}: LocalEntryNotFoundError: An error happened while trying to locate the file on the Hub and we cannot find the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.\"]",
+  "ended_at": "2026-12-20T03:43:15.315274+00:00"
+}

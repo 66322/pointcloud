@@ -1,0 +1,23 @@
+bash: scripts/run_core_batch.sh: No such file or directory
+core: batch=/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core fusion_from=/home/jovyan/zzx/pointcloud/runs/full_training/december_full_01 jobs=12
+[start] rgb-_rgb_base GPU=0
+[failed] rgb-_rgb_base: Command '('/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python', 'experiments/image/_rgb_base/train.py', '--paths', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json', '--out', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-_rgb_base', '--gpu', '0')' returned non-zero exit status 1.; /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/job_records/rgb-_rgb_base/batch.log
+[start] point-_ptv3_base GPU=0
+[blocked] rgb-_rgb_base-eval: ['rgb-_rgb_base']
+[done] point-_ptv3_base
+[start] D0-eval-single GPU=0
+[done] D0-eval-single
+[start] F0-masked_max_valid_rows-eval GPU=0
+[done] F0-masked_max_valid_rows-eval
+[start] point-_ptv3_base-eval GPU=0
+[done] point-_ptv3_base-eval
+[start] point-full_point_model-full GPU=0
+[failed] point-full_point_model-full: Command '('/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python', 'experiments/point/full_point_model/train.py', '--paths', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json', '--out', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/point-full_point_model-full', '--gpu', '0', '--ablation', 'full')' returned non-zero exit status 1.; /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/job_records/point-full_point_model-full/batch.log
+[blocked] point-full_point_model-full-eval: ['point-full_point_model-full']
+[start] rgb-rgb_feature_variants-semantic_detail GPU=0
+[done] rgb-rgb_feature_variants-semantic_detail
+[start] rgb-rgb_feature_variants-semantic_detail-eval GPU=0
+[done] rgb-rgb_feature_variants-semantic_detail-eval
+[start] matching-local GPU=0
+[failed] matching-local: Command '('bash', 'experiments/alignment/learned_matching/run.sh', 'train', 'local', '0', '/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/matching-local')' returned non-zero exit status 1.; /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/job_records/matching-local/batch.log
+[blocked] matching-local-eval: ['matching-local']

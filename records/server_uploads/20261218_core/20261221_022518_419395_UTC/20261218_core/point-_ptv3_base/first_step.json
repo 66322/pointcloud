@@ -1,0 +1,17 @@
+{
+ "status": "passed",
+ "treatment": "ptv3_base",
+ "epoch": 0,
+ "batch": 1,
+ "loss": 4.4137864112854,
+ "attempts": 2,
+ "optimizer_updates": 1,
+ "amp": true,
+ "updated_parameters": [
+  "seg_head.bias",
+  "backbone.embedding.stem.norm.weight",
+  "backbone.embedding.stem.norm.bias",
+  "backbone.enc.enc0.block0.cpe.0.bias"
+ ],
+ "points": 267093
+}

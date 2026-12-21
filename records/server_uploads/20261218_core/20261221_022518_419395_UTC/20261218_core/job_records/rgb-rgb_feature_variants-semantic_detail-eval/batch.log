@@ -1,0 +1,15 @@
+
+$ /home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python experiments/image/rgb_feature_variants/evaluate.py --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/eval --gpu 0 --weight /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/model/model_best.pth --variant semantic_detail
+[rgb_feature_variants] variant=semantic_detail treatment=rgb_variant_semantic_detail
+[rgb_feature_variants] config=/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/image/rgb_feature_variants/configs/rgb_feature_variants_50ep.json
+[rgb_feature_variants] 复用底座评测：/home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/image/_rgb_base/evaluate.py
+{
+ "sparse_miou_pct": 61.99366817905988,
+ "miou_all16_pct": 61.99366817905988,
+ "macc_pct": 73.80266555250383,
+ "oa_pct": 91.70654580516141,
+ "eval_points": 16801600,
+ "images": 6019,
+ "empty_images": 0,
+ "metric_scope": "稀疏 mIoU：只在投影到的 nuScenes-lidarseg 标注像素上计算；不是密集图像 mIoU，也不是点云全场 mIoU"
+}

@@ -1,0 +1,1004 @@
+{
+ "schema": "image_rgb_base_evaluate_v1",
+ "status": "completed",
+ "treatment": "rgb_variant_semantic_detail",
+ "group": "§4.1 原块语义（RGB 独立预测）",
+ "metric_scope": "稀疏 mIoU：只在投影到的 nuScenes-lidarseg 标注像素上计算；不是密集图像 mIoU，也不是点云全场 mIoU",
+ "reads_point_cloud_at_inference": false,
+ "forbidden_controls": "不使用点云网络或 DITR 作为本线对照；本线只与自建 RGB 基线比较",
+ "subset_debug": null,
+ "config": {
+  "schema": "image_rgb_feature_variants_v1",
+  "id": "rgb_feature_variants_50ep",
+  "treatments": {
+   "multilayer_equal_capacity": "rgb_variant_multilayer_equal_capacity",
+   "semantic_detail": "rgb_variant_semantic_detail",
+   "intra_patch_rgb": "rgb_variant_intra_patch_rgb",
+   "intra_patch_shuffled": "rgb_variant_intra_patch_shuffled"
+  },
+  "research_question": "在「原块语义」基线上（冻结 DINOv2-L/14 末层 + 线性头），把中间层语义、低频/局部差异分工、块内 RGB 与块内坐标分别加入同一分类头，能否在投影到的稀疏标注像素上更好地区分近邻类、小目标和同块异类；块内坐标打乱后收益是否消失（检验是否真需要空间关系）",
+  "comparison": {
+   "groups": {
+    "multilayer_equal_capacity": "对照 experiments/image/_rgb_base 的原块语义（同数据、同协议、同评测点）",
+    "semantic_detail": "对照 multilayer_equal_capacity（同为增容，差别只在分频）",
+    "intra_patch_rgb": "对照 semantic_detail（只加块内 RGB 与块内坐标）",
+    "intra_patch_shuffled": "对照 intra_patch_rgb（同结构同参数量，只把块内坐标在同块内置换）"
+   },
+   "only_with": "本任务自建 RGB 基线（同数据、同协议、同评测点的 RGB 变体）",
+   "forbidden": "不使用点云网络或 DITR 作为本线对照；本线只和自建 RGB 基线比较"
+  },
+  "protocol": {
+   "epochs": 50,
+   "batch_size": 12,
+   "batch_note": "单卡全局 12 张；本入口一进程只用一个物理 GPU",
+   "seed": 24549500,
+   "seed_note": "仅借用同一 nuScenes 图像源记录固定抽样；50 轮是本稀疏任务拟定的完整计划，不称作者二维复现",
+   "workers": 12,
+   "prefetch_factor": 2,
+   "optimizer": {
+    "type": "AdamW",
+    "max_lr": 0.001,
+    "weight_decay": 0.01,
+    "scope": "只有本组可训练分支与分类头（§4.1 新参数）；冻结的 DINOv2 不进优化器"
+   },
+   "scheduler": {
+    "warmup_ratio": 0.05,
+    "warmup": "前 5% 步线性预热到峰值",
+    "final_lr": 1e-05,
+    "decay": "预热后余弦衰减到 0.00001",
+    "total_steps_source": "50 轮 × steps_per_epoch（每轮 ceil(train_frames/batch)=2345；§4.1 记作约 2344）",
+    "step_rule": "只有成功更新（有有效监督像素且 loss 有限）才推进一步"
+   },
+   "amp": {
+    "enabled": true,
+    "dtype": "bfloat16",
+    "scope": "冻结编码器前向（no_grad + autocast）；可训练分支与分类头 fp32；无 GradScaler，不需要梯度缩放",
+    "skip_rule": "整批没有有效监督像素或 loss 非有限 → 该批跳过并计入 amp_skipped"
+   },
+   "loss": {
+    "type": "cross_entropy",
+    "ignore_index": -1,
+    "reduction": "每图先在有效监督像素上平均，再按有有效像素的图平均；空图不产生监督"
+   }
+  },
+  "data": {
+   "dataset": "nuScenes-lidarseg 官方 train/val（DITR 预处理 info 索引 + raw 原图/原点）",
+   "camera": "CAM_FRONT",
+   "camera_note": "只读单张前视 RGB；训练与推理都不输入点云",
+   "input_hw": [
+    378,
+    672
+   ],
+   "native_hw_expected": [
+    900,
+    1600
+   ],
+   "native_hw_note": "原图尺寸从 JPEG 读取后使用；常量只作核对，不参与计算",
+   "train_frames": 28130,
+   "validation_frames": 6019,
+   "temporal": "无时序（单帧）",
+   "three_dimensional_input": "无（点云只在离线生成稀疏目标与评测口径中出现）"
+  },
+  "labels": {
+   "source": "训练/验证帧自身的标注点投影（离线；帧内关键帧点，不聚合 sweeps）",
+   "projection": "pointcloud_lab.proposal_data.camera_geometry（clean 条件、单相机），z>0 且有限且在图内",
+   "same_pixel": "像素号 = round(u), round(v)（378×672 输入栅格的像素中心）；同像素只保留最近正深度点",
+   "depth_tie_tolerance_m": 0.001,
+   "depth_tie_rule": "最近深度的并列集合（|z - z_min| <= 容差）里出现两个以上类别 → 该像素整体忽略；同类别并列只留最近一个",
+   "ignore": "无标签点（原始 lidarseg 映射为 -1）、越界、非正深度都不产生监督",
+   "transform": "目标随图像变换同步映射：水平翻转只改横坐标 u -> (W-1) - u，标签不插值",
+   "evaluation_points": "先用几何+标注在连续原像素坐标上固定同一批评测点，再让任意分辨率预测在这些点上双线性回采",
+   "coordinate_map": "原图连续坐标 → 输入栅格 (u+0.5)*s-0.5（s=672/1600=378/900），与 PIL BILINEAR / align_corners=False 同口径"
+  },
+  "model": {
+   "name": "vit_large_patch14_reg4_dinov2",
+   "timm_note": "timm.create_model(..., pretrained=True, num_classes=0, img_size=(378,672), dynamic_img_size=True)；HF_HOME=paths.hf_cache 且 HF_HUB_OFFLINE=1，缓存缺失直接报错",
+   "frozen": true,
+   "frozen_note": "构造时 requires_grad_(False) + eval；不进优化器；审计见 setup.audit_frozen",
+   "channels": 1024,
+   "patch": 14,
+   "grid": [
+    27,
+    48
+   ],
+   "hidden": 128,
+   "classes": 16,
+   "head": "1×1 卷积 1024→128 → GELU → 1×1 卷积 128→16",
+   "head_seed": 24549500,
+   "head_seed_note": "确定性初值；四组必须复用底座 initialize_head 的同一初值（HEAD_SEED=24549500）",
+   "resample": "27×48 粗 logits 在连续原像素坐标上用 grid_sample(align_corners=False) 双线性回采（等价于先上采样到原坐标再取点，且与预测分辨率无关）",
+   "layer_numbers": [
+    12,
+    18,
+    24
+   ],
+   "layer_numbers_note": "1-based Transformer 块号（ViT-L 共 24 块，第 24 块即最后一层）；多层组用三层，分频/块内 RGB 组用第 12/18 层、第 24 层槽零填充",
+   "reduced_channels": 64,
+   "hidden_input_channels": 290,
+   "hidden_input_note": "64 维末层语义 + 第 12/18/24 层中间层变化各 64 维（未用槽填零）+ 34 维块内通道（不用块内 RGB 时填零）",
+   "detail_channels": 32,
+   "side_channels": 34,
+   "side_channels_note": "32 维块内 RGB 细节 + 2 维块内横纵相对坐标；不用块内 RGB 的两组按同一尺寸填零（不省略）",
+   "lowpass": "3×3 归一化低通（均值），边缘复制填充；分频组以 [低通, 原值-低通] 作为 128 维频带",
+   "band_note": "多层组不分频：原特征同时喂两个频带槽（[R,R]），与分频组共用同一 128→64 merge，参数量完全一致",
+   "hidden_layer": "§4.2 第 2 步：64 维隐藏层 = Linear 290→64 + GELU，输入是「该位置」的末层 64 维语义、第 12/18/24 层中间层变化（未用槽填零）与 34 维块内通道（不用块内 RGB 时填零）",
+   "intra_patch_rgb": "归一化图像经两次 3×3/stride 2/pad 1 卷积（3→16→32）+GELU 到 95×168；在投影位置双线性读取；读图坐标按卷积中心口径换算（输出 j 的中心在输入 4j；用特征图自身 95×168 算归一化坐标）",
+   "coordinate_range": "块号 floor((u+0.5)/14)（= 像素号 round(u)//14，边界在 14k+13.5）；块内相对偏移 (u-(14k+6.5))/14 与 (v-(14j+6.5))/14，取值 −0.5~0.5",
+   "shuffle_rule": "打乱对照：块内按（块号, 块内坐标量化散列）排序 + 由（块号, 块内点数, seed）派生的块内循环移位；不跨块、不消耗 RNG、同一批输入逐位一致",
+   "zero_initialised": "只有 1024 维增量的末层 delta（Linear 64→1024）权重与偏置零初始化；隐藏层与逐通道门控为普通初值。step 0 时 delta 输出 0 ⇒ 增量 0，四组输出与底座原块语义逐元素相同",
+   "gate": "§4.2 第 3 步：逐通道门控 = Linear 64→1024 → sigmoid，缩放 delta 的 1024 维增量；增量加回该点末层特征后走同一分类头（同一头差分，step 0 严格为 0）",
+   "increment": "inc = gate ⊙ delta(hidden)；logits = sample_at(head(F), uv) + head(Fp+inc) − head(Fp)，Fp = sample_at(F, uv)"
+  },
+  "augmentation": {
+   "brightness": 0.4,
+   "contrast": 0.4,
+   "saturation": 0.2,
+   "hue": 0.1,
+   "flip": 0.5,
+   "order": "亮度 → 对比度 → 饱和度 → 色调 → 水平翻转",
+   "random_stream": "每帧 default_rng(sample_seed(seed, epoch, index))，与全局 RNG、worker 数无关",
+   "normalization": "ImageNet 均值/方差（DINOv2 口径）",
+   "validation_augmentation": "无（每轮普通验证 = 原图、无增强）"
+  },
+  "validation": {
+   "per_epoch": true,
+   "frames": 6019,
+   "selection": "每轮验证集投影有效位置上的 16 类稀疏 mIoU 最高者；同分保留较早轮",
+   "best_checkpoint": "model/model_best.pth",
+   "resume_checkpoint": "model/model_resume.pth（覆盖式，正常结束后删除）"
+  },
+  "evaluation": {
+   "primary": "验证集投影有效像素上的稀疏 mIoU（16 类，只在有真值支持的类上平均）",
+   "also": [
+    "miou_all16（16 类等权，无并集记 0）",
+    "mAcc",
+    "OA",
+    "逐类 IoU/TP/FP/FN/support",
+    "每类监督覆盖",
+    "场景×16×16 混淆矩阵"
+   ],
+   "not": [
+    "密集图像 mIoU",
+    "点云全场 mIoU",
+    "TTA（二维任务不设）"
+   ],
+   "metric_scope": "这是「投影到的标注像素上的稀疏 mIoU」，不是密集图像 mIoU，也不是点云全场 mIoU"
+  },
+  "variants": {
+   "implemented": [
+    "multilayer_equal_capacity",
+    "semantic_detail",
+    "intra_patch_rgb",
+    "intra_patch_shuffled"
+   ],
+   "deferred": [
+    "multilayer_equal_capacity",
+    "semantic_detail",
+    "intra_patch_rgb"
+   ],
+   "deferred_note": "兼容键：底座 paths.verify_protocol 会逐字核对 variants.deferred（底座把这三组列为接口桩）。本包已在 experiments/image/rgb_feature_variants 实现这三组，并另加 intra_patch_shuffled 打乱对照；真正实现的四组见 implemented",
+   "shared": "四组共用同一冻结 DINOv2-L/14、同一分类头初值（HEAD_SEED）、同一标签与评测点、同一增强/调度/选模；差别只在残差增量分支的输入与块内 RGB 支路"
+  },
+  "records": {
+   "epochs_csv": [
+    "epoch",
+    "train_images",
+    "train_valid_pixels",
+    "train_empty_images",
+    "train_batches",
+    "train_updates",
+    "amp_skipped",
+    "train_loss_total",
+    "lr_first/last/min/max",
+    "val_loss",
+    "val_sparse_miou",
+    "val_miou_all16",
+    "val_macc",
+    "val_oa",
+    "逐类 val_iou/support/tp/fp/fn、train_support",
+    "best_epoch",
+    "best_val_sparse_miou",
+    "train_seconds",
+    "val_seconds",
+    "train/val_peak_gpu_mb",
+    "scene_confusion",
+    "scene_frames",
+    "scene_source"
+   ],
+   "trajectory": "trajectory.jsonl 每 20 步一行（epoch/step/lr/loss/有效像素/显存）",
+   "scene_confusion": "scene_confusion.npz（验证集 场景×16×16，按帧所属 scene）",
+   "config_py": "config.py（本次实际生效配置，只读留档）",
+   "variant_identity": "summary.json 的 model 字段（model.describe()）记 treatment/variant/group/参数分解；检查点身份里也有 treatment，四组权重不能互串",
+   "mechanism_evidence": "model.last_stats 提供门控均值与 1024 维增量绝对均值；同块异类/块内特征变化等专项分组按 §4.2 第 4 步在评测端另行统计（本包未实现专项统计入口）"
+  },
+  "protocol_source": {
+   "four_groups": "docs/EXPERIMENT_PROPOSALS.md §4.1 组名表（原块语义 / 多层等容量 / 语义与细节 / 块内 RGB 细化）",
+   "mechanism": "docs/EXPERIMENT_PROPOSALS.md §4.2 第 1-3 步（第 12/18/24 层、3×3 低通、34 维块内 RGB、零初始化增量）",
+   "protocol_values": "docs/EXPERIMENT_PROPOSALS.md §4.1「自定义完整周期建议」（50 轮/单卡 12/seed 24549500/AdamW 0.001/wd 0.01/5% 预热+余弦到 1e-5/AMP/同增强/稀疏 mIoU 选模）",
+   "records": "docs/EXPERIMENT_PROPOSALS.md §10.1 每轮记录字段与数值口径",
+   "workspace_rules": "AGENTS.md §5 目录、§6 复用、§7 最小实现、§10 交付"
+  },
+  "unverified": [
+   "timm 中间层 forward hook：vit.blocks[i] 的输出必须覆盖 forward_features 的整条链（否则该层抓不到 token 会直接报错）；vit.norm 用于中间层的口径按 get_intermediate_layers(norm=True) 复制，未在服务器核对数值",
+   "timm 版本差异：DINOv2 的 num_prefix_tokens（cls / register）与 patch token 的行优先顺序；本包按 (batch, row, column, channel) reshape 回 27×48，未在服务器实测",
+   "信息不足：第 12/18 层 token 是否为 1024 通道（ViT-L/14 假定是）；若 timm 返回 tuple 而非 tensor，hook 会显式报错而不是静默给错",
+   "显存与耗时：四组比底座多出中间层 hook（缓存 2-3 层 27×48×1024）、块内 RGB 两次 stride 2 卷积（378×672）、逐点 290→64 隐藏层与 64→1024 门控/增量（两次分类头点级前向），单卡 batch 12 的峰值显存/每轮秒数本机无法实测",
+   "块内 RGB 的读图坐标换算（按 3×3/stride 2/pad 1 卷积中心 = 4j 推导）只在本机用替身解析特征图验证；真实细节图的数值影响未实测",
+   "打乱对照的置换实现为块内循环移位：模型接口拿不到帧号，置换随「帧在批里的位置」变化（验证/评测 shuffle=False，逐帧固定）；uv 补零的填充点会参与第 (0,0) 块的置换",
+   "四组在 step 0 与底座逐元素相同只在本机用替身编码器断言；真实 DINOv2 + bf16 autocast 下未复测",
+   "DINOv2-L/14 是否真的从 paths.hf_cache 离线加载成功（缓存缺失时 timm 会报错；未做权重内容校验）",
+   "info 索引里相机/标定字段的实际位置（沿用底座读法，本机没有服务器数据）"
+  ]
+ },
+ "values": {
+  "epochs": 50,
+  "batch_size": 12,
+  "seed": 24549500,
+  "max_lr": 0.001,
+  "weight_decay": 0.01,
+  "warmup_ratio": 0.05,
+  "final_lr": 1e-05,
+  "amp": "bfloat16",
+  "workers": 12,
+  "prefetch_factor": 2,
+  "input_hw": [
+   378,
+   672
+  ],
+  "camera": "CAM_FRONT",
+  "hidden": 128,
+  "classes": 16,
+  "train_frames": 28130,
+  "validation_frames": 6019,
+  "tie_tolerance_m": 0.001,
+  "augmentation": {
+   "brightness": 0.4,
+   "contrast": 0.4,
+   "saturation": 0.2,
+   "hue": 0.1,
+   "flip": 0.5
+  },
+  "variants": [
+   "multilayer_equal_capacity",
+   "semantic_detail",
+   "intra_patch_rgb"
+  ]
+ },
+ "paths": {
+  "data_root": "/home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR",
+  "val_info": "/home/jovyan/zzx/pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+  "hf_cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache",
+  "paths_file": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json",
+  "val_info_source": "paths.val_info"
+ },
+ "offline_environment": {
+  "hf_home": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache",
+  "hf_hub_cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache/hub",
+  "hf_hub_offline": true,
+  "transformers_offline": true
+ },
+ "weight": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/model/model_best.pth",
+ "best_epoch": 22,
+ "best_validation": {
+  "sparse_miou_pct": 61.99366817905988,
+  "miou_all16_pct": 61.99366817905988,
+  "macc_pct": 73.80266555250383,
+  "oa_pct": 91.70654580516141,
+  "eval_points": 16801600,
+  "classes_scored": 16,
+  "metric_scope": "稀疏 mIoU：只在投影到的 nuScenes-lidarseg 标注像素上计算；不是密集图像 mIoU，也不是点云全场 mIoU",
+  "per_class": {
+   "barrier": {
+    "iou_pct": 70.29193379222205,
+    "support": 120822,
+    "predicted": 124349,
+    "tp": 101200,
+    "fp": 23149,
+    "fn": 19622
+   },
+   "bicycle": {
+    "iou_pct": 28.019323671497588,
+    "support": 1955,
+    "predicted": 1490,
+    "tp": 754,
+    "fp": 736,
+    "fn": 1201
+   },
+   "bus": {
+    "iou_pct": 85.87322358157954,
+    "support": 163528,
+    "predicted": 161752,
+    "tp": 150279,
+    "fp": 11473,
+    "fn": 13249
+   },
+   "car": {
+    "iou_pct": 80.10674758035772,
+    "support": 489989,
+    "predicted": 495348,
+    "tp": 438252,
+    "fp": 57096,
+    "fn": 51737
+   },
+   "construction_vehicle": {
+    "iou_pct": 24.85135947625092,
+    "support": 13947,
+    "predicted": 23431,
+    "tp": 7440,
+    "fp": 15991,
+    "fn": 6507
+   },
+   "motorcycle": {
+    "iou_pct": 51.59784560143626,
+    "support": 7112,
+    "predicted": 5554,
+    "tp": 4311,
+    "fp": 1243,
+    "fn": 2801
+   },
+   "pedestrian": {
+    "iou_pct": 49.044481325073534,
+    "support": 47512,
+    "predicted": 43192,
+    "tp": 29847,
+    "fp": 13345,
+    "fn": 17665
+   },
+   "traffic_cone": {
+    "iou_pct": 31.575275568578203,
+    "support": 10720,
+    "predicted": 8140,
+    "tp": 4526,
+    "fp": 3614,
+    "fn": 6194
+   },
+   "trailer": {
+    "iou_pct": 55.45084087152896,
+    "support": 61225,
+    "predicted": 61990,
+    "tp": 43952,
+    "fp": 18038,
+    "fn": 17273
+   },
+   "truck": {
+    "iou_pct": 69.69165749801559,
+    "support": 279840,
+    "predicted": 273852,
+    "tp": 227399,
+    "fp": 46453,
+    "fn": 52441
+   },
+   "driveable_surface": {
+    "iou_pct": 96.40826213365065,
+    "support": 8230795,
+    "predicted": 8255251,
+    "tp": 8092282,
+    "fp": 162969,
+    "fn": 138513
+   },
+   "other_flat": {
+    "iou_pct": 64.31146775521206,
+    "support": 173068,
+    "predicted": 168271,
+    "tp": 133600,
+    "fp": 34671,
+    "fn": 39468
+   },
+   "sidewalk": {
+    "iou_pct": 62.33595381034672,
+    "support": 831061,
+    "predicted": 794068,
+    "tp": 624039,
+    "fp": 170029,
+    "fn": 207022
+   },
+   "terrain": {
+    "iou_pct": 63.946292045320696,
+    "support": 920516,
+    "predicted": 902834,
+    "tp": 711187,
+    "fp": 191647,
+    "fn": 209329
+   },
+   "manmade": {
+    "iou_pct": 75.85078667846479,
+    "support": 2478912,
+    "predicted": 2509289,
+    "tp": 2151591,
+    "fp": 357698,
+    "fn": 327321
+   },
+   "vegetation": {
+    "iou_pct": 82.54323947542277,
+    "support": 2970598,
+    "predicted": 2972789,
+    "tp": 2687508,
+    "fp": 285281,
+    "fn": 283090
+   }
+  },
+  "images": 6019,
+  "frames": 6019,
+  "valid_pixels": 16801600,
+  "empty_images": 0,
+  "loss": 0.24191361706822115,
+  "scene_frames": {
+   "e7ef871f77f44331aefdebc24ec034b7": 40,
+   "265f002f02d447ad9074813292eef75e": 40,
+   "41fde20fedcd4d22ab26811688612870": 40,
+   "d1e57234fd6a463d963670938f9f556e": 40,
+   "813213458a214a39a1d1fc77fa52fa34": 40,
+   "efa5c96f05594f41a2498eb9f2e7ad99": 40,
+   "3dd9ad3f963e4f588d75c112cbf07f56": 40,
+   "b51869782c0e464b8021eb798609f35f": 40,
+   "3dd2be428534403ba150a0b60abc6a0a": 40,
+   "5a0dd8908a3a459b83ec5eb6ac7d0f82": 40,
+   "2f56eb47c64f43df8902d9f88aa8a019": 40,
+   "8edbc31083ab4fb187626e5b3c0411f7": 40,
+   "7365495b74464629813b41eacdb711af": 40,
+   "cba3ddd5c3664a43b6a08e586e094900": 39,
+   "91c071bcc1ad4fa1b555399e1cfbab79": 40,
+   "b4b82c4d338a4b6d86835388ce076345": 39,
+   "68e79a88244f447f993a72da444b29ba": 39,
+   "2eb4d7f00e584a548aa0b899638bfb0a": 39,
+   "c65c4acf86954f8cbd53a3541a3bfa3a": 39,
+   "5af9c7f124d84e7e9ac729fafa40ea01": 39,
+   "afd73f70ff7d46d6b772d341c08e31a5": 40,
+   "01452fbfbf4543af8acdfd3e8a1ee806": 40,
+   "ddb615d9bb22484cabc6545b632a1025": 40,
+   "fcbccedd61424f1b85dcbf8f897f9754": 40,
+   "c525507ee2ef4c6d8bb64b0e0cf0dd32": 39,
+   "2ed0fcbfc214478ca3b3ce013e7723ba": 39,
+   "bed67ef03c4a4066a74f6c0117d512ee": 40,
+   "3b2ee26cb8484f77895bc336663df502": 40,
+   "a178a1b5415f45c08d179bd2cacdf284": 39,
+   "fb73d1a6c16147ee9416faf6b310fadb": 40,
+   "d87ec0461e3f4c4ea29b0f0c0ede5167": 40,
+   "acc29386502047339e1ec6b9c7e512d2": 39,
+   "c3ab8ee2c1a54068a72d7eb4cf22e43d": 39,
+   "9f1f69646d644e35be4fe0122a8b91ef": 40,
+   "2ca15f59d656489a8b1a0be4d9bead4e": 40,
+   "8180a1dbbba3479bb0c7f4ff6e9a3f0e": 39,
+   "080a52cb8f59489b9cddc7b721808088": 39,
+   "1aa633b683174280b243e0a9a7ad9171": 39,
+   "9709626638f5406f9f773348150d02fd": 40,
+   "8377abf77f464a9cb62eacf63f383422": 40,
+   "201b7c65a61f4bc1a2333ea90ba9a932": 40,
+   "848ac962547c4508b8f3b0fcc8d53270": 40,
+   "91f797db8fb34ae5b32ba85eecae47c9": 40,
+   "5eaff323af5b4df4b864dbd433aeb75c": 39,
+   "3927699fa562451a98bb13bf8405361d": 39,
+   "9d1307e95c524ca4a51e03087bd57c29": 39,
+   "93608f0d57794ba6b014314c488e2b4a": 40,
+   "6d872d1448814fd189e631b1187c3771": 40,
+   "fcc020250f884397965ba00c1d9ad9e6": 39,
+   "a499ee875da34e2b9655afb999edb8a9": 40,
+   "b07358651c604e2d83da7c4d4755de73": 41,
+   "26a6b03c8e2f4e6692f174a7074e54ff": 41,
+   "4962cb207a824e57bd10a2af49354b16": 40,
+   "2abb3f3517c64446a5768df5665da49d": 40,
+   "d7bacba9119840f78f3c804134ceece0": 40,
+   "6a24a80e2ea3493c81f5fdb9fe78c28a": 41,
+   "16e50a63b809463099cb4c378fe0641e": 41,
+   "6f83169d067343658251f72e1dd17dbc": 41,
+   "f2541977a00a448db9b46a32187d9059": 41,
+   "3363f396bb43405fbdd17d65dc123d4e": 40,
+   "b94fbf78579f4ff5ab5dbd897d5e3199": 40,
+   "3f90afe9f7dc49399347ae1626502aed": 40,
+   "952cb0bcd89b4ca4b904cdcbbf595523": 41,
+   "0e7ede02718341558414865d5c604745": 41,
+   "44c9089913db4d4ab839a2fcb35989ed": 40,
+   "ed242d80ccb34b139aaf9ab89859332e": 40,
+   "30a1a4ccd60047b4a22ee3bf0645f3ad": 40,
+   "8e3364691ee94c698458e0913a29af78": 40,
+   "84e056bd8e994362a37cba45c0f75558": 40,
+   "54f56f80350b4c07af598ee87cf3886a": 40,
+   "0ac05652a4c44374998be876ba5cd6fd": 40,
+   "3ada261efee347cba2e7557794f1aec8": 40,
+   "5301151d8b6a42b0b252e95634bd3995": 41,
+   "991d65cab952449a821deb32e971ff19": 40,
+   "9068766ee9374872a380fe75fcfb299e": 41,
+   "b789de07180846cc972118ee6d1fb027": 40,
+   "9088db17416043e5880a53178bfa461c": 40,
+   "7210f928860043b5a7e0d3dd4b3e80ff": 40,
+   "7bd098ac88cb4221addd19202a7ea5de": 40,
+   "19d97841d6f64eba9f6eb9b6e8c257dc": 40,
+   "3045ed93c2534ec2a5cabea89b186bd9": 40,
+   "f5b29a1e09d04355adcd60ab72de006b": 41,
+   "aedcd3cf7c4a49d7a4a43ab7443a9eb1": 40,
+   "21a7ba093614493b83838b9656b3558d": 41,
+   "96e5f1f0944946f391b4ef33ad623008": 41,
+   "4bb9626f13184da7a67ba1b241c19558": 40,
+   "ca6e45c25d954dc4af6e12dd7b23454d": 40,
+   "656bb27689dc4e9b8e4559e3f6a7e534": 41,
+   "57dc3221a3d845b5ab17ff0f98ce336f": 40,
+   "7061c08f7eec4495979a0cf68ab6bb79": 41,
+   "40209c4e465d4b4e8341ebd52be0d842": 41,
+   "50ff554b3ecb4d208849d042b7643715": 41,
+   "905cfed4f0fc46679e8df8890cca4141": 40,
+   "36f27b26ef4c423c9b79ac984dc33bae": 40,
+   "c5224b9b454b4ded9b5d2d2634bbda8a": 40,
+   "f24b4682fbb9482aba149534deed1cc9": 40,
+   "380ff00ec86447e3b986edc8e82ffba7": 40,
+   "ec7b7459461e4da1a236ba23e22377c9": 40,
+   "07aed9dae37340a997535ad99138e243": 40,
+   "6741d407b1b44511853e5ec7aaee2992": 41,
+   "c164a8e8e8b8489f964f711f472789be": 41,
+   "d3b86ca0a17840109e9e049b3dd40037": 40,
+   "dce6f3f2bf6b4859abcf3268581969d3": 41,
+   "01e4fcbe6e49483293ce45727152b36e": 40,
+   "d01e7279da2649ef896dc42f6b9ee7ab": 41,
+   "7e8ff24069ff4023ac699669b2c920de": 40,
+   "a7d073bc435b4356a0a9a5ebfb61f229": 40,
+   "85651af9c04945c3a394cf845cb480a6": 40,
+   "197a7e4d3de84e57af17b3d65fcb3893": 40,
+   "55b3a17359014f398b6bbd90e94a8e1b": 40,
+   "a2b005c4dd654af48194ada18662c8ca": 41,
+   "3a2d9bf6115f40898005d1c1df2b7282": 41,
+   "325cef682f064c55a255f2625c533b75": 41,
+   "223096a415cc45bf8ecd4c3a42251fd7": 41,
+   "76ceedbcc6a54b158eba9945a160a7bc": 41,
+   "955ff42a1990442d868cdfc0c01583d4": 41,
+   "112ca771e318478a88cfa692f61ffcac": 41,
+   "04219bfdc9004ba2af16d3079ecc4353": 41,
+   "ee48ee50025e40b4ae27dbdf84d92825": 40,
+   "32185f91e68f4069ab3cdd2f4f1a4ff1": 40,
+   "696a45dbd11346b794fdce43fa0a1770": 40,
+   "c4df079d260241ff8015218e29b42ea7": 41,
+   "5521cd85ed0e441f8d23938ed09099dd": 40,
+   "e036014a715945aa965f4ec24e8639c9": 40,
+   "cb3e964697d448b3bc04a9bc06c9e131": 40,
+   "a04daf2d0f194b2ab2ff2a47dfebc1d7": 40,
+   "e60ef590e3614187b7800db3e5284e1a": 40,
+   "2086743226764f268fe8d4b0b7c19590": 41,
+   "4efbf4c0b77f467385fc2e19da45c989": 40,
+   "c92fdd793fbb4401b12782a9b8d4a499": 41,
+   "6776b91389394ff18e57b269863b4dbf": 41,
+   "931c5c57011944459bba3825ab8777a9": 41,
+   "aacd6706a091407fb1b0e5343d27da7e": 40,
+   "64bfc5edd71147858ce7446892d7f864": 40,
+   "e005041f659c47e194cd5b18ea6fc346": 41,
+   "034dee1695304630b0692da8c1f153fc": 40,
+   "7052d21b95fc4bae8761b8d9524f3e42": 40,
+   "e8099a6136804f3bb9b38ff94d98eb64": 41,
+   "e6f1a7e6218a4737bfedc6af90926b3e": 40,
+   "6af9b75e439e4811ad3b04dc2220657a": 40,
+   "f97bf749746c4c3a8ad9f1c11eab6444": 40,
+   "bd338b912ce9434995b29b6dac9fbf1d": 40,
+   "afbc2583cc324938b2e8931d42c83e6b": 40,
+   "16be583c31a2403caa6c158bb55ae616": 40,
+   "e8834785d9ff4783a5950281a4579943": 40,
+   "d29527ec841045d18d04a933e7a0afd2": 40,
+   "85889db3628342a482c5c0255e5347e9": 41,
+   "0dae482684ce4cd69a7258f55bc98d73": 40,
+   "82cabcf15a1a48aca6bbf082f8710e39": 40,
+   "6498fce2f38645fc9bf9d4464b159230": 40
+  },
+  "coverage": {
+   "frames": 6019,
+   "empty_frames": 0,
+   "empty_frame_rate_pct": 0.0,
+   "points_total": 208978400,
+   "points_labelled_in_image": 16803701,
+   "points_outside_image": 192111565,
+   "points_ignored_label": 63134,
+   "pixels_occupied": 16801600,
+   "eval_points": 16801600,
+   "eval_points_per_frame": 2791.427,
+   "supervision_rate_pct": 99.9875,
+   "pixel_density_pct": 1.098918,
+   "points_overwritten_farther": 2101,
+   "points_tie_dropped_same_class": 0,
+   "pixels_tie_ignored": 0,
+   "points_tie_ignored": 0,
+   "tie_ignore_rate_pct": 0.0,
+   "class_support": {
+    "barrier": 120822,
+    "bicycle": 1955,
+    "bus": 163528,
+    "car": 489989,
+    "construction_vehicle": 13947,
+    "motorcycle": 7112,
+    "pedestrian": 47512,
+    "traffic_cone": 10720,
+    "trailer": 61225,
+    "truck": 279840,
+    "driveable_surface": 8230795,
+    "other_flat": 173068,
+    "sidewalk": 831061,
+    "terrain": 920516,
+    "manmade": 2478912,
+    "vegetation": 2970598
+   }
+  }
+ },
+ "weight_identity": {
+  "treatment": "rgb_variant_semantic_detail",
+  "protocol": {
+   "config": {
+    "schema": "image_rgb_feature_variants_v1",
+    "id": "rgb_feature_variants_50ep",
+    "treatments": {
+     "multilayer_equal_capacity": "rgb_variant_multilayer_equal_capacity",
+     "semantic_detail": "rgb_variant_semantic_detail",
+     "intra_patch_rgb": "rgb_variant_intra_patch_rgb",
+     "intra_patch_shuffled": "rgb_variant_intra_patch_shuffled"
+    },
+    "research_question": "在「原块语义」基线上（冻结 DINOv2-L/14 末层 + 线性头），把中间层语义、低频/局部差异分工、块内 RGB 与块内坐标分别加入同一分类头，能否在投影到的稀疏标注像素上更好地区分近邻类、小目标和同块异类；块内坐标打乱后收益是否消失（检验是否真需要空间关系）",
+    "comparison": {
+     "groups": {
+      "multilayer_equal_capacity": "对照 experiments/image/_rgb_base 的原块语义（同数据、同协议、同评测点）",
+      "semantic_detail": "对照 multilayer_equal_capacity（同为增容，差别只在分频）",
+      "intra_patch_rgb": "对照 semantic_detail（只加块内 RGB 与块内坐标）",
+      "intra_patch_shuffled": "对照 intra_patch_rgb（同结构同参数量，只把块内坐标在同块内置换）"
+     },
+     "only_with": "本任务自建 RGB 基线（同数据、同协议、同评测点的 RGB 变体）",
+     "forbidden": "不使用点云网络或 DITR 作为本线对照；本线只和自建 RGB 基线比较"
+    },
+    "protocol": {
+     "epochs": 50,
+     "batch_size": 12,
+     "batch_note": "单卡全局 12 张；本入口一进程只用一个物理 GPU",
+     "seed": 24549500,
+     "seed_note": "仅借用同一 nuScenes 图像源记录固定抽样；50 轮是本稀疏任务拟定的完整计划，不称作者二维复现",
+     "workers": 12,
+     "prefetch_factor": 2,
+     "optimizer": {
+      "type": "AdamW",
+      "max_lr": 0.001,
+      "weight_decay": 0.01,
+      "scope": "只有本组可训练分支与分类头（§4.1 新参数）；冻结的 DINOv2 不进优化器"
+     },
+     "scheduler": {
+      "warmup_ratio": 0.05,
+      "warmup": "前 5% 步线性预热到峰值",
+      "final_lr": 1e-05,
+      "decay": "预热后余弦衰减到 0.00001",
+      "total_steps_source": "50 轮 × steps_per_epoch（每轮 ceil(train_frames/batch)=2345；§4.1 记作约 2344）",
+      "step_rule": "只有成功更新（有有效监督像素且 loss 有限）才推进一步"
+     },
+     "amp": {
+      "enabled": true,
+      "dtype": "bfloat16",
+      "scope": "冻结编码器前向（no_grad + autocast）；可训练分支与分类头 fp32；无 GradScaler，不需要梯度缩放",
+      "skip_rule": "整批没有有效监督像素或 loss 非有限 → 该批跳过并计入 amp_skipped"
+     },
+     "loss": {
+      "type": "cross_entropy",
+      "ignore_index": -1,
+      "reduction": "每图先在有效监督像素上平均，再按有有效像素的图平均；空图不产生监督"
+     }
+    },
+    "data": {
+     "dataset": "nuScenes-lidarseg 官方 train/val（DITR 预处理 info 索引 + raw 原图/原点）",
+     "camera": "CAM_FRONT",
+     "camera_note": "只读单张前视 RGB；训练与推理都不输入点云",
+     "input_hw": [
+      378,
+      672
+     ],
+     "native_hw_expected": [
+      900,
+      1600
+     ],
+     "native_hw_note": "原图尺寸从 JPEG 读取后使用；常量只作核对，不参与计算",
+     "train_frames": 28130,
+     "validation_frames": 6019,
+     "temporal": "无时序（单帧）",
+     "three_dimensional_input": "无（点云只在离线生成稀疏目标与评测口径中出现）"
+    },
+    "labels": {
+     "source": "训练/验证帧自身的标注点投影（离线；帧内关键帧点，不聚合 sweeps）",
+     "projection": "pointcloud_lab.proposal_data.camera_geometry（clean 条件、单相机），z>0 且有限且在图内",
+     "same_pixel": "像素号 = round(u), round(v)（378×672 输入栅格的像素中心）；同像素只保留最近正深度点",
+     "depth_tie_tolerance_m": 0.001,
+     "depth_tie_rule": "最近深度的并列集合（|z - z_min| <= 容差）里出现两个以上类别 → 该像素整体忽略；同类别并列只留最近一个",
+     "ignore": "无标签点（原始 lidarseg 映射为 -1）、越界、非正深度都不产生监督",
+     "transform": "目标随图像变换同步映射：水平翻转只改横坐标 u -> (W-1) - u，标签不插值",
+     "evaluation_points": "先用几何+标注在连续原像素坐标上固定同一批评测点，再让任意分辨率预测在这些点上双线性回采",
+     "coordinate_map": "原图连续坐标 → 输入栅格 (u+0.5)*s-0.5（s=672/1600=378/900），与 PIL BILINEAR / align_corners=False 同口径"
+    },
+    "model": {
+     "name": "vit_large_patch14_reg4_dinov2",
+     "timm_note": "timm.create_model(..., pretrained=True, num_classes=0, img_size=(378,672), dynamic_img_size=True)；HF_HOME=paths.hf_cache 且 HF_HUB_OFFLINE=1，缓存缺失直接报错",
+     "frozen": true,
+     "frozen_note": "构造时 requires_grad_(False) + eval；不进优化器；审计见 setup.audit_frozen",
+     "channels": 1024,
+     "patch": 14,
+     "grid": [
+      27,
+      48
+     ],
+     "hidden": 128,
+     "classes": 16,
+     "head": "1×1 卷积 1024→128 → GELU → 1×1 卷积 128→16",
+     "head_seed": 24549500,
+     "head_seed_note": "确定性初值；四组必须复用底座 initialize_head 的同一初值（HEAD_SEED=24549500）",
+     "resample": "27×48 粗 logits 在连续原像素坐标上用 grid_sample(align_corners=False) 双线性回采（等价于先上采样到原坐标再取点，且与预测分辨率无关）",
+     "layer_numbers": [
+      12,
+      18,
+      24
+     ],
+     "layer_numbers_note": "1-based Transformer 块号（ViT-L 共 24 块，第 24 块即最后一层）；多层组用三层，分频/块内 RGB 组用第 12/18 层、第 24 层槽零填充",
+     "reduced_channels": 64,
+     "hidden_input_channels": 290,
+     "hidden_input_note": "64 维末层语义 + 第 12/18/24 层中间层变化各 64 维（未用槽填零）+ 34 维块内通道（不用块内 RGB 时填零）",
+     "detail_channels": 32,
+     "side_channels": 34,
+     "side_channels_note": "32 维块内 RGB 细节 + 2 维块内横纵相对坐标；不用块内 RGB 的两组按同一尺寸填零（不省略）",
+     "lowpass": "3×3 归一化低通（均值），边缘复制填充；分频组以 [低通, 原值-低通] 作为 128 维频带",
+     "band_note": "多层组不分频：原特征同时喂两个频带槽（[R,R]），与分频组共用同一 128→64 merge，参数量完全一致",
+     "hidden_layer": "§4.2 第 2 步：64 维隐藏层 = Linear 290→64 + GELU，输入是「该位置」的末层 64 维语义、第 12/18/24 层中间层变化（未用槽填零）与 34 维块内通道（不用块内 RGB 时填零）",
+     "intra_patch_rgb": "归一化图像经两次 3×3/stride 2/pad 1 卷积（3→16→32）+GELU 到 95×168；在投影位置双线性读取；读图坐标按卷积中心口径换算（输出 j 的中心在输入 4j；用特征图自身 95×168 算归一化坐标）",
+     "coordinate_range": "块号 floor((u+0.5)/14)（= 像素号 round(u)//14，边界在 14k+13.5）；块内相对偏移 (u-(14k+6.5))/14 与 (v-(14j+6.5))/14，取值 −0.5~0.5",
+     "shuffle_rule": "打乱对照：块内按（块号, 块内坐标量化散列）排序 + 由（块号, 块内点数, seed）派生的块内循环移位；不跨块、不消耗 RNG、同一批输入逐位一致",
+     "zero_initialised": "只有 1024 维增量的末层 delta（Linear 64→1024）权重与偏置零初始化；隐藏层与逐通道门控为普通初值。step 0 时 delta 输出 0 ⇒ 增量 0，四组输出与底座原块语义逐元素相同",
+     "gate": "§4.2 第 3 步：逐通道门控 = Linear 64→1024 → sigmoid，缩放 delta 的 1024 维增量；增量加回该点末层特征后走同一分类头（同一头差分，step 0 严格为 0）",
+     "increment": "inc = gate ⊙ delta(hidden)；logits = sample_at(head(F), uv) + head(Fp+inc) − head(Fp)，Fp = sample_at(F, uv)"
+    },
+    "augmentation": {
+     "brightness": 0.4,
+     "contrast": 0.4,
+     "saturation": 0.2,
+     "hue": 0.1,
+     "flip": 0.5,
+     "order": "亮度 → 对比度 → 饱和度 → 色调 → 水平翻转",
+     "random_stream": "每帧 default_rng(sample_seed(seed, epoch, index))，与全局 RNG、worker 数无关",
+     "normalization": "ImageNet 均值/方差（DINOv2 口径）",
+     "validation_augmentation": "无（每轮普通验证 = 原图、无增强）"
+    },
+    "validation": {
+     "per_epoch": true,
+     "frames": 6019,
+     "selection": "每轮验证集投影有效位置上的 16 类稀疏 mIoU 最高者；同分保留较早轮",
+     "best_checkpoint": "model/model_best.pth",
+     "resume_checkpoint": "model/model_resume.pth（覆盖式，正常结束后删除）"
+    },
+    "evaluation": {
+     "primary": "验证集投影有效像素上的稀疏 mIoU（16 类，只在有真值支持的类上平均）",
+     "also": [
+      "miou_all16（16 类等权，无并集记 0）",
+      "mAcc",
+      "OA",
+      "逐类 IoU/TP/FP/FN/support",
+      "每类监督覆盖",
+      "场景×16×16 混淆矩阵"
+     ],
+     "not": [
+      "密集图像 mIoU",
+      "点云全场 mIoU",
+      "TTA（二维任务不设）"
+     ],
+     "metric_scope": "这是「投影到的标注像素上的稀疏 mIoU」，不是密集图像 mIoU，也不是点云全场 mIoU"
+    },
+    "variants": {
+     "implemented": [
+      "multilayer_equal_capacity",
+      "semantic_detail",
+      "intra_patch_rgb",
+      "intra_patch_shuffled"
+     ],
+     "deferred": [
+      "multilayer_equal_capacity",
+      "semantic_detail",
+      "intra_patch_rgb"
+     ],
+     "deferred_note": "兼容键：底座 paths.verify_protocol 会逐字核对 variants.deferred（底座把这三组列为接口桩）。本包已在 experiments/image/rgb_feature_variants 实现这三组，并另加 intra_patch_shuffled 打乱对照；真正实现的四组见 implemented",
+     "shared": "四组共用同一冻结 DINOv2-L/14、同一分类头初值（HEAD_SEED）、同一标签与评测点、同一增强/调度/选模；差别只在残差增量分支的输入与块内 RGB 支路"
+    },
+    "records": {
+     "epochs_csv": [
+      "epoch",
+      "train_images",
+      "train_valid_pixels",
+      "train_empty_images",
+      "train_batches",
+      "train_updates",
+      "amp_skipped",
+      "train_loss_total",
+      "lr_first/last/min/max",
+      "val_loss",
+      "val_sparse_miou",
+      "val_miou_all16",
+      "val_macc",
+      "val_oa",
+      "逐类 val_iou/support/tp/fp/fn、train_support",
+      "best_epoch",
+      "best_val_sparse_miou",
+      "train_seconds",
+      "val_seconds",
+      "train/val_peak_gpu_mb",
+      "scene_confusion",
+      "scene_frames",
+      "scene_source"
+     ],
+     "trajectory": "trajectory.jsonl 每 20 步一行（epoch/step/lr/loss/有效像素/显存）",
+     "scene_confusion": "scene_confusion.npz（验证集 场景×16×16，按帧所属 scene）",
+     "config_py": "config.py（本次实际生效配置，只读留档）",
+     "variant_identity": "summary.json 的 model 字段（model.describe()）记 treatment/variant/group/参数分解；检查点身份里也有 treatment，四组权重不能互串",
+     "mechanism_evidence": "model.last_stats 提供门控均值与 1024 维增量绝对均值；同块异类/块内特征变化等专项分组按 §4.2 第 4 步在评测端另行统计（本包未实现专项统计入口）"
+    },
+    "protocol_source": {
+     "four_groups": "docs/EXPERIMENT_PROPOSALS.md §4.1 组名表（原块语义 / 多层等容量 / 语义与细节 / 块内 RGB 细化）",
+     "mechanism": "docs/EXPERIMENT_PROPOSALS.md §4.2 第 1-3 步（第 12/18/24 层、3×3 低通、34 维块内 RGB、零初始化增量）",
+     "protocol_values": "docs/EXPERIMENT_PROPOSALS.md §4.1「自定义完整周期建议」（50 轮/单卡 12/seed 24549500/AdamW 0.001/wd 0.01/5% 预热+余弦到 1e-5/AMP/同增强/稀疏 mIoU 选模）",
+     "records": "docs/EXPERIMENT_PROPOSALS.md §10.1 每轮记录字段与数值口径",
+     "workspace_rules": "AGENTS.md §5 目录、§6 复用、§7 最小实现、§10 交付"
+    },
+    "unverified": [
+     "timm 中间层 forward hook：vit.blocks[i] 的输出必须覆盖 forward_features 的整条链（否则该层抓不到 token 会直接报错）；vit.norm 用于中间层的口径按 get_intermediate_layers(norm=True) 复制，未在服务器核对数值",
+     "timm 版本差异：DINOv2 的 num_prefix_tokens（cls / register）与 patch token 的行优先顺序；本包按 (batch, row, column, channel) reshape 回 27×48，未在服务器实测",
+     "信息不足：第 12/18 层 token 是否为 1024 通道（ViT-L/14 假定是）；若 timm 返回 tuple 而非 tensor，hook 会显式报错而不是静默给错",
+     "显存与耗时：四组比底座多出中间层 hook（缓存 2-3 层 27×48×1024）、块内 RGB 两次 stride 2 卷积（378×672）、逐点 290→64 隐藏层与 64→1024 门控/增量（两次分类头点级前向），单卡 batch 12 的峰值显存/每轮秒数本机无法实测",
+     "块内 RGB 的读图坐标换算（按 3×3/stride 2/pad 1 卷积中心 = 4j 推导）只在本机用替身解析特征图验证；真实细节图的数值影响未实测",
+     "打乱对照的置换实现为块内循环移位：模型接口拿不到帧号，置换随「帧在批里的位置」变化（验证/评测 shuffle=False，逐帧固定）；uv 补零的填充点会参与第 (0,0) 块的置换",
+     "四组在 step 0 与底座逐元素相同只在本机用替身编码器断言；真实 DINOv2 + bf16 autocast 下未复测",
+     "DINOv2-L/14 是否真的从 paths.hf_cache 离线加载成功（缓存缺失时 timm 会报错；未做权重内容校验）",
+     "info 索引里相机/标定字段的实际位置（沿用底座读法，本机没有服务器数据）"
+    ]
+   },
+   "values": {
+    "epochs": 50,
+    "batch_size": 12,
+    "seed": 24549500,
+    "max_lr": 0.001,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.05,
+    "final_lr": 1e-05,
+    "amp": "bfloat16",
+    "workers": 12,
+    "prefetch_factor": 2,
+    "input_hw": [
+     378,
+     672
+    ],
+    "camera": "CAM_FRONT",
+    "hidden": 128,
+    "classes": 16,
+    "train_frames": 28130,
+    "validation_frames": 6019,
+    "tie_tolerance_m": 0.001,
+    "augmentation": {
+     "brightness": 0.4,
+     "contrast": 0.4,
+     "saturation": 0.2,
+     "hue": 0.1,
+     "flip": 0.5
+    },
+    "variants": [
+     "multilayer_equal_capacity",
+     "semantic_detail",
+     "intra_patch_rgb"
+    ]
+   },
+   "subset_limit": null
+  },
+  "encoder": "vit_large_patch14_reg4_dinov2",
+  "encoder_fingerprint": "4d0f934599f344f6",
+  "head_seed": 24549500
+ },
+ "freeze_audit": {
+  "encoder": "vit_large_patch14_reg4_dinov2",
+  "encoder_parameters": 304295936,
+  "encoder_requires_grad": false,
+  "encoder_training_mode": false,
+  "trainable_parameters": 363952,
+  "trainable_names": [
+   "head.project.weight",
+   "head.project.bias",
+   "head.classify.weight",
+   "head.classify.bias",
+   "reduce.weight",
+   "reduce.bias",
+   "merge.weight",
+   "merge.bias",
+   "hidden.weight",
+   "hidden.bias",
+   "gate.weight",
+   "gate.bias",
+   "delta.weight",
+   "delta.bias",
+   "rgb_conv1.weight",
+   "rgb_conv1.bias",
+   "rgb_conv2.weight",
+   "rgb_conv2.bias"
+  ],
+  "trainable_leaks_from_encoder": [],
+  "optimizer_contains_frozen": [],
+  "grid": [
+   27,
+   48
+  ],
+  "input_hw": [
+   378,
+   672
+  ],
+  "patch": 14,
+  "autocast": {
+   "enabled": true,
+   "dtype": "bfloat16",
+   "scope": "冻结编码器前向（no_grad）；分类头 fp32；无 GradScaler"
+  },
+  "warmup_steps": null,
+  "fingerprint": "4d0f934599f344f6",
+  "passed": true
+ },
+ "model": {
+  "treatment": "rgb_variant_semantic_detail",
+  "variant": "semantic_detail",
+  "group": "§4.1/§4.2 语义与细节（低频主体 + 局部差异，64 维隐藏层 + 逐通道门控，末层零初始化 1024 维增量）",
+  "base_treatment": "rgb_original_patch",
+  "encoder": "vit_large_patch14_reg4_dinov2",
+  "encoder_frozen": true,
+  "encoder_channels": 1024,
+  "patch": 14,
+  "grid": [
+   27,
+   48
+  ],
+  "input_hw": [
+   378,
+   672
+  ],
+  "head": "1024->128->GELU->16（与底座同一类、同一初值、同一权重；四组共用）",
+  "head_seed": 24549500,
+  "intermediate_layers": [
+   12,
+   18
+  ],
+  "intermediate_extraction": "forward hook 抓 vit.blocks[层号-1]，去特殊 token、适配 num_prefix_tokens、vit.norm(norm=True 同口径)、reshape 回 27×48；断言 1296×1024",
+  "reduce": "1×1 卷积 1024->64（末层语义与中间层共用）",
+  "band_split": "分频：band=[LPF(R), R-LPF(R)]，3×3 归一化低通、复制填充",
+  "hidden": "64 维隐藏层：Linear 290->64 + GELU；输入 = 该位置末层 64 维语义 + 第 12/18/24 层中间层变化（各 64 维，未用槽填零）+ 34 维块内通道（不用块内 RGB 时填零）",
+  "gate": "逐通道门控：Linear 64->1024 → sigmoid，缩放 1024 维增量",
+  "delta": "1024 维增量：Linear 64->1024，权重与偏置零初始化；增量加回该点末层特征后走同一分类头",
+  "side_channels": 34,
+  "uses_intra_patch_rgb": false,
+  "intra_patch_rgb": "两次 3×3/stride 2/pad 1（16→32）+ GELU；投影位置双线性读；读图坐标按卷积中心口径（输出 j 的中心 = 输入 4j）换算，用特征图自身尺寸算归一化坐标；34 通道进 64 维隐藏层",
+  "shuffled_coordinates": false,
+  "shuffle_rule": null,
+  "trainable_parameters": 363952,
+  "total_parameters": 304659888,
+  "frozen_parameters": 304295936,
+  "parameter_parts": {
+   "head": 133264,
+   "reduce": 65600,
+   "merge": 8256,
+   "hidden": 18624,
+   "gate": 66560,
+   "delta": 66560,
+   "rgb_conv": 5088
+  },
+  "resample": "粗 logits 在连续原像素坐标上 grid_sample 双线性回采（align_corners=False）",
+  "increment": "inc = gate ⊙ delta(hidden)；logits = sample_at(head(F),uv) + head(Fp+inc) − head(Fp)（同一头差分，inc=0 时严格为 0）",
+  "zero_initialised": [
+   "delta.weight",
+   "delta.bias"
+  ]
+ },
+ "images": 6019,
+ "valid_pixels": 16801600,
+ "empty_images": 0,
+ "frames": 6019,
+ "scene_source": "info+sample.json:lidar->sample->scene",
+ "metrics_file": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/eval/metrics.json",
+ "per_class_file": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/eval/per_class.csv",
+ "scene_confusion": "/home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/eval/scene_confusion.npz",
+ "wall_seconds": 122.75585612654686,
+ "peak_gpu_mb": 2253.0,
+ "torch": "2.5.1+cu124",
+ "gpu": "0",
+ "command": "experiments/image/rgb_feature_variants/evaluate.py --variant semantic_detail --paths /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/paths.effective.json --out /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/eval --gpu 0 --weight /home/jovyan/zzx/pointcloud/runs/full_training/20261218_core/rgb-rgb_feature_variants-semantic_detail/model/model_best.pth --config /home/jovyan/zzx/pointcloud/runs/checkouts/core-20261218/full_training/experiments/image/rgb_feature_variants/configs/rgb_feature_variants_50ep.json",
+ "unverified": [
+  "timm 中间层 forward hook：vit.blocks[i] 的输出必须覆盖 forward_features 的整条链（否则该层抓不到 token 会直接报错）；vit.norm 用于中间层的口径按 get_intermediate_layers(norm=True) 复制，未在服务器核对数值",
+  "timm 版本差异：DINOv2 的 num_prefix_tokens（cls / register）与 patch token 的行优先顺序；本包按 (batch, row, column, channel) reshape 回 27×48，未在服务器实测",
+  "信息不足：第 12/18 层 token 是否为 1024 通道（ViT-L/14 假定是）；若 timm 返回 tuple 而非 tensor，hook 会显式报错而不是静默给错",
+  "显存与耗时：四组比底座多出中间层 hook（缓存 2-3 层 27×48×1024）、块内 RGB 两次 stride 2 卷积（378×672）、逐点 290→64 隐藏层与 64→1024 门控/增量（两次分类头点级前向），单卡 batch 12 的峰值显存/每轮秒数本机无法实测",
+  "块内 RGB 的读图坐标换算（按 3×3/stride 2/pad 1 卷积中心 = 4j 推导）只在本机用替身解析特征图验证；真实细节图的数值影响未实测",
+  "打乱对照的置换实现为块内循环移位：模型接口拿不到帧号，置换随「帧在批里的位置」变化（验证/评测 shuffle=False，逐帧固定）；uv 补零的填充点会参与第 (0,0) 块的置换",
+  "四组在 step 0 与底座逐元素相同只在本机用替身编码器断言；真实 DINOv2 + bf16 autocast 下未复测",
+  "DINOv2-L/14 是否真的从 paths.hf_cache 离线加载成功（缓存缺失时 timm 会报错；未做权重内容校验）",
+  "info 索引里相机/标定字段的实际位置（沿用底座读法，本机没有服务器数据）"
+ ]
+}
