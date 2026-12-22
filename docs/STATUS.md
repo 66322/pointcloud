@@ -1,28 +1,34 @@
-# STATUS — 当前状态（2026-12-17 · `gemini` 分支 · Round 2 完成待确认与 Codex 独立审计）
+# STATUS — 当前状态（2026-12-23 · `gemini` 分支 · 双 H100 单卡满 Batch 50 轮总规划已交付，待独立复检）
 
-> 基线：`main` / `baseline/post-cleanup-20261216`（`3e973c7b26438f50b5fb0ed4d88e75eb3e3637a5`）。两轮清理审查与历史恢复见 [审计入口](audits/cleanup_20261216/README.md)。历史服务器数字非实时状态；本轮未访问服务器，未启动任何正式训练，未修改 `main` 或其他 AI 工作分支。
+> 基线：`main` / `baseline/post-cleanup-20261216`（`3e973c7b26438f50b5fb0ed4d88e75eb3e3637a5`），已只读拉通核查远端 `origin/main@84390cb6ac9500e3cc4e03c7f56032135e3152bf`（V3 遥测与断点框架）、`origin/exp-december-full-observation-20261218@8708038c44df25fec3a41cee26f3166089ae1d53`（12 月 17–21 日 50 轮 `D0/F0/P0′/RGB` 实测回执）与 `origin/codex@10a9c2b71ebde3c48f1caee93ec7e31b000a20c2`。本轮未访问服务器、未启动任何训练、未修改 `main` 或其他 AI 工作分支。
 
-## 本轮已完成成果（Round 1 Batch 1–6 + Round 2 Batch 7–9，待用户确认与 Codex 独立复检）
+## 2026-12-23 用户最新明确决定
 
-### 第一阶段（Batch 7 `61ad4d3`）：上一轮 10 项方案逐项代码自检、28 项缺陷修复与真实底座回归
+1. **初步实验 100% 聚焦单一 `nuScenes` 数据集，确证有效后再扩展其他数据集**：第一阶段全部探索、对照、少样本（`1%/10%`）、永久单前视（`88.8%` 盲区）、原生夜雨/退化/偏航与 `10-Sweep` 时空异步实验均只在 `nuScenes-lidarseg` 上完成；跨数据集（`SemanticKITTI`、`SemanticSTF`、`nuScenes-C`、`Cityscapes`、`Waymo`）列为满足定量门槛后才按需下载触发的第二阶段。
+2. **不限制实验方案数量，全部直接跑满 50 轮**：取消 2/6/10 轮短训筛选；所有竞争方案与主线模块均可并行推进并跑满 50 Epochs（`1%/10%` 极少标注统一锁定最小有效更新步数）。
+3. **双 H100（2×80GB）单卡直接使用原论文总 `Global Batch Size`**：不再因旧论文 24GB 显卡限制拆多卡 DDP；常规 `Global BS = 12` 任务全部由单张 H100 独占直跑（`GPU 0` 与 `GPU 1` 作为两条独立流水线同时并行跑 2 个独立实验）。
+4. **强制记录 50 轮全过程诊断数据**：每个实验落盘标准化轻量过程遥测（`<10 MB/run`），确保不涨点或掉点时可直接定量归因。
 
-- **逐项自检报告**：[08_round1_code_self_audit.md](research/redesign_v2_20261217/08_round1_code_self_audit.md)（10 方案 × 10 维全查，登记用户指出 7 项 + 新捕获 21 项 = **28 项**确定性代码/契约/数值缺陷，含可变 `Point` 字典原地覆写 `BUG-FU-08`、ImageNet 归一化空间暗光误算 `BUG-FU-02`、8.85 GiB 多视角 OOM 风险 `BUG-AL-04`、`PointSequential` 切片崩溃 `BUG-AL-02`、`nn.Sequential` 误压 LR `BUG-PT-03`、验证期 ViT 构图泄漏 `BUG-IMG-03` 等）。
-- **全部 4 个实验包真实底座接线完成**：修复全部 28 项不改变已确认科研设计的工程缺陷；补齐 `IMG-FREQ-02/03` 真实 `_ditr_base` 入口（`ditr_train.py` / `ditr_evaluate.py`）以及 `PT-GEOM` / `ALIGN-CORR` / `FUSE-SPATIAL` 完整真实 `train.py` 与 `evaluate.py`（消除非 dry-run 退出空壳）；全量接入机制诊断落盘与协议 JSON 校验。
-- **双解释器本地回归验证全部通过**（[07_local_verification_report.md](research/redesign_v2_20261217/07_local_verification_report.md)）：新增真实底座契约回归测试 `tests/test_redesign_v2_interfaces.py`；Base Python `3.13.5` **12/12 OK**、文献库验证 **15/15 OK**、Conda `dl` Python `3.9.23` CUDA **9/9 OK**（**明确声明：本地契约通过 ≠ 服务器真实上游/数据/GPU 50 轮验证**）。
+## 本轮已交付成果
 
-### 第二至第四阶段（Batch 8–9）：设计批判、覆盖矩阵与三层科研候选扩充
+### 1. 双 H100 单卡满 Batch 全量 50 轮实验总规划（[docs/research/h100_50ep_master_plan_20261223/](research/h100_50ep_master_plan_20261223/README.md)）
 
-1. **已有 10 项方案深度科研批判与对照缺口**：[09_design_critique_and_control_gaps.md](research/redesign_v2_20261217/09_design_critique_and_control_gaps.md)（直面多变量混杂与物理盲区，登记 **10 项待用户确认的设计/对照修订 `REV-IMG-01..REV-FU-02`**，如无频率 1/4 高分 CNN 旁路对照、深度连续异类边界盲区、去模糊 5 臂拆因、`GeoLitePTNet` Z-order/Hilbert 升级、`CAM_BACK` 真实焦距与斜坡路面误判遮挡、`F-Spatial` 等参数逐点对照、`DS-QGate` 对称 JS 散度方向性盲区与 2×2 AMD 矩阵）。
-2. **历史实验与文献成果统一覆盖矩阵**：[10_historical_and_literature_coverage_matrix.md](research/redesign_v2_20261217/10_historical_and_literature_coverage_matrix.md)（贯通 95 训、288 评、归档旧码、两轮审计、`full_training/` 24 包与 `docs/literature/` v2.2，按 8 列统一评估 **48 项**独立历史发现与前沿文献机制，识别 6 大科研空白）。
-3. **三层扩充科研候选机制库与训练过程数据分析规范**：[11_expanded_research_candidate_library.md](research/redesign_v2_20261217/11_expanded_research_candidate_library.md)（严格区分 **Tier 1 22 项机制池 / Tier 2 8 项优先扩充完整 12 问方案 / Tier 3 本地契约可执行实验库**，并建立覆盖全部 18 项方案的轻量训练过程数据分析规范）。
-4. **统一新旧方案-证据-代码总索引**：[06_experiment_and_code_index.md](research/redesign_v2_20261217/06_experiment_and_code_index.md)。
+- **总纲、跨分支 50 轮实测纠偏与单卡满 Batch 硬件规划**：[README.md](research/h100_50ep_master_plan_20261223/README.md)（复用已完成 `P0/P0′/D0/RGB` 50 轮资产；吸取 `F0` 第 6 轮 `+1.53 pp` 到第 50 轮 `-0.50 / -6.30 pp` 模态成瘾教训；纠偏 `nuscenes.py` 单关键帧 `ring_index` 读取、对称余弦/JS 门控方向性盲区及双卡 `<50%` 均功耗停机隐患）。
+- **50 轮过程数据采集与无效实验归因规范**：[01_PROCESS_TELEMETRY_AND_DIAGNOSIS_SPEC.md](research/h100_50ep_master_plan_20261223/01_PROCESS_TELEMETRY_AND_DIAGNOSIS_SPEC.md)（规定 `<2.5 min/轮` GPU `bincount` 极速验证器、`first_updates.jsonl`、`epochs.csv`、`val_slices_epochs.csv` 五维正交切片、`mechanism_probes.jsonl` 四象限门控与双头梯度余弦探针，以及 6 步失败排查矩阵）。
+- **第一阶段 `nuScenes` 全量具体实验详表（`G00`–`G10`，53 训 + 5 诊断/压测包）**：[02_NUSCENES_PRIMARY_50EP_EXPERIMENTS.md](research/h100_50ep_master_plan_20261223/02_NUSCENES_PRIMARY_50EP_EXPERIMENTS.md)（涵盖 `G00` 零训练探针、`G01` 2026 标尺复现 `LitePT/Utonia/Sonata/PointCNN++/D0-DINOv3`、`G02` 纯点几何内化与 `LitePT` 盲区传播悖论 `Asym-D3-LiteFuse`、`G03` `504×896` 点驱动稀疏上采样与 `enc[2]` 可变形软对齐、`G04` 真 `10-Sweep` 时空异步解耦融合、`G05` 非对称冲突门控 + EMA 在线自蒸馏 + 闭门 vs 幻觉双臂决胜、`G06` 编码中期注入与 Top-20% 熵引导精修、`G07` DINOv3 噪声 SVD 去偏 + 末 4 层 LoRA + Z-buffer 2D 辅损 + 解耦原型对比、`G08` 激光深度锚定 `256×256` BEV 全局桥接、`G09` `Feat-PieAug` 与两阶段抗惰性课程、`G10` `Window-RKD/Lite-IPFP` 纯点部署 + 永久单前视 + `1%/10%` 少样本 + `A1~A4` 反向大消融与五大主图压测）。
+- **第二阶段条件触发跨数据集验证方案（`G11`）**：[03_CONDITIONAL_CROSS_DATASET_STAGE.md](research/h100_50ep_master_plan_20261223/03_CONDITIONAL_CROSS_DATASET_STAGE.md)（定义 `nuScenes` 晋级定量门槛与触发后 `SemanticKITTI / SemanticSTF / nuScenes-C / Cityscapes / Waymo` 按需实验规格）。
 
-## 下一步与当前门禁边界
+### 2. 本分支既有代码与三层机制资产（保留有效）
 
-1. **Codex 独立科研审计（第一门禁，`AGENTS.md` §2.1）**：本轮执行者自检与修复不替代最终验收；推送完成后由 **Codex** 独立核查本分支代码修复、对照逻辑、三层定级与未验证边界。
-2. **用户确认重大设计修订与新扩充方案（第二门禁）**：在用户确认拟采纳的 **`REV-*` 对照补臂** 与 **Tier 2 扩充方案（如独立轻量底座 `FUSE-ARCH-03`、稀疏点上采样 `IMG-UP-05`、训练期视觉赋能纯点 `PT-DISTILL-05`、非对称冲突消歧 `FUSE-CONFLICT-05` 等）** 之前，不擅自编码或更改已确认机制；并优先通过高校机构获取 `BK0017 PatchFusion` 与 `BK0018 IncomSeg` 正式 PDF 完成 L3 查重。
-3. **服务器首次核验（待明确授权）**：经复检与用户批准后，先在 H100 用 `--probe-batch` 实核真实 `Pointcept`/`DITR`/`spconv`/离线 DINOv2-L 链路，再开展完整 50 轮训练。
+- Round 1–2 四方向 10 项真实底座接线代码、28 项契约修复与三层候选库详见 [06_experiment_and_code_index.md](research/redesign_v2_20261217/06_experiment_and_code_index.md) 与 [07_local_verification_report.md](research/redesign_v2_20261217/07_local_verification_report.md)。
 
-## 固定资产与缺口入口
+## 当前门禁、阻塞与下一步具体动作
 
-- [实验与 95 项训练追溯](EXPERIMENTS.md) · [论文复现](REPRODUCTION.md) · [历史待审方案](EXPERIMENT_PROPOSALS.md) · [证据缺口清单](audits/cleanup_20261216/EVIDENCE_GAPS.md) · [历史快照](archive/STATUS_before_integration_20261216.md)。
+1. **多 AI 独立复检（`AGENTS.md` §2.1）**：本版 `h100_50ep_master_plan_20261223` 实验规划已推送 `gemini` 分支，处于“候选科研规划 / 待另一 AI 独立复检”状态；未经独立复检与用户明确同意不合入 `main`。
+2. **上机前统一工程底座接线（待用户确认启动代码准备后执行）**：
+   - 基于 `origin/main@84390cb` V3 检查点与遥测框架，接入 `01` 规范要求的 **多进程预取 + GPU `bincount` `<2.5 min/轮` 验证器** 与 **四类过程遥测落盘钩子**，修复 12-20 暴露的 OneCycle `div_factor` 预检误报与 `matching-local` 离线 `HF_HUB_CACHE` 绑定；
+   - 按 `Wave 1`（`G00` 零训补评探针 + `G01 LitePT-S/S*/D0-DINOv3` + `G03` 高速 2D 对照 + `G02 Asym-D3-LiteFuse`）生成单卡满 `BS=12` 启动配置与服务器只读预检脚本（核查 `nuScenes` `raw/sweeps/LIDAR_TOP` 与离线 `LitePT/DINOv3` 权重）。
+
+## 固定资产与追溯入口
+
+- [实验总表](EXPERIMENTS.md) · [论文复现](REPRODUCTION.md) · [方案入口](EXPERIMENT_PROPOSALS.md) · [深度与过程标准](DEPTH_STANDARD.md) · [清理审计与缺证入口](audits/cleanup_20261216/README.md)。

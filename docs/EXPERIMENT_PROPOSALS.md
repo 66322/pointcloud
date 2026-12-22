@@ -1,3 +1,5 @@
+> **2026-12-23 最新全量 50 轮规划入口（`gemini` 分支）**：结合 12 月 17–21 日最新 50 轮实测回执、V3 遥测契约与双 H100（2×80GB）单卡满全局 Batch 硬件规划编制的完整方案见 **[双 H100 全量 50 轮实验总规划（nuScenes 先行版）](research/h100_50ep_master_plan_20261223/README.md)**（含 [过程数据与失败归因规范](research/h100_50ep_master_plan_20261223/01_PROCESS_TELEMETRY_AND_DIAGNOSIS_SPEC.md)、[nuScenes 53 训 + 5 诊断包详表 G00–G10](research/h100_50ep_master_plan_20261223/02_NUSCENES_PRIMARY_50EP_EXPERIMENTS.md) 与 [条件触发跨数据集阶段 G11](research/h100_50ep_master_plan_20261223/03_CONDITIONAL_CROSS_DATASET_STAGE.md)）。
+>
 > **当前入口：历史方案与待审候选。** 清理后先深入分析历史实验、执行源码、训练数据与文献，再重写方案；本文不构成训练或服务器操作授权。以下 12 月 15 日稿仅供比较，12 月 14 日稿见 [历史版本](archive/EXPERIMENT_PROPOSALS_20261214.md)。
 
 # 四个分支的完整训练实验方案
