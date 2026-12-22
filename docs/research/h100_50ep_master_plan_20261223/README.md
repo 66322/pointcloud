@@ -29,6 +29,7 @@
 | **[01_PROCESS_TELEMETRY_AND_DIAGNOSIS_SPEC.md](01_PROCESS_TELEMETRY_AND_DIAGNOSIS_SPEC.md)** | **50 轮训练过程数据采集与无效实验归因规范**：4 类强制落盘轻量文件（`<10 MB/run`）、GPU `bincount` `<2.5 min/轮` 极速验证防低功耗停机规范、五维固定切片、四象限门控审计、双头梯度余弦探针及“现象→数据→死因→修法”决策树 |
 | **[02_NUSCENES_PRIMARY_50EP_EXPERIMENTS.md](02_NUSCENES_PRIMARY_50EP_EXPERIMENTS.md)** | **第一阶段：`nuScenes` 全量 50 轮具体实验方案详表（`G00`–`G10`，共 53 个满周期训练任务 + 5 套零训练诊断/压测包）**，逐组写清科学问题、证据等级、网络结构与数学公式、直接对照与反混杂控制臂、单卡 H100 超参及证伪判据 |
 | **[03_CONDITIONAL_CROSS_DATASET_STAGE.md](03_CONDITIONAL_CROSS_DATASET_STAGE.md)** | **第二阶段（条件触发）：跨数据集泛化与外部基准验证方案（`G11`）**，明确从 `nuScenes` 晋级跨库验证的硬门槛、所需下载的数据集清单及各库单卡 H100 原生/零样本实验规格 |
+| **[04_MISSING_MODALITY_ZERO_DEGRADATION_PLAN.md](04_MISSING_MODALITY_ZERO_DEGRADATION_PLAN.md)** | **图像缺失零退化专项规划（`MM-01`–`MM-06`）**：专门攻克“**有图像时工作显著更好、图像缺失（局部掉 `1~5` 路 / 全无图 `0-Cam` / 黑屏过曝死机卡帧软失效）时性能追平甚至反超纯点云模型**”，提供从 100% 数学逐位保底（冻结纯点 + 多尺度空间残差）、单阶段单向梯度阻断阀、深层 `Dual-Mode Norm` + 可开关模态 LoRA、满→缺视角 EMA 在线自蒸馏、确定度调制类别原型凸包补全到软硬故障无告警自回退的 6 套完整 50 轮方案 |
 
 ---
 
