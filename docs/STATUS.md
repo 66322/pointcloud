@@ -1,6 +1,10 @@
-# STATUS — 当前状态（2026-12-21）
+# STATUS — 当前状态（2026-12-23）
 
 `main` 是正式科研资产入口；两轮审查、修复和历史恢复记录见 [审计入口](audits/cleanup_20261216/README.md)。实时分支、保护和 PR 状态以 GitHub 实况为准。历史服务器数字不是实时状态；清理工作未访问服务器，也未训练。
+
+## 2026-12-23 服务器资源清单
+
+[数据集、权重和源码路径](../records/server_uploads/resources/20261223/README.md) · [JSON 清单](../records/server_uploads/resources/20261223/inventory.json)。旧配置中的 SemanticSTF、SemanticKITTI 及其彩色图像路径均缺失。SemanticSTF 另有 250 对验证点云与标签，已有 ZIP 包含三套划分。S3DIS 和 ScanNet 已核对分区数量和首个样本字段。WHU 未见实际点云，Volt 主权重和 VaViT 压缩包只见部分下载。见[统一存放规范和手动命令](DATASET_STORAGE.md)。本次未更改服务器配置和训练队列。
 
 ## 2026-12-21 更新：V3 后续实验接续
 

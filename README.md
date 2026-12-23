@@ -13,6 +13,7 @@
 | **接手前必读**（长期 AI 行为规范） | [AGENTS.md](AGENTS.md) |
 | 快速恢复长期科研上下文（背景/路线/发现/失败/假设/证据索引/阅读顺序） | [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) |
 | 看**当前状态**、有效决定、待办与阻塞 | [docs/STATUS.md](docs/STATUS.md) |
+| 查服务器数据集、预训练权重、源码目录及缺失路径 | [资源清单](records/server_uploads/resources/20261223/README.md) · [JSON 路径表](records/server_uploads/resources/20261223/inventory.json) · [下载与存放规范](docs/DATASET_STORAGE.md) |
 | 写方案前看**深度与训练过程分析标准** | [docs/DEPTH_STANDARD.md](docs/DEPTH_STANDARD.md) |
 | 查做过什么实验、对照、结果与限制 | [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) · [docs/REPRODUCTION.md](docs/REPRODUCTION.md) · [历史复盘 docs/RESEARCH_PLAN.md](docs/RESEARCH_PLAN.md) |
 | 看/提完整训练方案与实现级规格 | [docs/EXPERIMENT_PROPOSALS.md](docs/EXPERIMENT_PROPOSALS.md) · [full_training/docs/](full_training/docs/) |
