@@ -1,0 +1,117 @@
+{
+  "recorded_on": "2026-12-23",
+  "source": "User-supplied server directory lists, first sample in each area/split, SemanticSTF manifest and ZIP directory counts. Paths relative to the parent of pointcloud/. No whole-server search or payload hash verification.",
+  "nuScenes": {
+    "root": "pointcloud_data/processed/nuScenes_DITR",
+    "status": "used_train_val",
+    "completed_epochs": 50,
+    "validation_frames": 6019,
+    "test_payload_verified": false
+  },
+  "SemanticSTF": {
+    "root": "pointcloud/data/SemanticSTF",
+    "extracted": [
+      "calib",
+      "val"
+    ],
+    "validation": {
+      "rows": 250,
+      "unique_ids": 250,
+      "nonempty_scans": 250,
+      "nonempty_labels": 250,
+      "paired_ids": 250
+    },
+    "calib_bytes": {
+      "calib_tf_tree_full.json": 18204,
+      "calib_cam_stereo_left.json": 1155
+    },
+    "archive": "pointcloud/data/archives/SemanticSTF.zip",
+    "archive_bytes": 6957328238,
+    "zip_nonempty_entries": {
+      "train": {
+        "velodyne": 1326,
+        "labels": 1326,
+        "images": 1326
+      },
+      "val": {
+        "velodyne": 250,
+        "labels": 250,
+        "images": 250
+      },
+      "test": {
+        "velodyne": 500,
+        "labels": 500,
+        "images": 500
+      }
+    }
+  },
+  "S3DIS": {
+    "root": "pointcloud_data/raw/S3DIS_Pointcept",
+    "area_entries": {
+      "Area_1": 44,
+      "Area_2": 40,
+      "Area_3": 23,
+      "Area_4": 49,
+      "Area_5": 68,
+      "Area_6": 48
+    },
+    "first_room_arrays": [
+      "color",
+      "coord",
+      "instance",
+      "normal",
+      "segment"
+    ],
+    "archive_name": "s3dis.tar.gz"
+  },
+  "ScanNet": {
+    "root": "pointcloud_data/raw/ScanNet_Pointcept",
+    "split_entries": {
+      "train": 1201,
+      "val": 312,
+      "test": 100
+    },
+    "first_sample_arrays": {
+      "train": [
+        "color",
+        "coord",
+        "normal",
+        "instance",
+        "segment20",
+        "segment200"
+      ],
+      "val": [
+        "color",
+        "coord",
+        "normal",
+        "instance",
+        "segment20",
+        "segment200"
+      ],
+      "test": [
+        "color",
+        "coord",
+        "normal"
+      ]
+    },
+    "archive_name": "scannet.tar.gz",
+    "empty_alternate": "pointcloud_data/processed/scannet200"
+  },
+  "WHU-Urban-3D": {
+    "root": "pointcloud_data/raw/WHU-Urban-3D",
+    "status": "only_cache_and_readme_listed"
+  },
+  "SemanticKITTI": {
+    "status": "configured_roots_missing_no_replacement_confirmed"
+  },
+  "incomplete_weights": {
+    "Volt": {
+      "observed_bytes": 241567018,
+      "expected_bytes": 377786589
+    },
+    "VaViT": {
+      "observed_bytes": 262144000,
+      "expected_bytes": 637386490
+    }
+  }
+}
