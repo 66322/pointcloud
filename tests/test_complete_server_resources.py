@@ -93,6 +93,34 @@ class ServerAssets(unittest.TestCase):
                 assets.run(action, self.root)
         self.curl.assert_not_called()
 
+    def test_roadview_preview_rejected(self):
+        with self.assertRaisesRegex(ValueError, "预览页"):
+            assets.road_transfer(self.data / "a.part", "https://example.sharepoint.com/_layouts/15/onedrive.aspx?id=x")
+
+    def test_roadview_curl_fallback(self):
+        from unittest.mock import Mock
+        part = self.data / "z.part"
+        url = "https://example.sharepoint.com/:u:/g/fixture?e=private"
+        payload = b"PK\x03\x04aaa"
+
+        def fake(cmd, **kwargs):
+            self.assertNotIn("private", " ".join(cmd))
+            self.assertIn("--http1.1", cmd)
+            if b"download=1" not in kwargs["input"]:
+                return Mock(stdout=b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n", returncode=0)
+            Path(cmd[cmd.index("--output")+1]).write_bytes(payload)
+            headers = (b"HTTP/1.1 302 Found\r\n\r\nHTTP/1.1 206 Partial Content\r\n"
+                       b"Content-Type: application/zip\r\nContent-Range: bytes 0-6/7\r\n"
+                       b"Content-Disposition: attachment; filename=ROADVIEW5k.zip\r\n\r\n")
+            return Mock(stdout=headers, returncode=0)
+
+        self.curl.side_effect = fake
+        with patch.object(assets, "ROAD_BYTES", len(payload)), patch.object(assets, "road_session", side_effect=TimeoutError), \
+                patch("time.sleep"), patch.object(assets.shutil, "which", return_value="curl"):
+            assets.road_transfer(part, url)
+        self.assertEqual(part.read_bytes(), payload)
+
+
     def test_roadview_resume_and_extract(self):
         from email.message import Message
         from unittest.mock import Mock
@@ -132,7 +160,7 @@ class ServerAssets(unittest.TestCase):
             return stream
         op.open.side_effect = login
         part = self.data / "x.part"
-        with patch.object(assets, "road_session", return_value=op), patch("time.sleep"), self.assertRaises(ValueError):
+        with patch.object(assets, "road_session", return_value=op), patch("time.sleep"), patch.object(assets.shutil, "which", return_value=None), self.assertRaises(ValueError):
             assets.road_transfer(part, "https://example.sharepoint.com/file")
         self.assertFalse(part.exists())
 

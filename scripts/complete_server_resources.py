@@ -231,36 +231,129 @@ def road_session(url):
     return opener
 
 
+def road_error(exc):
+    """Do not include URLs, response bodies, cookies or signed query strings."""
+    import socket
+    import ssl
+    reason = getattr(exc, "reason", exc)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return f"TLS 证书校验失败（{reason.verify_code}），请检查服务器 CA 和网络"
+    if isinstance(reason, socket.gaierror):
+        return f"DNS 解析失败（{reason.errno}）"
+    if isinstance(reason, TimeoutError):
+        return "请求超时"
+    if getattr(exc, "code", None):
+        return f"HTTP {exc.code}"
+    if isinstance(exc, RoadResponseError):
+        return str(exc)
+    return f"{type(reason).__name__} errno={getattr(reason, 'errno', None)}"
+
+
+class RoadResponseError(OSError):
+    pass
+
+
+class RoadCurl:
+    """Fallback transport using the server's curl TLS stack. One private session per retry."""
+    def __init__(self, url, tmp):
+        self.tmp = Path(tmp)
+        self.cookies = self.tmp / "session"
+        self.request(url, "0-1023", os.devnull, 4 * 2**20)
+
+    def request(self, url, byte_range, output, limit):
+        import email
+        require(not any(ch in url for ch in '"\\') and url.isprintable(), "链接含有无效字符")
+        cmd = ["curl", "-q", "--http1.1", "--globoff", "--proto", "=https", "--silent",
+               "--location", "--connect-timeout", "25", "--max-time", "240",
+               "--user-agent", "Mozilla/5.0", "--cookie", str(self.cookies),
+               "--cookie-jar", str(self.cookies), "--range", byte_range, "--max-filesize", str(limit),
+               "--dump-header", "-", "--output", str(output), "--config", "-"]
+        proc = subprocess.run(cmd, input=('url = "' + url + '"\n').encode(),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if proc.returncode:
+            why = {5: "代理解析", 6: "DNS", 7: "无法连接", 18: "传输不完整", 28: "超时",
+                   35: "TLS 握手", 60: "证书校验", 63: "响应超过分段大小", 56: "连接中断"}
+            raise RoadResponseError(f"curl {proc.returncode} {why.get(proc.returncode, '请求失败')}")
+        headers = proc.stdout.replace(b"\r\n", b"\n").strip().split(b"\n\n")[-1]
+        status, _, fields = headers.partition(b"\n")
+        parts = status.split()
+        if len(parts) < 2 or not parts[1].isdigit():
+            raise RoadResponseError("curl 未收到 HTTP 响应头")
+        code = int(parts[1])
+        if code >= 400:
+            raise RoadResponseError(f"HTTP {code}")
+        return code, email.message_from_bytes(fields)
+
+    def open(self, req, timeout):
+        from contextlib import contextmanager
+        from types import SimpleNamespace
+
+        @contextmanager
+        def response():
+            span = req.get_header("Range").partition("=")[2]
+            lo, hi = map(int, span.split("-"))
+            target = self.tmp / "chunk"
+            code, headers = self.request(req.full_url, span, target, max(hi - lo + 1, 2**20))
+            if not target.is_file() or (code == 206 and target.stat().st_size != hi - lo + 1):
+                raise RoadResponseError("curl 分段长度异常")
+            with target.open("rb") as f:
+                yield SimpleNamespace(status=code, headers=headers, read=f.read)
+        return response()
+
+
+
 def road_transfer(part, url):
-    import http.client
-    import time
-    import urllib.request
+    import re
+    url = url.strip().strip("<>").replace("&amp;", "&")
+    md = re.fullmatch(r"\[[^\]]*\]\((https://[^\s]+)\)", url)
+    if md:
+        url = md.group(1)
     u = urlsplit(url)
     require(u.scheme == "https" and u.hostname and u.hostname.endswith(".sharepoint.com")
             and not u.username and not u.password and not u.fragment,
             "请粘贴原始 SharePoint HTTPS 文件分享链接")
-    direct = url + ("&" if u.query else "?") + "download=1"
+    require("onedrive.aspx" not in u.path.lower(), "这是 OneDrive 预览页，请粘贴最初的 /:u:/g/ 文件分享链接")
+    require(url.isprintable() and not any(c in url for c in ('"', chr(92), ' ')), "请粘贴纯文本链接")
+    direct = url if "download=1" in u.query.split("&") else url + ("&" if u.query else "?") + "download=1"
     offset = part.stat().st_size if part.exists() else 0
+    with tempfile.TemporaryDirectory(prefix="roadview-") as tmp:
+        _road_chunks(part, url, direct, offset, tmp)
+
+
+def _road_chunks(part, url, direct, offset, tmp):
+    import http.client
+    import time
+    import urllib.request
+    use_curl = False
     opener, failures = None, 0
     while offset < ROAD_BYTES:
-        stop = min(offset + 64 * 2**20, ROAD_BYTES) - 1
+        chunk = (8 if use_curl else 16) * 2**20
+        stop = min(offset + chunk, ROAD_BYTES) - 1
+        stage = "打开分享页"
+        transport = "curl" if use_curl else "Python"
         try:
             if opener is None:
-                opener = road_session(url)
+                print(f"{transport} 建立会话，断点 {offset} 字节", flush=True)
+                opener = RoadCurl(url, tmp) if use_curl else road_session(url)
+            stage = "请求 ZIP 分段"
             req = urllib.request.Request(direct, headers={"Range": f"bytes={offset}-{stop}"})
             with opener.open(req, timeout=120) as resp:
                 if (resp.status != 206 or resp.headers.get("Content-Range") != f"bytes {offset}-{stop}/{ROAD_BYTES}"
                         or resp.headers.get_content_type() in ("text/html", "application/json")):
-                    raise OSError("unexpected response")
+                    kind = resp.headers.get_content_type()
+                    if kind == "text/html":
+                        raise RoadResponseError(f"HTTP {resp.status} 返回登录或预览网页，未写入")
+                    raise RoadResponseError(f"HTTP {resp.status} 类型={kind}，分段范围或文件总长不匹配")
                 if offset == 0:
                     require("roadview5k" in resp.headers.get("Content-Disposition", "").lower(),
                             "文件名与 ROADVIEW5k 不符，未写入")
+                stage = "读取或写入 ZIP 分段"
                 with part.open("ab") as f:
                     require(f.tell() == offset, "断点已变化，请勿并发下载")
                     while offset <= stop:
                         block = resp.read(min(2**20, stop - offset + 1))
                         if not block:
-                            raise OSError("short response")
+                            raise RoadResponseError("响应提前结束")
                         if offset == 0:
                             require(block.startswith(b"PK\x03\x04"), "响应不是 ZIP，未写入")
                         f.write(block)
@@ -270,7 +363,8 @@ def road_transfer(part, url):
         except (OSError, http.client.HTTPException) as e:
             failures += 1
             opener = None
-            print("传输中断或未获得分段响应", getattr(e, "code", ""), "保留断点", offset, flush=True)
+            print(f"{transport} {stage}：{road_error(e)}，已保留 {offset} 字节", flush=True)
+            use_curl = failures % 2 == 1 and shutil.which("curl") is not None
             if failures >= 4:
                 raise ValueError("请检查网络、剩余空间和分享权限，再用同一命令续传") from None
             time.sleep(2 ** failures)
@@ -302,7 +396,7 @@ def roadview(data, unpack):
         free_space(part.parent, ROAD_BYTES - size)
         if size < ROAD_BYTES:
             require(sys.stdin.isatty(), "请在交互终端运行")
-            url = getpass.getpass("粘贴 ROADVIEW5k 原分享链接，输入隐藏，回车开始：").strip()
+            url = getpass.getpass("粘贴最初的 /:u:/g/ 文件分享链接（不要复制预览页地址），输入隐藏：").strip()
             road_transfer(part, url)
     require(src.stat().st_size == ROAD_BYTES, "ROADVIEW5k 长度与记录不符")
     with zipfile.ZipFile(src) as z:
