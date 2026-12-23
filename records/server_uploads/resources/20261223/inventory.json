@@ -1,0 +1,184 @@
+{
+  "recorded_on": "2026-12-23",
+  "relative_to": "Parent of the pointcloud project directory on the server",
+  "scope": "Selected paths from server metadata. No hash, content, model loading or dataset completeness checks.",
+  "local_config": "pointcloud/configs/paths.local.json",
+  "local_keys": [
+    "ditr_root",
+    "data_root",
+    "info",
+    "baseline_predictions",
+    "baseline_log",
+    "config",
+    "weight",
+    "hf_cache"
+  ],
+  "checked_paths": {
+    "ditr_root": "pointcloud_repro/DITR",
+    "data_root": "pointcloud_data/processed/nuScenes_DITR",
+    "info": "pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl",
+    "baseline_predictions": "pointcloud_repro/DITR/_eval/nuscenes_val_full/result",
+    "baseline_log": "pointcloud_repro/DITR/_logs/eval_val_full.log",
+    "config": "pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/config.py",
+    "weight": "pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth",
+    "hf_cache": "pointcloud_repro/DITR/_weights/hf_cache",
+    "train_info": "pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_train.pkl",
+    "ptv3_config": "pointcloud_repro/DITR/configs/nuscenes/semseg-pt-v3m1-0-base.py",
+    "val_info": "pointcloud_data/processed/nuScenes_DITR/info/nuscenes_infos_10sweeps_val.pkl"
+  },
+  "missing_configured_paths": {
+    "semanticstf_root": "pointcloud_data/SemanticSTF",
+    "semantickitti_root": "pointcloud_data/SemanticKITTI",
+    "semantickitti_color_root": "pointcloud_data/SemanticKITTI_color"
+  },
+  "config_sources": [
+    "pointcloud/configs/paths.local.json",
+    "pointcloud/runs/phase4_full_20261130_r01/paths.json",
+    "pointcloud/runs/full_training/december_full_01/paths.effective.json",
+    "pointcloud/runs/full_training/20261218_core/paths.effective.json",
+    "pointcloud/runs/full_training/20261218_core_rgb_retry/paths.effective.json"
+  ],
+  "raw_link": {
+    "path": "pointcloud_data/processed/nuScenes_DITR/raw",
+    "target": "pointcloud_data/raw/nuScenes"
+  },
+  "indices_ls_lh": {
+    "nuscenes_infos_10sweeps_test.pkl": "53M",
+    "nuscenes_infos_10sweeps_train.pkl": "491M",
+    "nuscenes_infos_10sweeps_val.pkl": "102M"
+  },
+  "listed_raw_dirs": [
+    "pointcloud_data/raw/S3DIS_Pointcept",
+    "pointcloud_data/raw/ScanNet_Pointcept",
+    "pointcloud_data/raw/WHU-Urban-3D",
+    "pointcloud_data/raw/hub",
+    "pointcloud_data/raw/nuScenes",
+    "pointcloud_data/raw/nuscenes",
+    "pointcloud_data/raw/scannet_v2"
+  ],
+  "listed_processed_dirs": [
+    "pointcloud_data/processed/S3DIS_SQFI_legacy",
+    "pointcloud_data/processed/corruptions",
+    "pointcloud_data/processed/nuScenes_DITR",
+    "pointcloud_data/processed/nuscenes_lidarseg",
+    "pointcloud_data/processed/open_vocab",
+    "pointcloud_data/processed/scannet200"
+  ],
+  "other_data_dirs": [
+    "pointcloud_data/data_description",
+    "pointcloud/data/SemanticSTF",
+    "pointcloud/data/archives"
+  ],
+  "weights": {
+    "anchorup_weight": {
+      "path": "pointcloud/workspace/resources/r03_r04/anchorup-bilinear-d128-25k.pth",
+      "bytes": 683236
+    },
+    "litept_author_weight": {
+      "path": "pointcloud/workspace/resources/litept/reference/nuscenes_litept_s_best.pth",
+      "bytes": 152723619
+    },
+    "dinov2_vitg14_reg_weight": {
+      "path": "pointcloud/workspace/resources/pretrained/dinov2_vitg14_reg4_pretrain.pth",
+      "bytes": 4546140349
+    },
+    "utonia_tiny_weight": {
+      "path": "pointcloud/workspace/resources/pointcept/pretrained/utonia_tiny.pth",
+      "bytes": 37390848
+    },
+    "sonata_small_weight": {
+      "path": "pointcloud/workspace/resources/pointcept/pretrained/sonata_small.pth",
+      "bytes": 154699705
+    },
+    "concerto_origin_weight": {
+      "path": "pointcloud/workspace/resources/pointcept/pretrained/concerto_base_origin.pth",
+      "bytes": 433990557
+    },
+    "LITEPT_AUTHOR_WEIGHT": {
+      "path": "pointcloud/external/weights/LitePT/model_best.pth",
+      "bytes": 152723619
+    },
+    "UTONIA_WEIGHT": {
+      "path": "pointcloud/external/weights/Utonia/pretrain-utonia-v1m1-0-base_stagev2.pth",
+      "bytes": 7011276672
+    },
+    "VOLT_TEACHER_WEIGHT": {
+      "path": "pointcloud/external/weights/Volt/nuscenes_unet_teacher.pth",
+      "bytes": 470152666
+    },
+    "anyup_paper_weight": {
+      "path": "pointcloud/external/weights/anyup/anyup_paper.pth",
+      "bytes": 3540612
+    },
+    "vino_stage1": {
+      "path": "pointcloud/external/weights/VINO/vino_outdoor_stage1.pth",
+      "bytes": 343119145
+    },
+    "vino_stage2": {
+      "path": "pointcloud/external/weights/VINO/vino_outdoor_stage2.pth",
+      "bytes": 343119145
+    },
+    "weight": {
+      "path": "pointcloud_repro/DITR/_weights/compatible/model_best_compat.pth",
+      "bytes": 1778408760
+    },
+    "ditr_original": {
+      "path": "pointcloud_repro/DITR/_weights/ditr_hf/nuscenes/semseg-ptv3_dino-L/model/model_best.pth",
+      "bytes": 1778497018
+    },
+    "ptv3_author": {
+      "path": "pointcloud_ptv3_official/_weights/nuscenes/model_best.pth",
+      "bytes": 554519016
+    }
+  },
+  "symlinks": {
+    "dinov2_large_hf": {
+      "path": "pointcloud_repro/DITR/_weights/hf_cache/hub/models--timm--vit_large_patch14_reg4_dinov2.lvd142m/snapshots/f3c408e77602bb412aa65fb03dfa0d5f95cb3832/model.safetensors",
+      "link_bytes": 76,
+      "target": "../../blobs/c893d72294d4c327e631ff92f428dbc14c4f93cb5581b6c5f9d89bb5d17def27"
+    }
+  },
+  "incomplete": {
+    "volt_partial": {
+      "path": "pointcloud/external/weights/Volt/model_best.pth.part",
+      "bytes": 241567018
+    },
+    "vavit_partial": {
+      "path": "pointcloud/external/weights/VaViT/nuscenes.tgz.part",
+      "bytes": 262144000
+    }
+  },
+  "source_dirs": {
+    "pointcloud/external": [
+      "GeoID",
+      "LitePT",
+      "Pointcept-77f87ab",
+      "RangeViM",
+      "VINO",
+      "VaViT",
+      "Volt",
+      "anyup",
+      "pointelligence"
+    ],
+    "pointcloud/workspace/third_party": [
+      "anchorup",
+      "dinov2",
+      "dinov3",
+      "freqfusion",
+      "litept",
+      "official_ptv3"
+    ],
+    "pointcloud_repro": [
+      "DITR",
+      "SQFI",
+      "attMPTI"
+    ]
+  },
+  "other_project_dirs": [
+    "pointcloud_ptv3_official",
+    "DITR_diagnostics_f66d1da",
+    "litept_repro",
+    "pointcloud_repro/env_records",
+    "pointcloud/workspace/resources/research-plans"
+  ]
+}
