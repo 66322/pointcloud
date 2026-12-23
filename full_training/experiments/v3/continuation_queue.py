@@ -304,6 +304,7 @@ class Continuation:
                 raise RuntimeError(f"旧队列 {slot} 的接续身份发生变化")
             self.state["slots"][slot] = actual
         self.state["status"] = "running"
+        self.state.pop("error", None)
         self.persist()
 
     def evidence(self, slot, model, recipe):
@@ -362,7 +363,8 @@ class Continuation:
         evidence = self.evidence(slot, model, recipe)
         plan = configgen.dry_run(slot, run_id, run_root=self.root, config_out_dir=self.root / "configs",
                                 model=model, evidence=evidence, code_commit=self.code_commit,
-                                nproc=1, gpu=GPU, eval_gpu=GPU, paths=str(self.paths), python_exe=sys.executable)
+                                nproc=1, gpu=GPU, eval_gpu=GPU, paths=str(self.paths), python_exe=sys.executable,
+                                eval_ttas=(1,) if slot.startswith("E") else None)
         if previous and previous.get("protocol_hash") not in (None, plan["protocol_hash"]):
             raise RuntimeError(f"续训 {slot} 的科学配置哈希变化")
         states[slot]["protocol_hash"] = plan["protocol_hash"]
@@ -480,7 +482,8 @@ class Continuation:
                 continue
             direct = self.compare(slot)
             if direct.get("decision") == "invalid":
-                raise EvidencePending(f"{slot} 的正式比较未通过资格检查: {direct.get('reasons')}")
+                print(f"[排除无效候选] {slot}: {direct.get('reasons')}", flush=True)
+                continue
             if not registered[self.runs[slot]["model"]].get("candidate"):
                 continue
             # A direct reference is mandatory for promotion. C* ranking and
@@ -627,8 +630,10 @@ class Continuation:
         self.persist()
 
     def final_evidence(self, candidate_slot):
+        from dataclasses import replace
         from .conditions.stress import stress_conditions
         from .pairing import verify_pair_against_matrices
+        from .stress_evaluate import validate_condition
 
         ref = self.runs["E01"]
         cand = self.runs[candidate_slot]
@@ -647,6 +652,18 @@ class Continuation:
                     or identity.get("run_id") != run["run_id"] or identity.get("protocol_hash") != run["protocol_hash"]
                     or identity.get("weight_hash") != run["completion"]["roles"]["last"]["weight_hash"]):
                 raise RuntimeError(f"压力评测回执不完整或权重不符: {file}")
+            bundle = receipt_bundle(run)
+            clean = bundle["last", "clean"]
+            for name in ("clean", "only_front", "none"):
+                formal = bundle["last", name]
+                cached = data["conditions"][name]
+                if (cached["frames"] != formal.frames or tuple(cached["scene_ids"]) != formal.scene_ids
+                        or not np.array_equal(np.asarray(cached["scene_matrices"]).reshape(-1, 16, 16),
+                                              np.asarray(formal.scene_matrices).reshape(-1, 16, 16))):
+                    raise RuntimeError(f"复用的压力回执与正式评测不符: {file}/{name}")
+            clean = replace(clean, scene_frames=tuple(data["conditions"]["clean"]["scene_frames"]))
+            for condition in stress_conditions():
+                validate_condition(data["conditions"][condition.name], condition, clean, identity)
             pressure[run["slot"]] = data["conditions"]
         comparison = {}
         for condition in sorted(expected):
@@ -679,6 +696,11 @@ class Continuation:
         verify_pair_against_matrices(pair["pair"], ref_bundle["last", "clean"].matrix,
                                     cand_bundle["last", "clean"].matrix)
         cost = self.latency("final_pair", [candidate_slot])
+        for slot, bundle in (("E01", ref_bundle), (candidate_slot, cand_bundle)):
+            measure = cost["runs"][slot]
+            measure["peak_gpu_bytes"] = bundle["last", "clean"].peak_gpu_bytes
+            measure["gpu_seconds"] = sum(measure["network_ms"]) / 1000
+            measure["notes"] += " 显存峰值来自独立正式 clean 评测，GPU 秒为配对计时段网络 CUDA event 总时长。"
         cand_tta10 = receipt_bundle(dict(cand, eval_root=self.state["locked_s1_eval"]), tta=10)
         reference_tta10 = receipt_bundle(ref, tta=10)
         t0 = self.runs["C03"]
@@ -790,19 +812,25 @@ def main(argv=None):
                 while True:
                     try:
                         device_lock = project_gpu_lock(controller.root, diagnostic_gpu=GPU)
-                    except RuntimeError:
-                        if args.no_wait:
+                    except RuntimeError as error:
+                        if args.no_wait or "A controller already owns" not in str(error):
                             raise
                         print("[等待] GPU 0 项目锁由另一控制器持有", flush=True)
                         time.sleep(args.poll_seconds)
                         continue
                     break
                 with device_lock:
-                    resolved = ditr_paths.load(controller.paths)
-                    ditr_paths.samples_file(resolved)
-                    stage1_queue.prepare_dino_cache(resolved)
-                    if not controller.execute():
-                        return 2
+                    try:
+                        resolved = ditr_paths.load(controller.paths)
+                        ditr_paths.samples_file(resolved)
+                        stage1_queue.prepare_dino_cache(resolved)
+                        if not controller.execute():
+                            return 2
+                    except Exception as error:
+                        controller.state.update(status="evidence_pending" if isinstance(error, EvidencePending) else "stopped",
+                                                error=f"{type(error).__name__}: {error}")
+                        controller.persist()
+                        raise
         return 0
     except EvidencePending as error:
         print(f"[证据待补] {error}", file=sys.stderr, flush=True)

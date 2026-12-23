@@ -130,9 +130,11 @@ class RestartTests(unittest.TestCase):
                 ctrl = queue.Continuation(*args)
                 ctrl.ready()
                 self.assertTrue(ctrl.dispatch("E03", lambda: None))
-                with patch.object(ctrl, "preflight"), patch.object(queue.stage1_queue, "run_plan", side_effect=RuntimeError("interrupted")):
+                ctrl.state["locks"]["candidate"] = {"model": "F05a-G", "confirmed": True, "s1_slot": "E04"}
+                with patch.object(ctrl, "preflight"), patch.object(queue.stage1_queue, "run_plan", side_effect=RuntimeError("interrupted")) as launch:
                     with self.assertRaisesRegex(RuntimeError, "interrupted"):
                         ctrl.dispatch("E04", lambda: "F05a-G", "E02")
+                    self.assertEqual({item["tta"] for item in launch.call_args.args[0]["eval_plans"]}, {1})
                 selected = dict(ctrl.state["slots"]["E04"])
                 self.assertEqual(selected["status"], "selected")
                 resumed = queue.Continuation(*args)
