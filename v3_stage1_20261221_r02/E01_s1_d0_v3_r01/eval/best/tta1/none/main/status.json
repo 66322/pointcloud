@@ -1,0 +1,8 @@
+{
+ "status": "running",
+ "gpu": "0",
+ "condition": "none",
+ "role": "best",
+ "tta": 1,
+ "head": "main"
+}
