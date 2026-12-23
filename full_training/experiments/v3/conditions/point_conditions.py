@@ -83,6 +83,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
+import numpy as np
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -581,7 +582,7 @@ class ParentChildRecovery(nn.Module):
 
     def __init__(self, child_channels: int, out_channels: int, *, grid_width: float,
                  state_channels: Optional[int] = None, hidden: int = P10C_HIDDEN,
-                 enabled: bool = False) -> None:
+                 enabled: bool = False, use_geometry: bool = True) -> None:
         super().__init__()
         child_channels = int(child_channels)
         out_channels = int(out_channels)
@@ -592,6 +593,7 @@ class ParentChildRecovery(nn.Module):
         if not math.isfinite(float(grid_width)) or float(grid_width) <= 0:
             raise ValueError(f"grid_width 必须为有限正数，实际 {grid_width}")
         self.enabled = bool(enabled)
+        self.use_geometry = bool(use_geometry)
         self.child_channels = child_channels
         self.out_channels = out_channels
         self.state_channels = state_channels
@@ -636,6 +638,11 @@ class ParentChildRecovery(nn.Module):
             raise ValueError(f"child_feat 通道 {int(child_feat.shape[1])} 与构造值 {self.child_channels} 不一致")
         features, support, counts, group_index = parent_child_geometry_inputs(
             child_feat, child_coord, inverse, self.grid_width, child_offset=child_offset, frames=frames)
+        if not self.use_geometry:
+            # Same-width P-control: preserve child-feature contrast and every parameter,
+            # but remove the five additional geometry/count inputs to the residual head.
+            features = torch.cat((features[:, :self.child_channels],
+                                  torch.zeros_like(features[:, self.child_channels:])), dim=-1)
         with torch.autocast(child_feat.device.type, enabled=False):
             hidden = self.trunk(features)
             detail = self.detail(hidden)
@@ -1351,38 +1358,52 @@ def build_neighbor_graph(coord: Any, cell: Any, frame: Any, camera: Any, visible
             continue
         group_pts = pts[rows_in_group]
         group_cells = cell_ids[rows_in_group]
-        for local_anchor, anchor_row in enumerate(rows_in_group.tolist()):
-            if int(blocks[anchor_row].item()) < 0:
-                continue
-            anchor_pt = group_pts[local_anchor]
-            delta = group_pts - anchor_pt.unsqueeze(0)
-            dist_sq = (delta * delta).sum(-1)
-            keep = (dist_sq <= radius_sq) & (group_cells != group_cells[local_anchor])
-            keep[local_anchor] = False       # 排除自己（即使格号异常也不把自己当邻点）
-            if not bool(keep.any()):
-                continue
-            candidate_idx = keep.nonzero(as_tuple=False).reshape(-1)
-            distances = dist_sq[candidate_idx].sqrt()
-            # 稳定排序：距离优先，距离相同按批内行号升序（rows_in_group 递增）
-            order = torch.argsort(distances, stable=True)
-            chosen: list[int] = []
-            seen_cells: set[int] = set()
-            for position in order.tolist():
-                candidate_row = int(rows_in_group[candidate_idx[position]].item())
-                cell_value = int(cell_ids[candidate_row].item())
-                if cell_value in seen_cells:
+        # Radius queries keep the exact same candidate/tie rules while avoiding an N×N scan.
+        from scipy.spatial import cKDTree
+
+        coordinates = group_pts.detach().cpu().numpy()
+        local_cells = group_cells.detach().cpu().numpy()
+        global_rows = rows_in_group.detach().cpu().numpy()
+        local_blocks = blocks[rows_in_group].detach().cpu().numpy()
+        tree = cKDTree(coordinates)
+        query_radius = math.sqrt(radius_sq)
+        # Batched radius queries amortize SciPy calls, and bounded chunks limit
+        # the number of candidate rows retained for dense LiDAR neighborhoods.
+        anchors = np.flatnonzero(local_blocks >= 0)
+        for start in range(0, len(anchors), 256):
+            chunk = anchors[start:start + 256]
+            neighborhoods = tree.query_ball_point(coordinates[chunk], query_radius + 1e-6)
+            for local_anchor, candidates in zip(chunk, neighborhoods):
+                anchor_row = int(global_rows[local_anchor])
+                nearby = np.asarray(candidates, dtype=np.int64)
+                if not len(nearby):
                     continue
-                seen_cells.add(cell_value)
-                chosen.append(candidate_row)
-                if len(chosen) >= max_neighbors:
-                    break
-            if len(chosen) < min_neighbors:
-                continue
-            anchor_rows_out.append(int(anchor_row))
-            padded = chosen + [int(anchor_row)] * (max_neighbors - len(chosen))
-            neighbor_rows_out.append(padded)
-            valid_out.append([True] * len(chosen) + [False] * (max_neighbors - len(chosen)))
-            block_out.append(int(blocks[anchor_row].item()))
+                delta = coordinates[nearby] - coordinates[local_anchor]
+                dist_sq = (delta * delta).sum(-1)
+                keep = (dist_sq <= radius_sq) & (local_cells[nearby] != local_cells[local_anchor])
+                keep &= nearby != local_anchor
+                candidate_idx = nearby[keep]
+                if len(candidate_idx) < min_neighbors:
+                    continue
+                # Distance first; equal float32 distances use the ascending batch row.
+                order = np.lexsort((global_rows[candidate_idx], np.sqrt(dist_sq[keep])))
+                chosen: list[int] = []
+                seen_cells: set[int] = set()
+                for position in candidate_idx[order]:
+                    cell_value = int(local_cells[position])
+                    if cell_value in seen_cells:
+                        continue
+                    seen_cells.add(cell_value)
+                    chosen.append(int(global_rows[position]))
+                    if len(chosen) >= max_neighbors:
+                        break
+                if len(chosen) < min_neighbors:
+                    continue
+                anchor_rows_out.append(anchor_row)
+                padded = chosen + [anchor_row] * (max_neighbors - len(chosen))
+                neighbor_rows_out.append(padded)
+                valid_out.append([True] * len(chosen) + [False] * (max_neighbors - len(chosen)))
+                block_out.append(int(local_blocks[local_anchor]))
     if not anchor_rows_out:
         stats["anchors_few_neighbors"] = int(eligible.sum())
         return empty

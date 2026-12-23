@@ -31,6 +31,8 @@ def check_training_config(config_path, *, expected_family=None, expected_group=N
         "triggers": {slot: {"triggered": True, "model": model, "reason": "self-check only"}},
         "locks": {"candidate": model},
     }
+    if config.get("condition_recipe"):
+        evidence["condition_recipe"] = config["condition_recipe"]
     identity = protocol_mod.validate_slot(
         slot, model=model, treatment=treatment, train_view=train_view,
         input_strategy=strategy, seed=seed, run_id=config["id"], evidence=evidence,
@@ -38,6 +40,12 @@ def check_training_config(config_path, *, expected_family=None, expected_group=N
         check_budget=False)
     if identity["model"] != model or identity["treatment"] != treatment:
         raise AssertionError("validate_slot 返回的模型/组别与配置不一致")
+    if any(identity[key] != v3[key] for key in ("family", "group", "conditions")):
+        raise AssertionError("V3 条件配方与真实入口/组成模块不一致")
+    names = set(v3["conditions"])
+    if ((names & {"PI", "I+D2", "I-control"} and not names & {"I-continuous", "I08a", "I-layer"})
+            or (names & {"PI", "P-control"} and not names & {"P10c", "C0"})):
+        raise ValueError("组合/首对照的真实单项尚未指定，需提供 condition_recipe")
     if config["id"] != v3["run_id"]:
         raise AssertionError("顶层 id 与 v3.run_id 不一致")
     passed.append(f"v3:slot-identity:{slot}:{model}:seed={seed}:{train_view}/{strategy}")

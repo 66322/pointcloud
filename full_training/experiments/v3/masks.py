@@ -104,8 +104,9 @@ def keep_camera_mask(keep_camera, names=CAMERA_ORDER):
         return np.array([name in chosen for name in CAMERA_ORDER], dtype=bool)
     if isinstance(keep_camera, (torch.Tensor, np.ndarray)):
         vector = _as_int(keep_camera).reshape(-1)
-        if vector.numel() != RAW_VIEWS:
-            raise ValueError(f"相机开关向量长度必须为 {RAW_VIEWS}，实际 {vector.numel()}")
+        count = vector.numel() if _is_torch(vector) else vector.size
+        if count != RAW_VIEWS:
+            raise ValueError(f"相机开关向量长度必须为 {RAW_VIEWS}，实际 {count}")
         raw = vector.detach().cpu().tolist() if _is_torch(vector) else vector.tolist()
     elif isinstance(keep_camera, (list, tuple)):
         items = list(keep_camera)

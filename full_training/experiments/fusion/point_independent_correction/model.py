@@ -290,12 +290,17 @@ def _run_point_backbone(model, api, data):
     return level_feats, inverses
 
 
-def _collect_visual(api, backbone, data, point_count, image_channels):
+def _collect_visual(api, backbone, data, point_count, image_channels, runtime=None):
     """逐点视觉特征与自身有效掩码（m）；只保留真正有效的视角，无效点特征为 0。
 
     V3：赋值前把无效视角的坐标（NaN/inf/越界）替换成安全值 0 并保持 ``image_mask`` 为假，
     避免上游 ``assign_image_feat`` 在索引前被 NaN/越界坐标破坏；合法视角坐标原样传入。
     """
+    if runtime is not None:
+        maps, _, patch_size = runtime.get_image_feat(backbone.img_enc, data, api.get_image_feat)
+        visual, valid_views, increments = runtime.visual_readout(api.assign_image_feat, data, maps, patch_size, None)
+        runtime.increments = increments
+        return visual, valid_views.any(-1), valid_views.sum(-1), valid_views
     maps, _, patch_size = api.get_image_feat(backbone.img_enc, data)
     valid_views = point_validity(data["image_coord"], data["image_mask"], maps, patch_size)
     if valid_views.shape[1] != VIEWS:
@@ -401,15 +406,18 @@ def _pool_visual(visual, own, cells, sizes):
 
 # ---------------------------------------------------------------- 装载到真实 DITR
 def install(model, api, *, loss_weight=0.5, views=VIEWS, width=WIDTH, hidden=HIDDEN,
-            image_channels=None, conditions=()):
+            image_channels=None, conditions=(), protocol=None):
     """把 F 组装到真实 DITR：纯点解码路径 + 四层视觉收集 + 逐点修正 + 双损失。"""
     loss_weight = float(loss_weight)
     if loss_weight < 0:
         raise ValueError(f"纯点损失权重必须 >= 0，实际 {loss_weight}")
     conditions = tuple(conditions)
-    unknown_conditions = set(conditions) - {"F05a-G"}
+    unknown_conditions = set(conditions) - {"F05a-G", "F05a-Z", "P10c", "C0", "I-continuous", "I08a",
+                                             "I-layer", "PI", "I+D2", "F07a", "B3", "D2", "I-control", "P-control"}
     if unknown_conditions:
         raise ValueError(f"F05a 入口未接线的条件模块：{sorted(unknown_conditions)}（不静默忽略）")
+    if set(conditions) - {"F05a-G"} and protocol is None:
+        raise ValueError(f"F05a 条件模块需要完整 V3 协议（未接线调用）：{list(conditions)}")
     gradient_cut = "F05a-G" in conditions
     backbone = model.backbone
     stages = [layer for layer in backbone.dec.modules()
@@ -452,12 +460,24 @@ def install(model, api, *, loss_weight=0.5, views=VIEWS, width=WIDTH, hidden=HID
                 "逐点对应假设不成立，不能按本点掩码修正")
         sizes = [int(feat.shape[0]) for feat in level_feats]
         cells = ancestor_cells(inverses, sizes)
+        runtime = getattr(self, "v3_conditions", None)
         visual, own, view_counts, valid_views = _collect_visual(
-            api, self.backbone, data, point_count, self.lab_image_channels)
+            api, self.backbone, data, point_count, self.lab_image_channels, runtime)
         pooled, observed = _pool_visual(visual, own, cells, sizes)
+        if runtime is not None:
+            for level, increment in runtime.increments.items():
+                index = LEVEL_NAMES.index(level)
+                if index == 3:
+                    pooled[index] = pooled[index] + increment.to(pooled[index].dtype)
+                else:
+                    value, _ = masked_max_to_cells(increment, own, cells[index], sizes[index])
+                    pooled[index] = pooled[index] + value.to(pooled[index].dtype)
 
         correction, delta, gate, _ = self.lab_correction(
             level_feats, pooled, observed, cells, own, view_counts, point_logits)
+        if runtime is not None and runtime.reliability_gate is not None:
+            gate = runtime.gate(data, valid_views, point_logits, gate)
+            correction = delta * gate * own.float().unsqueeze(-1)
         fused_logits = point_logits + correction.to(point_logits.dtype)
 
         # 锥外硬校验：m=0 的点 F 与 z 逐位相同，argmax 必不可能改变
@@ -500,12 +520,22 @@ def install(model, api, *, loss_weight=0.5, views=VIEWS, width=WIDTH, hidden=HID
 
     def forward_point_only(self, data):
         """无图直接输出 z：跳过视觉编码与修正分支（结构上与 m=0 的 F 同值）。"""
+        runtime = getattr(self, "v3_conditions", None)
+        if runtime is not None:
+            if self.training:
+                raise RuntimeError("V3 point-only shortcut is for evaluation only")
+            runtime.start(data)
         level_feats, _ = _run_point_backbone(self, api, data)
         point_logits = self.seg_head(level_feats[-1])
-        return {"seg_logits": point_logits, "point_logits": point_logits,
-                "correction_mask": torch.zeros(len(point_logits), dtype=torch.bool,
-                                               device=point_logits.device)}
+        result = {"seg_logits": point_logits, "point_logits": point_logits,
+                  "correction_mask": torch.zeros(len(point_logits), dtype=torch.bool,
+                                                 device=point_logits.device)}
+        return runtime.finish(result, False) if runtime is not None else result
 
     model.forward = MethodType(forward, model)
     model.forward_point_only = MethodType(forward_point_only, model)
+    if protocol is not None:
+        from experiments.v3.host_conditions import install_host_conditions
+
+        install_host_conditions(model, api, protocol, late=True)
     return correction

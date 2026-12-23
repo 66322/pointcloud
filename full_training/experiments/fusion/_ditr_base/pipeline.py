@@ -118,13 +118,14 @@ class NamedCameraReader:
       未在本机核对，默认关闭，避免给旧训练批引入未知键）。
     """
 
-    def __init__(self, dataset, reader, condition, *, attach_extras=False):
+    def __init__(self, dataset, reader, condition, *, attach_extras=False, blank_images=False):
         if condition not in CONDITIONS:
             raise ValueError(f"未知相机条件：{condition}（可选 {CONDITIONS}）")
         self.dataset = dataset
         self.reader = spawn_safe_reader(dataset, reader)
         self.condition = condition
         self.attach_extras = bool(attach_extras)
+        self.blank_images = bool(blank_images)
 
     def __call__(self, index):
         frame = self.reader(index)
@@ -188,6 +189,10 @@ class NamedCameraReader:
         }
         meta = self.dataset.data_list[index % len(self.dataset.data_list)]
         self.origin_meta = {key: value for key, value in dict(meta).items() if key != "cams"}
+        if self.blank_images:
+            from experiments.v3.data_wiring import blank_camera_pixels
+
+            frame = dict(frame, image=blank_camera_pixels(frame["image"], keep))
         if self.attach_extras:
             extras = {
                 "raw6": raw6, "origin_index": self.origin_index.copy(),
@@ -205,10 +210,10 @@ class NamedCameraReader:
         return dict(frame, image_mask=mask)
 
 
-def condition_dataset(dataset, condition, *, attach_extras=False):
+def condition_dataset(dataset, condition, *, attach_extras=False, blank_images=False):
     """把 data_root 数据集接到某个相机条件上（评测入口用，训练期用 clean 原样数据集）。"""
     dataset.get_data = NamedCameraReader(dataset, dataset.get_data, condition,
-                                         attach_extras=attach_extras)
+                                         attach_extras=attach_extras, blank_images=blank_images)
     return dataset
 
 

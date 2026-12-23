@@ -234,13 +234,18 @@ def _main(args, protocol, paths, weight, output, paths_module, *, state=None, we
 
     model = build_model(cfg.model)
     frozen = pipeline.freeze_vision(model)
+    from experiments.v3.host_conditions import install_host_conditions
+    import pointcept.models.point_transformer_v3.point_transformer_v3m1_image as image_module
+    install_host_conditions(model, image_module, protocol)
     stripped = {key.removeprefix("module."): value for key, value in state["state_dict"].items()}
     model.load_state_dict(stripped, strict=True)
     model.to(device).eval()
 
     pipelines = tta_pipelines(protocol, args.tta)
     cfg.data.test.test_cfg.aug_transform = pipelines
-    dataset = pipeline.condition_dataset(build_dataset(cfg.data.test), args.condition)
+    from experiments.v3.data_wiring import configure_evaluation_dataset
+    dataset = configure_evaluation_dataset(build_dataset(cfg.data.test), protocol, args.condition,
+                                           pipeline=pipeline, tta=args.tta)
     frames = len(dataset)
     if frames != record.VALIDATION_FRAMES and not args.allow_subset:
         raise SystemExit(f"评测帧数 {frames} 与协议登记值 {record.VALIDATION_FRAMES} 不一致"

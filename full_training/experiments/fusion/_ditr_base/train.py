@@ -111,10 +111,8 @@ def main():
     import paths as paths_module
 
     protocol = json.loads(config_path.read_text(encoding="utf-8"))
-    if (protocol.get("v3") or {}).get("enabled") and protocol["v3"].get("train_view") != "six":
-        raise SystemExit(
-            f"V3 训练入口尚未实现 train_view={protocol['v3'].get('train_view')!r} 的数据接线"
-            "（当前 build_dataset 仍按六路 clean 读取）；拒绝把六路训练结果当作该视野配置")
+    if (protocol.get("v3") or {}).get("enabled") and protocol["v3"].get("train_view") not in ("six", "only_front"):
+        raise SystemExit("V3 融合训练要求 six 或 only_front 视野")
     paths = paths_module.load(args.paths)
     output = paths_module.absolute(args.out)
     total_epochs = args.epochs or protocol["protocol"]["epochs"]
@@ -184,8 +182,12 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
         cfg.dump(str(output / "config.py"))
 
     # ---- 模型：空整网权重 + 上游 DINOv2-L 离线加载+ 显式冻结
-    model, vision_init = setup.build_training_model(cfg.model, paths, probe=bool(args.probe_batch))
+    model, vision_init = setup.build_training_model(
+        cfg.model, paths, probe=bool(args.probe_batch) and not (protocol.get("v3") or {}).get("enabled"))
     frozen = pipeline.freeze_vision(model)
+    from experiments.v3.host_conditions import install_host_conditions
+    import pointcept.models.point_transformer_v3.point_transformer_v3m1_image as image_module
+    install_host_conditions(model, image_module, protocol)
     model = model.cuda(local_rank)
     model = setup.build_ddp(model, local_rank, protocol)
     pipeline.verify_vision_frozen(model)
@@ -197,7 +199,9 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                 frozen, audit["dinov2_frozen_config"])
 
     # ---- 数据：训练 + 普通验证（恒等增强、六路正常）
-    dataset = build_dataset(cfg.data.train)
+    from experiments.v3 import data_wiring
+
+    dataset = data_wiring.configure_dataset(build_dataset(cfg.data.train), protocol, training=True)
     if not len(dataset):
         raise SystemExit("训练集为空")
     sampler = pipeline.build_sampler(dataset, body, rank, world)
@@ -205,7 +209,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                                          pipeline.mix3d_collator(cfg), pipeline.spawn_context())
     if not len(loader):
         raise SystemExit("训练集小于一个 batch")
-    val_dataset = build_dataset(cfg.data.val)
+    val_dataset = data_wiring.configure_dataset(build_dataset(cfg.data.val), protocol, training=False)
     if len(val_dataset) != record.VALIDATION_FRAMES:
         raise SystemExit(f"普通验证帧数 {len(val_dataset)} 与协议登记值 "
                          f"{record.VALIDATION_FRAMES} 不一致（不静默评测子集）")
@@ -357,6 +361,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     try:
         for epoch in range(start_epoch, total_epochs):
             sampler.set_epoch(epoch)
+            data_wiring.set_epoch(dataset, epoch)
             model.train()
             pipeline.verify_vision_frozen(model)
             torch.cuda.reset_peak_memory_stats()   # 每卡显存峰值按轮统计

@@ -81,6 +81,21 @@ def scores(matrix, class_names=CLASS_NAMES):
             "per_class": per_class}
 
 
+def origin_recovery_tickets(result, inverse_rows):
+    """Count reconstructed logits only for the original H fragment vote support.
+
+    The C0 head sees every original point of each 5cm cell for its geometry
+    statistics, even when a different presampled point represents that cell in
+    the current fragment. Only the selected 2.5cm rows cast votes in H's TTA.
+    """
+    recovered = result["v3_origin_global"]
+    keep = inverse_rows[recovered] >= 0
+    recovered = recovered[keep]
+    if not torch.equal(result["v3_origin_rep"][keep], inverse_rows[recovered]):
+        raise RuntimeError("C0 recovery and original fragment inverse disagree")
+    return recovered, keep
+
+
 def frame_probabilities(model, frame, device, *, with_loss=True, class_names=CLASS_NAMES):
     """单帧：逐片段前向 -> 概率累加 -> 归一化 -> 回填原始点。返回 6 元组。
 
@@ -94,13 +109,32 @@ def frame_probabilities(model, frame, device, *, with_loss=True, class_names=CLA
     fragments = frame.get("fragment_list")
     if not fragments:
         raise ValueError(f"测试帧缺少 fragment_list：{frame.get('name')}")
+    origin_probabilities = None
+    if "v3_origin_global" in fragments[0]:
+        origin_probabilities = torch.zeros((len(frame["origin_segment"]), classes), device=device)
+        origin_inverse = torch.as_tensor(frame["inverse"], dtype=torch.long, device=device)
+        fragment_rows = torch.empty(len(labels), dtype=torch.long, device=device)
     ce_sum, ce_points = 0.0, 0
     for fragment in fragments:
         collated = collate_fn([fragment])
         data = {key: (value.to(device, non_blocking=True) if hasattr(value, "to") else value)
                 for key, value in collated.items()}
-        logits = model(data)["seg_logits"].float()
-        probabilities.index_add_(0, data["index"].long(), logits.softmax(-1))
+        output = model(data)
+        logits = output["seg_logits"].float()
+        fragment_probability = logits.softmax(-1)
+        index = data["index"].long()
+        probabilities.index_add_(0, index, fragment_probability)
+        if origin_probabilities is not None:
+            fragment_rows.fill_(-1)
+            fragment_rows[index] = torch.arange(len(index), device=device)
+            inverse_rows = fragment_rows[origin_inverse]
+            recovered, keep = origin_recovery_tickets(output, inverse_rows)
+            origin_probabilities.index_add_(0, recovered, output["v3_origin_logits"][keep].softmax(-1))
+            # If a transformed original cell has no representative, retain that original point's normal inverse vote.
+            fallback = inverse_rows >= 0
+            fallback[recovered] = False
+            fallback_rows = torch.nonzero(fallback, as_tuple=True)[0]
+            origin_probabilities.index_add_(0, fallback_rows, fragment_probability[inverse_rows[fallback_rows]])
         if with_loss:
             segment = torch.as_tensor(labels, device=device, dtype=torch.long).reshape(-1)[data["index"].long()]
             keep = (segment >= 0) & (segment < classes)
@@ -121,6 +155,11 @@ def frame_probabilities(model, frame, device, *, with_loss=True, class_names=CLA
                 or (inverse < 0).any() or (inverse >= len(probabilities)).any()):
             raise ValueError(f"原始点 inverse 映射非法：{frame.get('name')}")
         probabilities = probabilities[inverse]
+        if origin_probabilities is not None:
+            masses = origin_probabilities.sum(-1, keepdim=True)
+            if not bool(masses.gt(0).all()):
+                raise ValueError(f"原点恢复缺少分片覆盖：{frame.get('name')}")
+            probabilities = origin_probabilities / masses
     labels = check_labels(np.asarray(labels).reshape(-1))
     if len(labels) != len(probabilities):
         raise ValueError(f"原始点标签与概率数量不一致：{frame.get('name')}")
@@ -383,6 +422,14 @@ def validation_predictions(model, sample, device):
              for k, v in collate_fn([sample]).items()}
     target = batch.pop("segment").long().reshape(-1)
     result = model(batch)
+    if "v3_origin_logits" in result:
+        # C0 predictions on the very same original rows selected by the usual
+        # 5cm GridSample; keep the sampled validation population and score its
+        # trained recovery head, as in formal evaluation.
+        sampled = batch["v3_sample_origin_index"].long().reshape(-1)
+        result["seg_logits"] = result["v3_origin_logits"][sampled]
+        if "v3_origin_point_logits" in result:
+            result["point_logits"] = result["v3_origin_point_logits"][sampled]
     logits = result["seg_logits"].float()
     valid = (target >= 0) & (target < CLASSES)
     ce = torch.nn.functional.cross_entropy(logits[valid], target[valid], reduction="sum")

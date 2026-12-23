@@ -515,10 +515,37 @@ def validate_slot(slot, *, model=None, treatment=None, train_view=None, input_st
     if run_id is not None:
         validate_run_id(run_id)
     spec = slots[slot]
-    values = _resolve_option(slot, spec, models, model=model, treatment=treatment,
+    recipe = (evidence or {}).get("condition_recipe") if isinstance(evidence, dict) else None
+    if recipe is not None and not isinstance(recipe, dict):
+        raise ProtocolError("condition_recipe 必须为含 host/components 的对象")
+    values = _resolve_option(slot, spec, models, model=model, treatment=None if recipe else treatment,
                              train_view=train_view, input_strategy=input_strategy)
     resolved_model = values["model"]
     family = values["family"]
+    if recipe:
+        host = recipe.get("host")
+        components = recipe.get("components", [])
+        if host not in ("D0-V3", "F05a-V3", "F05a-Z", "F05a-G", "F01a", "F04b"):
+            raise ProtocolError(f"Unknown V3 condition host: {host!r}")
+        if not values["conditions"]:
+            raise ProtocolError("A base model cannot replace its host through a condition recipe")
+        if not isinstance(components, list) or any(not isinstance(name, str) or name not in models or not models[name]["conditions"] for name in components):
+            raise ProtocolError("Invalid inherited condition components")
+        host_model = models[host]
+        family = host_model["family"]
+        if family != "point_independent_correction" and ({resolved_model, *components} & {"D2", "I+D2", "F05a-Z", "F05a-G"}):
+            raise ProtocolError("Late-correction gate conditions require the F05a host")
+        values["conditions"] = list(dict.fromkeys(host_model["conditions"] + values["conditions"] + components))
+        names = set(values["conditions"])
+        visual = names & {"I-continuous", "I08a", "I-layer"}
+        point = names & {"P10c", "C0"}
+        if len(visual) > 1 or len(point) > 1:
+            raise ProtocolError("V3 条件配方最多选择一个图像模块和一个点模块")
+        if (names & {"PI", "I+D2", "I-control"} and not visual) or (names & {"PI", "P-control"} and not point):
+            raise ProtocolError("组合/首对照缺真实锁定的单项模块")
+        values["treatment"] = host_model["treatment"] if family != "point_independent_correction" else values["treatment"]
+        if treatment is not None and treatment != values["treatment"]:
+            raise ProtocolError("Treatment does not match the selected host")
     if family not in families:
         raise ProtocolError(f"model {resolved_model} 引用了未知 family {family}")
     family_spec = families[family]
@@ -712,6 +739,7 @@ def validate_slot(slot, *, model=None, treatment=None, train_view=None, input_st
         "input_strategy": values["input_strategy"],
         "conditions": values["conditions"],
         "config_status": models[resolved_model].get("config_status"),
+        "condition_recipe": copy.deepcopy(recipe) if recipe else None,
         "seed": seed_value,
         "seed_name": seed_name,
         "allowed_seeds": allowed_seeds,

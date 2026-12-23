@@ -351,17 +351,21 @@ def _prepare(args, protocol, paths, weight, output, paths_module, *,
     stats = experiment_model.LevelStats(enabled=True)
     model = build_model(cfg.model)
     stripped = {key.removeprefix("module."): value for key, value in state["state_dict"].items()}
-    model.load_state_dict(stripped, strict=True)
     install_audit = experiment_model.install(
         model, image_module, args.treatment, stats,
         patch_size=protocol["image"]["patch_size"])
     install_audit["label"] = protocol["treatments"][args.treatment]["label"]
+    from experiments.v3.host_conditions import install_host_conditions
+    install_host_conditions(model, image_module, protocol)
+    model.load_state_dict(stripped, strict=True)
     frozen = pipeline.freeze_vision(model)
     model.to(device).eval()
 
     def build(condition, pipeline_specs):
         cfg.data.test.test_cfg.aug_transform = pipeline_specs
-        return pipeline.condition_dataset(build_dataset(cfg.data.test), condition)
+        from experiments.v3.data_wiring import configure_evaluation_dataset
+        return configure_evaluation_dataset(build_dataset(cfg.data.test), protocol, condition,
+                                            pipeline=pipeline, tta=args.tta)
 
     return model, state, build, frozen, install_audit, stats, config_audit, provenance
 

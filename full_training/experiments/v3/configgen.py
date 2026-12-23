@@ -517,6 +517,8 @@ def _prepare_effective(slot, run_id, *, model=None, treatment=None, train_view=N
                   "随附 v3_protocol.json 是计划契约，本文件才是训练/评测实际读取配置。"),
     }
     config["v3"] = v3
+    if registration.get("condition_recipe"):
+        config["condition_recipe"] = copy.deepcopy(registration["condition_recipe"])
     v3["protocol_hash"] = protocol_hash(config)
     # 生成即自检：哈希可复算、身份可提取。
     proto.verify_config_protocol_hash(config)
@@ -869,14 +871,9 @@ def dry_run(slot, run_id=None, run_root=None, *, config_out_dir=None, model=None
          "V01/V02 的 tta10 只补 only_front。F05a 主命令 --head fused；评测器一次前向同时写 "
          "fused/point_head/closed_vision 三头，本计划不按头重复调度。"),
     ]
-    if registration["config_status"] == "condition_module":
+    if registration["config_status"] == "condition_module" and not registration.get("condition_recipe"):
         notes.append(
-            f"模型 {registration['model']} 的条件模块（v3.conditions={registration['conditions']}）"
-            "由后续条件实现/root 接线启用；当前配置已登记身份，未接线前不得据此启动。")
-    if registration["train_view"] == "only_front":
-        notes.append(
-            "only_front 前视专训目前只有登记身份与评测条件；四个融合训练入口尚未接前视数据"
-            "（仍会按六路 clean 构建），已加 fail-fast 守卫，本计划不能用于实际训练。")
+            f"条件模型 {registration['model']}：组合/对照应在证据中声明实际锁定的宿主与组成模块。")
     plan = {
         "mode": "dry_run",
         "launched": False,
