@@ -38,15 +38,15 @@ python -B "$S" status
 
 仅检查了授权分享包首尾及 ZIP 中央目录。未在服务器下载整包，未确认单个样本内容。链接只在终端隐藏提示中粘贴，脚本不会保存链接或会话。使用项目自定目录标签 v1。
 
-\`\`\`bash
+```bash
 python -B "$S" roadview
 # 仅需解压时再执行
 python -B "$S" roadview-unpack
-\`\`\`
+```
 
-- 第一个命令只下载，输入原 SharePoint 文件分享链接后回车。临时会话支持分段请求。若中断，重新执行相同命令并输入原链接。登录页、错误字节范围或不匹配的文件名不会追加到断点。若需要网页登录或权限已过期，改用正常浏览器下载后放入下述归档位置。不要关闭 TLS 校验。
-- 断点为 \`pointcloud_data/staging/ROADVIEW5k/v1/ROADVIEW5k.zip.part\`，完成后归档为 \`pointcloud_data/archives/ROADVIEW5k/v1/ROADVIEW5k.zip\`。已下载的相同版本可直接放到归档位置再运行第一个命令核对。文件为 48947157838 字节，59877 个 ZIP 条目，含 train、val、test、SplitTxt 等。目录计数包含文件夹，不能当作样本数。
-- 第二个命令读取已有 ZIP，逐项核验 CRC，解压到 \`pointcloud_data/raw/ROADVIEW5k/v1/\`。包约 45.6 GiB，解压内容约 86.6 GiB（93022328967 字节），保留两者建议至少预留 140 GiB，另计训练空间和配额。
+- 第一个命令只下载，输入原 SharePoint 文件分享链接后回车。临时会话支持分段请求。若中断，重新执行相同命令并输入原链接。首次下载检查文件名和 ZIP 文件头，所有分段检查响应类型与字节范围，登录页不会追加到断点。若需要网页登录或权限已过期，改用正常浏览器下载后放入下述归档位置。不要关闭 TLS 校验。
+- 断点为 `pointcloud_data/staging/ROADVIEW5k/v1/ROADVIEW5k.zip.part`，完成后归档为 `pointcloud_data/archives/ROADVIEW5k/v1/ROADVIEW5k.zip`。已下载的相同版本可直接放到归档位置再运行第一个命令核对。文件为 48947157838 字节，59877 个 ZIP 条目，含 train、val、test、SplitTxt 等。目录计数包含文件夹，不能当作样本数。
+- 第二个命令读取已有 ZIP，逐项核验 CRC，解压到 `pointcloud_data/raw/ROADVIEW5k/v1/`。包约 45.6 GiB，解压内容约 86.6 GiB（93022328967 字节），保留两者建议至少预留 140 GiB，另计训练空间和配额。
 
 ### SemanticKITTI
 
