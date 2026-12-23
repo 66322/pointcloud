@@ -160,10 +160,8 @@ def main():
     import paths as paths_module
 
     protocol = json.loads(config_path.read_text(encoding="utf-8"))
-    if (protocol.get("v3") or {}).get("enabled") and protocol["v3"].get("train_view") != "six":
-        raise SystemExit(
-            f"V3 训练入口尚未实现 train_view={protocol['v3'].get('train_view')!r} 的数据接线"
-            "（当前 build_dataset 仍按六路 clean 读取）；拒绝把六路训练结果当作该视野配置")
+    if (protocol.get("v3") or {}).get("enabled") and protocol["v3"].get("train_view") not in ("six", "only_front"):
+        raise SystemExit("V3 融合训练要求 six 或 only_front 视野")
     paths = paths_module.load(args.paths)
     output = paths_module.absolute(args.out)
     total_epochs = args.epochs or protocol["protocol"]["epochs"]
@@ -239,13 +237,15 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
         "pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
 
     # ---- 模型：空整网权重 + DINOv2-L 离线加载+ 显式冻结 + F 组装配
-    model, vision_init = setup.build_training_model(cfg.model, paths, probe=bool(args.probe_batch))
+    model, vision_init = setup.build_training_model(
+        cfg.model, paths, probe=bool(args.probe_batch) and not (protocol.get("v3") or {}).get("enabled"))
     # 上游 dinov2_frozen=True 时 img_enc 是 FrozenDINOv2（不是 nn.Module），
     # _ditr_base/pipeline.freeze_vision 只支持 nn.Module，所以这里用 F 自带的兼容版本。
     frozen = freeze_vision(model)
     correction = install(model, image_api, loss_weight=fusion["point_loss_weight"],
                          width=fusion["projection_width"], hidden=fusion["hidden_width"],
-                         conditions=tuple((protocol.get("v3") or {}).get("conditions") or ()))
+                         conditions=tuple((protocol.get("v3") or {}).get("conditions") or ()),
+                         protocol=protocol)
     point_parameters = sum(parameter.numel() for parameter in correction.parameters())
     trainable_parameters = sum(parameter.numel() for parameter in model.parameters()
                                if parameter.requires_grad)
@@ -265,7 +265,9 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                 fusion["point_loss_weight"])
 
     # ---- 数据：训练 + 普通验证（与 D0 完全相同）
-    dataset = build_dataset(cfg.data.train)
+    from experiments.v3 import data_wiring
+
+    dataset = data_wiring.configure_dataset(build_dataset(cfg.data.train), protocol, training=True)
     if not len(dataset):
         raise SystemExit("训练集为空")
     sampler = pipeline.build_sampler(dataset, body, rank, world)
@@ -273,7 +275,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                                          pipeline.mix3d_collator(cfg), pipeline.spawn_context())
     if not len(loader):
         raise SystemExit("训练集小于一个 batch")
-    val_dataset = build_dataset(cfg.data.val)
+    val_dataset = data_wiring.configure_dataset(build_dataset(cfg.data.val), protocol, training=False)
     if len(val_dataset) != record.VALIDATION_FRAMES:
         raise SystemExit(f"普通验证帧数 {len(val_dataset)} 与协议登记值 "
                          f"{record.VALIDATION_FRAMES} 不一致（不静默评测子集）")
@@ -470,6 +472,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     try:
         for epoch in range(start_epoch, total_epochs):
             sampler.set_epoch(epoch)
+            data_wiring.set_epoch(dataset, epoch)
             model.train()
             verify_vision_frozen(model)
             torch.cuda.reset_peak_memory_stats()
@@ -673,11 +676,21 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                             key: (value.to(device) if torch.is_tensor(value) else value)
                             for key, value in fixed_batch_cpu.items()
                         }
+
+                        def diagnostic_forward():
+                            result = base_model(diag_batch)
+                            if "lab_origin_ce" in result or "lab_b3_loss" in result:
+                                # The probe measures the two segmentation heads. Auxiliary
+                                # C0/B3 objectives are optimized in the normal training loss.
+                                result = dict(result, loss=result["lab_fused_loss"] + result["lab_point_loss_weighted"])
+                            return result
+
                         rec = diag_probe.run(
-                            lambda: base_model(diag_batch),
+                            diagnostic_forward,
                             target=diag_batch["segment"].reshape(-1),
                             epoch=epoch + 1, update=updates, kind="deep_check",
                             extra={"fixed_batch": "first_supported_training_batch",
+                                   "scope": "two_segmentation_heads_excluding_condition_auxiliary_losses",
                                    "valid_points": (None if epoch_telemetry is None else
                                                     (epoch_telemetry.get("scalars", {}).get(
                                                         "lab_valid_points") or {}).get("mean")),

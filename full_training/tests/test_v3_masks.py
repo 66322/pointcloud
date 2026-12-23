@@ -1085,6 +1085,62 @@ class TestF04bImageAndProbe(unittest.TestCase):
 
 
 # ====================================================================== F05a 逐票回退
+class TestC0GridWiring(unittest.TestCase):
+    def test_grid_width_precision_matches_upstream(self):
+        from experiments.v3.condition_data import OriginTestVoxel
+
+        class GridSample:
+            return_inverse = False
+
+            def __call__(self, data):
+                # Same np.array scalar division and test fragment cycling as
+                # Pointcept GridSample; substitute tuple uniqueness for FNV.
+                grid = np.floor(data["coord"] / np.array(.05)).astype(np.int64)
+                _, inverse, count = np.unique(grid, axis=0, return_inverse=True, return_counts=True)
+                order = np.argsort(inverse)
+                starts = np.r_[0, np.cumsum(count)[:-1]]
+                fragments = []
+                for part in range(count.max()):
+                    rows = order[starts + part % count]
+                    fragments.append({"index": rows, "coord": data["coord"][rows], "inverse": inverse})
+                return fragments
+
+        coords = np.arange(-1000, 1001, dtype=np.float32)[:, None] * np.array([[.05, 0, 0]], np.float32)
+        coords *= .9
+        grid = np.floor(coords / np.array(.05)).astype(np.int64)
+        frame = {"coord": coords, "v3_raw_coord": coords, "v3_raw_strength": np.ones(len(coords)),
+                 "v3_raw_to_presampled": np.arange(len(coords))}
+        for fragment in OriginTestVoxel(GridSample())(frame):
+            self.assertEqual(fragment["v3_origin_global"].tolist(), list(range(len(coords))))
+            np.testing.assert_array_equal(grid, grid[fragment["index"]][fragment["v3_origin_rep"]])
+
+    def test_test_voxel_uses_upstream_inverse_and_preserves_full_context(self):
+        from experiments.v3.condition_data import OriginTestVoxel
+
+        class GridSample:
+            return_inverse = False
+
+            def __call__(self, data):
+                if not self.return_inverse:
+                    raise AssertionError("C0 must request the actual GridSample inverse")
+                return [{"index": idx, "inverse": np.array([0, 0, 1]),
+                         "coord": data["coord"][idx]}
+                        for idx in (np.array([0, 2]), np.array([1, 2]))]
+
+        raw = np.array([[.001, 0, 0], [.01, 0, 0], [.04, 0, 0], [.08, 0, 0]])
+        underlying = np.array([0, 0, 1, 2])
+        frame = {"coord": raw[[0, 2, 3]], "v3_raw_coord": raw,
+                 "v3_raw_strength": np.arange(4), "v3_raw_to_presampled": underlying}
+        fragments = OriginTestVoxel(GridSample())(frame)
+        for fragment in fragments:
+            self.assertEqual(fragment["v3_origin_rep"].tolist(), [0, 0, 0, 1])
+            self.assertEqual(fragment["v3_origin_global"].tolist(), [0, 1, 2, 3])
+            np.testing.assert_array_equal(fragment["v3_origin_coord"], raw)
+            # H's 2.5cm vote support is not all of the C0 context rows.
+            selected = np.isin(underlying, fragment["index"])
+            np.testing.assert_array_equal(fragment["index"][fragment["v3_origin_rep"][selected]], underlying[selected])
+
+
 class _FakeTicketModel(nn.Module):
     """按片段/票返回固定 logits 与逐视角掩码的假模型（只用于 frame_outputs 单测）。"""
 
@@ -1123,6 +1179,57 @@ class TestF05aPerTicketFallback(unittest.TestCase):
     def _run(self, frame, model, **kwargs):
         with fake_collate_identity():
             return self.evaluate.frame_outputs(model, frame, torch.device("cpu"), **kwargs)
+
+    def test_c0_zero_residual_preserves_original_fragment_votes(self):
+        # Two distinct 2.5cm rows occupy the same 5cm cell, with different
+        # semantic logits. Each fragment contains one of those rows and both
+        # original points as C0 geometry context. Only the selected 2.5cm row votes.
+        table = {0: {0: (0, 2, _views(0))}, 1: {1: (1, 3, _views(0))}}
+
+        class Recovery(_FakeTicketModel):
+            def forward(self, data):
+                result = super().forward(data)
+                inverse = torch.zeros(2, dtype=torch.long)
+                result.update(v3_origin_global=torch.arange(2), v3_origin_rep=inverse,
+                              v3_origin_logits=result["seg_logits"][inverse],
+                              v3_origin_point_logits=result["point_logits"][inverse])
+                return result
+
+        frame = {"name": "c0-vote-invariance", "segment": np.array([0, 1]),
+                 "origin_segment": np.array([0, 1]), "inverse": np.array([0, 1]),
+                 "original_mask": np.array([True, True]),
+                 "fragment_list": [{"index": torch.tensor([i]), "ticket": i,
+                                    "v3_origin_global": torch.arange(2)} for i in range(2)]}
+        expected = self._run(frame, _FakeTicketModel(table))
+        actual = self._run(frame, Recovery(table))
+        self.assertTrue(torch.equal(actual["fused"], expected["fused"]))
+        self.assertTrue(torch.equal(actual["point"], expected["point"]))
+        self.assertEqual(actual["ticket_stats"], expected["ticket_stats"])
+        with fake_collate_identity():
+            actual_main = record_mod.frame_probabilities(Recovery(table), frame, "cpu", with_loss=False)[0]
+            plain = dict(frame, fragment_list=[{"index": torch.tensor([i]), "ticket": i} for i in range(2)])
+            expected_main = record_mod.frame_probabilities(_FakeTicketModel(table), plain, "cpu", with_loss=False)[0]
+        self.assertTrue(torch.equal(actual_main, expected_main))
+
+    def test_c0_validation_uses_recovered_prediction_only_on_sampled_rows(self):
+        class Recovery(nn.Module):
+            def forward(self, data):
+                self.assert_label_free = "segment" not in data
+                logits = torch.zeros(3, 16)
+                logits[0, 7], logits[1, 1], logits[2, 2] = 6., 6., 6.
+                return {"seg_logits": torch.zeros(2, 16), "point_logits": torch.zeros(2, 16),
+                        "v3_origin_logits": logits, "v3_origin_point_logits": logits.clone()}
+
+        sample = {"segment": torch.tensor([1, 2]), "v3_sample_origin_index": torch.tensor([1, 2])}
+        model = Recovery()
+        with fake_collate_identity():
+            result, target, ce, count = record_mod.validation_predictions(model, sample, "cpu")
+        self.assertTrue(model.assert_label_free)
+        self.assertEqual(target.tolist(), [1, 2])
+        self.assertEqual(result["seg_logits"].argmax(-1).tolist(), [1, 2])
+        self.assertEqual(result["point_logits"].argmax(-1).tolist(), [1, 2])
+        self.assertEqual(count, 2)
+        self.assertLess(ce, .1)
 
     def test_grid_sample_repeats_points_across_fragments(self):
         # GridSample(test) repeats singleton voxels while cycling larger voxels.

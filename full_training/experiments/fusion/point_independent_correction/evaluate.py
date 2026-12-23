@@ -174,21 +174,32 @@ def frame_outputs(model, frame, device, *, with_loss=False, skip_vision=False,
     if not fragments:
         raise ValueError(f"测试帧缺少 fragment_list：{frame.get('name')}")
 
-    def accumulate_tickets(index, fused_probability, point_probability, correction, reported):
+    def accumulate_tickets(index, fused_probability, point_probability, correction, reported, result):
         """对本片段覆盖的原点接受融合票或回退同一代表行的点头。"""
         fragment_rows.fill_(-1)
         fragment_rows[index] = torch.arange(index.numel(), device=device)
         rows = fragment_rows[inverse]
         origins = torch.nonzero(rows >= 0, as_tuple=True)[0]
         rep_index = rows[origins]
+        if "v3_origin_global" in result:
+            recovered, keep = record.origin_recovery_tickets(result, rows)
+            present = torch.zeros(num_origin, dtype=torch.bool, device=device)
+            present[recovered] = True
+            remaining = ~present[origins]
+            origins, rep_index = origins[remaining], rep_index[remaining]
+            fused_ticket = torch.cat((fused_probability[rep_index], result["v3_origin_logits"][keep].softmax(-1)))
+            point_ticket = torch.cat((point_probability[rep_index], result["v3_origin_point_logits"][keep].softmax(-1)))
+            origins = torch.cat((origins, recovered))
+            rep_index = torch.cat((rep_index, result["v3_origin_rep"][keep]))
+        else:
+            fused_ticket = fused_probability[rep_index]
+            point_ticket = point_probability[rep_index]
         rep_writable = correction[rep_index]
         rep_views = reported[rep_index] if reported is not None else None
         eligible = ticket_eligible(
             origin_views[origins] if origin_views is not None else None,
             rep_views, rep_writable,
             original_mask[origins] if original_mask is not None else None)
-        fused_ticket = fused_probability[rep_index]
-        point_ticket = point_probability[rep_index]
         chosen_ticket = torch.where(eligible.unsqueeze(-1), fused_ticket, point_ticket)
         selected_fused.index_add_(0, origins, chosen_ticket)
         selected_point.index_add_(0, origins, point_ticket)
@@ -238,7 +249,7 @@ def frame_outputs(model, frame, device, *, with_loss=False, skip_vision=False,
                 raise ValueError("correction_views.any(-1) 与 correction_mask 不一致")
             if view_order is not None and view_order != list(range(reported.shape[1])):
                 reported = reported[:, view_order]
-        accumulate_tickets(index, fused_probability, point_probability, correction, reported)
+        accumulate_tickets(index, fused_probability, point_probability, correction, reported, output)
         if "correction_gate" in output and collect_stats:
             gate = output["correction_gate"].detach().float().reshape(-1).cpu()
             gate_hist += torch.histc(gate, bins=GATE_BINS, min=0.0, max=1.0).double()
@@ -571,7 +582,8 @@ def _main(args, protocol, paths, weight, output, paths_module, *, state=None, we
     frozen = freeze_vision(model)
     correction = install(model, image_api,
                          loss_weight=protocol["fusion"]["point_loss_weight"],
-                         conditions=tuple((protocol.get("v3") or {}).get("conditions") or ()))
+                         conditions=tuple((protocol.get("v3") or {}).get("conditions") or ()),
+                         protocol=protocol)
     correction_parameters = sum(parameter.numel() for parameter in correction.parameters())
     non_correction_parameters = sum(parameter.numel() for parameter in model.parameters()
                                     if parameter.requires_grad)
@@ -584,7 +596,9 @@ def _main(args, protocol, paths, weight, output, paths_module, *, state=None, we
 
     pipelines = tta_pipelines(protocol, args.tta)
     cfg.data.test.test_cfg.aug_transform = pipelines
-    dataset = pipeline.condition_dataset(build_dataset(cfg.data.test), args.condition)
+    from experiments.v3.data_wiring import configure_evaluation_dataset
+    dataset = configure_evaluation_dataset(build_dataset(cfg.data.test), protocol, args.condition,
+                                           pipeline=pipeline, tta=args.tta)
     frames = len(dataset)
     if frames != record.VALIDATION_FRAMES and not args.allow_subset:
         raise SystemExit(f"评测帧数 {frames} 与协议登记值 {record.VALIDATION_FRAMES} 不一致"

@@ -105,7 +105,34 @@ tail -f "$RUN_ROOT/queue.log"
 
 2026-12-21 首次用户启动在模型初始化阶段因缺失 DINOv2 缓存退出；用户随后已成功加载同一预训练模型。使用修复后的提交重新启动时，将 `RUN_ROOT` 设为 `$PROJECT/runs/v3_stage1_20261221_r02`，保留原失败运行目录。V3 的布局必须与生成配置一致（单卡 12 或登记的双卡各 6），训练入口仅核对有效配置身份；如做 V3 小探针，`--probe-batch` 须等于登记的单卡批量。
 
-### 5.2 单独启动示例（两张物理卡均可用时）
+### 5.2 V3 后续名额接续
+
+在新的冻结代码 checkout 下启动，原 E01/E02 仍使用原 checkout 与运行目录。接续程序读取原控制器锁，在 E01/E02 完成 50 轮及所有登记评测后取得 GPU 0，接续其余名额。
+
+```bash
+PROJECT=/home/jovyan/zzx/pointcloud
+STAGE1="$PROJECT/runs/v3_stage1_20261221_r02"
+OLD_CODE="$PROJECT/runs/checkouts/v3_84390cb"
+NEXT="$PROJECT/runs/v3_followup_20261221"
+PATHS="$PROJECT/configs/paths.local.json"
+mkdir -p "$NEXT"
+# 在接续版冻结 checkout 的 full_training/ 下执行
+CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 \
+nohup python -u -B -m experiments.v3.continuation_queue run \
+  --stage1-root "$STAGE1" --stage1-checkout "$OLD_CODE" \
+  --run-root "$NEXT" --paths "$PATHS" --gpu 0 \
+  >> "$NEXT/queue.log" 2>&1 &
+```
+
+`tail -f "$NEXT/queue.log"` 查看等待、选择、实测和正式训练。`$NEXT/continuation.json` 记录已选、已完成、已关闭名额及 H/R3/最终候选锁。中断后可在同一冻结代码、同一目录下重跑本命令，真实 checkpoint 负责断点续训，并核对已有回执。优先使用 GPU 0，C01 原规划换 GPU 1 的实验安排按用户本次资源授权改为 GPU 0。
+
+- E03/E04、E05/E06、E07/E08 顺阶段读取正式 last/best 评测，流式重放真实原点、合法投影、深度、实际池化父链和分类输出。真实跨片统计与正式 clean 矩阵一致后保存整数证据。未知证据保留并中止相关路由以待补充。
+- 2026-12-21 用户确认 F05a-G 触发为四次固定批深检中至少两次梯度余弦为负。A/C、C0、D 交集与 V3 已登记的 50% 小集合覆盖阈值用于 PI 和 I+D2 选择，PI 优先，已有组合后补缺失的图像单项以完成归因。可见同类碎裂实现采用同帧同相机、可靠、7 像素内、深度差 ≤0.30 m 的同真值异预测跨块近邻。该定义与组合优先顺序是根据已登记方法卡语义落实的实现细节。
+- P10c/C0、I-continuous/I08a/I-layer、PI、I+D2、F05a-Z、F07a、B3、D2、I-control、P-control 的 `condition_recipe` 保留实际 H/R3 基座与条件组件。P-control 的 P10c 版本保留同宽同参数，以几何附加输入置零作容量对照。C0 采用真实 5cm 映射并保留原点分片投票；前视训练、普通验证及终评按相机名称限制输入。
+- 新条件和前视训练首先使用独立 `preflight/` 运行目录做三次成功更新的实测及有限损失验证，随后正式训练沿原 50 轮协议从头开始。若评测排名并列，实际执行同机 50 帧预热、500 帧交错顺序计时后选择。锁定候选补独立 TTA10 评测，C01/C02/C03/V01/V02 继续按名额登记和锁定配方运行。
+- 锁定候选与 E01 额外评测 13 个压力条件（六种单路掉线、每连续五帧掉两路、四个自车竖轴偏航角、前视局部模糊及过曝），复用 clean/only_front/none 正式回执，按实际原点和场景汇总。保存 `stress_comparison.json`，同点重放累积四格与正式全场混淆矩阵核对后生成 `pair.json`，并输出 V3 六份 CSV 和决策清单至 `reports/`。
+
+### 5.3 单独启动示例（两张物理卡均可用时）
 
 先复制 dry-run 打印的 `shell`/`command_line`（含 `CUDA_VISIBLE_DEVICES`、`CUDA_DEVICE_ORDER=PCI_BUS_ID`、`OMP/MKL/OPENBLAS_NUM_THREADS=1`、`HF_HUB_OFFLINE=1`）；`configgen` 不会执行这些命令。下列示例要求相应物理卡空闲。GPU 1 正在运行其他任务时应使用 §5.1 的单卡队列。
 
@@ -215,7 +242,7 @@ python -B -m experiments.v3.benchmark_f05a --config runs/v3/configs/E02_s1_f05a_
 - F05a 训练遥测（V3 自动启用）：`first_updates.jsonl`（首 5 成功更新的 unscale 前后/裁剪前后梯度、参数变化、LR、有效输入、冻结支路；AMP 跳步不占号）、`events.jsonl`（每 100 次尝试进度）、`telemetry_epochs.jsonl`（轮末设备端归并；CE/Lovász 若不可拆为 null）、`diagnostics.jsonl`（第 5/15/30/50 轮对首个有图支持固定训练批做 F05a 双头共享参数梯度范数/点积/余弦；隔离 BN/RNG/梯度/采样状态，诊断失败只记录不改变训练）。开关一致性测试见 `tests/test_v3_telemetry.py`。
 - 条件模块（`experiments/v3/conditions/{point_conditions,visual_conditions,stress}.py`，默认全关，独立单测）：
   - **F05a-G** 已真实接入 F05a 训练/评测：`configgen generate --slot E04 --model F05a-G --trigger E04=F05a-G ...` 生成 `v3.conditions=["F05a-G"]`；`model.install` 仅断开四级点特征到 `point_proj` 的反向，前向逐位不变，经 z 回传与修正头更新保留（`tests/test_v3_integration.py`）。
-  - F05a-Z、P10c、C0 原点恢复、D2、F07a、B3、连续浅层 RGB、I08a/分层语义、PI 及压力/TTA 已实现可组合类、开关/零增量/梯度/无真值推理/边界测试；**尚未接入五个旧训练器的主循环**（除 F05a-G）。配置登记为 `config_status=condition_module`，传入未接线条件时 F05a `install` 明确报错，不静默忽略；在 H/R3 与宿主确定、完成接线与真机验证前不得启动这些名额。压力函数 `stress.yaw_projection_report`、`front_central_gaussian_blur`、`front_central_overexposure`、`chunked_camera_dropout`、`tta_pipelines`、`timed_benchmark` 可直接在小 CPU 演示/单测中调用；真实 6,019 帧压力评测待授权/数据。
+  - F05a-Z、P10c、C0、D2、F07a、B3、连续浅层 RGB、I08a/分层语义、PI 与首对照已经接入对应真实宿主的训练与评测调用路径。组合配置需要真实锁定的组件。新增条件的 GPU 实测在 §5.2 接力时执行，CPU 测试不构成真实训练结果。
 
 ## 10. 本地验收命令（已执行，退出码见报告）
 

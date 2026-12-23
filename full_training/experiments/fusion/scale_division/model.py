@@ -515,6 +515,10 @@ def _cross_block_unpool_forward(self, point, mode):
             mean, _ = cell_group_mean(selected, group_of_row[index], n_span)
             difference = selected - mean.index_select(0, group_of_row[index])
             signal = difference
+            if "v3_visual_fine" in parent:
+                # Only the independently established cross-block target rows receive I.
+                # Preserve the original detail difference; do not center the I increment twice.
+                signal = signal + parent["v3_visual_fine"].index_select(0, index).float()
         else:
             signal = selected
         residual[index] = _project_rows(self, signal).to(residual.dtype)
