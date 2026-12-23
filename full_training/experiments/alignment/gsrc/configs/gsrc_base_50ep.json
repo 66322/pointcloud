@@ -1,0 +1,910 @@
+{
+  "schema": "gsrc_base_config_v1",
+  "id": "gsrc_base_50ep",
+  "series": "GSRC",
+  "description": "GSRC base template (50 epochs). NOT runnable as-is: configgen.build_effective_config binds the run id, protocol.seed (s1/s2), the concrete gsrc block for the run's variant, the frozen eval block and the V3 identity/protocol_hash, producing a gsrc_effective_config_v1 file under <run_root>/configs/<run_id>.json. gsrc_variants holds the frozen concrete gsrc block for every variant; config['gsrc'] is the D5 default.",
+  "baseline": {
+    "author_published_miou_pct": 83.1,
+    "author_published_source": "DITR 论文/作者公布（3DV 2026，DOI 10.1109/3DV69130.2026.00178；arXiv 2503.18944）",
+    "author_log_final_eval_miou_pct": 83.06,
+    "author_log_source": "HF rwthvision/ditr nuscenes/semseg-ptv3_dino-L/train.log @ a656b43 的十组测试增强终评（同目录 config 指向最佳整网权重，只设一次零角度变换）",
+    "project_compat_weight_miou_pct": 82.48,
+    "project_compat_weight_source": "records/experiments/view_assignment_fullval_20261101_r02/：作者兼容权重 model_best_compat.pth 在 6019 帧复评（mAcc 90.03 / OA 94.63），实际变换数量未核实",
+    "note": "三者分列、互不替代。GSRC 的直接基线是 F05a（E02_s1_f05a_v3_r01，seed s1）：GSRC-B0-s1 在 discovery 判定 E02 reusable 时复用其训练权重/已有评测回执，否则独立按同协议训练；GSRC 各变体均与 GSRC-B0-s1 比较。F 的直接对照是 D0，不是三者中的任何一个历史数"
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "gpus": 1,
+    "global_batch_size": 12,
+    "seed": 24549500,
+    "initial_weight": "empty",
+    "dino": {
+      "name": "vit_large_patch14_reg4_dinov2",
+      "pretrained_repo": "timm/vit_large_patch14_reg4_dinov2.lvd142m",
+      "pretrained": "hf_cache 离线加载（HF_HOME + HF_HUB_OFFLINE=1）",
+      "frozen": true,
+      "output_channels": 1024,
+      "layers": 24,
+      "patch_size": 14,
+      "image_hw": [
+        378,
+        672
+      ],
+      "feature_hw": [
+        27,
+        48
+      ]
+    },
+    "optimizer": "AdamW",
+    "weight_decay": 0.005,
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "offset_lr": 0.0002,
+    "param_group_keyword": "^(?!.*img_enc).*block",
+    "offset_param_keyword": ".*lab_gsrc.*offset_predictor.*",
+    "param_groups_note": "AdamW parameter groups built from these keywords: group 0 (peak max_lr=0.002) all other trainable parameters; group 1 (lr=block_lr=0.0002) parameters matching param_group_keyword; group 2 (lr=offset_lr=0.0002) D5 offset_predictor parameters matching offset_param_keyword when present. The offset group exists only for variants with a dynamic offset head (D5, D5-MidKey, D5-J); B0/B0-J/F9/F5 have two groups. Frozen img_enc parameters never enter the optimizer.",
+    "scheduler": {
+      "type": "OneCycleLR",
+      "anneal_strategy": "cos",
+      "pct_start": 0.04,
+      "div_factor": 10.0,
+      "final_div_factor": 100.0,
+      "total_steps": "epochs * 每卡步数（50 轮总步数一次性构建）"
+    },
+    "amp": "上游 cfg.enable_amp（作者配置，不覆盖）",
+    "flash_attention": "上游配置（不覆盖）",
+    "sync_bn": false,
+    "sync_bn_source": "作者 nuScenes 训练日志关闭同步 BN；本实现不调用 convert_sync_batchnorm 且强制 cfg.sync_bn=False",
+    "mix_prob": 0.8,
+    "augmentation": {
+      "point": "上游 data.transforms 原样（绕 z ±π p=0.5、缩放 0.9–1.1、翻转 p=0.5、抖动 std 0.005 截断 0.02、Mix3D p=0.8）",
+      "image": "上游 ImageResize 378×672 / ImageColorJitter(0.4,0.4,0.2,0.1) / 水平翻转 / 归一化",
+      "note": "不覆盖任何增强参数，只覆写 mix_prob 并核对；J 组训练扰动（B0-J、D5-J）是 GSRC 数据包装层的独立逐相机几何扰动，不改变上游增强"
+    },
+    "workers": 16,
+    "prefetch_factor": 2,
+    "distributed": {
+      "launcher": "torchrun --nnodes=1 --node_rank=0 --nproc_per_node=1 --master_addr=127.0.0.1",
+      "sampler": "DistributedSampler(shuffle=True, drop_last=True)，每轮 set_epoch",
+      "broadcast_buffers": false,
+      "find_unused_parameters": false,
+      "note": "两者均为待服务器核对的默认值（作者是否设置未核实）；单卡 DDP（world_size=1）下广播/未用参数行为与多卡不完全等价，记录为未验证项",
+      "master_addr": "127.0.0.1",
+      "static_ports": [
+        29531,
+        29532
+      ],
+      "endpoint_policy": "单机静态端口：独立单卡任务各占一张物理卡与各自静态端口（GPU0→29531，GPU1→29532）；不使用 --standalone；队列可将任务改派到空闲授权卡，但端口必须随实际使用的卡切换",
+      "logical_gpu_after_remap": 0
+    },
+    "image_hw": [
+      378,
+      672
+    ],
+    "patch_size": 14,
+    "feature_hw": [
+      27,
+      48
+    ],
+    "image_channels": 1024,
+    "views": 6,
+    "validation": {
+      "every_epoch": true,
+      "batch_per_gpu": 1,
+      "augmentation": "identity（[[]]，非 TTA）",
+      "reduce": "torch.distributed.all_reduce 合并混淆矩阵后再算指标",
+      "selection": "每轮普通验证（六路 clean 正常输入、identity 增强）的采样点 mIoU；严格提高才更新 best，同分取早；第 50 轮单独原子写 model_last.pth；best 与 last 均须可追溯；不得复制不同轮的 best 充当 last",
+      "best_weight": "model/model_best.pth",
+      "resume_weight": "model/model_resume.pth（保存 optimizer/scheduler/scaler/模型/RNG/进度；两角色校验成功前保留恢复能力，不自动删除唯一断点）",
+      "best_metric": "ordinary_sampled_val_miou",
+      "tie": "earliest",
+      "last_weight": "model/model_last.pth",
+      "last_epoch": 50,
+      "roles": [
+        "last",
+        "best"
+      ],
+      "retain_last_for_role_comparison": true,
+      "frames": 6019,
+      "scenes": 150,
+      "validation_input": "six-view clean (train_view=six); J perturbation is training-only; identity augmentation; batch 1 per GPU; the validation mIoU feeds strict-best selection",
+      "eval_metadata": {
+        "conditions": [
+          "clean",
+          "only_front",
+          "none",
+          "yaw_p1",
+          "yaw_m1"
+        ],
+        "stress_conditions": [
+          "yaw_p3",
+          "yaw_m3",
+          "trans_p020",
+          "trans_m020",
+          "pixel_u_p7",
+          "pixel_u_m7",
+          "pixel_v_p7",
+          "pixel_v_m7"
+        ],
+        "stress_runs": [
+          "GSRC-B0-s1",
+          "GSRC-F9-s1",
+          "GSRC-D5-s1"
+        ],
+        "roles": [
+          "last",
+          "best"
+        ],
+        "tta_values": [
+          1
+        ],
+        "primary": "last",
+        "secondary": "best",
+        "metric": "global_original_point_miou_16_pct",
+        "units": "pp",
+        "note": "training-time validation only selects best (ordinary sampled val mIoU, strict improvement, earliest tie); evaluation is separate and always TTA1"
+      }
+    }
+  },
+  "validation_frames": 6019,
+  "eval": {
+    "conditions": [
+      "clean",
+      "only_front",
+      "none",
+      "yaw_p1",
+      "yaw_m1"
+    ],
+    "standard_conditions": [
+      "clean",
+      "only_front",
+      "none",
+      "yaw_p1",
+      "yaw_m1"
+    ],
+    "stress_conditions": [
+      "yaw_p3",
+      "yaw_m3",
+      "trans_p020",
+      "trans_m020",
+      "pixel_u_p7",
+      "pixel_u_m7",
+      "pixel_v_p7",
+      "pixel_v_m7"
+    ],
+    "stress_runs": [
+      "GSRC-B0-s1",
+      "GSRC-F9-s1",
+      "GSRC-D5-s1"
+    ],
+    "stress_role": "last",
+    "condition_specs": {
+      "clean": {
+        "camera_condition": "clean",
+        "stress": null
+      },
+      "only_front": {
+        "camera_condition": "only_front",
+        "stress": null
+      },
+      "none": {
+        "camera_condition": "none",
+        "stress": null
+      },
+      "yaw_p1": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "yaw",
+          "degrees": 1.0
+        }
+      },
+      "yaw_m1": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "yaw",
+          "degrees": -1.0
+        }
+      },
+      "yaw_p3": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "yaw",
+          "degrees": 3.0
+        }
+      },
+      "yaw_m3": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "yaw",
+          "degrees": -3.0
+        }
+      },
+      "trans_p020": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "translation",
+          "camera_x_m": 0.2
+        }
+      },
+      "trans_m020": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "translation",
+          "camera_x_m": -0.2
+        }
+      },
+      "pixel_u_p7": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "pixel_shift",
+          "du": 7.0,
+          "dv": 0.0
+        }
+      },
+      "pixel_u_m7": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "pixel_shift",
+          "du": -7.0,
+          "dv": 0.0
+        }
+      },
+      "pixel_v_p7": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "pixel_shift",
+          "du": 0.0,
+          "dv": 7.0
+        }
+      },
+      "pixel_v_m7": {
+        "camera_condition": "clean",
+        "stress": {
+          "kind": "pixel_shift",
+          "du": 0.0,
+          "dv": -7.0
+        }
+      }
+    },
+    "roles": [
+      "last",
+      "best"
+    ],
+    "tta_values": [
+      1
+    ],
+    "tta": 1,
+    "tta_default": 1,
+    "all_tta": 1,
+    "primary": "last",
+    "secondary": "best",
+    "best_metric": "ordinary_sampled_val_miou",
+    "tie": "earliest",
+    "last_epoch": 50,
+    "final_tta": 10,
+    "tta10_roles": [],
+    "tta10_runs": [],
+    "tta10_policy": "final TTA10 is declared in role_policy (final_tta=10) but NOT run: tta10_roles is empty and no GSRC run/role/condition is scheduled for TTA10; every planned evaluation is TTA1",
+    "metric": "global_original_point_miou_16_pct",
+    "units": "pp",
+    "batch": 1,
+    "heads": [
+      "fused",
+      "point_head",
+      "closed_vision"
+    ],
+    "primary_head": "fused",
+    "auxiliary_heads": [
+      "point_head",
+      "closed_vision"
+    ],
+    "head_commands_per_logical_eval": 1,
+    "heads_per_forward": 3,
+    "head_note": "one evaluate.py invocation per logical evaluation (--head fused) performs one F05a-series forward and writes fused, point_head and closed_vision into <run_dir>/eval/<role>/tta1/<condition>/<head>/; auxiliary heads are never scheduled as separate commands",
+    "evals": {
+      "standard": 100,
+      "stress": 24,
+      "total": 124,
+      "per_standard_run": 10,
+      "per_stress_run": 18,
+      "per_run": {
+        "GSRC-B0-s1": 18,
+        "GSRC-F9-s1": 18,
+        "GSRC-D5-s1": 18,
+        "GSRC-B0-s2": 10,
+        "GSRC-F9-s2": 10,
+        "GSRC-D5-s2": 10,
+        "GSRC-F5-s1": 10,
+        "GSRC-D5-MidKey-s1": 10,
+        "GSRC-B0-J-s1": 10,
+        "GSRC-D5-J-s1": 10
+      }
+    },
+    "standard_evals": 100,
+    "stress_evals": 24,
+    "total_logical_evals": 124,
+    "output_layout": "<run_dir>/eval/<role>/tta1/<condition>/<head>/",
+    "output_root": "<run_dir>/eval",
+    "fused_head_dir": "<run_dir>/eval/<role>/tta1/<condition>/fused/",
+    "receipts": "evaluate.py writes status.json and summary.json into each head directory; a logical evaluation counts as complete only when all three heads report status=completed",
+    "weight_selection": "primary metric is the epoch-50 last weight; the best weight is the secondary role; every run reports both roles on the five standard conditions; no cherry-picking across roles, conditions or seeds",
+    "best_rule": "during training: ordinary validation (six-view clean input, identity augmentation, sampled points) mIoU; strict improvement only, earlier epoch wins ties; best=model/model_best.pth; last=model/model_last.pth written only at epoch 50; neither is copied from another epoch",
+    "point_level": "original-point; forward on fragment_list; per-vote accumulation onto original points via index inverse; mass-normalized (per-origin totals divided by accumulated vote mass); per-vote common-camera eligibility fallback to the same ticket's point-head probability",
+    "point_level_rule": {
+      "unit": "original point (nuScenes-lidarseg original points, 16 classes, ignore -1/255)",
+      "forward_unit": "one ticket = one fragment forward (TTA1: one vote per fragment; no test-time augmentation)",
+      "index_mapping": "fragment index maps fragment rows to frame points; fragment_list inverse maps frame points to original points; per-origin totals use the index inverse back to origin_segment",
+      "accumulation": "each ticket accumulates its probabilities onto the original points of its representative frame rows; per-vote and never a single fragment's prediction",
+      "normalization": "mass-normalized: per-origin accumulated probability divided by the accumulated ticket mass (sum over tickets)",
+      "fallback": "per-vote common-camera fallback: a ticket accepts the fused probability of its representative frame row only when (origin_legal_views & reported_views).any(-1), i.e. the ticket's reported views share at least one camera with the origin; otherwise that same ticket uses its point-head probability (closed_vision is identically the point head) on the same representative row; per-ticket fallback counters are recorded in the evaluation receipt",
+      "output": "global original-point mIoU over 16 classes (percent), plus per-class, per-stratum and per-scene matrices",
+      "store_per_point": false
+    },
+    "strata": [
+      "all",
+      "dist_0_20",
+      "dist_20_40",
+      "dist_40_plus",
+      "boundary_3d_mixed",
+      "depth_jump_2d",
+      "boundary_intersect_depth_jump",
+      "depth_unknown_independent",
+      "mixed_patch",
+      "front",
+      "other",
+      "outside",
+      "overlap"
+    ],
+    "strata_definitions": {
+      "all": "every origin point with an observed label 0..15",
+      "dist_0_20": "original-point sensor-coordinate Euclidean distance in [0, 20) m",
+      "dist_20_40": "distance in [20, 40) m",
+      "dist_40_plus": "distance >= 40 m",
+      "boundary_3d_mixed": "1 m voxels floor(origin_coord[:3] / 1.0); among voxels with observed origin labels, max_label > min_label; all origin points in such mixed voxels",
+      "depth_jump_2d": "clean geometry (no stress/condition): last valid clean raw view; independent depth z_excl = nearest depth of other raw returns in the 3x3 network-pixel window around floor(clean_uv), from clean top-2 depth maps (own raw-return id excluded); known iff another return exists; jump iff known and clean depth finite > 0 and |z_query - z_excl| >= 1.0 m",
+      "boundary_intersect_depth_jump": "boundary_3d_mixed & depth_jump_2d",
+      "depth_unknown_independent": "no valid clean raw view, or independent clean depth is not known for the last valid clean raw view (complement of known); never treated as agreement",
+      "mixed_patch": "14x14 network feature cell (floor(clean_uv / 14), 27x48 grid) under the last valid clean raw view contains >1 observed class among all raw returns valid in that view",
+      "front": "clean_raw6[:, CAM_FRONT] (canonical camera column 0); clean, condition-independent",
+      "other": "any(clean_raw6) & ~front",
+      "outside": "~any(clean_raw6)",
+      "overlap": "sum(clean_raw6, axis=1) >= 2 (independent flag, not a fourth exclusive region)"
+    },
+    "strata_note": "reported diagnostic strata, never used for selection. All spatial strata (regions front/other/outside, overlap, distance bins, 3-D boundary, 2-D depth jump, independent-depth unknown, mixed patch) are fixed by the clean raw geometry; camera conditions and stress perturbations change the model input only, never the strata or regions. front/other/outside are mutually exclusive; overlap is an additional flag. The GSRC evaluator writes the per-stratum matrices; the probe/analysis layer reuses the same definitions",
+    "focus_classes": [
+      "pedestrian",
+      "bicycle",
+      "motorcycle",
+      "traffic_cone",
+      "truck",
+      "trailer",
+      "construction_vehicle"
+    ],
+    "focus_classes_overall": true,
+    "focus_class_overall_note": "each focus class is additionally reported overall (all original points of that class across the validation set), independent of the spatial strata above",
+    "regions": [
+      "front",
+      "other",
+      "outside"
+    ],
+    "overlap_policy": "a point belongs to exactly one region among front/other/outside; overlap is an additional flag for points reported in at least two cameras (clean_raw6 sum >= 2)",
+    "bootstrap": {
+      "repeats": 2000,
+      "unit": "scene",
+      "scenes": 150,
+      "paired": true,
+      "ci": [
+        0.025,
+        0.975
+      ],
+      "statistic": "paired scene-level bootstrap of per-class and overall original-point mIoU differences (pp); resample scenes, never individual points",
+      "seed": null,
+      "seed_note": "the analysis script records the concrete RNG seed it used; repeats=2000 and 150 scenes are frozen here"
+    },
+    "special_scenes": [
+      "afd73f70ff7d46d6b772d341c08e31a5",
+      "01452fbfbf4543af8acdfd3e8a1ee806"
+    ],
+    "special_scenes_note": "two fixed special scenes reported individually (per-scene mIoU and per-head / per-condition behaviour) in addition to the aggregate; never used for selection",
+    "validation_frames": 6019,
+    "validation_scenes": 150,
+    "b0_s1_reuse": {
+      "run_id": "GSRC-B0-s1",
+      "equivalent_baseline": "E02_s1_f05a_v3_r01 (F05a-V3, seed s1=24549500, 50 epochs, global batch 12, empty init)",
+      "rationale": "GSRC-B0-s1 is the direct F05a baseline control of the GSRC series; with GSRC disabled it is the same architecture, initialisation, data and optimiser as E02 at the same seed, so training it again would duplicate E02",
+      "training_reuse": "GSRC-B0-s1 training is replaced by reuse of the E02 best/last weights iff discovery state == reusable: E02 run dir exists; completion.json status=completed, full_protocol=true, completed_epochs=50; model/model_best.pth and model/model_last.pth exist and their state_dict sha256 equals the completion role weight_hash; E02 effective config found with a valid v3.protocol_hash; validate_weight_for_eval passes for both roles with tta=1",
+      "non_reusable_states": {
+        "running": "GSRC-B0-s1 train node is blocked/external (E02 status running/probing or controller lock held); other 9 runs independent",
+        "incomplete": "GSRC-B0-s1 train node is blocked/external until E02 is completed; other 9 runs independent",
+        "repair_needed": "GSRC-B0-s1 train node is blocked/external; E02 needs repair; other 9 runs independent",
+        "weights_ready": "E02 weights exist but config is missing/invalid or weight validation failed; GSRC-B0-s1 blocked/external; other 9 runs independent",
+        "absent": "no E02 baseline found: GSRC-B0-s1 is trained as an independent GSRC run in the GSRC run root with its own GSRC config"
+      },
+      "receipt_reuse": "E02 eval receipts under <E02_run_dir>/eval/<role>/tta1/<condition>/<head>/ are reused per (role, condition) iff all three heads (fused, point_head, closed_vision) have status.json status=completed and summary.json v3_weight with run_id=E02 run id, role, tta=1, protocol_hash=E02 protocol_hash and weight_hash=completion.roles[role].weight_hash; reused pairs become 'reuse_receipt' nodes",
+      "missing_conditions": "each standard condition without a reusable E02 receipt runs evaluate.py with --config <E02 config> --weight <E02 model_<role>.pth> --out <GSRC_run_root>/GSRC-B0-s1/eval on the preferred card; output is written under <GSRC_run_root>/GSRC-B0-s1/eval/... and never into the E02 run dir",
+      "fresh_evals": "all missing standard conditions and all 8 stress conditions (role last) run fresh under the GSRC run directory using the E02 config and weights",
+      "output_location": "all GSRC-B0-s1 outputs (fresh evals and reuse records) live under <run_root>/GSRC-B0-s1/; the E02 run directory is read-only for GSRC",
+      "never": [
+        "never copy or rename E02 weights into a GSRC run directory",
+        "never write into the E02 run directory from GSRC",
+        "never train a duplicate GSRC-B0-s1 while baseline state is running/incomplete/repair_needed/weights_ready"
+      ]
+    },
+    "selection": "no result-dependent selection: all 10 runs are reported; primary=last, secondary=best; stress only for B0/F9/D5 s1 last; GSRC-B0-s1 reuses E02 training iff the reuse rules hold",
+    "store_per_point": false,
+    "skip_vision": "not used: every condition including none runs the regular GSRC/F05a forward; the closed_vision head is the vision-closed diagnostic"
+  },
+  "fusion": {
+    "method": "F + GSRC",
+    "research_question": "点云始终给出完整预测，图像只修正本点自身有图的点（F05a），是否比 DITR 直接把图像加到解码特征更好；在此基础上，把“本点自身中心像素的视觉特征”扩展为“几何支持的区域候选对应聚合”（GSRC），能否改善融合精度与相机扰动鲁棒性；D5 的动态偏移头、MidKey 的中间层键以及 J 训练扰动各自贡献多少",
+    "levels_cm": [
+      40,
+      20,
+      10,
+      5
+    ],
+    "point_channels": [
+      256,
+      128,
+      64,
+      64
+    ],
+    "image_channels": 1024,
+    "projection_width": 32,
+    "hidden_width": 64,
+    "classes": 16,
+    "views": 6,
+    "delta_last_layer_init": "zero",
+    "gate_inputs": [
+      "hidden64",
+      "point_head_entropy_stop_grad",
+      "valid_view_count"
+    ],
+    "gate_bias_init": 0.0,
+    "correction": "fused = z + m * g * delta，m=本点自身有效掩码；GSRC 变体把视觉中心特征替换为 F_corr = F_center + lambda * (F_match - F_center)，并给门控 logit 加零初始化的 reliability increment；B0/B0-J 完全保持 F05a 原始前向（无 GSRC 模块）",
+    "point_loss_weight": 0.5,
+    "point_loss_weight_note": "候选权重，可配置（configs 与 README 同步标注）；融合项与纯点项均为上游 CE+Lovász（criteria，各权重 1），分别记录原值与加权值",
+    "loss": "全点融合分割损失 + point_loss_weight × 全点纯点分割损失（point_loss_weight=0.5）",
+    "not_included": [
+      "传播",
+      "生成/补全",
+      "相机掉线增强",
+      "跨点平滑",
+      "可学习相机选择"
+    ],
+    "eval": {
+      "outputs": [
+        "fused",
+        "point_head",
+        "closed_vision"
+      ],
+      "point_level": "原始点：fragment_list 前向 -> 每票经 index inverse 累加到原始点 -> 质量归一化 -> 16 类 mIoU；票间相机支持不一致时走 common-camera fallback；每次逻辑评测一次前向写三个 head",
+      "skip_vision": "GSRC 不使用 --skip-vision：所有条件（包括 none）都走常规 GSRC/F05a 前向；closed_vision head 是关闭视觉的诊断头",
+      "selection": "选模只按训练期普通验证（六路 clean、identity 增强）的采样点 mIoU、严格提高、同分取早；不按评测结果选模；last 为主角色、best 为次角色，TTA1，全部 10 个 run 都报告"
+    },
+    "hard_checks": [
+      "m=0 的点 F 与 z 逐位相同（锥外改动数必须为 0）",
+      "δ 末层零初始化，起点修正恒为 0；GSRC 新模块在 fork 的 RNG 中构建，共享层初始化与 B0 同 seed 一致",
+      "lambda_head 零权重 + bias -3（lambda 起点 sigmoid(-3)）；gate_increment 零初始化（门控起点等于 F05a）",
+      "D5 offset_predictor 末层零初始化（动态 anchor 起点等于 F5 外圈偏移）；force_lambda_zero=true 时 F_corr 恒等于 F_center"
+    ]
+  },
+  "gsrc": {
+    "enabled": true,
+    "variant": "D5",
+    "candidate_count": 5,
+    "query_dim": 64,
+    "key_dim": 64,
+    "geo_hidden": 32,
+    "reliability_hidden": 32,
+    "offset_hidden": 64,
+    "chunk_points": 4096,
+    "max_offset_px": 14.0,
+    "anchors_px": [
+      [
+        -7.0,
+        0.0
+      ],
+      [
+        7.0,
+        0.0
+      ],
+      [
+        0.0,
+        -7.0
+      ],
+      [
+        0.0,
+        7.0
+      ]
+    ],
+    "offsets_px": null,
+    "lambda_bias_init": -3.0,
+    "beta_init": 1.0,
+    "midkey_layers": [
+      12,
+      18,
+      24
+    ],
+    "midkey_widths": [
+      16,
+      16,
+      32
+    ],
+    "force_lambda_zero": false,
+    "value_sampling": "candidate values are bilinear-sampled from the final frozen DINOv2 value map at (u+0.5)/PATCH_SIZE-0.5 with border replication (align_corners=False convention); the centre candidate (offset 0,0) uses the exact upstream centre value",
+    "j_training": false,
+    "j_params": {
+      "clean_prob": 0.5,
+      "yaw_prob": 0.35,
+      "translation_prob": 0.15,
+      "yaw_range_deg": 1.0,
+      "camera_x_range_m": 0.1
+    }
+  },
+  "gsrc_variants": {
+    "B0": {
+      "enabled": false,
+      "variant": "B0",
+      "candidate_count": 1,
+      "query_dim": 64,
+      "key_dim": 64,
+      "geo_hidden": 32,
+      "reliability_hidden": 32,
+      "offset_hidden": 64,
+      "chunk_points": 4096,
+      "max_offset_px": 14.0,
+      "anchors_px": null,
+      "offsets_px": null,
+      "lambda_bias_init": -3.0,
+      "beta_init": 1.0,
+      "midkey_layers": [
+        12,
+        18,
+        24
+      ],
+      "midkey_widths": [
+        16,
+        16,
+        32
+      ],
+      "force_lambda_zero": false,
+      "value_sampling": "candidate values are bilinear-sampled from the final frozen DINOv2 value map at (u+0.5)/PATCH_SIZE-0.5 with border replication (align_corners=False convention); the centre candidate (offset 0,0) uses the exact upstream centre value",
+      "j_training": false,
+      "j_params": {
+        "clean_prob": 0.5,
+        "yaw_prob": 0.35,
+        "translation_prob": 0.15,
+        "yaw_range_deg": 1.0,
+        "camera_x_range_m": 0.1
+      }
+    },
+    "F9": {
+      "enabled": true,
+      "variant": "F9",
+      "candidate_count": 9,
+      "query_dim": 64,
+      "key_dim": 64,
+      "geo_hidden": 32,
+      "reliability_hidden": 32,
+      "offset_hidden": 64,
+      "chunk_points": 4096,
+      "max_offset_px": 14.0,
+      "anchors_px": null,
+      "offsets_px": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          -14.0,
+          -14.0
+        ],
+        [
+          -14.0,
+          0.0
+        ],
+        [
+          -14.0,
+          14.0
+        ],
+        [
+          0.0,
+          -14.0
+        ],
+        [
+          0.0,
+          14.0
+        ],
+        [
+          14.0,
+          -14.0
+        ],
+        [
+          14.0,
+          0.0
+        ],
+        [
+          14.0,
+          14.0
+        ]
+      ],
+      "lambda_bias_init": -3.0,
+      "beta_init": 1.0,
+      "midkey_layers": [
+        12,
+        18,
+        24
+      ],
+      "midkey_widths": [
+        16,
+        16,
+        32
+      ],
+      "force_lambda_zero": false,
+      "value_sampling": "candidate values are bilinear-sampled from the final frozen DINOv2 value map at (u+0.5)/PATCH_SIZE-0.5 with border replication (align_corners=False convention); the centre candidate (offset 0,0) uses the exact upstream centre value",
+      "j_training": false,
+      "j_params": {
+        "clean_prob": 0.5,
+        "yaw_prob": 0.35,
+        "translation_prob": 0.15,
+        "yaw_range_deg": 1.0,
+        "camera_x_range_m": 0.1
+      }
+    },
+    "F5": {
+      "enabled": true,
+      "variant": "F5",
+      "candidate_count": 5,
+      "query_dim": 64,
+      "key_dim": 64,
+      "geo_hidden": 32,
+      "reliability_hidden": 32,
+      "offset_hidden": 64,
+      "chunk_points": 4096,
+      "max_offset_px": 14.0,
+      "anchors_px": null,
+      "offsets_px": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          -7.0,
+          0.0
+        ],
+        [
+          7.0,
+          0.0
+        ],
+        [
+          0.0,
+          -7.0
+        ],
+        [
+          0.0,
+          7.0
+        ]
+      ],
+      "lambda_bias_init": -3.0,
+      "beta_init": 1.0,
+      "midkey_layers": [
+        12,
+        18,
+        24
+      ],
+      "midkey_widths": [
+        16,
+        16,
+        32
+      ],
+      "force_lambda_zero": false,
+      "value_sampling": "candidate values are bilinear-sampled from the final frozen DINOv2 value map at (u+0.5)/PATCH_SIZE-0.5 with border replication (align_corners=False convention); the centre candidate (offset 0,0) uses the exact upstream centre value",
+      "j_training": false,
+      "j_params": {
+        "clean_prob": 0.5,
+        "yaw_prob": 0.35,
+        "translation_prob": 0.15,
+        "yaw_range_deg": 1.0,
+        "camera_x_range_m": 0.1
+      }
+    },
+    "D5": {
+      "enabled": true,
+      "variant": "D5",
+      "candidate_count": 5,
+      "query_dim": 64,
+      "key_dim": 64,
+      "geo_hidden": 32,
+      "reliability_hidden": 32,
+      "offset_hidden": 64,
+      "chunk_points": 4096,
+      "max_offset_px": 14.0,
+      "anchors_px": [
+        [
+          -7.0,
+          0.0
+        ],
+        [
+          7.0,
+          0.0
+        ],
+        [
+          0.0,
+          -7.0
+        ],
+        [
+          0.0,
+          7.0
+        ]
+      ],
+      "offsets_px": null,
+      "lambda_bias_init": -3.0,
+      "beta_init": 1.0,
+      "midkey_layers": [
+        12,
+        18,
+        24
+      ],
+      "midkey_widths": [
+        16,
+        16,
+        32
+      ],
+      "force_lambda_zero": false,
+      "value_sampling": "candidate values are bilinear-sampled from the final frozen DINOv2 value map at (u+0.5)/PATCH_SIZE-0.5 with border replication (align_corners=False convention); the centre candidate (offset 0,0) uses the exact upstream centre value",
+      "j_training": false,
+      "j_params": {
+        "clean_prob": 0.5,
+        "yaw_prob": 0.35,
+        "translation_prob": 0.15,
+        "yaw_range_deg": 1.0,
+        "camera_x_range_m": 0.1
+      }
+    },
+    "D5-MidKey": {
+      "enabled": true,
+      "variant": "D5-MidKey",
+      "candidate_count": 5,
+      "query_dim": 64,
+      "key_dim": 64,
+      "geo_hidden": 32,
+      "reliability_hidden": 32,
+      "offset_hidden": 64,
+      "chunk_points": 4096,
+      "max_offset_px": 14.0,
+      "anchors_px": [
+        [
+          -7.0,
+          0.0
+        ],
+        [
+          7.0,
+          0.0
+        ],
+        [
+          0.0,
+          -7.0
+        ],
+        [
+          0.0,
+          7.0
+        ]
+      ],
+      "offsets_px": null,
+      "lambda_bias_init": -3.0,
+      "beta_init": 1.0,
+      "midkey_layers": [
+        12,
+        18,
+        24
+      ],
+      "midkey_widths": [
+        16,
+        16,
+        32
+      ],
+      "force_lambda_zero": false,
+      "value_sampling": "candidate values are bilinear-sampled from the final frozen DINOv2 value map at (u+0.5)/PATCH_SIZE-0.5 with border replication (align_corners=False convention); the centre candidate (offset 0,0) uses the exact upstream centre value",
+      "j_training": false,
+      "j_params": {
+        "clean_prob": 0.5,
+        "yaw_prob": 0.35,
+        "translation_prob": 0.15,
+        "yaw_range_deg": 1.0,
+        "camera_x_range_m": 0.1
+      }
+    },
+    "B0-J": {
+      "enabled": false,
+      "variant": "B0-J",
+      "candidate_count": 1,
+      "query_dim": 64,
+      "key_dim": 64,
+      "geo_hidden": 32,
+      "reliability_hidden": 32,
+      "offset_hidden": 64,
+      "chunk_points": 4096,
+      "max_offset_px": 14.0,
+      "anchors_px": null,
+      "offsets_px": null,
+      "lambda_bias_init": -3.0,
+      "beta_init": 1.0,
+      "midkey_layers": [
+        12,
+        18,
+        24
+      ],
+      "midkey_widths": [
+        16,
+        16,
+        32
+      ],
+      "force_lambda_zero": false,
+      "value_sampling": "candidate values are bilinear-sampled from the final frozen DINOv2 value map at (u+0.5)/PATCH_SIZE-0.5 with border replication (align_corners=False convention); the centre candidate (offset 0,0) uses the exact upstream centre value",
+      "j_training": true,
+      "j_params": {
+        "clean_prob": 0.5,
+        "yaw_prob": 0.35,
+        "translation_prob": 0.15,
+        "yaw_range_deg": 1.0,
+        "camera_x_range_m": 0.1
+      }
+    },
+    "D5-J": {
+      "enabled": true,
+      "variant": "D5-J",
+      "candidate_count": 5,
+      "query_dim": 64,
+      "key_dim": 64,
+      "geo_hidden": 32,
+      "reliability_hidden": 32,
+      "offset_hidden": 64,
+      "chunk_points": 4096,
+      "max_offset_px": 14.0,
+      "anchors_px": [
+        [
+          -7.0,
+          0.0
+        ],
+        [
+          7.0,
+          0.0
+        ],
+        [
+          0.0,
+          -7.0
+        ],
+        [
+          0.0,
+          7.0
+        ]
+      ],
+      "offsets_px": null,
+      "lambda_bias_init": -3.0,
+      "beta_init": 1.0,
+      "midkey_layers": [
+        12,
+        18,
+        24
+      ],
+      "midkey_widths": [
+        16,
+        16,
+        32
+      ],
+      "force_lambda_zero": false,
+      "value_sampling": "candidate values are bilinear-sampled from the final frozen DINOv2 value map at (u+0.5)/PATCH_SIZE-0.5 with border replication (align_corners=False convention); the centre candidate (offset 0,0) uses the exact upstream centre value",
+      "j_training": true,
+      "j_params": {
+        "clean_prob": 0.5,
+        "yaw_prob": 0.35,
+        "translation_prob": 0.15,
+        "yaw_range_deg": 1.0,
+        "camera_x_range_m": 0.1
+      }
+    }
+  },
+  "protocol_source": "experiments/alignment/gsrc/configs/gsrc_protocol.json（冻结协议，raw sha256 绑定进每个有效配置）+ protocol.py/model.py/geometry.py 常量；F05a/D0 沿革：docs/EXPERIMENT_PROPOSALS.md §6.2（F 组五步）+ §2.1/§2.2（DITR 系列：作者两卡各 6，项目单卡 12，全局 12、seed 24549500、整网空权重 + DINOv2-L/14 Reg4 预训练冻结、50 轮每轮验证、普通验证选模、AdamW wd 0.005、block 0.0002 / 其余 0.002、OneCycle pct_start 0.04 / div 10 / final_div 100、Mix3D 0.8、CE+Lovász 各 1、关闭同步 BN、验证每卡 1 帧）+ experiments/fusion/_ditr_base 与 experiments/fusion/point_independent_correction（F05a 协议常量与实现）。GSRC 新增：offset_lr 0.0002 的 D5 偏移头参数组、TTA1 全量评测（100 标准 + 24 压力）、B0-s1 基线复用规则。"
+}

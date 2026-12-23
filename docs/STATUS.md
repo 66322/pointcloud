@@ -2,6 +2,12 @@
 
 `main` 是正式科研资产入口；两轮审查、修复和历史恢复记录见 [审计入口](audits/cleanup_20261216/README.md)。实时分支、保护和 PR 状态以 GitHub 实况为准。历史服务器数字不是实时状态；清理工作未访问服务器，也未训练。
 
+## 2026-12-21 更新：GSRC 候选实现（本地，待独立复检）
+
+- DeepSeek 在自有工作分支（基点 `origin/main@84390cb`）新增 GSRC 跨模态局部对应候选实现：B0/F9/F5/D5/D5-MidKey/D5-J 模型、10 run×seed 50 轮训练与 124 逻辑终评配置、验证/终评可选加速与精确保底、双 GPU 独立连续队列（暂停/恢复/重试/导出/报表）、GSRC-Probe 与统一分析报表、本地 CPU 合成测试与 dry-run。候选提交已按用户 2026-12-23 要求整理并上传至 GitHub `origin/deepseek`（fast-forward，未 force、未合并 `main`）。
+- 仅在本地 CPU/合成/假驱动环境验证；**未访问服务器、未启动或停止任何真实训练/队列、未删除历史权重/日志、未合并 main**。真实 GPU 前向、真实数据/权重、6019 帧终评、实际加速收益与服务器连续恢复均待验证；候选代码待独立 AI 复检，上传不等于验收，不构成训练完成或科研结论。
+- 文档：[GSRC 实现报告](../full_training/docs/GSRC_IMPLEMENTATION_REPORT.md)、[GSRC 服务器运行说明](../full_training/docs/GSRC_RUNBOOK.md)、[GSRC 设计说明](../full_training/experiments/alignment/gsrc/README.md)。
+
 ## 2026-12-21 更新：V3 首阶段启动准备
 
 - 用户在服务器启动 `main@8661b2a` 的首阶段队列。GPU 0 空闲，NCCL 单卡初始化成功，E01 在模型构建阶段因 DINOv2-L/14 Reg4 本地缓存缺失退出，尚未进入训练更新。用户随后以同一 timm 模型在 CPU 成功准备作者预训练缓存（`DINOv2 loaded: 1024`）。修复了后续会触发的 V3 布局哈希问题，队列增加缓存路径绑定及只读预检。重试使用新运行根目录，保留首次失败记录。
