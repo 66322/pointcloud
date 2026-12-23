@@ -34,6 +34,20 @@ python -B "$S" status
 | `python -B "$S" kitti` | 获取并解压 SemanticKITTI 所需四包，检查 22 个序列的时间表、标定关键字段、逐帧点云与左彩色图，以及 00–10 的标签长度。输出到 `pointcloud_data/raw/SemanticKITTI/odometry/`。 |
 | `python -B "$S" whu-mls` 或 `python -B "$S" whu-als` | 选择车载 MLS 或机载 ALS 的官方单 ZIP。分别解压到 `pointcloud_data/raw/WHU-Urban-3D/MLS/` 或 `ALS/`。仅检查 ZIP 完整性和候选文件，仍需按官方划分核实。 |
 
+### ROADVIEW5k（可选，按需下载）
+
+仅检查了授权分享包首尾及 ZIP 中央目录。未在服务器下载整包，未确认单个样本内容。链接只在终端隐藏提示中粘贴，脚本不会保存链接或会话。使用项目自定目录标签 v1。
+
+\`\`\`bash
+python -B "$S" roadview
+# 仅需解压时再执行
+python -B "$S" roadview-unpack
+\`\`\`
+
+- 第一个命令只下载，输入原 SharePoint 文件分享链接后回车。临时会话支持分段请求。若中断，重新执行相同命令并输入原链接。登录页、错误字节范围或不匹配的文件名不会追加到断点。若需要网页登录或权限已过期，改用正常浏览器下载后放入下述归档位置。不要关闭 TLS 校验。
+- 断点为 \`pointcloud_data/staging/ROADVIEW5k/v1/ROADVIEW5k.zip.part\`，完成后归档为 \`pointcloud_data/archives/ROADVIEW5k/v1/ROADVIEW5k.zip\`。已下载的相同版本可直接放到归档位置再运行第一个命令核对。文件为 48947157838 字节，59877 个 ZIP 条目，含 train、val、test、SplitTxt 等。目录计数包含文件夹，不能当作样本数。
+- 第二个命令读取已有 ZIP，逐项核验 CRC，解压到 \`pointcloud_data/raw/ROADVIEW5k/v1/\`。包约 45.6 GiB，解压内容约 86.6 GiB（93022328967 字节），保留两者建议至少预留 140 GiB，另计训练空间和配额。
+
 ### SemanticKITTI
 
 1. 从 [KITTI Odometry](https://www.cvlibs.net/datasets/kitti/eval_odometry.php) 登录并取得 calibration、Velodyne、color 的授权链接。按 [SemanticKITTI 官方说明](https://semantic-kitti.org/dataset.html#download)另取点级标签。当前项目验证序列 08 的 [读取器](../full_training/experiments/datasets/cross_dataset_transfer/kitti_target.py) 也核对左彩色图。含点云和彩色图的下载量约 145 GB，另需解压空间与训练预留。先检查文件系统和个人配额。

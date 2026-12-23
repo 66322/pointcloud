@@ -62,7 +62,7 @@ def download(part, url, size=None):
             and not any(c in url for c in '"\\') and url.isprintable() and ' ' not in url,
             "需要 HTTPS 文件直链")
     # Keep signed URLs out of argv, logs and shell history. Ignore any local curl config.
-    result = subprocess.run(["curl", "-q", "--fail", "--location", "--proto", "=https",
+    result = subprocess.run(["curl", "-q", "--globoff", "--fail", "--location", "--proto", "=https",
                              "--retry", "3", "--connect-timeout", "30", "--continue-at", "-",
                              "--output", str(part), "--config", "-"],
                             input=f'url = "{url}"\n', text=True)
@@ -215,11 +215,118 @@ def validate_whu(folder):
     print("WHU 仅检查压缩包及候选文件，使用前请对照官方划分查验内容。")
 
 
+# Only public file metadata. The sharing URL and temporary session stay in memory.
+ROAD_BYTES = 48947157838
+ROAD_ENTRIES = 59877
+ROAD_EXPANDED = 93022328967
+
+
+def road_session(url):
+    import http.cookiejar
+    import urllib.request
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    opener.addheaders = [("User-Agent", "Mozilla/5.0")]
+    with opener.open(urllib.request.Request(url, headers={"Range": "bytes=0-1023"}), timeout=60) as page:
+        page.read(1024)
+    return opener
+
+
+def road_transfer(part, url):
+    import http.client
+    import time
+    import urllib.request
+    u = urlsplit(url)
+    require(u.scheme == "https" and u.hostname and u.hostname.endswith(".sharepoint.com")
+            and not u.username and not u.password and not u.fragment,
+            "请粘贴原始 SharePoint HTTPS 文件分享链接")
+    direct = url + ("&" if u.query else "?") + "download=1"
+    offset = part.stat().st_size if part.exists() else 0
+    opener, failures = None, 0
+    while offset < ROAD_BYTES:
+        stop = min(offset + 64 * 2**20, ROAD_BYTES) - 1
+        try:
+            if opener is None:
+                opener = road_session(url)
+            req = urllib.request.Request(direct, headers={"Range": f"bytes={offset}-{stop}"})
+            with opener.open(req, timeout=120) as resp:
+                if (resp.status != 206 or resp.headers.get("Content-Range") != f"bytes {offset}-{stop}/{ROAD_BYTES}"
+                        or resp.headers.get_content_type() in ("text/html", "application/json")):
+                    raise OSError("unexpected response")
+                if offset == 0:
+                    require("roadview5k" in resp.headers.get("Content-Disposition", "").lower(),
+                            "文件名与 ROADVIEW5k 不符，未写入")
+                with part.open("ab") as f:
+                    require(f.tell() == offset, "断点已变化，请勿并发下载")
+                    while offset <= stop:
+                        block = resp.read(min(2**20, stop - offset + 1))
+                        if not block:
+                            raise OSError("short response")
+                        if offset == 0:
+                            require(block.startswith(b"PK\x03\x04"), "响应不是 ZIP，未写入")
+                        f.write(block)
+                        offset += len(block)
+            failures = 0
+            print(f"ROADVIEW5k {offset/2**30:.2f} GiB / {ROAD_BYTES/2**30:.2f} GiB ({offset/ROAD_BYTES:.1%})", flush=True)
+        except (OSError, http.client.HTTPException) as e:
+            failures += 1
+            opener = None
+            print("传输中断或未获得分段响应", getattr(e, "code", ""), "保留断点", offset, flush=True)
+            if failures >= 4:
+                raise ValueError("请检查网络、剩余空间和分享权限，再用同一命令续传") from None
+            time.sleep(2 ** failures)
+
+
+def road_layout(root):
+    for name in ("train", "val", "test", "SplitTxt"):
+        require((root / name).is_dir(), f"ROADVIEW5k 缺少 {name}")
+
+
+def roadview(data, unpack):
+    dest = data / "raw/ROADVIEW5k/v1"
+    if unpack and dest.exists():
+        road_layout(dest)
+        print("已存在", dest)
+        return
+    final = data / "archives/ROADVIEW5k/v1/ROADVIEW5k.zip"
+    part = data / "staging/ROADVIEW5k/v1/ROADVIEW5k.zip.part"
+    require(not part.is_symlink(), "请先检查断点路径")
+    src = final if final.exists() else part
+    if src == part:
+        require(not unpack, "请先执行 roadview 下载或放入已有压缩包")
+        part.parent.mkdir(parents=True, exist_ok=True)
+        size = part.stat().st_size if part.exists() else 0
+        require(size <= ROAD_BYTES, "已有断点超过预期大小")
+        if size:
+            with part.open("rb") as f:
+                require(f.read(4) == b"PK\x03\x04", "已有断点不是 ZIP，请隔离后重试")
+        free_space(part.parent, ROAD_BYTES - size)
+        if size < ROAD_BYTES:
+            require(sys.stdin.isatty(), "请在交互终端运行")
+            url = getpass.getpass("粘贴 ROADVIEW5k 原分享链接，输入隐藏，回车开始：").strip()
+            road_transfer(part, url)
+    require(src.stat().st_size == ROAD_BYTES, "ROADVIEW5k 长度与记录不符")
+    with zipfile.ZipFile(src) as z:
+        require(len(z.infolist()) == ROAD_ENTRIES and sum(m.file_size for m in z.infolist()) == ROAD_EXPANDED,
+                "ROADVIEW5k ZIP 目录与已知版本不符")
+        require(all(m.filename.startswith("ROADVIEW5k/") for m in z.infolist()), "压缩包根目录不符")
+    if src == part:
+        final.parent.mkdir(parents=True, exist_ok=True)
+        os.link(part, final)
+        part.unlink()
+    print("已核对字节数与 ZIP 目录", final)
+    if unpack:
+        extract([final], data, "ROADVIEW5k", "v1", road_layout, "ROADVIEW5k")
+
+
+
+
 def run(action, root):
     project, data = root / "pointcloud", root / "pointcloud_data"
     require(project.is_dir() and data.is_dir(), "请在同时包含 pointcloud 和 pointcloud_data 的目录运行")
     if action in ("volt", "vavit"):
         weights(project / "external/weights", action)
+    elif action in ("roadview", "roadview-unpack"):
+        roadview(data, action == "roadview-unpack")
     elif action == "stf":
         installed = data / "raw/SemanticSTF/2023"
         if installed.exists():
@@ -263,12 +370,13 @@ def run(action, root):
     else:
         for folder in (data, project / "external/weights"):
             print(folder, "可用 GiB", round(shutil.disk_usage(folder if folder.exists() else project).free / 2**30, 2))
-        print("只读预览。按需单独指定 volt、vavit、stf、kitti、whu-als 或 whu-mls。")
+        print("只读预览。按需单独指定 volt、vavit、stf、kitti、whu-als、whu-mls、roadview 或 roadview-unpack。")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("status", "volt", "vavit", "stf", "kitti", "whu-als", "whu-mls"),
+    parser.add_argument("action", choices=("status", "volt", "vavit", "stf", "kitti", "whu-als", "whu-mls",
+                                                "roadview", "roadview-unpack"),
                         nargs="?", default="status")
     try:
         run(parser.parse_args().action, Path.cwd())

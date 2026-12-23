@@ -21,6 +21,10 @@ class ServerAssets(unittest.TestCase):
         self.weights.mkdir(parents=True)
         self.data.mkdir()
         curl = patch.object(assets.subprocess, "run", side_effect=AssertionError("offline"))
+        capacity = patch.object(assets.shutil, "disk_usage")
+        self.disk = capacity.start()
+        self.disk.return_value.free = 500 * 2**30
+        self.addCleanup(capacity.stop)
         self.curl = curl.start()
         self.addCleanup(curl.stop)
 
@@ -81,6 +85,56 @@ class ServerAssets(unittest.TestCase):
         self.assertIn("--continue-at", args)
         self.assertNotIn("fixture", str(args))
         self.assertEqual(path.read_bytes(), b"old")
+
+    def test_low_space_stops_before_download(self):
+        self.disk.return_value.free = 512
+        for action in ("roadview", "volt", "kitti"):
+            with self.assertRaisesRegex(ValueError, "空间不足"):
+                assets.run(action, self.root)
+        self.curl.assert_not_called()
+
+    def test_roadview_resume_and_extract(self):
+        from email.message import Message
+        from unittest.mock import Mock
+        original = self.archive("source.zip", {"ROADVIEW5k/" + d + "/a": b"abc"
+                                               for d in ("train", "test", "val", "SplitTxt")})
+        raw = original.read_bytes()
+        part = self.data / "staging/ROADVIEW5k/v1/ROADVIEW5k.zip.part"
+        part.parent.mkdir(parents=True)
+        part.write_bytes(raw[:20])
+        op = Mock()
+        stream = io.BytesIO(raw[20:])
+        stream.status = 206
+        stream.headers = Message()
+        stream.headers["Content-Range"] = f"bytes 20-{len(raw)-1}/{len(raw)}"
+        stream.headers["Content-Type"] = "application/zip"
+        op.open.return_value = stream
+        with patch.multiple(assets, ROAD_BYTES=len(raw), ROAD_ENTRIES=4, ROAD_EXPANDED=12), \
+                patch.object(assets.sys.stdin, "isatty", return_value=True), \
+                patch.object(assets.getpass, "getpass", return_value="https://example.sharepoint.com/file"), \
+                patch.object(assets, "road_session", return_value=op):
+            assets.run("roadview", self.root)
+            self.assertFalse(part.exists())
+            self.assertEqual(op.open.call_args.args[0].get_header("Range"), stream.headers["Content-Range"].split("/")[0].replace(" ", "="))
+            self.assertFalse((self.data / "raw").exists())
+            assets.run("roadview-unpack", self.root)
+            self.assertEqual((self.data / "raw/ROADVIEW5k/v1/train/a").read_bytes(), b"abc")
+
+    def test_roadview_rejects_login(self):
+        from email.message import Message
+        from unittest.mock import Mock
+        op = Mock()
+        def login(*args, **kwargs):
+            stream = io.BytesIO(b"login")
+            stream.status = 200
+            stream.headers = Message()
+            stream.headers["Content-Type"] = "text/html"
+            return stream
+        op.open.side_effect = login
+        part = self.data / "x.part"
+        with patch.object(assets, "road_session", return_value=op), patch("time.sleep"), self.assertRaises(ValueError):
+            assets.road_transfer(part, "https://example.sharepoint.com/file")
+        self.assertFalse(part.exists())
 
     def test_weight_promotion(self):
         for kind in ("volt", "vavit"):
