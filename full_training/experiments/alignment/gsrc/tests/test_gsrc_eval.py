@@ -1051,6 +1051,29 @@ def test_head_artifact_completion_helper(tmp_path):
         json.dumps({"x": float("nan")}, allow_nan=False)
 
 
+def test_counterfactual_output_directory_is_isolated_from_formal_eval(tmp_path):
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps({"id": "GSRC-F9-s1", "v3": {"enabled": True}}), encoding="utf-8")
+    weight = tmp_path / "model_last.pth"
+    weight.write_bytes(b"dummy-weight")
+    run_dir = tmp_path / "GSRC-F9-s1"
+
+    def argv(out, *extra):
+        return ["--paths", str(tmp_path / "paths.local.json"), "--config", str(cfg),
+                "--weight", str(weight), "--weight-role", "last", "--out", str(out),
+                "--condition", "clean", "--tta", "1", "--gpu", "0", "--head", "fused", *extra]
+
+    # forced lambda=0 may not write into the formal <run_dir>/eval tree
+    with pytest.raises(SystemExit) as error:
+        ev.run_evaluation(ev.parse_args(argv(run_dir / "eval", "--force-lambda-zero")))
+    self_message = str(error.value)
+    assert "counterfactual" in self_message and "must not write formal eval" in self_message
+    # the counterfactual directory may not be used as a normal formal output root
+    with pytest.raises(SystemExit) as error:
+        ev.run_evaluation(ev.parse_args(argv(run_dir / "counterfactual" / "forced_lambda_zero" / "eval")))
+    assert "requires --force-lambda-zero" in str(error.value)
+
+
 def test_cli_self_check_and_script_help():
     script = str(GSRC_DIR / "evaluate.py")
     help_result = subprocess.run([sys.executable, "-B", script, "--help"], cwd=str(FULL_TRAINING),

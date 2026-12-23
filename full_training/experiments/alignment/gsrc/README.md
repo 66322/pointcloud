@@ -1,6 +1,6 @@
 # GSRC：门控语义—几何局部对应（候选实现）
 
-> **状态（2026-12-21 实现；2026-12-23 上传）**：候选代码，等待独立 AI 复检。本目录只完成本地 CPU/合成实现、测试、dry-run 与文档；**未连接服务器、未启动/停止任何训练、未读写服务器权重或日志、未合并 main**。候选提交已按用户 2026-12-23 指示上传至 GitHub `origin/deepseek`（fast-forward，未 force）；上传不等于独立复检或验收。真实 GPU 训练、DINOv2 前向、6019 帧正式评测、显存/吞吐收益都尚未实测，本文所有速度/收益表述均为待验证目标或协议估计，不是结果。
+> **状态（2026-12-21 实现；2026-12-23 上传并按独立审查报告修复后更新）**：候选代码，等待独立 AI 复检。本目录只完成本地 CPU/合成实现、测试、dry-run 与文档；**未连接服务器、未启动/停止任何训练、未读写服务器权重或日志、未合并 main**。候选提交已按用户 2026-12-23 指示上传至 GitHub `origin/deepseek`（fast-forward，未 force）；上传不等于独立复检或验收。真实 GPU 训练、DINOv2 前向、6019 帧正式评测、显存/吞吐收益都尚未实测，本文所有速度/收益表述均为待验证目标或协议估计，不是结果。
 
 本目录在已有 V3/F05a 基础上实现下一阶段跨模态局部对应研究 **GSRC**：
 
@@ -133,3 +133,13 @@
 - **宿主冻结前置**：上游 `build_optimizer` 把 `model.named_parameters()` 中所有参数（不筛 `requires_grad`）放入组。GSRC 优化器审计要求可训练命名参数与优化器覆盖集合完全相等且无冻结注册参数；这成立于服务器配置 `dinov2_frozen=True` 时 `img_enc` 是非 `nn.Module` 的 `FrozenDINOv2`。若服务端 paths 配置改用 `dinov2_frozen=False` 或注册了其他冻结 `nn.Module` 参数，训练会在首步前以明确错误终止；请先核对 `paths.json` 指向的配置。
 - **MidKey 首次真实前向优先核对**：MidKey 为单次前向挂 `vit.blocks` hooks 并绕过 `get_image_feat`；本地只用 fake encoder 验证。服务器 `FrozenDINOv2` 带编译装饰，正式 MidKey 全训前应先用一个小 batch/短跑确认真实 Vit 的 tap 调用/最终图 reshape/梯度路径正常（`last_tap_calls`、`last_maps_source`、`midkey_reduce12/18`、`midkey_sem24` 梯度），再进行昂贵训练。
 - **gate 直方图口径**：GSRC `evaluate.py` 的 `gate` 直方图只统计 own 有效行（`filtered_to_own=True`）；F05a 参考统计全部行。不要把 GSRC 的 gate 分布与 F05a/E02 的 gate 直方图直接对比；分析报表如引用需注明口径差异。
+
+## 9. 2026-12-23 独立审查报告修复（P0/P1/P2）
+
+- **P0 首步损失检查**：`check_finite_loss` 内部导入 `torch`，不再依赖 benchmark 初始化产生的模块全局；新进程验证正常损失、非有限损失、首次反向与 SGD 更新。
+- **P1 评测测速**：`benchmark eval` 的每个模式重建独立数据集/reader/transform，复位 RNG，核对每帧 token/分片身份后才接受计时；报告新增身份摘要、fresh-dataset 记录与“只测前向路径、非端到端”限制。
+- **P1 E02 中途完成**：`_adopt_baseline` 保留含 `config` 的原始对象用于 `expand_plan`，`_persist` 才压缩 `baseline`；覆盖运行中转 reusable 与缺部分 yaw 终评，不重训 B0-s1。
+- **P1 导出哈希**：只有身份确认的 E02 复用 train 节点及其 eval 条目可继承 E02 权重哈希；普通/失败/未确认复用节点无自证时保留 `null`，并校验 `weight_run_id`/`baseline_run_id`。
+- **P1 λ=0 验收**：`--force-lambda-zero` 只能写 `<run_dir>/counterfactual/forced_lambda_zero/eval`；controller 逐头核对 `forced_lambda_zero`/`skipped_vision`、角色/条件/帧数/权重/协议，旧消融或 skip-vision 回执留在正式目录会被拒绝。
+- **P1 错误基线**：`discover_baseline` 对显式/自动候选做 E02/F05a-V3/s1/empty-init/1×12/E02 评测协议投影比对；合法但非 E02 运行（如 E01/D0）标记 `repair_needed`，不借用其权重。
+- **P2 计时/设备/内存**：训练 telemetry 的 `data_wait_s` 实测 `next(loader)` 阻塞等待；benchmark 评测与训练测速在 CUDA 初始化前把物理卡（如仅暴露物理 1）映射到逻辑 device；预检/训练日志给出深度张量主机预取估计（约 34.9 MiB/帧；默认 16×2×12 约 13.1 GiB），仅作 warning，需服务器实测后再决定预取深度。

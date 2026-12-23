@@ -113,6 +113,8 @@ def snapshot_parameters(model, limit=4):
 
 
 def check_finite_loss(loss, where):
+    import torch
+
     if not bool(torch.isfinite(loss.detach())):
         raise RuntimeError(f"non-finite loss: {where}")
 
@@ -466,6 +468,15 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
     val_names = [val_dataset.get_data_name(i) for i in range(len(val_dataset))]
     scene_mapping = record.frame_scene_map(paths, val_names)
     scene_tokens, scene_rows = record.scene_layout(scene_mapping, val_names)
+    depth_frame_bytes = gsrc_data.depth_buffer_bytes_per_frame()
+    prefetch_host_estimate = gsrc_data.estimate_train_prefetch_host_bytes(
+        workers=loader.num_workers, prefetch_factor=body.get("prefetch_factor", 2),
+        batch_size=body["batch_size"])
+    logger.info("GSRC depth buffers: %.2f MiB/frame; train prefetch host estimate %.2f GiB "
+                "(depth tensors only; workers=%d prefetch_factor=%s batch=%d) - measure host RAM on the "
+                "server before increasing prefetch/workers",
+                depth_frame_bytes / (1024.0 ** 2), prefetch_host_estimate / (1024.0 ** 3),
+                loader.num_workers, body.get("prefetch_factor", 2), body["batch_size"])
     logger.info("data ready: train=%d val=%d scenes=%d train_workers=%d steps/rank/epoch=%d "
                 "configure_train=%s configure_val=%s j_training=%s",
                 len(train_dataset), len(val_dataset), len(scene_tokens), loader.num_workers,
@@ -520,6 +531,10 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                 "val_prefetch_depth": int(args.val_prefetch_depth),
                 "val_device_stats": bool(args.val_device_stats),
                 "train_workers": int(loader.num_workers),
+                "train_prefetch_factor": body.get("prefetch_factor", 2),
+                "depth_buffer_bytes_per_frame": int(depth_frame_bytes),
+                "train_prefetch_host_bytes_estimate": int(prefetch_host_estimate),
+                "prefetch_estimate_scope": "depth tensors only in worker queues; excludes images/points/collate copies; measure on server",
             },
             "parameters": {"correction_head": int(correction_parameters),
                            "gsrc_head": int(gsrc_parameters),
@@ -642,8 +657,11 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
         torch.cuda.reset_peak_memory_stats()
         epoch_started = time.perf_counter()
         loss_steps = 0
-        for batch_index, packed in enumerate(loader):
+        loader_iter = iter(loader)
+        for batch_index in range(len(loader)):
             wait_started = time.perf_counter()
+            packed = next(loader_iter)
+            data_wait_s = time.perf_counter() - wait_started
             batch = {key: (value.cuda(local_rank, non_blocking=True) if torch.is_tensor(value) else value)
                      for key, value in packed.items()}
             optimizer.zero_grad(set_to_none=True)
@@ -709,7 +727,7 @@ def run(protocol, paths, output, args, total_epochs, rank, world, local_rank,
                 gate_values = gate_values.detach().reshape(-1)[gate_mask.detach().reshape(-1).bool()]
             progress = telemetry_acc.add(
                 result, successful=successful, samples=int(batch["coord"].shape[0]), epoch=epoch + 1,
-                data_wait_s=0.0, gate_values=gate_values, histograms=histograms or None)
+                data_wait_s=float(data_wait_s), gate_values=gate_values, histograms=histograms or None)
             if rank == 0 and progress is not None:
                 v3_telemetry.write_jsonl(output / "events.jsonl",
                                          [{"kind": "progress", "epoch": epoch + 1, **progress}], mode="a")
@@ -930,7 +948,8 @@ class _BenchmarkContext:
     def describe(self):
         return {
             "schema": "gsrc_train_benchmark_context_v1", "mode": "single_gpu_real_updates",
-            "variant": self.variant, "gpu": self.gpu, "device": str(self.device),
+            "variant": self.variant, "gpu": self.gpu, "physical_gpu": self.physical_gpu,
+            "logical_gpu": self.logical_gpu, "device": str(self.device),
             "modes": list(self.modes), "batch_per_gpu": int(self.body["batch_size"]),
             "global_batch": int(self.body["global_batch_size"]), "workers": int(self.loader.num_workers),
             "steps_per_epoch": int(len(self.loader)), "total_plan_steps": int(self.total_steps),
@@ -944,7 +963,7 @@ class _BenchmarkContext:
     def _next_batch(self):
         import numpy as np
         batch = next(self._iterator)
-        return {key: (value.cuda(self.gpu, non_blocking=True) if torch.is_tensor(value) else value)
+        return {key: (value.cuda(self.logical_gpu, non_blocking=True) if torch.is_tensor(value) else value)
                 for key, value in batch.items()}
 
     def step(self, logging: bool = True, mode: str = "new"):
@@ -1018,6 +1037,10 @@ def build_benchmark_context(paths, config, weight=None, gpu="0", modes=("off", "
     global torch, setup
     import tempfile
     import importlib
+    from experiments.alignment.gsrc.benchmark import resolve_cuda_visible_gpu
+
+    physical_gpu = str(gpu if gpu is not None else "0")
+    logical_gpu = resolve_cuda_visible_gpu(physical_gpu)
     import numpy as np
     import torch
     import torch.distributed as dist
@@ -1037,9 +1060,13 @@ def build_benchmark_context(paths, config, weight=None, gpu="0", modes=("off", "
     from experiments.v3.protocol import verify_config_protocol_hash
     verify_config_protocol_hash(protocol)
     resolved = paths_module.load(paths)
-    gpu = int(gpu)
-    torch.cuda.set_device(gpu)
-    device = torch.device(f"cuda:{gpu}")
+    if logical_gpu >= int(torch.cuda.device_count()):
+        raise RuntimeError(
+            f"train benchmark requested physical gpu {physical_gpu!r} -> logical cuda:{logical_gpu}, "
+            f"but only {torch.cuda.device_count()} CUDA device(s) are visible under "
+            f"CUDA_VISIBLE_DEVICES={os.environ.get('CUDA_VISIBLE_DEVICES')!r}")
+    torch.cuda.set_device(logical_gpu)
+    device = torch.device(f"cuda:{logical_gpu}")
     tmpdir = tempfile.TemporaryDirectory(prefix="gsrc_bench_train_")
     paths_module.enter_upstream(resolved)
     body = protocol["protocol"]
@@ -1060,7 +1087,7 @@ def build_benchmark_context(paths, config, weight=None, gpu="0", modes=("off", "
         state = payload.get("state_dict", payload)
         state = {key.removeprefix("module."): value for key, value in state.items()}
         model.load_state_dict(state, strict=True)
-    model = model.cuda(gpu)
+    model = model.cuda(logical_gpu)
     model.train()
     gsrc_model.f05a.verify_vision_frozen(model)
     train_dataset = build_dataset(cfg.data.train)
@@ -1081,7 +1108,10 @@ def build_benchmark_context(paths, config, weight=None, gpu="0", modes=("off", "
     optimizer, scheduler, opt_audit = _build_optimizer(cfg, model, body, total_steps, protocol)
     scaler = setup.build_scaler(cfg)
     amp = setup.amp_enabled(cfg)
-    ctx = _BenchmarkContext(protocol=protocol, paths=resolved, gpu=gpu, modes=modes, tmpdir=tmpdir)
+    ctx = _BenchmarkContext(protocol=protocol, paths=resolved, gpu=int(physical_gpu) if physical_gpu.isdigit() else physical_gpu,
+                            modes=modes, tmpdir=tmpdir)
+    ctx.physical_gpu = physical_gpu
+    ctx.logical_gpu = int(logical_gpu)
     ctx.variant = gsrc_cfg.get("variant", "B0")
     ctx.body = body
     ctx.device = device

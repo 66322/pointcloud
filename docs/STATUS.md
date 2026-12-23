@@ -4,7 +4,7 @@
 
 ## 2026-12-21 更新：GSRC 候选实现（本地，待独立复检）
 
-- DeepSeek 在自有工作分支（基点 `origin/main@84390cb`）新增 GSRC 跨模态局部对应候选实现：B0/F9/F5/D5/D5-MidKey/D5-J 模型、10 run×seed 50 轮训练与 124 逻辑终评配置、验证/终评可选加速与精确保底、双 GPU 独立连续队列（暂停/恢复/重试/导出/报表）、GSRC-Probe 与统一分析报表、本地 CPU 合成测试与 dry-run。候选提交已按用户 2026-12-23 要求整理并上传至 GitHub `origin/deepseek`（fast-forward，未 force、未合并 `main`）。
+- DeepSeek 在自有工作分支（基点 `origin/main@84390cb`）新增 GSRC 跨模态局部对应候选实现：B0/F9/F5/D5/D5-MidKey/D5-J 模型、10 run×seed 50 轮训练与 124 逻辑终评配置、验证/终评可选加速与精确保底、双 GPU 独立连续队列（暂停/恢复/重试/导出/报表）、GSRC-Probe 与统一分析报表、本地 CPU 合成测试与 dry-run。候选提交已按用户 2026-12-23 要求整理并上传至 GitHub `origin/deepseek`（fast-forward，未 force、未合并 `main`）；独立审查报告指出的 P0/P1/P2 问题已在本地修复并追加测试，修复提交继续推送至同一 `deepseek` 分支，仍待再次独立复检。
 - 仅在本地 CPU/合成/假驱动环境验证；**未访问服务器、未启动或停止任何真实训练/队列、未删除历史权重/日志、未合并 main**。真实 GPU 前向、真实数据/权重、6019 帧终评、实际加速收益与服务器连续恢复均待验证；候选代码待独立 AI 复检，上传不等于验收，不构成训练完成或科研结论。
 - 文档：[GSRC 实现报告](../full_training/docs/GSRC_IMPLEMENTATION_REPORT.md)、[GSRC 服务器运行说明](../full_training/docs/GSRC_RUNBOOK.md)、[GSRC 设计说明](../full_training/experiments/alignment/gsrc/README.md)。
 

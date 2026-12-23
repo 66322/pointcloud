@@ -1,6 +1,6 @@
 # GSRC 候选实现报告（本地 CPU 验证；待独立 AI 复检）
 
-日期：2026-12-21 实现；2026-12-23 上传。分支：本地工作分支 `deepseek/gsrc-v3` 按提交规范整理后推送至远端 `origin/deepseek`（GitHub `deepseek` 分支；本地因既有 `deepseek/refactor` 分支占用命名空间而保留 `deepseek/gsrc-v3` 名称并跟踪 `origin/deepseek`）。远端 `origin/deepseek` 为 fast-forward，未 force、未合并 `main`。基线提交：`84390cb6ac9500e3cc4e03c7f56032135e3152bf`（`origin/main` = `codex-v3-complete` = `codex-v3-runtime-fix`）。候选实现提交：本报告所在提交（完整 SHA 见最终交付回复与 `git log -1 --format=%H`；未改写任何远端历史）。
+日期：2026-12-21 实现；2026-12-23 上传并按独立审查报告修复。分支：本地工作分支 `deepseek/gsrc-v3` 按提交规范整理后推送至远端 `origin/deepseek`（GitHub `deepseek` 分支；本地因既有 `deepseek/refactor` 分支占用命名空间而保留 `deepseek/gsrc-v3` 名称并跟踪 `origin/deepseek`）。远端 `origin/deepseek` 为 fast-forward，未 force、未合并 `main`。基线提交：`84390cb6ac9500e3cc4e03c7f56032135e3152bf`（`origin/main` = `codex-v3-complete` = `codex-v3-runtime-fix`）。候选实现提交：`be086cfb36df40285968c6644b69417edb99e821`；2026-12-23 审查修复提交：本报告所在提交（完整 SHA 见最终交付回复与 `git log -1 --format=%H`；未改写任何远端历史）。
 
 > **证据等级**：本报告只有本地 CPU/合成测试、配置/dry-run/plan/状态/导出/报表的本地验证。**没有**访问服务器、启动/暂停/停止任何真实训练或队列、运行真实 GPU 前向/评测、读取服务器权重/日志或合并 `main`。2026-12-23 仅按用户明确要求把候选提交上传至 `origin/deepseek`，不改变验证等级。历史 D0/F0/P0′/RGB 数字只作背景，不是 GSRC 结果；本章不声称任何训练完成、性能提升或加速比。真实服务器运行与独立 AI 复检均待完成。
 
@@ -48,20 +48,20 @@
 | `train.py --self-check`（D5-J 新配置） | `python -B experiments/alignment/gsrc/train.py --self-check --config runs/_gsrc_local_test/configs/GSRC-D5-J-s1.json` → 10 项通过（含 protocol-hash-c064d3ab0780），exit 0 | 7 个生成配置自检通过 |
 | `evaluate.py --self-check` | 6 项通过（纯函数/分层/重叠片段 F05a 一致性/none-skip-vision 等价/GSRC 统计与 forced λ/eval_state 恢复），exit 0 | 同 6 项 |
 | `probe.py --self-check` | 110 项通过（CPU 合成），exit 0 | 同 110 项 |
-| `tests/test_gsrc_train.py` | 4 passed, exit 0（17.14 s） | — |
+| `tests/test_gsrc_train.py` | 6 passed, exit 0（含新增新进程首步损失检查与预取内存估计） | — |
 | `tests/test_gsrc_data.py` | 48 passed, 68 subtests passed, exit 0（124.48 s） | 48 passed, 68 subtests（120.16 s） |
-| `tests/test_gsrc_config.py` | **51 passed, 48 subtests passed, exit 0（69.54 s；协议 raw sha256 `ad5182b3…`）** | 51 passed, 48 subtests（128.85 s） |
-| `tests/test_gsrc_eval.py` | 16 passed, exit 0（25.83 s） | 16 passed（52.85 s） |
+| `tests/test_gsrc_config.py` | **52 passed, 48 subtests passed, exit 0（新增合法非 E02 显式基线拒绝）** | 51 passed, 48 subtests（审查修复前） |
+| `tests/test_gsrc_eval.py` | 17 passed, exit 0（新增反事实输出目录隔离守卫） | 16 passed（审查修复前） |
 | `tests/test_gsrc_probe.py` | 35 passed, exit 0（13.28 s） | 35 passed（32.65 s） |
 | `tests/test_gsrc_analysis.py` | 12 passed, exit 0（44.52 s） | 12 passed（71.70 s） |
-| `tests/test_gsrc_controller.py` | 43 passed, 7 subtests passed, exit 0（43.89 s） | 与 benchmark 合计 56 passed, 7 subtests（72.48 s） |
-| `tests/test_gsrc_benchmark.py` | 13 passed, exit 0（4.71 s） | 含在上项合计内 |
+| `tests/test_gsrc_controller.py` | **46 passed, 7 subtests passed, exit 0（新增中途基线扩展、导出哈希、λ=0/skip-vision 验收回归）** | 43 passed（审查修复前） |
+| `tests/test_gsrc_benchmark.py` | **15 passed, exit 0（新增 GPU 逻辑映射与评测身份/限制测试）** | 13 passed（审查修复前） |
 | 旧 V3 回归 | `python -B -m experiments.v3.configgen check` exit 0（13 名额/19 模型/阶段计数/协议 sha 不变）；`pytest tests/test_v3_stage1_queue.py` → 4 passed, exit 0 | — |
-| GSRC 全套合并 | `pytest experiments/alignment/gsrc/tests -q -p no:cacheprovider --tb=short` → **222 passed, 123 subtests passed, exit 0（246.92 s）** | — |
+| GSRC 全套合并（2026-12-23 审查修复后） | `pytest experiments/alignment/gsrc/tests -q -p no:cacheprovider --tb=short` → **231 passed, 123 subtests passed, exit 0（394.20 s）** | — |
 
 说明：pytest 运行期间曾出现 `TEMP` 被其他实现者清理/测试文件正被并发编辑导致的假失败；上述最终复跑均在实现者完成并停止写文件后、使用独立 `runs/_gsrc_lead_tmp` 临时目录完成。
 
-全套合并首次运行还暴露并修复了两个**测试隔离/模块解析**问题（不是模型/队列逻辑失败）：① 全套收集时 `test_gsrc_train.py` 会提前导入真实 `gsrc.train`，`test_gsrc_benchmark` 仅 patch `sys.modules` 不能覆盖父包属性；② 控制器 `cmd_report` 与 benchmark 的 `from . import ...` 在真实模块已被导入时绕过 `sys.modules` 注入的假对象。已将 `cmd_report`/benchmark 的训练/分析委托改为 `importlib.import_module(...)`（优先 `sys.modules`，生产行为等价）并让 benchmark 测试同时 patch 父包属性；随后全套 222 passed。实现者在“benchmark+controller”干净子集自报 56 passed, 7 subtests，与分析/eval/probe/data/config 各自通过一致。
+全套合并首次运行还暴露并修复了两个**测试隔离/模块解析**问题（不是模型/队列逻辑失败）：① 全套收集时 `test_gsrc_train.py` 会提前导入真实 `gsrc.train`，`test_gsrc_benchmark` 仅 patch `sys.modules` 不能覆盖父包属性；② 控制器 `cmd_report` 与 benchmark 的 `from . import ...` 在真实模块已被导入时绕过 `sys.modules` 注入的假对象。已将 `cmd_report`/benchmark 的训练/分析委托改为 `importlib.import_module(...)`（优先 `sys.modules`，生产行为等价）并让 benchmark 测试同时 patch 父包属性；随后全套 222 passed。实现者在“benchmark+controller”干净子集自报 56 passed, 7 subtests，与分析/eval/probe/data/config 各自通过一致。2026-12-23 按独立审查报告修复后最终全套为 **231 passed, 123 subtests passed**（见 §9）。
 
 除 pytest 外已执行的只读/结构验证：
 
@@ -135,3 +135,22 @@
 9. **Low — gate 直方图 own-row vs F05a 全行口径**：已在 README §6/§8、本报告 §6 标注不可直接对比。
 
 审阅建议的服务器必查项已合入 §5，尤其：MidKey 真实首次前向；host 配置/冻结类型；真实 train/val batch 的变换/Collect/Mix3D；D5-MidKey `lr_g2`；E02 复用与压力补评的 config/权重/身份 marker；真实 AMP/DDP 首步（尤其 F9/F5 无 `offset_predictor` 时 `GradientProbe` 可选 `watched` 标签缺失容忍）；真实 albumentations 1.4.21 keypoint 数学；MidKey 禁用 DINO cache 的记录与非 MidKey cache 收益。这些仍待服务器实测。
+
+## 9. 2026-12-23 独立审查报告修复（提交后追加，待再次独立复检）
+
+用户转来的独立审查报告指出 P0/P1/P2 问题；本轮逐项复现、修复并补测试，未访问服务器、未训练、未动真实数据/权重。
+
+| 级别 | 问题 | 修复位置与要点 | 本地回归 |
+|---|---|---|---|
+| P0 | 正式训练首批 `check_finite_loss` 读全局 `torch` 可 `NameError` | `train.py:check_finite_loss` 函数内导入 `torch`；不影响 benchmark 路径 | `test_gsrc_train.py::FreshProcessLossCheckTests`：新进程独立验证正常损失、NaN 拒绝、首次反向与 SGD 更新，并断言模块无全局 `torch` |
+| P1 | `benchmark eval` 对同一 dataset 二次 `configure_dataset` 失败/复用已改写 reader | `benchmark.py:_default_eval_driver` 每模式 `_new_dataset(tag)` 重建 cfg/dataset/reader/transform，`set_seed` 复位，核对每帧 token/分片身份摘要后才返回计时；报告记录身份与限制 | 新增 `GpuBindingTests`、eval 报告身份/限制测试；真实点云 driver 仍只能在 GPU 服务器验证 |
+| P1 | E02 运行中转 reusable 时 `compact_baseline` 删掉 `config`，`expand_plan` 报错→`repair_needed` | `controller.py`: `_apply_baseline_state`/`_adopt_baseline` 保留原始完整 info 供扩展；`_persist` 落盘时再 `compact_baseline` | 新增 `test_midrun_baseline_expansion_keeps_full_config_and_persists_compact`（运行中转 reusable、缺 yaw 终评、验证 raw config 传入、落盘无 config、不重训基线）；原有 external-baseline 测试保留 |
+| P1 | 导出记录把 E02 哈希借给非复用/未确认运行 | `controller.py:build_results_manifest`: 仅确认 `reused` 且 `baseline_run_id`/`reused_from` 匹配的 train 节点继承 E02 哈希；普通节点不读 baseline/已采纳节点哈希；eval 源要求 `weight_run_id` 与 baseline/run 身份一致且 B0 复用已确认，否则 `null`；复用来源 eval 统一标 `e02_reused` | 新增 `test_export_never_borrows_e02_hashes_for_non_reused_or_mismatched_runs`（D5 失败无产物→哈希 null；B0 复用→E02 哈希；篡改 train 身份后 B0 run/eval 全部 null）；更新 yaw 补评 source 期望为 `e02_reused` |
+| P1 | λ=0 消融可能被正式验收接收 | `evaluate.py` 强制 `--force-lambda-zero` 只能写 `<run_dir>/counterfactual/forced_lambda_zero/eval`，正常评测不能写该目录；`controller.py:verify_eval_run` 逐头核对 `forced_lambda_zero`/`skipped_vision`、角色/条件/帧数/权重/协议，正式节点请求开关本身即拒绝；E02 旧 receipt 缺少开关字段时仅对 reuse_receipt 容忍缺省 | 新增 `test_counterfactual_and_skip_vision_flags_never_accepted_as_formal`（旧消融、skip-vision、节点请求开关、6018 帧、错误 weight_run_id、单头过期 flag 全部拒绝）；`test_gsrc_eval.py::test_counterfactual_output_directory_is_isolated_from_formal_eval` 验证路径守卫 |
+| P1 | 显式错误基线（合法非 E02 运行）可被当 B0-s1 复用 | `configgen.py:_baseline_identity_projection/_baseline_identity_problems`：要求 run dir/id/config id/v3.run_id 为 E02，且投影等于当前规范 E02（F05a-V3、family、seed s1、empty init、1×12、优化器/学习率/调度、融合字段、E02 评测条件/TTA/角色/分层、validation_frames）；不匹配→`repair_needed` | `DiscoverBaselineTests` 新增 `test_legal_non_e02_explicit_baseline_rejected`（E01/D0-V3 s1 自洽权重仍拒绝）；更新不同 seed/不同 run_id 两个用例期望为 `repair_needed` |
+| P2 | `data_wait_s` 恒 0 | `train.py` 训练循环改为显式 `iter(loader)`/`next(...)` 计时，把真实阻塞等待传入 `DeviceAccumulator` | 代码路径；真实 DataLoader 等待值待服务器/日志确认 |
+| P2 | benchmark 在 CUDA 探测后才绑定设备；仅暴露物理 1 时逻辑 0 处理错误 | `benchmark.py:resolve_cuda_visible_gpu` 在导入 torch/CUDA 前绑定 env 并映射物理/逻辑；eval driver 与 `train.build_benchmark_context` 均使用逻辑 index；超范围清晰报错 | 新增 `test_resolve_cuda_visible_gpu_physical_and_logical_mapping`（env 未设绑定；`1`/`0`、`0,1`、`1,2` 映射；越界报错） |
+| P2 | benchmark eval 不含逐帧统计/分块写盘，不能外推端到端 | 报告 `notes`/`limitations` 明示“只测前向/分片路径，排除统计累加、状态写盘、checkpoint/导出，不可外推端到端”；文档同步 | 新增 eval 报告备注测试 |
+| P2 | 深度张量主机预取内存约 13.1 GiB 风险 | `data.py` 增加 `depth_buffer_bytes_per_frame`/`estimate_train_prefetch_host_bytes`；训练日志/`summary.json` 记录估计；`controller.py:run_preflight` 增加 `memory.gsrc_prefetch_estimate` warning（读 Linux MemAvailable，>50% 时警告）；文档要求服务器实测主存/共享内存/拷贝耗时后再定预取深度 | 新增 `PrefetchMemoryEstimateTests`（34.8838 MiB/帧，16×2×12≈13.08 GiB，workers=0→0） |
+
+**未在本机验证/仍待服务器**：真实 `benchmark eval` 的 fresh dataset 每模式重建与真实 DINO/H2D 计时；真实 `benchmark train` 与 GPU 绑定（仅 helper 单测）；真实 DataLoader `data_wait_s` 非零与训练遥测；真实预检内存读取与主机内存压力；真实 E02 配置投影（本地仅用 V3 configgen 规范 E02 合成运行验证）；真实 `--force-lambda-zero` 隔离目录评测仍可运行（路径守卫只验证拒绝分支）；真实 E02 复用/导出与压力补评。上述修复不改变冻结协议哈希、不声称真实 GPU 性能或训练结果。

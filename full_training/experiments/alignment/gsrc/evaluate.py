@@ -1972,6 +1972,16 @@ def run_evaluation(args):
         raise SystemExit(f"weight not found: {weight}")
     if output_root.name != "eval":
         raise SystemExit(f"GSRC evaluation --out must be <run_dir>/eval, got {output_root}")
+    counterfactual_dir = (output_root.parent.name == "forced_lambda_zero"
+                          and output_root.parent.parent.name == "counterfactual")
+    if args.force_lambda_zero and not counterfactual_dir:
+        raise SystemExit(
+            "--force-lambda-zero is a counterfactual ablation and must not write formal eval outputs; "
+            "use --out <run_dir>/counterfactual/forced_lambda_zero/eval")
+    if counterfactual_dir and not args.force_lambda_zero:
+        raise SystemExit(
+            "counterfactual output directory requires --force-lambda-zero; "
+            "formal evaluation must use --out <run_dir>/eval")
     if int(args.tta) != 1:
         raise SystemExit(f"GSRC series fixes --tta 1 (TTA10 is not part of the GSRC protocol); got {args.tta}")
     if args.condition not in gsrc_protocol.ALL_CONDITIONS:
@@ -2431,7 +2441,8 @@ def parse_args(argv=None):
     parser.add_argument("--weight", help="weight file (model_best.pth / model_last.pth)")
     parser.add_argument("--weight-role", choices=("best", "last"), default=None,
                         help="V3 weight role; required (must match the weight payload role)")
-    parser.add_argument("--out", help="evaluation root; must be <run_dir>/eval")
+    parser.add_argument("--out", help="evaluation root; formal runs must be <run_dir>/eval; "
+                                      "--force-lambda-zero requires <run_dir>/counterfactual/forced_lambda_zero/eval")
     parser.add_argument("--condition", choices=tuple(gsrc_protocol.ALL_CONDITIONS), default=None,
                         help="camera / stress condition from protocol.CONDITION_SPECS")
     parser.add_argument("--tta", type=int, choices=(1, 10), default=1,
@@ -2445,7 +2456,8 @@ def parse_args(argv=None):
                              "reported=None so every ticket falls back to point probabilities")
     parser.add_argument("--force-lambda-zero", action="store_true",
                         help="only enabled GSRC: set model.lab_gsrc.force_lambda_zero=True after loading "
-                             "(attribute only; same weights, no new parameters)")
+                             "(attribute only; same weights, no new parameters); counterfactual output must use "
+                             "--out <run_dir>/counterfactual/forced_lambda_zero/eval, never formal eval/")
     parser.add_argument("--allow-subset", action="store_true",
                         help="allow a debug subset (< validation frames / scenes); never for formal runs")
     resume_group = parser.add_mutually_exclusive_group()

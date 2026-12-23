@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib
 import math
 import re
+import subprocess
 import sys
 import types
 import unittest
@@ -217,6 +218,51 @@ class DeviceValidationTests(unittest.TestCase):
         # boolean-indexed subset) and differs only by fp32 summation order (<1e-6).
         self.assertAlmostEqual(metrics["loss"], ce_sum / ce_count, places=6)
         np.testing.assert_array_equal(scene, scene_ref)
+
+
+class FreshProcessLossCheckTests(unittest.TestCase):
+    def test_fresh_process_normal_nonfinite_and_first_update(self):
+        """P0 regression: no global torch / benchmark bootstrap before first backward."""
+        code = "\n".join([
+            "import torch",
+            "import experiments.alignment.gsrc.train as T",
+            "assert not hasattr(T, 'torch'), 'train module unexpectedly has global torch'",
+            "torch.manual_seed(7)",
+            "model = torch.nn.Linear(3, 2)",
+            "x = torch.randn(4, 3)",
+            "target = torch.tensor([0, 1, 0, 1])",
+            "loss = torch.nn.functional.cross_entropy(model(x), target)",
+            "T.check_finite_loss(loss, 'fresh-normal')",
+            "before = [p.detach().clone() for p in model.parameters()]",
+            "loss.backward()",
+            "torch.optim.SGD(model.parameters(), lr=0.1).step()",
+            "assert any(not torch.equal(p.detach(), b) for p, b in zip(model.parameters(), before))",
+            "assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())",
+            "try:",
+            "    T.check_finite_loss(torch.tensor(float('nan')), 'fresh-nan')",
+            "except RuntimeError as error:",
+            "    assert str(error) == 'non-finite loss: fresh-nan', str(error)",
+            "else:",
+            "    raise AssertionError('non-finite loss was not rejected')",
+            "print('fresh-process-ok')",
+        ])
+        proc = subprocess.run([sys.executable, "-B", "-c", code], cwd=str(FULL_TRAINING),
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertIn("fresh-process-ok", proc.stdout)
+
+
+class PrefetchMemoryEstimateTests(unittest.TestCase):
+    def test_depth_buffer_estimate_matches_tensor_shapes(self):
+        from experiments.alignment.gsrc import data as D
+
+        per_frame = D.depth_buffer_bytes_per_frame()
+        self.assertEqual(per_frame, 6 * 2 * 378 * 672 * (4 + 8))
+        self.assertAlmostEqual(per_frame / (1024 ** 2), 34.8837890625, places=6)
+        estimate = D.estimate_train_prefetch_host_bytes(workers=16, prefetch_factor=2, batch_size=12)
+        self.assertEqual(estimate, 16 * 2 * 12 * per_frame)
+        self.assertGreater(estimate / (1024 ** 3), 13.0)
+        self.assertEqual(D.estimate_train_prefetch_host_bytes(workers=0, prefetch_factor=2, batch_size=12), 0)
 
 
 if __name__ == "__main__":

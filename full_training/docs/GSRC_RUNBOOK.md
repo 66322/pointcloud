@@ -45,6 +45,7 @@ python -B -m experiments.alignment.gsrc.controller plan \
 
 - 输出 10 个 run、训练/终评节点、E02 基线状态（`absent`/`running`/`incomplete`/`repair_needed`/`weights_ready`/`reusable`）、GPU 分配、端口与**名义** GPU 小时估计（不是实测）。
 - 若 E02 已完成但计划显示 `absent`，检查 `BASE_ARGS` 是否指向实际的 E02 run 目录；若 E02 正在训练，B0-s1 会显示 `blocked_external`，其余 9 个 run 仍会独立训练/评测。
+- **基线身份硬校验**：只有真实 E02/F05a-V3/s1（初始化 empty、1×12 训练、E02 评测协议）且权重/配置/完成回执自洽的 run 才会被接受为 reusable；显式指向其他合法 V3 运行（如 E01/D0）会显示 `repair_needed` 并给出 `baseline identity rejected`，不会借用其权重。运行中 E02 完成后，controller 用完整基线配置扩展 B0-s1 节点；落盘 `queue_state.json` 只保留压缩摘要。
 - 本命令不生成配置/目录。要同时把 10 个有效配置写到 `$RUN_ROOT/configs/`，加 `--write-configs`（见 §4）。
 
 只看单个 run 的完整命令（仍只读）：
@@ -62,6 +63,7 @@ python -B -m experiments.alignment.gsrc.controller preflight \
 ```
 
 - 检查：paths/数据/信息文件可读、离线 DINOv2 缓存、Git 状态、两张卡的计算进程、`run_root` 可写与磁盘、是否已有队列状态、E02 基线状态。
+- 预检还会给出 **GSRC 深度张量主机内存估计**（`memory.gsrc_prefetch_estimate`，warning）：每帧 `gsrc_depth_min`(fp32)+`gsrc_depth_src`(int64) 约 34.9 MiB；协议默认 16 workers × prefetch_factor 2 × batch 12 的最坏 worker 预取约 13.1 GiB 主机内存（不含图像/点/拼接副本）。这只是深度张量估计，必须在服务器实测主存/共享内存/拷贝耗时后再决定是否降低 worker/prefetch；触发内存压力时预检会警告，不会静默改协议。
 - 非零退出表示存在 blocker；先按输出修正（例如 HF 缓存路径、缺失数据、已有不同内容的配置）。预检只写 `<RUN_ROOT>/preflight.json`（`--write-preflight` 时会创建 `RUN_ROOT`）。
 - GPU 0 若正在运行 E02，预检可能将其视为占用/警告；队列会等卡或先使用另一张卡。**不要**为了预检通过而停止任何已有任务。
 
@@ -124,6 +126,8 @@ CUDA_VISIBLE_DEVICES=0 python -B -m experiments.alignment.gsrc.benchmark eval \
 ```
 
 `--dino-cache` 只作用于 `optimized`；`reference` 总是关闭。测量结果在输出目录 `benchmark.json`/`benchmark.md`，并会被 `export`/`report` 纳入性能表。正式对照的整数混淆矩阵须逐位一致；浮点/计时差异必须在报告中如实给出，不能以 benchmark 代替正式终评。
+
+**测速口径限制**：`benchmark eval` 每个模式都重建独立数据集/reader/transform、复位随机流并核对帧/分片身份后才比较耗时；它只测前向/分片路径，**不包含**正式 evaluator 的逐帧统计累加、场景/状态写盘、checkpoint 写入与导出，不能外推为端到端终评耗时。设备绑定：若 `CUDA_VISIBLE_DEVICES` 只暴露物理 GPU 1，脚本把请求的物理卡映射为进程内逻辑 `cuda:0`（`--gpu` 可为列表中的物理 id，或有效逻辑下标）；`CUDA_VISIBLE_DEVICES` 未设置时先绑定再初始化 CUDA。
 
 ## 6. 启动双 GPU 独立连续队列
 
@@ -313,6 +317,8 @@ CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=
 ```
 
 注意：单独训练/终评**绕过队列的 GPU 锁与节点状态**；只在调试或队列未运行时执行。不要手工用不完整权重/非计划 TTA 写正式回执；`--weight-role` 必填且必须与权重 payload 角色一致。`--force-lambda-zero` 仅用于 GSRC 启用的消融/probe，不是正式矩阵条件；`--skip-vision` 仅 `none` 条件。终评默认开启 `--resume`；要强制重算一个已完成条件，先确认身份/产物并换新 run 或按 `evaluate.py --no-resume` 语义谨慎处理，不要删除旧记录。
+
+**反事实/消融隔离**：`--force-lambda-zero` 必须写到 `<run_dir>/counterfactual/forced_lambda_zero/eval`（不能写正式 `<run_dir>/eval`）；不带该开关也不能写反事实目录。`fused` 正式验收会逐头核对 `forced_lambda_zero=false`、`skipped_vision=false`、权重/协议/角色/条件/帧数；任一旧消融或 skip-vision 回执留在正式目录都会被拒绝，不能计为正式成绩。归一化 `--skip-vision` 只用于 `none` 且同样按开关字段验收。
 
 ## 12. 失败排查速查
 

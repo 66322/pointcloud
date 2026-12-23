@@ -77,7 +77,8 @@ def write_training_artifacts(run_dir, run_id, protocol_hash, *, epochs=50, hashe
 
 
 def write_eval_artifacts(fused_dir, *, weight_run_id, role, condition, protocol_hash, weight_hash,
-                         frames=6019, tta=1, heads=Q.HEADS, status="completed", identity=True):
+                         frames=6019, tta=1, heads=Q.HEADS, status="completed", identity=True,
+                         forced_lambda_zero=False, skipped_vision=False):
     fused_dir = Path(fused_dir)
     written = []
     for head in heads:
@@ -87,10 +88,12 @@ def write_eval_artifacts(fused_dir, *, weight_run_id, role, condition, protocol_
             "status": status, "head": head, "role": role, "tta": tta, "condition": condition,
             "frames": frames, "blocks_total": 150, "frames_completed": frames if status == "completed" else 0,
             "weight_hash": weight_hash, "protocol_hash": protocol_hash,
+            "forced_lambda_zero": bool(forced_lambda_zero), "skipped_vision": bool(skipped_vision),
         })
         if status == "completed":
             wjson(directory / "summary.json", {
                 "head": head, "role": role, "tta": tta, "frames": frames,
+                "forced_lambda_zero": bool(forced_lambda_zero), "skipped_vision": bool(skipped_vision),
                 "v3_weight": {"run_id": weight_run_id, "role": role, "tta": tta,
                               "protocol_hash": protocol_hash, "weight_hash": weight_hash},
             })
@@ -232,6 +235,7 @@ def build_plan(run_root, *, runs=None, gpus=("0", "1"), b0="absent", eval_filter
                     nodes.append({
                         "id": f"eval:{run_id}:{role}:tta1:{condition}", "kind": "eval", "run_id": run_id,
                         "weight_run_id": E02_RUN_ID, "role": role, "tta": 1, "condition": condition,
+                        "baseline_reused": True, "source_run_id": E02_RUN_ID,
                         "head": "fused", "heads": list(Q.HEADS), "weight": weight,
                         "config": str(e02.parent / "configs" / f"{E02_RUN_ID}.json"),
                         "output_dir": str(fused_dir), "out_root": str(run_dir / "eval"), "run_dir": str(run_dir),
@@ -751,6 +755,50 @@ class VerificationTests(unittest.TestCase):
             self.assertEqual(result["receipt"]["eval_key"], "GSRC-B0-s1|last|tta1|yaw_p3|fused")
             bad = dict(node, weight_hash="wrong")
             self.assertFalse(Q.verify_eval_run(bad)["ok"])
+
+    def test_counterfactual_and_skip_vision_flags_never_accepted_as_formal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            node = self._eval_node(tmp)
+            fused = Path(node["output_dir"])
+            self.assertTrue(Q.verify_eval_run(node)["ok"])
+
+            def rewrite(weight_run_id="GSRC-F9-s1", **flags):
+                write_eval_artifacts(fused, weight_run_id=weight_run_id, role="last", condition="clean",
+                                     protocol_hash="proto-F9", weight_hash="hash-model_last.pth", **flags)
+
+            # old forced-lambda-zero ablation left in the formal directory: rejected
+            rewrite(forced_lambda_zero=True)
+            result = Q.verify_eval_run(node)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("forced_lambda_zero" in item for item in result["problems"]), result["problems"])
+            # skip-vision output in the formal directory: rejected
+            rewrite(skipped_vision=True)
+            result = Q.verify_eval_run(node)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("skipped_vision" in item for item in result["problems"]), result["problems"])
+            # a formal node asking for counterfactual switches is itself invalid, even with matching artifacts
+            rewrite(forced_lambda_zero=True)
+            self.assertFalse(Q.verify_eval_run(dict(node, forced_lambda_zero=True))["ok"])
+            # missing frames are rejected without allow_subset
+            rewrite(frames=6018)
+            result = Q.verify_eval_run(node)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("frames" in item for item in result["problems"]), result["problems"])
+            # old artifact for a different weight run id cannot be accepted for this run
+            rewrite(weight_run_id=E02_RUN_ID)
+            result = Q.verify_eval_run(node)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("v3_weight.run_id" in item for item in result["problems"]), result["problems"])
+            # one head carrying a stale flag is enough to reject the whole logical eval
+            rewrite()
+            head_summary = fused.parent / "closed_vision" / "summary.json"
+            payload = json.loads(head_summary.read_text(encoding="utf-8"))
+            payload["forced_lambda_zero"] = True
+            wjson(head_summary, payload)
+            result = Q.verify_eval_run(node)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("closed_vision" in item and "forced_lambda_zero" in item
+                                for item in result["problems"]), result["problems"])
 
 
 # =========================================================================== 3. scheduling / locks / adoption
@@ -1375,7 +1423,8 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(reused["protocol_hash"], E02_PROTO)
         missing = by_key["GSRC-B0-s1|last|tta1|yaw_p1|fused"]
         self.assertEqual(missing["status"], "completed")
-        self.assertEqual(missing["source"], "gsrc")
+        # missing yaw condition evaluated with E02 config/weights: baseline-sourced, not GSRC-trained weights
+        self.assertEqual(missing["source"], "e02_reused")
         self.assertTrue(Path(missing["summary_path"]).is_file())
         self.assertEqual(missing["weight_hash"], E02_HASHES["last"])
         b0_run = next(run for run in manifest["runs"] if run["run_id"] == "GSRC-B0-s1")
@@ -1440,6 +1489,55 @@ class BaselineTests(unittest.TestCase):
         env.extra["e02_done"] = True
         self.assertEqual(make_controller(env, plan).run(), 0)
         self.assertEqual(len(env.launched), count_before)
+
+    def test_midrun_baseline_expansion_keeps_full_config_and_persists_compact(self):
+        """P1: expand_plan must receive the raw reusable info (with config), not the compact summary."""
+        env = Env(self.tmp, self.rr)
+        plan = build_plan(self.rr, runs=("GSRC-B0-s1", "GSRC-F9-s1"), b0="running",
+                          eval_filter=lambda run, role, cond: run == "GSRC-F9-s1" and role == "last" and cond == "clean")
+        env.probe_state["info"] = baseline_info(self.rr, "running")
+        env.expand_nodes = reusable_b0_nodes(self.rr)
+        env.raw_nodes.update({node["id"]: node for node in env.expand_nodes})
+        seen = []
+
+        def expand_plan(info):
+            seen.append(info)
+            self.assertIsInstance(info.get("config"), dict, "expand_plan lost the baseline config dict")
+            self.assertEqual(info["config"].get("id"), E02_RUN_ID)
+            return {"nodes": env.expand_nodes}
+
+        env.hooks.expand_plan = expand_plan
+        controller = make_controller(env, plan)
+
+        def on_sleep(e):
+            state = state_of(self.rr)
+            if state["nodes"]["train:GSRC-F9-s1"]["status"] == "completed" and not e.extra.get("e02_done"):
+                e.extra["e02_done"] = True
+                make_e02_receipts(self.rr)
+                full = baseline_info(self.rr, "reusable")
+                full["config"] = {"id": E02_RUN_ID, "synthetic": True, "sections": {"large": "x" * 1024}}
+                e.probe_state["info"] = full
+
+        env.on_sleep = on_sleep
+        self.assertEqual(controller.run(), 0)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0]["config"]["id"], E02_RUN_ID)
+        state = state_of(self.rr)
+        nodes = state["nodes"]
+        self.assertEqual(state["baseline"]["state"], "reusable")
+        self.assertNotIn("config", state["baseline"], "queue_state.json must persist the compact baseline only")
+        self.assertNotIn("sections", state["baseline"])
+        b0 = nodes["train:GSRC-B0-s1"]
+        self.assertEqual(b0["status"], "completed")
+        self.assertTrue(b0["reused"])
+        self.assertEqual(b0["failure_kind"], None)
+        self.assertFalse([p for p in env.launched if p["node_id"] == "train:GSRC-B0-s1"])
+        self.assertEqual(sum(1 for n in nodes.values() if n["kind"] == "reuse_receipt" and n["status"] == "completed"), 14)
+        self.assertEqual(len([n for n in nodes.values() if n["kind"] == "eval" and n["run_id"] == "GSRC-B0-s1"
+                              and n["status"] == "completed"]), 4)
+        events = [event["event"] for event in read_jsonl(self.rr / "queue_events.jsonl")]
+        self.assertIn("baseline_expanded", events)
+        self.assertNotIn("baseline_expand_failed", events)
 
     def test_baseline_repair_needed_and_incomplete_never_retrain(self):
         for state_name, expected_status, expected_kind in (
@@ -1921,6 +2019,47 @@ class StatusExportReportTests(unittest.TestCase):
         # report with neither state nor manifest -> exit 1
         code, out, err = quiet(Q.cmd_report, Q.build_parser().parse_args(["report", "--run-root", str(empty)]))
         self.assertEqual(code, 1)
+
+    def test_export_never_borrows_e02_hashes_for_non_reused_or_mismatched_runs(self):
+        make_e02_receipts(self.rr)
+        env = Env(self.tmp, self.rr)
+        plan = build_plan(self.rr, runs=("GSRC-B0-s1", "GSRC-D5-s1"), b0="reusable",
+                          eval_filter=lambda run, role, cond: run == "GSRC-B0-s1")
+        env.probe_state["info"] = baseline_info(self.rr, "reusable")
+        env.exit_codes["train:GSRC-D5-s1"] = 1
+        env.behaviors["train:GSRC-D5-s1"] = lambda e, payload, proc: None  # fails without producing artifacts
+        controller = make_controller(env, plan)
+        code = controller.run()
+        self.assertIn(code, (0, 1))
+        manifest = Q.build_results_manifest(self.rr)
+        runs = {run["run_id"]: run for run in manifest["runs"]}
+        b0 = runs["GSRC-B0-s1"]
+        d5 = runs["GSRC-D5-s1"]
+        self.assertTrue(b0["reused"])
+        self.assertEqual(b0["source"], "e02_reused")
+        self.assertEqual(b0["weight_hashes"], E02_HASHES)
+        self.assertFalse(d5["reused"])
+        self.assertEqual(d5["source"], "gsrc")
+        self.assertEqual(d5["weight_hashes"], {"best": None, "last": None})
+        for role in ("best", "last"):
+            self.assertIsNone(d5["weights"][role]["weight_hash"])
+        for item in manifest["evals"]:
+            if item["run_id"] == "GSRC-D5-s1":
+                self.assertIsNone(item["weight_hash"], item["key"])
+            elif item["run_id"] == "GSRC-B0-s1" and item["source"] == "e02_reused":
+                self.assertEqual(item["weight_hash"], E02_HASHES[item["role"]])
+        # tamper the reuse train node identity: it must no longer inherit baseline hashes
+        state = state_of(self.rr)
+        state["nodes"]["train:GSRC-B0-s1"]["baseline_run_id"] = "E02_s1_f05a_v3_other"
+        Q.atomic_json(self.rr / "queue_state.json", state)
+        tampered = Q.build_results_manifest(self.rr)
+        b0_bad = next(run for run in tampered["runs"] if run["run_id"] == "GSRC-B0-s1")
+        self.assertFalse(b0_bad["reused"])
+        self.assertEqual(b0_bad["source"], "gsrc")
+        self.assertEqual(b0_bad["weight_hashes"], {"best": None, "last": None})
+        for item in tampered["evals"]:
+            if item["run_id"] == "GSRC-B0-s1":
+                self.assertIsNone(item["weight_hash"], item["key"])
 
     def test_export_refreshes_missing_receipt_only_when_verifiable(self):
         env = Env(self.tmp, self.rr)

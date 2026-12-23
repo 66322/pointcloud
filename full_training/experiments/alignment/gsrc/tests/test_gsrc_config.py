@@ -67,16 +67,22 @@ def _run_main(argv):
 
 
 # --------------------------------------------------------------------------- synthetic E02 baseline
-def _synthetic_e02_run(parent, *, total_epochs=50, finalize=True):
+def _synthetic_e02_run(parent, *, total_epochs=50, finalize=True, slot="E02",
+                       run_id=E02_RUN_ID, model=None, seed=None):
     """Build a real tiny E02/F05a-V3 run (V3 CheckpointLifecycle, real completion.json).
 
     ``parent`` is the directory that contains ``v3/`` and ``configs/`` (i.e. the GSRC
     run_root's parent).  Returns ``(e02_config, e02_run_dir, config_path)``.
     """
     parent = Path(parent)
-    e02_config = v3configgen.build_effective_config("E02", E02_RUN_ID)
-    config_path = _write_json(parent / "v3" / "configs" / f"{E02_RUN_ID}.json", e02_config)
-    run_dir = parent / "v3" / E02_RUN_ID
+    kwargs = {}
+    if model is not None:
+        kwargs["model"] = model
+    if seed is not None:
+        kwargs["seed"] = seed
+    e02_config = v3configgen.build_effective_config(slot, run_id, **kwargs)
+    config_path = _write_json(parent / "v3" / "configs" / f"{run_id}.json", e02_config)
+    run_dir = parent / "v3" / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     lifecycle = CheckpointLifecycle(run_dir, protocol=e02_config, total_epochs=total_epochs)
     torch.manual_seed(20261221)
@@ -1516,6 +1522,30 @@ class DiscoverBaselineTests(unittest.TestCase):
         explicit = C.discover_baseline(run_root, explicit_run=tmp / "nope" / E02_RUN_ID)
         self.assertEqual(explicit["state"], "absent")
 
+    def test_legal_non_e02_explicit_baseline_rejected(self):
+        """A self-consistent E01/D0-V3 s1 run must not be reused as the E02/F05a-V3 s1 baseline."""
+        tmp = Path(tempfile.mkdtemp(prefix="gsrc_non_e02_"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        other_id = "E01_s1_d0_v3_r01"
+        config, run_dir, config_path = _synthetic_e02_run(
+            tmp / "runs", slot="E01", run_id=other_id, model="D0-V3", seed="s1")
+        # prove the other run is internally valid for its own config (legal but non-E02)
+        for role in ("best", "last"):
+            report = ck.validate_weight_for_eval(run_dir / "model" / f"model_{role}.pth", role, config, tta=1)
+            self.assertEqual(report["run_id"], other_id)
+        problems = C._baseline_identity_problems(config, run_id=other_id)
+        self.assertTrue(problems)
+        joined = " | ".join(problems)
+        for needle in ("not E02", "E01", "model", "family", "treatment"):
+            self.assertIn(needle, joined)
+        result = C.discover_baseline(tmp / "runs" / "gsrc", explicit_run=run_dir, explicit_config=config_path)
+        self.assertEqual(result["state"], "repair_needed")
+        self.assertFalse(result["reusable"])
+        reasons = " ".join(result["reasons"])
+        self.assertIn("baseline identity rejected", reasons)
+        self.assertNotIn("validate_weight_for_eval", reasons)
+        self.assertEqual(result["existing_receipts"], {})
+
     def test_reusable_real_checkpoint(self):
         tmp, run_dir, run_root = self._fresh()
         before = sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*"))
@@ -1836,7 +1866,7 @@ class DiscoverBaselineTests(unittest.TestCase):
         self.assertEqual(result["state"], "weights_ready")
         self.assertFalse(result["reusable"])
         self.assertIn("verify_weights=False", " ".join(result["reasons"]))
-        # (d) self-consistent E02 config with a different seed -> validate_weight_for_eval fails
+        # (d) self-consistent E02 config with a different seed -> identity check rejects reuse
         tmp, run_dir, run_root = self._fresh()
         cfg_path = tmp / "runs" / "v3" / "configs" / f"{E02_RUN_ID}.json"
         changed = json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -1845,13 +1875,13 @@ class DiscoverBaselineTests(unittest.TestCase):
         changed["v3"]["protocol_hash"] = v3p.protocol_hash(changed)
         _write_json(cfg_path, changed)
         result = C.discover_baseline(run_root)
-        self.assertEqual(result["state"], "weights_ready")
+        self.assertEqual(result["state"], "repair_needed")
         self.assertFalse(result["reusable"])
         reasons = " ".join(result["reasons"])
-        self.assertIn("validate_weight_for_eval", reasons)
+        self.assertIn("baseline identity rejected", reasons)
         self.assertIn("seed", reasons)
         self.assertEqual(result["protocol_hash"], changed["v3"]["protocol_hash"])
-        # (e) config v3.run_id differs from weights -> validation fails -> weights_ready
+        # (e) config v3.run_id differs from run dir/weights -> identity check rejects reuse
         tmp, run_dir, run_root = self._fresh()
         cfg_path = tmp / "runs" / "v3" / "configs" / f"{E02_RUN_ID}.json"
         renamed = json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -1862,8 +1892,10 @@ class DiscoverBaselineTests(unittest.TestCase):
         renamed["v3"]["protocol_hash"] = v3p.protocol_hash(renamed)
         _write_json(cfg_path, renamed)
         result = C.discover_baseline(run_root)
-        self.assertEqual(result["state"], "weights_ready")
-        self.assertIn("run_id", " ".join(result["reasons"]))
+        self.assertEqual(result["state"], "repair_needed")
+        reasons = " ".join(result["reasons"])
+        self.assertIn("baseline identity rejected", reasons)
+        self.assertIn("run_id", reasons)
 
 
 # =========================================================================== matrix_plan

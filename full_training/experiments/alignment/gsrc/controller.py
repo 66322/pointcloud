@@ -883,9 +883,28 @@ def verify_eval_run(node, *, allow_subset=None):
     tta = 1 if tta is None else tta
     condition = node.get("condition")
     expected_run = str(node.get("weight_run_id") or node.get("source_run_id") or node.get("run_id"))
+    node_run_id = str(node.get("run_id") or "")
     protocol_hash = node.get("protocol_hash")
     weight_hash = node.get("weight_hash")
     subset_ok = node.get("allow_subset", False) if allow_subset is None else allow_subset
+    # Counterfactual/ablation runs must never be accepted as formal receipts.  Formal
+    # nodes have both switches false; producer summaries/statuses must agree.
+    expected_forced = bool(node.get("forced_lambda_zero", False))
+    expected_skip = bool(node.get("skip_vision", False))
+    is_reuse_receipt = node.get("kind") == "reuse_receipt"
+    if expected_forced or expected_skip:
+        problems.append("formal eval node requests forced_lambda_zero/skip_vision; counterfactual or "
+                        "skip-vision runs must use an isolated directory and are not formal receipts")
+    if is_reuse_receipt:
+        if node.get("source_run_id") and str(node.get("source_run_id")) != expected_run:
+            problems.append(f"reuse_receipt source_run_id={node.get('source_run_id')!r} != weight_run_id={expected_run!r}")
+        if node_run_id and expected_run == node_run_id:
+            problems.append("reuse_receipt weight_run_id must be the baseline run id, not this run")
+    elif node.get("baseline_reused") or node.get("source_run_id"):
+        if node_run_id and expected_run == node_run_id:
+            problems.append("reused-baseline eval node must use the baseline weight_run_id")
+    elif node_run_id and expected_run != node_run_id:
+        problems.append(f"eval weight_run_id={expected_run!r} != run_id={node_run_id!r} without reuse identity")
     receipt_paths = node.get("receipt_paths") if isinstance(node.get("receipt_paths"), dict) else {}
     if node.get("kind") == "reuse_receipt":
         source = "e02_reused"
@@ -921,12 +940,27 @@ def verify_eval_run(node, *, allow_subset=None):
             for key, expected in (("head", head), ("role", role), ("tta", tta), ("condition", condition)):
                 if expected is not None and status.get(key) != expected:
                     problems.append(f"{head}: status.json {key}={status.get(key)!r} != {expected!r}")
+            for key, expected in (("forced_lambda_zero", expected_forced), ("skipped_vision", expected_skip)):
+                if is_reuse_receipt and key not in status:
+                    continue
+                if status.get(key) is not expected:
+                    problems.append(f"{head}: status.json {key}={status.get(key)!r} != {expected!r}")
             entry["status"] = status.get("status")
         if not isinstance(summary, dict):
             problems.append(f"{head}: summary.json missing or unreadable: {summary_path}")
             head_receipts[head] = entry
             continue
         identity = summary.get("v3_weight") if isinstance(summary.get("v3_weight"), dict) else {}
+        for key, expected in (("forced_lambda_zero", expected_forced), ("skipped_vision", expected_skip)):
+            if is_reuse_receipt and key not in summary:
+                continue
+            if summary.get(key) is not expected:
+                problems.append(f"{head}: summary.json {key}={summary.get(key)!r} != {expected!r}")
+        gsrc_summary = summary.get("gsrc") if isinstance(summary.get("gsrc"), dict) else None
+        if gsrc_summary is not None and "forced_lambda_zero" in gsrc_summary \
+                and gsrc_summary.get("forced_lambda_zero") is not expected_forced:
+            problems.append(f"{head}: summary.gsrc.forced_lambda_zero={gsrc_summary.get('forced_lambda_zero')!r} "
+                            f"!= {expected_forced!r}")
         for key, expected in (("run_id", expected_run), ("role", role), ("tta", tta),
                               ("protocol_hash", protocol_hash), ("weight_hash", weight_hash)):
             if expected is None:
@@ -1811,7 +1845,11 @@ class QueueController:
         self.state["updated_at"] = iso(now)
         if self.state.get("controller"):
             self.state["controller"]["last_heartbeat"] = iso(now)
-        atomic_json(self.state_path, self.state)
+        # Keep the full baseline object (including config) in memory for mid-run
+        # expansion, but never persist the large config dict into queue_state.json.
+        persisted = dict(self.state)
+        persisted["baseline"] = compact_baseline(self.state.get("baseline"))
+        atomic_json(self.state_path, persisted)
         self._write_summary(now)
         self.last_state_write = now
         self.dirty = False
@@ -1937,12 +1975,14 @@ class QueueController:
         return None
 
     def _apply_baseline_state(self, info, now, *, initial=False):
-        info = compact_baseline(info)
+        raw_info = info if isinstance(info, dict) else {}
+        info = compact_baseline(raw_info)
         state = info["state"]
         b0 = self.nodes.get("train:GSRC-B0-s1")
         if state == "reusable":
-            self._adopt_baseline(info, now)
-            self.state["baseline"] = info
+            # Expansion needs the original object (with its config dict); compaction is
+            # applied only when persisting queue_state.json.
+            self._adopt_baseline(raw_info, now)
             return
         mapping = self._baseline_block_mapping(state)
         if mapping is None or b0 is None or b0.get("kind") not in ("blocked_external", "reuse_baseline"):
@@ -1969,8 +2009,9 @@ class QueueController:
 
     def _adopt_baseline(self, info, now):
         """Baseline reusable: mark reuse nodes completed/reused; add missing B0-s1 nodes on transition."""
-        info = compact_baseline(info)
-        self.state["baseline"] = info
+        raw_info = info if isinstance(info, dict) else {}
+        info = compact_baseline(raw_info)
+        self.state["baseline"] = raw_info if raw_info else info
         b0_id = "train:GSRC-B0-s1"
         b0 = self.nodes.get(b0_id)
         if b0 is not None and b0.get("kind") == "blocked_external":
@@ -1978,7 +2019,7 @@ class QueueController:
             # add the B0-s1 reuse_receipt / missing-yaw eval nodes the reusable plan lists.
             expanded = None
             try:
-                expanded = self.hooks.expand_plan(info)
+                expanded = self.hooks.expand_plan(raw_info if raw_info else info)
             except Exception as error:  # noqa: BLE001 - expansion failure leaves baseline blocked, never retrains
                 b0["status"] = "repair_needed"
                 b0["failure_kind"] = "baseline_expand_failed"
@@ -2076,7 +2117,7 @@ class QueueController:
                     node["weight_identity"]["weight_hash"] = node["weight_hash"]
                 if node.get("output_dir") is None and info.get("run_dir"):
                     pass
-        self.state["baseline"] = info
+        self.state["baseline"] = raw_info if raw_info else info
 
     def _refresh_baseline(self, now):
         info = self.state.get("baseline") or {}
@@ -3275,6 +3316,33 @@ def run_preflight(args, *, hooks=None, gpu_probe=None, baseline_probe=None, env=
     except OSError as error:
         add("run_root.disk_free", False, f"disk usage unavailable: {error}", severity="warning")
 
+    # ---- host memory estimate for GSRC depth prefetch buffers (warning only; measure on server)
+    try:
+        from experiments.alignment.gsrc import data as gsrc_data
+
+        per_frame = int(gsrc_data.depth_buffer_bytes_per_frame())
+        estimate = int(gsrc_data.estimate_train_prefetch_host_bytes(workers=16, prefetch_factor=2, batch_size=12))
+        available = None
+        try:
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+                if line.startswith("MemAvailable:"):
+                    available = int(line.split()[1]) * 1024
+                    break
+        except OSError:
+            available = None
+        pressure = bool(available is not None and estimate > 0.5 * available)
+        detail = (f"depth tensors only: {per_frame / (1024 ** 2):.1f} MiB/frame; protocol defaults workers=16, "
+                  f"prefetch_factor=2, batch=12 -> worst-case worker prefetch ~{estimate / (1024 ** 3):.1f} GiB host "
+                  "(excludes images/points/collate copies)")
+        if available is not None:
+            detail += f"; MemAvailable~{available / (1024 ** 3):.1f} GiB"
+        if pressure:
+            detail += "; estimate exceeds 50% of available RAM: measure host memory and lower workers/prefetch via train.py overrides before a formal run"
+        add("memory.gsrc_prefetch_estimate", not pressure, detail, severity="warning")
+    except Exception as error:  # noqa: BLE001 - estimate must never hide the real blockers
+        add("memory.gsrc_prefetch_estimate", False,
+            f"cannot estimate GSRC depth prefetch host memory: {type(error).__name__}: {error}", severity="warning")
+
     # ---- existing queue state / resume
     state_info = {"exists": False, "path": str(run_root / "queue_state.json")}
     if state_info["path"] and Path(state_info["path"]).is_file():
@@ -3870,7 +3938,15 @@ def build_results_manifest(run_root, *, now=None, hooks=None, refresh=True):
         gsrc_run_dir = entry.get("run_dir") or (train_node or {}).get("run_dir")
         reused = bool(train_node and (train_node.get("reused") or train_node.get("kind") == "reuse_baseline"
                                       and train_node.get("status") == "completed"))
-        evidence_dir = Path((train_node or {}).get("baseline_run_dir") or gsrc_run_dir or "")
+        baseline_id = str(baseline.get("run_id") or "")
+        reuse_id = str((train_node or {}).get("baseline_run_id") or (train_node or {}).get("source_run_id") or "")
+        reused_from = str((train_node or {}).get("reused_from") or (train_node or {}).get("baseline_run_dir") or "")
+        if reused and baseline_id and reuse_id and reuse_id != baseline_id:
+            reused = False
+        if reused and baseline.get("run_dir") and reused_from and \
+                Path(reused_from).resolve() != Path(baseline["run_dir"]).resolve():
+            reused = False
+        evidence_dir = Path(((train_node or {}).get("baseline_run_dir") if reused else None) or gsrc_run_dir or "")
         completion_path = evidence_dir / "completion.json" if str(evidence_dir) else None
         completion = read_json(completion_path) if completion_path is not None else None
         completion = completion if isinstance(completion, dict) else None
@@ -3882,17 +3958,29 @@ def build_results_manifest(run_root, *, now=None, hooks=None, refresh=True):
             path = node_weights.get(role) or node_paths.get(role) or (str(evidence_dir / "model" / f"model_{role}.pth") if str(evidence_dir) else None)
             if reused and baseline.get("run_dir") and not node_weights.get(role):
                 path = str(Path(baseline["run_dir"]) / "model" / f"model_{role}.pth")
-            weight_hash = (roles.get(role) or {}).get("weight_hash") or (baseline.get("weight_hashes") or {}).get(role)
+            weight_hash = (roles.get(role) or {}).get("weight_hash")
+            # Only a confirmed E02 reuse train node may inherit the baseline hashes; a
+            # pending/failed normal run (e.g. D5-s1) has no own credentials -> null.
+            if reused and baseline_id and reuse_id == baseline_id:
+                weight_hash = weight_hash or (baseline.get("weight_hashes") or {}).get(role)
             if not weight_hash:
                 extra_hashes = (train_node or {}).get("weight_hashes")
                 if isinstance(extra_hashes, dict):
-                    weight_hash = extra_hashes.get(role)
+                    if not reused:
+                        # Own train node hashes are only trusted for a normal train node
+                        # of this run; a reuse_baseline/adopted node's hashes are E02's and
+                        # must not leak when reuse identity is unconfirmed.
+                        if (train_node.get("kind") == "train" and train_node.get("run_id") == run_id
+                                and not train_node.get("reused") and not train_node.get("baseline_run_id")):
+                            weight_hash = extra_hashes.get(role)
+                    else:
+                        weight_hash = extra_hashes.get(role)
             weights[role] = {"path": path, "exists": bool(path and Path(path).is_file()), "weight_hash": weight_hash}
         status = "pending"
         source = "gsrc"
         if train_node is not None:
             status = train_node.get("status") or "pending"
-            if reused or train_node.get("reused"):
+            if reused:
                 source = "e02_reused"
                 status = "reused" if status == "completed" else status
         epochs_rows = None
@@ -3946,26 +4034,41 @@ def build_results_manifest(run_root, *, now=None, hooks=None, refresh=True):
             "weight_run_id": run_id, "node_id": None, "frames": None,
         }
         if node is not None:
-            source = "e02_reused" if (node.get("kind") == "reuse_receipt" or node.get("source_run_id")) else "gsrc"
             weight_run_id = node.get("weight_run_id") or node.get("source_run_id") or run_id
+            weight_run_id = str(weight_run_id)
+            source = "e02_reused" if (
+                node.get("kind") == "reuse_receipt" or node.get("source_run_id")
+                or node.get("baseline_reused") or weight_run_id != run_id
+            ) else "gsrc"
+            baseline_run_id = str(baseline.get("run_id") or "")
+            if source == "e02_reused":
+                # E02 receipt reuse is only valid when the B0-s1 train node itself was
+                # confirmed as the adopted E02 baseline.
+                run_reuse_confirmed = (run_id != "GSRC-B0-s1") or bool(run_info.get("reused"))
+                identity_ok = ((not baseline_run_id) or weight_run_id == baseline_run_id) and run_reuse_confirmed
+            else:
+                identity_ok = weight_run_id == run_id
             summary_path = None
             receipt_dir = None
-            if source == "e02_reused":
+            if source == "e02_reused" and node.get("kind") == "reuse_receipt":
                 receipt_dir = node.get("receipt_dir") or str(Path(node.get("output_dir") or "").parent)
                 receipt_paths = node.get("receipt_paths") if isinstance(node.get("receipt_paths"), dict) else {}
                 fused_override = receipt_paths.get("fused") if isinstance(receipt_paths.get("fused"), dict) else {}
                 summary_path = fused_override.get("summary") or str(Path(receipt_dir) / "summary.json")
             else:
+                receipt_dir = node.get("receipt_dir")
                 summary_path = str(Path(node.get("output_dir") or expected_fused) / "summary.json")
             status = node.get("status") or "pending"
             if node.get("reused") and status == "completed":
                 status = "reused"
             summary = read_json(summary_path) if summary_path else None
             frames = _int_or_none(summary.get("frames")) if isinstance(summary, dict) else None
+            node_weight_hash = node.get("weight_hash") if identity_ok else None
             entry.update({
-                "status": status, "source": source, "summary_path": summary_path,
+                "status": status, "source": source if identity_ok else "gsrc", "summary_path": summary_path,
                 "output_dir": node.get("output_dir") or expected_fused or None,
-                "receipt_dir": receipt_dir, "weight_hash": node.get("weight_hash") or weight_hash,
+                "receipt_dir": receipt_dir,
+                "weight_hash": (node_weight_hash or weight_hash) if identity_ok else None,
                 "protocol_hash": node.get("protocol_hash") or protocol_hash,
                 "weight_run_id": weight_run_id, "node_id": node.get("node_id"),
                 "frames": frames, "log_path": node.get("log_path"), "receipt_path": node.get("receipt_path"),

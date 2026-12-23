@@ -1528,6 +1528,78 @@ def _inspect_receipts(run_dir, config, completion, weights):
     return existing, details, missing, problems
 
 
+def _baseline_identity_projection(config):
+    """Behavioral identity/protocol fields that a reusable E02 baseline must match exactly."""
+    config = config if isinstance(config, dict) else {}
+    v3 = config.get("v3") if isinstance(config.get("v3"), dict) else {}
+    body = config.get("protocol") if isinstance(config.get("protocol"), dict) else {}
+    sched = body.get("scheduler") if isinstance(body.get("scheduler"), dict) else {}
+    dino = body.get("dino") if isinstance(body.get("dino"), dict) else {}
+    dist = body.get("distributed") if isinstance(body.get("distributed"), dict) else {}
+    validation = body.get("validation") if isinstance(body.get("validation"), dict) else {}
+    fusion = config.get("fusion") if isinstance(config.get("fusion"), dict) else {}
+    ev = config.get("eval") if isinstance(config.get("eval"), dict) else {}
+    return {
+        "identity": {key: v3.get(key) for key in (
+            "slot", "model", "family", "group", "treatment", "seed", "seed_name", "batch",
+            "train_view", "input_strategy", "conditions", "plan_epochs", "last_epoch")},
+        "training": {key: body.get(key) for key in (
+            "epochs", "batch_size", "gpus", "global_batch_size", "seed", "initial_weight",
+            "optimizer", "weight_decay", "max_lr", "block_lr", "param_group_keyword", "amp",
+            "sync_bn", "mix_prob", "workers", "prefetch_factor")},
+        "scheduler": {key: sched.get(key) for key in (
+            "type", "anneal_strategy", "pct_start", "div_factor", "final_div_factor")},
+        "dino": {"name": dino.get("name"), "frozen": dino.get("frozen")},
+        "distributed": {key: dist.get(key) for key in ("broadcast_buffers", "find_unused_parameters")},
+        "fusion": {key: fusion.get(key) for key in (
+            "method", "levels_cm", "point_channels", "image_channels", "projection_width",
+            "hidden_width", "classes", "views", "delta_last_layer_init", "gate_inputs",
+            "gate_bias_init", "point_loss_weight")},
+        "eval": {key: ev.get(key) for key in (
+            "conditions", "batch", "tta_default", "tta", "exploration_tta", "final_tta",
+            "roles", "primary", "secondary", "best_metric", "tie", "last_epoch", "metric",
+            "units", "store_per_point", "tta_values")},
+        "validation": {key: validation.get(key) for key in (
+            "every_epoch", "batch_per_gpu", "best_metric", "tie", "last_epoch", "roles",
+            "retain_last_for_role_comparison")},
+        "validation_frames": config.get("validation_frames"),
+    }
+
+
+def _baseline_identity_problems(config, *, run_id):
+    """Reject any legal-but-non-E02 run as a B0-s1 reuse baseline (not just self-consistent weights)."""
+    problems = []
+    if run_id != BASELINE_V3_RUN_ID:
+        problems.append(f"baseline run id/directory {run_id!r} is not E02 {BASELINE_V3_RUN_ID!r}")
+    if config.get("id") != BASELINE_V3_RUN_ID:
+        problems.append(f"config id={config.get('id')!r} is not E02 {BASELINE_V3_RUN_ID!r}")
+    v3 = config.get("v3") if isinstance(config.get("v3"), dict) else {}
+    if v3.get("run_id") != run_id:
+        problems.append(f"config v3.run_id={v3.get('run_id')!r} != baseline run dir {run_id!r}")
+    try:
+        from experiments.v3 import configgen as v3_configgen
+        expected = v3_configgen.build_effective_config("E02", BASELINE_V3_RUN_ID)
+    except Exception as error:  # noqa: BLE001
+        problems.append(f"cannot construct canonical E02 protocol for identity check: {type(error).__name__}: {error}")
+        return problems
+    actual_proj = _baseline_identity_projection(config)
+    expected_proj = _baseline_identity_projection(expected)
+    for section, expected_fields in expected_proj.items():
+        actual_fields = actual_proj.get(section)
+        if not isinstance(expected_fields, dict):
+            if actual_fields != expected_fields:
+                problems.append(f"{section}={actual_fields!r} != E02 {expected_fields!r}")
+            continue
+        if not isinstance(actual_fields, dict):
+            problems.append(f"{section} is not an object")
+            continue
+        for key, expected_value in expected_fields.items():
+            actual_value = actual_fields.get(key)
+            if actual_value != expected_value:
+                problems.append(f"{section}.{key}={actual_value!r} != E02 {expected_value!r}")
+    return problems
+
+
 def discover_baseline(run_root, *, explicit_run=None, explicit_config=None, verify_weights=True):
     """Read-only detection of the reusable E02 / F05a-V3 baseline for GSRC-B0-s1.
 
@@ -1709,12 +1781,13 @@ def discover_baseline(run_root, *, explicit_run=None, explicit_config=None, veri
             except Exception as error:  # noqa: BLE001
                 reasons.append(f"E02 config protocol_hash invalid: {error}")
             if valid_hash:
-                if config.get("id") != config.get("v3", {}).get("run_id"):
-                    reasons.append(f"E02 config id={config.get('id')!r} != v3.run_id={config.get('v3', {}).get('run_id')!r}")
-                if config.get("v3", {}).get("run_id") != run_id:
-                    warnings.append(
-                        f"E02 config v3.run_id={config.get('v3', {}).get('run_id')!r} differs from run directory name {run_id!r}")
-                if verify_weights:
+                identity_problems = _baseline_identity_problems(config, run_id=run_id)
+                if identity_problems:
+                    state = "repair_needed"
+                    reasons.append(
+                        "baseline identity rejected for B0-s1 reuse (must be E02 F05a-V3 s1, empty init, "
+                        "1x12 training and E02 evaluation protocol): " + "; ".join(identity_problems[:10]))
+                elif verify_weights:
                     all_ok = True
                     for role in ("best", "last"):
                         try:

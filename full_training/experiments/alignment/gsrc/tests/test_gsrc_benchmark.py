@@ -12,6 +12,7 @@ import contextlib
 import io
 import json
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -58,6 +59,23 @@ def eval_args(tmp, *extra, config=None, out=None, weight="model.pth", modes="ref
     if weight is not None:
         argv += ["--weight", str(weight)]
     return B.build_parser().parse_args(argv)
+
+
+class GpuBindingTests(unittest.TestCase):
+    def test_resolve_cuda_visible_gpu_physical_and_logical_mapping(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+            self.assertEqual(B.resolve_cuda_visible_gpu("1"), 0)
+            self.assertEqual(os.environ["CUDA_VISIBLE_DEVICES"], "1")  # bound before CUDA init
+        for raw, requested, expected in (
+                ("1", "1", 0), ("1", "0", 0), ("1", "1", 0),
+                ("0,1", "1", 1), ("0,1", "0", 0), ("1,2", "2", 1), ("1,2", "0", 0)):
+            with patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": raw}, clear=False):
+                self.assertEqual(B.resolve_cuda_visible_gpu(requested), expected, (raw, requested))
+        for raw, requested in (("1", "2"), ("1,2", "3")):
+            with patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": raw}, clear=False):
+                with self.assertRaises(B.BenchmarkUnavailable):
+                    B.resolve_cuda_visible_gpu(requested)
 
 
 class FakeTrainContext:
@@ -345,6 +363,36 @@ class EvalBenchmarkTests(unittest.TestCase):
             return {"device": device, "fingerprint": {"config_sha256": "cfgsha", "weight_hash": "wh", "frames_evaluated": timed},
                     "frames_available": frames_available, "warmup_frames": warmup, "same_frame_order": True, "modes": modes}
         return driver
+
+    def test_eval_report_records_fresh_dataset_identity_and_excludes_end_to_end_claims(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "eval_out"
+            args = eval_args(tmp, out=out, frames="5", warmup_frames="2")
+            base_driver = self._fake_driver(device="cpu", timed=5, warmup=2)
+
+            def driver(plan):
+                result = base_driver(plan)
+                result.update({
+                    "fresh_dataset_and_reader_per_mode": True,
+                    "same_rng_and_autocast": True,
+                    "frame_identity_sha256": "identity-sha",
+                    "frame_identity_by_mode": {mode: {"frame_identity_sha256": "identity-sha"} for mode in plan["modes"]},
+                })
+                return result
+
+            result, _text, err = quiet(B.run_eval_benchmark, args, driver=driver)
+            code, report = result
+            self.assertEqual(code, 0, err)
+            controls = report["controls"]
+            self.assertTrue(controls["fresh_dataset_and_reader_per_mode"])
+            self.assertEqual(controls["frame_identity_sha256"], "identity-sha")
+            self.assertEqual(set(controls["frame_identity_by_mode"]), {"reference", "optimized"})
+            notes = " ".join(report["notes"])
+            limitations = " ".join(report["limitations"])
+            self.assertIn("fresh upstream dataset/reader/transforms", notes)
+            self.assertIn("fragment identities are compared", notes)
+            self.assertIn("excludes the formal evaluator", limitations)
+            self.assertIn("must not be extrapolated to end-to-end", limitations)
 
     def test_eval_dry_run_plan_only(self):
         with tempfile.TemporaryDirectory() as tmp:

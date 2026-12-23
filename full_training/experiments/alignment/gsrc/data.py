@@ -103,6 +103,7 @@ __all__ = [
     "GSRC_BATCH_KEYS", "GSRC_POINT_KEYS", "EpochBox", "Jitter", "make_jitter",
     "make_raw_prefetch", "configure_dataset", "iter_prepared", "gsrc_keys_present",
     "camera_pose", "normalize_stress",
+    "depth_buffer_bytes_per_frame", "estimate_train_prefetch_host_bytes",
     "GsrsDatasetView", "GsrsFrameReader", "GsrsDepthTransform",
 ]
 
@@ -119,6 +120,24 @@ NETWORK_HW = (int(IMAGE_H), int(IMAGE_W))
 _MISSING = object()
 _FLIP_TOL_PX = 0.05          # max |transformed uv - Resize[/Flip](raw native uv)|
 _UNSET = object()
+
+
+def depth_buffer_bytes_per_frame(*, views=VIEWS, height=IMAGE_H, width=IMAGE_W):
+    """Bytes of the per-frame gsrc_depth_min (fp32) + gsrc_depth_src (int64) tensors."""
+    return int(views) * 2 * int(height) * int(width) * (4 + 8)
+
+
+def estimate_train_prefetch_host_bytes(*, workers=16, prefetch_factor=2, batch_size=12):
+    """Worst-case host memory for depth tensors held in worker prefetch queues.
+
+    Each worker may hold ``prefetch_factor`` batches of ``batch_size`` frames.  This
+    estimate covers only the depth map tensors (not images/points/collate copies) and
+    is intended as a preflight warning; measure real RAM before trusting deep prefetch.
+    """
+    workers, prefetch_factor, batch_size = int(workers), int(prefetch_factor), int(batch_size)
+    if workers <= 0:
+        return 0
+    return workers * max(1, prefetch_factor) * batch_size * depth_buffer_bytes_per_frame()
 
 
 # =========================================================================== small helpers

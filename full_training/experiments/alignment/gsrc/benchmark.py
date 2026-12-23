@@ -203,6 +203,30 @@ def _device_is_cuda(device):
     return str(device or "").strip().lower().startswith("cuda")
 
 
+def resolve_cuda_visible_gpu(gpu):
+    """Return the in-process logical CUDA index for a requested card.
+
+    ``CUDA_VISIBLE_DEVICES`` may already restrict this process to physical GPU 1
+    only; in that case physical 1 (and the sole logical index 0) maps to logical 0.
+    If the variable is unset it is bound *before* CUDA initialisation to ``gpu``.
+    A listed physical id maps to its position; otherwise a numeric value in range
+    is accepted as an already-logical index.  Unmapped ids raise a clear error.
+    """
+    requested = str(gpu if gpu is not None else "0").strip() or "0"
+    raw = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if raw is None or raw.strip() == "":
+        os.environ["CUDA_VISIBLE_DEVICES"] = requested
+        return 0
+    visible = [part.strip() for part in raw.split(",") if part.strip() != ""]
+    if requested in visible:
+        return visible.index(requested)
+    if requested.isdigit() and int(requested) < len(visible):
+        return int(requested)
+    raise BenchmarkUnavailable(
+        f"--gpu {gpu!r} is not listed in CUDA_VISIBLE_DEVICES={raw!r} and is not a valid "
+        f"logical index 0..{max(0, len(visible) - 1)}")
+
+
 # =========================================================================== eval report helpers
 def summarize_eval_mode(mode_result):
     """Aggregate one mode's per-frame samples into wall/FPS/percentiles/phase metrics."""
@@ -348,7 +372,10 @@ def build_eval_report(plan, driver_result, *, now=None):
         "controls": {
             "same_card": True, "same_weight": True, "same_config": True,
             "same_condition_and_frame_order": driver_result.get("same_frame_order", True),
-            "same_rng_and_autocast": True,
+            "same_rng_and_autocast": driver_result.get("same_rng_and_autocast", True),
+            "fresh_dataset_and_reader_per_mode": driver_result.get("fresh_dataset_and_reader_per_mode", True),
+            "frame_identity_sha256": driver_result.get("frame_identity_sha256"),
+            "frame_identity_by_mode": driver_result.get("frame_identity_by_mode"),
             "fingerprint": driver_result.get("fingerprint") if isinstance(driver_result.get("fingerprint"), dict) else None,
         },
         "frames": {"warmup_requested": plan["warmup_frames"], "warmup_effective": warmup_effective,
@@ -361,10 +388,12 @@ def build_eval_report(plan, driver_result, *, now=None):
             "Timing benchmark only (fragment loop of the formal evaluator without metric accumulation); it is NOT a formal mIoU/TTA evaluation.",
             "Warm-up frames are excluded from all statistics; timed frames are contiguous from the configured start.",
             "CUDA-event model time is recorded only when device stats are enabled; producer data_wait is measured by iter_prepared.",
+            "Each mode rebuilds a fresh upstream dataset/reader/transforms and resets RNG state; frame token and fragment identities are compared across modes before timings are accepted.",
         ],
         "limitations": [
             "Single run, single card, first N frames in dataset order - not a population-level speedup guarantee.",
             "Optimized path switches several flags together (workers, prefetch, DINO cache, device stats); the comparison is path-level, not per-flag attribution.",
+            "Measures the forward/fragment path only; it excludes the formal evaluator's per-frame statistics accumulation, scene/state serialisation, checkpoint writes and post-run export, so it must not be extrapolated to end-to-end evaluation wall time.",
             "Ratios are reported only for a real CUDA run with >=500 timed frames and >=50 warm-up frames; otherwise they are None.",
         ],
     }
@@ -698,6 +727,10 @@ def _default_eval_driver(plan):
     written; only timing/counters are returned.  This path can only be verified on
     the authorized GPU server (it is untested locally by design).
     """
+    gpu = str(plan.get("gpu", "0"))
+    # Bind/translate the card before importing torch or touching CUDA so a process
+    # restricted to physical GPU 1 uses logical device 0 correctly.
+    logical_gpu = resolve_cuda_visible_gpu(gpu)
     try:
         import torch
     except Exception as error:  # noqa: BLE001
@@ -730,8 +763,6 @@ def _default_eval_driver(plan):
     protocol = json.loads(config_path.read_text(encoding="utf-8"))
     if not (protocol.get("v3") or {}).get("enabled"):
         raise BenchmarkUnavailable("eval benchmark needs an effective GSRC/V3 config (v3.enabled=true)")
-    gpu = str(plan.get("gpu", "0"))
-    os.environ.setdefault("CUDA_VISIBLE_DEVICES", gpu)
     role = plan.get("weight_role") or "last"
     condition = plan.get("condition") or "clean"
     spec = P.CONDITION_SPECS[condition]
@@ -750,17 +781,27 @@ def _default_eval_driver(plan):
     from pointcept.engines.defaults import default_setup
     from pointcept.utils.env import set_seed
 
-    torch.cuda.set_device(int(gpu))
-    device = torch.device("cuda")
-    cfg, _audit = setup_mod.build_config(paths, protocol, tmp_root / "eval_cfg", evaluate=True)
-    cfg.data.test.test_cfg.aug_transform = [[]]
-    cfg = default_setup(cfg)
-    set_seed(int((protocol.get("protocol") or {}).get("seed", 0)))
-    cfg.data.test.test_cfg.aug_transform = [[]]
-    dataset = build_dataset(cfg.data.test)
-    frames_available = int(len(dataset))
+    if logical_gpu >= int(torch.cuda.device_count()):
+        raise BenchmarkUnavailable(
+            f"requested gpu {gpu!r} maps to logical cuda:{logical_gpu}, but this process sees "
+            f"{torch.cuda.device_count()} CUDA device(s) under CUDA_VISIBLE_DEVICES={os.environ.get('CUDA_VISIBLE_DEVICES')!r}")
+    torch.cuda.set_device(logical_gpu)
+    device = torch.device(f"cuda:{logical_gpu}")
+    gpu_seed = int((protocol.get("protocol") or {}).get("seed", 0))
+
+    def _new_dataset(tag):
+        """Fresh upstream dataset/reader/transforms + fresh RNG state for one mode."""
+        mode_cfg, _mode_audit = setup_mod.build_config(paths, protocol, tmp_root / f"eval_cfg_{tag}", evaluate=True)
+        mode_cfg.data.test.test_cfg.aug_transform = [[]]
+        mode_cfg = default_setup(mode_cfg)
+        mode_cfg.data.test.test_cfg.aug_transform = [[]]
+        set_seed(gpu_seed)
+        return build_dataset(mode_cfg.data.test)
+
+    probe_dataset = _new_dataset("probe")
+    frames_available = int(len(probe_dataset))
+    del probe_dataset
     validation_frames = int(protocol.get("validation_frames") or P.VALIDATION_FRAMES)
-    raw_get_data = dataset.get_data
     variant = gsrc_model.normalize_gsrc_config(protocol.get("gsrc") or {"enabled": False, "variant": "B0"}).get("variant")
     image_api = importlib.import_module("pointcept.models.point_transformer_v3.point_transformer_v3m1_image")
     model_ctx = ev.build_eval_model(protocol, paths, tmp_root / "model", str(weight), weight_role=role,
@@ -784,11 +825,34 @@ def _default_eval_driver(plan):
         "condition": condition, "tta": 1, "frames_available": frames_available,
         "frames_evaluated": total, "warmup_frames": warmup_effective,
         "frame_order": "dataset order, indices 0..N-1", "variant": variant,
-        "device": str(device), "autocast": "evaluator-default (same for both modes)",
+        "device": str(device), "physical_gpu": gpu, "logical_gpu": logical_gpu,
+        "autocast": "evaluator-default (same for both modes)",
     }
     modes_out = {}
 
+    def _frame_identity(names, frame_index, frame, meta):
+        """Lightweight per-frame/fragment identity (no outputs/metrics) for cross-mode checks."""
+        parts = [str(names[frame_index]), int(len(meta.get("origin_coord") or []))]
+        for frag in frame.get("fragment_list") or []:
+            idx = frag.get("index")
+            if hasattr(idx, "detach"):
+                idx = idx.detach().cpu().reshape(-1).tolist()
+            elif hasattr(idx, "reshape"):
+                idx = idx.reshape(-1).tolist()
+            else:
+                idx = list(idx or [])
+            values = [int(v) for v in idx]
+            parts.append([len(values), sum(values), values[0] if values else -1, values[-1] if values else -1])
+        return parts
+
     def _run_mode(mode, switches):
+        # Each mode gets a fresh dataset, reader and transforms: configure_dataset mutates
+        # the dataset in place and refuses to wrap an already wrapped instance twice.
+        dataset = _new_dataset(mode)
+        if int(len(dataset)) != frames_available:
+            raise BenchmarkUnavailable(
+                f"mode {mode}: rebuilt dataset has {len(dataset)} frames, expected {frames_available}")
+        raw_get_data = dataset.get_data
         view = gsrc_data.configure_dataset(dataset, condition=condition, stress=spec["stress"], raw_fetch=None)
         try:
             names = [str(view.get_data_name(i)) for i in range(frames_available)]
@@ -814,7 +878,12 @@ def _default_eval_driver(plan):
         samples = []
         peak_allocated = peak_reserved = 0
         fragments_total = 0
+        identity_hasher = hashlib.sha256()
+        token_hasher = hashlib.sha256()
         try:
+            # Reset every RNG stream after rebuilding the dataset/reader and before the
+            # frame loop so both modes start from the same state and input order.
+            set_seed(gpu_seed)
             iterator = ev._make_prepared_iterator(
                 gsrc_data, view, indices, raw_prefetch=raw_pf,
                 prefetch_depth=int(switches["eval_prefetch_depth"]), token_fn=lambda index, frame=None: names[index], names=names)
@@ -851,6 +920,11 @@ def _default_eval_driver(plan):
                 fragments_total += len(frame.get("fragment_list") or [])
                 if frame_index >= warmup_effective:
                     samples.append(sample)
+                # Identity is computed after the measured interval; it verifies frame/fragment
+                # order without changing wall/compute timing.
+                identity_hasher.update(json.dumps(_frame_identity(names, frame_index, frame, meta),
+                                                  ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+                token_hasher.update((str(names[frame_index]) + "\n").encode("utf-8"))
                 del outputs
         finally:
             if cache is not None and original_get_image_feat is not None:
@@ -869,13 +943,31 @@ def _default_eval_driver(plan):
             dino = stats
         mode_out = {"samples": samples, "peak_allocated_bytes": peak_allocated or None,
                     "peak_reserved_bytes": peak_reserved or None, "fragment_count": fragments_total if fragments_total else None,
-                    "dino": dino, "switches": switches}
+                    "dino": dino, "switches": switches,
+                    "frame_identity_sha256": identity_hasher.hexdigest(),
+                    "frame_tokens_sha256": token_hasher.hexdigest()}
         return mode_out
 
+    identity_by_mode = {}
     for mode in plan["modes"]:
         modes_out[mode] = _run_mode(mode, plan["mode_switches"][mode])
+        identity_by_mode[mode] = {
+            "frame_identity_sha256": modes_out[mode]["frame_identity_sha256"],
+            "frame_tokens_sha256": modes_out[mode]["frame_tokens_sha256"],
+        }
+    reference_identity = identity_by_mode.get(plan["modes"][0]) if plan["modes"] else None
+    same_identity = bool(reference_identity) and all(
+        item == reference_identity for item in identity_by_mode.values())
+    if not same_identity:
+        raise BenchmarkUnavailable(
+            "frame/fragment identity mismatch between benchmark modes; refusing to compare timings: "
+            + json.dumps(identity_by_mode, ensure_ascii=False, sort_keys=True))
+    fingerprint["frame_identity_sha256"] = (reference_identity or {}).get("frame_identity_sha256")
     return {"device": str(device), "fingerprint": fingerprint, "frames_available": frames_available,
-            "warmup_frames": warmup_effective, "same_frame_order": True, "modes": modes_out}
+            "warmup_frames": warmup_effective, "same_frame_order": True,
+            "same_rng_and_autocast": True, "fresh_dataset_and_reader_per_mode": True,
+            "frame_identity_sha256": (reference_identity or {}).get("frame_identity_sha256"),
+            "frame_identity_by_mode": identity_by_mode, "modes": modes_out}
 
 
 # =========================================================================== output writing
