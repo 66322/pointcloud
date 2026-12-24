@@ -2,6 +2,11 @@
 
 当前状态以 [docs/STATUS.md](../../docs/STATUS.md) 为准。原子目录状态保留为 [历史快照](../../docs/archive/FULL_TRAINING_STATUS_20261215.md)，其中旧日期、服务器和待训队列不是当前授权。
 
+## FSC 六路包链（2026-12-24，本地，待独立 AI 复检）
+
+- `experiments/fusion/frozen_student_correction/` 已按六路包链完成源码候选：六路/keep_names/raw6、逐视角深度掩码、0-Cam 物理跳过、DINO 12/18/24 层与 floor/bilinear、多视角合法均值、原始点自身属性、O/OP/OV/OPV、局部图像质量 g 与 g=1 消融、逐 scene_token 混淆、图像读取/编码计数、C5 1–6 路相机子集、标签过滤、空批跳过 scheduler、best/last/resume、PCA 契约与 fp32/AMP 口径。P/V 参数量 9296、损失、数据划分、T0 权重与选模规则未改。
+- 本地 CPU/合成验证：`py_compile`、`smoke.py`、`tests/test_fsc_sixview.py`（21 项，T1–T16）、`git diff --check`。未访问服务器、未训练/排队/下载/修改 main/push/merge；真实 GPU/权重/数据、DINO hook 与 6019 帧评测待独立复检。详见 [FSC README](../experiments/fusion/frozen_student_correction/README.md)。下方 GSRC/V3 记录为历史或前序候选。
+
 ## GSRC 候选实现（2026-12-21，本地，待独立 AI 复检）
 
 - 新增 GSRC 跨模态局部对应研究候选实现（基点 `origin/main@84390cb`；候选提交已按用户 2026-12-23 要求整理并上传至 GitHub `origin/deepseek`，fast-forward，未 force、未合并 `main`）：模型与几何/深度/门控/MidKey/J（`experiments/alignment/gsrc/` 下 `model.py`、`geometry.py`、`data.py`）、单卡 50 轮训练与首步/优化器审计（`train.py`）、正式终评与场景块续评（`evaluate.py`、`eval_state.py`）、10 run 配置与只读矩阵计划（`configgen.py`、`configs/`）、双 GPU 独立连续队列与基准（`controller.py`、`benchmark.py`）、GSRC-Probe（`probe.py`）与统一分析报表（`analysis.py`）。

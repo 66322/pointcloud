@@ -1,21 +1,16 @@
-"""冻结学生前向：h/z、前视合格投影掩码、DINOv2 块向量、同帧 1 m 邻域 h 均值。
+"""冻结学生前向：h/z、六路 DINOv2 块向量（第 12/18/24 层）、floor/双线性采样、1 m 邻域 h 均值。
 
-本实验的边界（docs/EXPERIMENT_PROPOSALS.md §6.3）：
+边界（六路 FSC 包链；原单路 §6.3 口径的扩展）：
 
-- 点学生**全程冻结、推理模式**，归一化统计也冻结；只训练新增的分类头。
-- 取点模型 64 维解码特征 ``h`` 与原 16 类分数 ``z``；修正后不再池化、传播、归一化或回写点特征。
-- 视觉侧只取冻结 DINOv2-L/14 的末层归一化 patch token（去掉特殊 token），27x48=1296 块。
-
-冻结学生由两部分拼成，都是项目已有真实实现：
-
-- 点算子与解码：DITR 壳 ``pointcept.models.point_transformer_v3.point_transformer_v3m1_image``
-  （f66d1da）。前向按 ``experiments/point/local_structure_residual/real_model.py`` 的纯点
-  ``lidar_only`` / ``point_only_unpool`` 口径（去掉图像注入，只留点特征跳连）。
-- 权重：T0 为官方 Pointcept v1.5.1 训练出的纯点最佳权重。两壳网络规格一致（线性头 64→16，
-  见 docs/PTV3_OFFICIAL_PARITY_AUDIT.md），但**加载时逐键严格校验**；键名、形状或非点分支多出
-  参数一律报错退出，不回退到别的权重、不改用 mock。
-
-T3 学生使用对齐视觉关系实验产出的原生纯点检查点。加载时同时核对组别和模型参数。
+- 点学生**全程冻结、推理模式、fp32**，归一化统计也冻结；只训练新增的分类头。
+  前向显式关闭 autocast；AMP 只作用于 ``CorrectionHead``。
+- 取点模型 64 维解码特征 ``h`` 与原 16 类分数 ``z``；修正后不再池化、传播、归一化或回写特征。
+- 视觉侧只取冻结 DINOv2-L/14 的空间 patch token（去特殊 token、vit.norm 归一化、fp32）：
+  默认第 24 层即末层；可同时取第 12/18 层，按 ``layers`` 顺序沿通道拼接后再由训练集 PCA 降到 64。
+- ``front_tokens`` 返回 ``[B,V,C,h,w]``（``C = token_dims × len(layers)``）；0-Cam 由调用方
+  （evaluate/train）在合法掩码全空时不调用本函数——图像编码器与 DINO cache 都不会被触碰。
+- ``token_at`` 支持 ``floor``（旧口径：``floor(uv/patch)``）与 ``bilinear``（像素中心对齐
+  ``align_corners=False``、border padding；token 中心在 ``14k+6.5``）；多视角逐视角采样，绝不串视角。
 """
 import hashlib
 from types import MethodType
@@ -23,8 +18,15 @@ from types import MethodType
 import numpy as np
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 API_MODULE = "pointcept.models.point_transformer_v3.point_transformer_v3m1_image"
+SUPPORTED_LAYERS = (12, 18, 24)
+SAMPLINGS = ("floor", "bilinear")
+DEFAULT_TOKEN_HW = (27, 48)
+DEFAULT_TOKEN_DIMS = 1024
+DEFAULT_PATCH = 14
+TOKEN_CHUNK = 4096
 
 
 def api_module():
@@ -120,17 +122,19 @@ def install_point_path(model, api):
         layer.forward = MethodType(point_only_unpool, layer)
 
     def frozen_forward(self, data):
-        # 与 P1 的纯点前向同一调用方式：Point 直接吃 batch 字典（只取点字段）
-        point = api.Point(data)
-        point.serialization(order=backbone.order, shuffle_orders=backbone.shuffle_orders)
-        point.sparsify()
-        point = backbone.enc(backbone.embedding(point))
-        if backbone.cls_mode:
-            raise ValueError("冻结学生是分类模式（cls_mode=True），取不到逐点解码特征")
-        point = backbone.dec(point)
-        h = point.feat
-        z = self.seg_head(h)
-        return {"h": h, "z": z}
+        device_type = next(self.parameters()).device.type
+        with torch.autocast(device_type=device_type, enabled=False):
+            # 与 P1 的纯点前向同一调用方式：Point 直接吃 batch 字典（只取点字段）
+            point = api.Point(data)
+            point.serialization(order=backbone.order, shuffle_orders=backbone.shuffle_orders)
+            point.sparsify()
+            point = backbone.enc(backbone.embedding(point))
+            if backbone.cls_mode:
+                raise ValueError("冻结学生是分类模式（cls_mode=True），取不到逐点解码特征")
+            point = backbone.dec(point)
+            h = point.feat
+            z = self.seg_head(h)
+        return {"h": h.float(), "z": z.float()}
 
     model.forward = MethodType(frozen_forward, model)
     return model
@@ -141,7 +145,17 @@ def stay_eval(self, mode=True):
     return self
 
 
+def ensure_fp32(model):
+    """冻结学生在任何情况下都以 fp32 权重/前向运行（AMP 不得作用到它）。"""
+    model.float()
+    for name, parameter in model.named_parameters():
+        if parameter.is_floating_point() and parameter.dtype != torch.float32:
+            raise ValueError(f"冻结点学生参数 {name} 不是 fp32：{parameter.dtype}")
+    return model
+
+
 def freeze(model):
+    ensure_fp32(model)
     for parameter in model.parameters():
         parameter.requires_grad_(False)
     model.eval()
@@ -163,63 +177,264 @@ def image_encoder_probe(model):
             "note": "用于核对 DINOv2-L/14 是否真的加载了预训练权重（随机初始化时数值不同）"}
 
 
-def build_student(cfg, api, weight, *, sha256=None, expected_treatment=None, feature_dims=64, classes=16):
-    """构造 DITR 壳 → 严格加载纯点学生 → 纯点前向 → 冻结。"""
+class _SkippedImageEncoder(nn.Module):
+    """0-Cam 物理跳过时的占位：不加载 DINOv2 预训练权重，纯点前向永远不会调用它。"""
+
+    output_channels = DEFAULT_TOKEN_DIMS
+    patch_size = DEFAULT_PATCH
+
+    def forward(self, images):  # pragma: no cover - 物理跳过时不可达
+        raise RuntimeError("0-Cam 物理跳过：图像编码器不应被调用")
+
+
+def build_student(cfg, api, weight, *, sha256=None, expected_treatment=None, feature_dims=64,
+                  classes=16, with_image_encoder=True):
+    """构造 DITR 壳 → 严格加载纯点学生 → 纯点前向 → 冻结（fp32）。
+
+    ``with_image_encoder=False`` 仅用于只评 0-Cam 的入口：用无参数占位替换 DINOv2 构造，
+    不读取 HF/DINO cache；纯点路径不使用图像编码器，O/P 输出与完整模型逐位一致。
+    """
     from pointcept.models import build_model
 
-    model = build_model(cfg.model)
+    original_dino = None
+    try:
+        if not with_image_encoder:
+            original_dino = getattr(api, "DINOv2", None)
+            if original_dino is not None:
+                api.DINOv2 = _SkippedImageEncoder
+        model = build_model(cfg.model)
+    finally:
+        if original_dino is not None:
+            api.DINOv2 = original_dino
     image_parameters = sum(parameter.numel()
                            for name, parameter in model.named_parameters()
                            if is_image_parameter(name))
-    if image_parameters == 0:
+    if with_image_encoder and image_parameters == 0:
         raise ValueError("模型没有可用的冻结图像编码器权重（img_enc 为空），V 头无法取块向量")
     installed = load_point_state(model, weight, sha256=sha256, expected_treatment=expected_treatment)
     install_point_path(model, api)
     freeze(model)
     installed["image_encoder_parameters"] = image_parameters
     installed["image_encoder_probe"] = image_encoder_probe(model)
+    installed["image_encoder"] = "DINOv2-L/14 fp32 frozen" if with_image_encoder else \
+        "skipped (0-Cam physical skip; placeholder, no DINO cache)"
     installed["feature_dims"] = feature_dims
     installed["classes"] = classes
     return model, installed
 
 
-def front_tokens(model, api, data, *, token_hw=(27, 48), token_dims=1024, view=0):
-    """冻结 DINOv2-L/14 的前视 patch token：[B, token_dims, H/14, W/14]（已去掉特殊 token）。"""
-    maps, _, patch = api.get_image_feat(model.backbone.img_enc, data)
-    if not torch.is_tensor(maps):
-        raise ValueError(f"get_image_feat 返回的块向量不是张量：{type(maps)}")
-    if maps.ndim != 5:
-        raise ValueError(f"块向量维度应为 [B,V,C,h,w]，实际 {tuple(maps.shape)}")
-    if maps.shape[1] <= view:
-        raise ValueError(f"块向量只有 {maps.shape[1]} 路视角，取不到前视第 {view} 路")
-    front = maps[:, view]
-    if tuple(front.shape[1:]) != (token_dims, *token_hw):
-        raise ValueError(f"前视块向量形状应为 [{token_dims},{token_hw[0]},{token_hw[1]}]，"
-                         f"实际 {tuple(front.shape[1:])}（图像输入尺寸或编码器与协议不符）")
-    return front, int(patch)
+def _validate_layers(layers):
+    layers = tuple(int(value) for value in layers)
+    if not layers:
+        raise ValueError("layers 不能为空（支持第 12/18/24 层）")
+    if len(set(layers)) != len(layers):
+        raise ValueError(f"layers 有重复：{layers}")
+    unknown = [value for value in layers if value not in SUPPORTED_LAYERS]
+    if unknown:
+        raise ValueError(f"只支持 DINOv2 第 {SUPPORTED_LAYERS} 层，实际 {layers}")
+    return layers
 
 
-def token_at(front, uv, offsets, *, patch=14, token_hw=(27, 48)):
-    """按目标分辨率像素坐标取块向量：``[B,1024,h,w]`` × ``[N,2]`` → ``[N,1024]``。"""
-    height, width = token_hw
-    uv = uv.reshape(-1, 2)
-    output = front.new_zeros((len(uv), front.shape[1]))
-    for index, (start, end) in enumerate(frame_slices(torch.as_tensor(offsets))):
-        if end <= start:
+def _encoder_vit(model):
+    encoder = model.backbone.img_enc
+    vit = getattr(encoder, "vit", None)
+    if vit is None:
+        raise ValueError("图像编码器没有 .vit 子模块（0-Cam 占位模型不应调用 DINO 特征提取）")
+    return encoder, vit
+
+
+def front_tokens(model, api, data, *, token_hw=DEFAULT_TOKEN_HW, token_dims=DEFAULT_TOKEN_DIMS,
+                 layers=(24,), stats=None):
+    """冻结 DINOv2 空间 token：``[B,V,C,h,w]``（fp32；多层的通道按 layers 顺序拼接）。
+
+    ``data["image"]`` 必须是已经 ``frozen.image_batch`` 还原好的 ``[B,V,3,H,W]``；显式关闭
+    autocast 并把输入/输出固定为 fp32。``stats`` 若给出则累加 ``image_encoder_calls`` /
+    ``encoded_images``（评测输出用）；0-Cam 调用方应在掩码全空时直接跳过本函数。
+    """
+    layers = _validate_layers(layers)
+    token_hw = tuple(int(value) for value in token_hw)
+    token_dims = int(token_dims)
+    image = data.get("image") if isinstance(data, dict) else None
+    if not torch.is_tensor(image):
+        raise ValueError("front_tokens 需要 data['image'] 张量")
+    if image.ndim != 5 or image.shape[2] != 3:
+        raise ValueError(f"front_tokens 期望 image [B,V,3,H,W]，实际 {tuple(image.shape)}；"
+                         "先调用 frozen.image_batch")
+    if not image.dtype.is_floating_point:
+        raise ValueError(f"图像是整数张量 {image.dtype}，说明没有经过上游 ImageNormalize")
+    encoder, vit = _encoder_vit(model)
+    batch, views = int(image.shape[0]), int(image.shape[1])
+    device = next(encoder.parameters()).device if any(True for _ in encoder.parameters()) else image.device
+    image = image.to(device=device, dtype=torch.float32)
+    if stats is not None:
+        stats["image_encoder_calls"] = int(stats.get("image_encoder_calls", 0)) + 1
+        stats["encoded_images"] = int(stats.get("encoded_images", 0)) + batch * views
+
+    if layers == (24,):
+        with torch.autocast(device_type=device.type, enabled=False), torch.no_grad():
+            maps, _, patch = api.get_image_feat(encoder, {"image": image})
+        if not torch.is_tensor(maps):
+            raise ValueError(f"get_image_feat 返回的块向量不是张量：{type(maps)}")
+        if maps.ndim != 5:
+            raise ValueError(f"块向量维度应为 [B,V,C,h,w]，实际 {tuple(maps.shape)}")
+        if tuple(maps.shape[:2]) != (batch, views) or \
+                tuple(maps.shape[2:]) != (token_dims, token_hw[0], token_hw[1]):
+            raise ValueError(f"末层块向量形状应为 [B={batch},V={views},C={token_dims},"
+                             f"h={token_hw[0]},w={token_hw[1]}]，实际 {tuple(maps.shape)}"
+                             "（图像输入尺寸或编码器与协议不符）")
+        return maps.float(), int(patch)
+
+    captured = {}
+    handles = []
+    blocks = getattr(vit, "blocks", None)
+    if blocks is None:
+        raise ValueError("编码器 vit 没有 blocks，无法提取中间层特征")
+    for number in layers:
+        if number == 24:
             continue
-        block = uv[start:end]
-        columns = torch.clamp((block[:, 0] / patch).floor().long(), 0, width - 1)
-        rows = torch.clamp((block[:, 1] / patch).floor().long(), 0, height - 1)
-        output[start:end] = front[index][:, rows, columns].transpose(0, 1)
+        index = number - 1
+        if index < 0 or index >= len(blocks):
+            raise ValueError(f"第 {number} 层超出 block 数 {len(blocks)}")
+        handles.append(blocks[index].register_forward_hook(
+            lambda module, inputs, output, number=number: captured.__setitem__(number, output)))
+    try:
+        with torch.autocast(device_type=device.type, enabled=False), torch.no_grad():
+            maps, _, patch = api.get_image_feat(encoder, {"image": image})
+    finally:
+        for handle in handles:
+            handle.remove()
+    if not torch.is_tensor(maps) or maps.ndim != 5 or tuple(maps.shape[:2]) != (batch, views) \
+            or tuple(maps.shape[2:]) != (token_dims, token_hw[0], token_hw[1]):
+        raise ValueError(f"末层块向量形状不符：期望 [{batch},{views},{token_dims},{token_hw[0]},"
+                         f"{token_hw[1]}]，实际 {tuple(maps.shape) if torch.is_tensor(maps) else type(maps)}")
+    prefix = int(getattr(vit, "num_prefix_tokens", 1) or 1)
+    norm = getattr(vit, "norm", None)
+    features = {}
+    for number in layers:
+        if number == 24:
+            features[number] = maps.float()
+            continue
+        tokens = captured.get(number)
+        if tokens is None or not torch.is_tensor(tokens):
+            raise RuntimeError(f"第 {number} 层没有抓到前向输出：编码器前向没有经过 blocks[{number - 1}]")
+        if tokens.shape[0] != batch * views:
+            raise ValueError(f"第 {number} 层 batch 不一致：{tokens.shape[0]} != {batch * views}")
+        spatial = tokens[:, prefix:].float()
+        expected_tokens = token_hw[0] * token_hw[1]
+        if spatial.ndim != 3 or spatial.shape[1] != expected_tokens or spatial.shape[2] != token_dims:
+            raise ValueError(f"第 {number} 层空间 token 形状 {tuple(spatial.shape)} 不符："
+                             f"期望 [B*V,{expected_tokens},{token_dims}]")
+        if isinstance(norm, nn.Module):
+            with torch.no_grad():
+                spatial = norm(spatial)
+        spatial = spatial.reshape(batch * views, token_hw[0], token_hw[1], token_dims)
+        features[number] = spatial.permute(0, 3, 1, 2).reshape(batch, views, token_dims,
+                                                              token_hw[0], token_hw[1]).contiguous()
+    combined = torch.cat([features[number] for number in layers], dim=2).float()
+    return combined, int(patch)
+
+
+def _sample_view_chunk(feature, block_uv, *, patch, token_hw, sampling):
+    """单帧单视角：``feature [C,h,w]`` + ``block_uv [n,2]`` → ``[n,C]``（fp32）。"""
+    channels, height, width = int(feature.shape[0]), int(feature.shape[1]), int(feature.shape[2])
+    if len(block_uv) == 0:
+        return feature.new_zeros((0, channels))
+    block_uv = block_uv.float()
+    if sampling == "floor":
+        columns = torch.floor(block_uv[:, 0] / float(patch)).long().clamp(0, width - 1)
+        rows = torch.floor(block_uv[:, 1] / float(patch)).long().clamp(0, height - 1)
+        return feature[:, rows, columns].transpose(0, 1).contiguous()
+    if sampling == "bilinear":
+        input_h = float(token_hw[0] * patch)
+        input_w = float(token_hw[1] * patch)
+        norm_x = (block_uv[:, 0] + 0.5) / input_w * 2.0 - 1.0
+        norm_y = (block_uv[:, 1] + 0.5) / input_h * 2.0 - 1.0
+        grid = torch.stack((norm_x, norm_y), dim=-1).reshape(1, -1, 1, 2)
+        sampled = F.grid_sample(feature.float().unsqueeze(0), grid, mode="bilinear",
+                                padding_mode="border", align_corners=False)
+        return sampled.squeeze(0).squeeze(-1).transpose(0, 1).contiguous()
+    raise ValueError(f"未知 token 采样方式：{sampling}（可选 {SAMPLINGS}）")
+
+
+def iter_token_chunks(front, uv, offsets, *, view, patch=DEFAULT_PATCH,
+                      token_hw=DEFAULT_TOKEN_HW, sampling="floor", chunk=TOKEN_CHUNK):
+    """逐帧/逐块产出 ``(start, end, tokens [end-start, C])`` 用于单视角内存受限累加。"""
+    if sampling not in SAMPLINGS:
+        raise ValueError(f"未知 token 采样方式：{sampling}（可选 {SAMPLINGS}）")
+    if front.ndim != 5:
+        raise ValueError(f"front 应为 [B,V,C,h,w]，实际 {tuple(front.shape)}")
+    if uv.ndim == 2:
+        uv = uv[:, None, :]
+    if uv.ndim != 3 or uv.shape[-1] != 2:
+        raise ValueError(f"uv 应为 [N,V,2]，实际 {tuple(uv.shape)}")
+    if uv.shape[1] != front.shape[1]:
+        raise ValueError(f"uv 视角数 {uv.shape[1]} 与块向量视角数 {front.shape[1]} 不一致")
+    count = uv.shape[0]
+    if front.shape[0] != len(offsets):
+        raise ValueError(f"front 批大小 {front.shape[0]} 与 offset 数 {len(offsets)} 不一致")
+    if int(torch.as_tensor(offsets).reshape(-1)[-1]) != count:
+        raise ValueError(f"offset 末项应等于点数 {count}")
+    view = int(view)
+    if view < 0 or view >= front.shape[1]:
+        raise ValueError(f"视角 {view} 超出块向量视角数 {front.shape[1]}")
+    step = max(1, int(chunk))
+    for frame, (start, end) in enumerate(frame_slices(torch.as_tensor(offsets))):
+        feature = front[frame, view].float()
+        for left in range(start, end, step):
+            right = min(left + step, end)
+            tokens = _sample_view_chunk(feature, uv[left:right, view], patch=patch,
+                                        token_hw=token_hw, sampling=sampling)
+            yield left, right, tokens
+
+
+def token_at(front, uv, offsets, *, patch=DEFAULT_PATCH, token_hw=DEFAULT_TOKEN_HW,
+             sampling="floor", view=None, chunk=TOKEN_CHUNK):
+    """按目标分辨率像素坐标取块向量。
+
+    - ``front [B,V,C,h,w]``，``uv [N,V,2]``，``offsets`` 为 Pointcept 累积帧边界。
+    - ``view=None``：返回 ``[N,V,C]``（多视角全量；调用方自行按合法视角掩码聚合，切勿直接
+      跨视角求平均）；``view=k``：返回第 k 视角 ``[N,C]``，供 ``heads.aux_v`` 逐视角累加。
+    - ``sampling``：``floor``（旧口径）或 ``bilinear``（像素中心连续插值）。
+    """
+    if sampling not in SAMPLINGS:
+        raise ValueError(f"未知 token 采样方式：{sampling}（可选 {SAMPLINGS}）")
+    if front.ndim == 4:
+        front = front.unsqueeze(0)
+    if uv.ndim == 2:
+        uv = uv[:, None, :]
+    if front.ndim != 5 or uv.ndim != 3 or uv.shape[-1] != 2:
+        raise ValueError(f"期望 front [B,V,C,h,w] / uv [N,V,2]，实际 {tuple(front.shape)} / {tuple(uv.shape)}")
+    if uv.shape[1] != front.shape[1]:
+        raise ValueError(f"uv 视角数 {uv.shape[1]} 与块向量视角数 {front.shape[1]} 不一致")
+    offsets = torch.as_tensor(offsets).reshape(-1)
+    count = uv.shape[0]
+    if int(offsets[-1]) != count:
+        raise ValueError(f"offset 末项 {int(offsets[-1])} 不等于点数 {count}")
+    single = view is not None
+    if single:
+        view = int(view)
+        if view < 0 or view >= front.shape[1]:
+            raise ValueError(f"视角 {view} 超出块向量视角数 {front.shape[1]}")
+        views_to_take = [view]
+    else:
+        views_to_take = list(range(front.shape[1]))
+    channels = int(front.shape[2])
+    output = front.new_zeros((count, len(views_to_take), channels), dtype=torch.float32)
+    for position, view_index in enumerate(views_to_take):
+        for start, end, tokens in iter_token_chunks(
+                front, uv, offsets, view=view_index, patch=patch, token_hw=token_hw,
+                sampling=sampling, chunk=chunk):
+            output[start:end, position] = tokens
+    if single:
+        return output[:, 0]
     return output
 
 
 def image_batch(image, views=1):
     """把批内图像还原成 ``get_image_feat`` 需要的 ``[B,V,3,H,W]``。
 
-    上游 ``collate_fn`` 沿第 0 维 ``cat`` 各样本的图像（每样本 ``[V,3,H,W]``），因此训练批里是
-    ``[B*V,3,H,W]``：batch 6 时旧实现把 4 维当 ``[1,V,3,H,W]``，会在 ``rearrange("b cam c h w")``
-    处报错（batch>1 的 V 头训练路径 bug，本次一并修掉）。本组固定前视，``V=1``。
+    上游训练 collate 后图像可能是 ``[B*V,3,H,W]``，也可能是 ``[B,V,3,H,W]``；评测片段里是
+    ``[1,V,3,H,W]``。``views`` 必须等于协议活动相机数（六路为 6，旧单路为 1）。
     """
     if not torch.is_tensor(image):
         raise ValueError("图像没有被上游 Collect 转成张量，无法确认归一化口径")
@@ -229,7 +444,7 @@ def image_batch(image, views=1):
     if views < 1:
         raise ValueError(f"视角数必须 >= 1：{views}")
     if image.ndim == 3:
-        return image.unsqueeze(0)
+        return image.unsqueeze(0).unsqueeze(0)
     if image.ndim == 4:
         if image.shape[0] % views:
             raise ValueError(f"图像批第 0 维 {image.shape[0]} 不是视角数 {views} 的整数倍")
@@ -249,10 +464,7 @@ def frame_slices(offsets):
 
 
 def neighbor_mean(h, coord, offsets, *, radius=1.0, k=8):
-    """同帧 1 m 内至多 k 个最近**其他**点的 h 均值；空邻域取 h 本身。
-
-    逐帧用 scipy cKDTree 求精确近邻（确定性、不引入新依赖）；批内不跨帧。
-    """
+    """同帧 1 m 内至多 k 个最近**其他**点的 h 均值；空邻域取 h 本身。"""
     from scipy.spatial import cKDTree
 
     if len(h) != len(coord):

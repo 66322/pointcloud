@@ -1,8 +1,10 @@
 """修正头断点：只保存新增分类头，不含冻结学生。
 
 - ``model_best.pth``：验证最佳头权重 + 验证信息，评测读取它。
-- ``model_resume.pth``：覆盖式，仅用于意外中断恢复，正常完成后删除。
-- 最佳权重用 ``.tmp`` + ``os.replace`` 原子写入。
+- ``model_last.pth``：最后一轮头权重 + 该轮验证信息（每轮覆盖，正常完成后保留）。
+- ``model_resume.pth``：覆盖式完整训练状态（优化器/调度/AMP/RNG/进度），正常完成后**保留**
+  （六路包链要求每个 run 都留存 best / last / resume 三份）。
+- 三份权重都用 ``.tmp`` + ``os.replace`` 原子写入。
 
 写法沿用 ``experiments/point/local_structure_residual/checkpoint.py``（同一套历史实现），
 只把 ``model`` 换成被训练的头。
@@ -65,6 +67,14 @@ def save_best(path, head, *, treatment, protocol, epoch, validation):
     _atomic_torch_save({"state_dict": head.state_dict(), "epoch": epoch,
                         "validation": validation,
                         "lab": {"treatment": treatment, "protocol": protocol}}, path)
+
+
+def save_last(path, head, *, treatment, protocol, epoch, validation):
+    """保存最后一轮头权重（原子写入；与 best 分开，不覆盖最佳权重）。"""
+    _atomic_torch_save({"state_dict": head.state_dict(), "epoch": epoch,
+                        "validation": validation,
+                        "lab": {"treatment": treatment, "protocol": protocol,
+                                "role": "last"}}, path)
 
 
 def load_best(path, *, expected_treatment=None):

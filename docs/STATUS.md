@@ -2,6 +2,12 @@
 
 `main` 是正式科研资产入口；两轮审查、修复和历史恢复记录见 [审计入口](audits/cleanup_20261216/README.md)。实时分支、保护和 PR 状态以 GitHub 实况为准。历史服务器数字不是实时状态；清理工作未访问服务器，也未训练。
 
+## 2026-12-24 更新：FSC 六路包链实现（本地，待独立复检）
+
+- 在 DeepSeek 工作分支 `deepseek/gsrc-v3` 的 `full_training/experiments/fusion/frozen_student_correction/` 完成六路 FSC 包链源码候选：六路相机与 keep_names、raw6_uv/raw6_depth/raw6_mask、逐视角深度一致掩码、0-Cam 物理跳过（不读图/不调图像编码器/不依赖 PCA 与 DINO cache）、DINO 第 12/18/24 层与 floor/bilinear 采样、多视角合法均值（无 valid_count）、原始点自身 mask/uv/depth/coord 单独保留（merge_origin 只回填 probability/h）、O/O+P/O+V/O+P+V 四列、局部图像质量系数 g（训练集归一化、head 输出 delta 之后调制 V）与 g=1 消融配置、按 scene_token 的 16×16 混淆矩阵、图像读取/编码调用计数、C5 1–6 路相机子集配对抽样、标签 0..15 过滤、空批跳过 scheduler、best/last/resume 三份保留、PCA 绑定层数/分辨率/采样方式/代码 SHA、学生与 DINO 显式 fp32、AMP 只作用于修正头。
+- 已做本地 CPU/合成验证：`python -m py_compile`、`smoke.py`、`full_training/tests/test_fsc_sixview.py`（21 项，含 T1–T16）、`git diff --check`。**未访问服务器、未训练、未排队、未下载权重/数据、未修改 main、未 push/merge**；真实 GPU/数据/权重、六路图像与 DINO hook、6019 帧评测均未验证，候选待独立 AI 复检。`none` 仍不等同物理 0-Cam；P/V 参数量 9296、损失、数据划分、T0 权重与选模规则未改。
+- 入口与口径见 [六路 FSC README](../full_training/experiments/fusion/frozen_student_correction/README.md)。
+
 ## 2026-12-21 更新：GSRC 候选实现（本地，待独立复检）
 
 - DeepSeek 在自有工作分支（基点 `origin/main@84390cb`）新增 GSRC 跨模态局部对应候选实现：B0/F9/F5/D5/D5-MidKey/D5-J 模型、10 run×seed 50 轮训练与 124 逻辑终评配置、验证/终评可选加速与精确保底、双 GPU 独立连续队列（暂停/恢复/重试/导出/报表）、GSRC-Probe 与统一分析报表、本地 CPU 合成测试与 dry-run。候选提交已按用户 2026-12-23 要求整理并上传至 GitHub `origin/deepseek`（fast-forward，未 force、未合并 `main`）；独立审查报告指出的 P0/P1/P2 问题已在本地修复并追加测试，修复提交继续推送至同一 `deepseek` 分支，仍待再次独立复检。

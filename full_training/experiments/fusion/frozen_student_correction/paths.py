@@ -10,7 +10,9 @@
 
 可选键：
 
-    t3_weight   T3 对齐视觉学生最佳权重。未就绪时 `--student t3` 必须显式报错退出。
+    t3_weight            T3 对齐视觉学生最佳权重。未就绪时 `--student t3` 必须显式报错退出。
+    nuscenes_samples     nuScenes sample.json；缺省用 data_root/v1.0-trainval/sample.json
+                         （评测写逐场景 16x16 混淆矩阵需要）。
 
 不做配置继承、不做默认值补位、不静默回退：缺键直接报错，缺权重直接报错。
 """
@@ -19,11 +21,16 @@ from pathlib import Path
 
 REQUIRED = ("ditr_root", "data_root", "config", "hf_cache", "t0_weight")
 OPTIONAL = ("t3_weight",)
-PATH_KEYS = ("ditr_root", "data_root", "config", "hf_cache", "t0_weight", "t3_weight")
+PATH_KEYS = ("ditr_root", "data_root", "config", "hf_cache", "t0_weight", "t3_weight",
+             "nuscenes_samples")
 
 
-def load(path):
-    """读 paths 文件；相对路径以**调用者当前工作目录**为准解析（与 P1 模板一致）。"""
+def load(path, *, require_hf_cache=True):
+    """读 paths 文件；相对路径以**调用者当前工作目录**为准解析（与 P1 模板一致）。
+
+    ``require_hf_cache=False`` 只用于纯 0-Cam 评测：此时不加载 DINO，因此不要求 hf_cache
+    目录存在（键仍须登记，避免悄悄换成别的缓存）。
+    """
     source = Path(path).expanduser()
     if not source.is_file():
         raise SystemExit(f"找不到 paths 文件：{source}")
@@ -38,6 +45,8 @@ def load(path):
             continue
         resolved = absolute(value)
         paths[key] = str(resolved)
+        if key == "hf_cache" and not require_hf_cache:
+            continue
         if not resolved.exists():
             missing.append(f"{key}={resolved}")
     if missing:

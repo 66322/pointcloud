@@ -1,19 +1,22 @@
-"""修正头：O/P/V 三种输出、原始点聚合与概率基准。
+"""修正头：O / O+P / O+V / O+P+V 输出、多视角合法均值、原始点聚合与质量后调制。
 
-结构（docs/EXPERIMENT_PROPOSALS.md §6.3）：``128 → 64 → 16`` 两层线性，中间 GELU，含偏置，
-**末层权重与偏置零初始化**，可训练参数正好 **9,296**（代码里 assert）。
+结构（§6.3；六路包链不改参数量）：``128 → 64 → 16`` 两层线性，中间 GELU，含偏置，
+**末层权重与偏置零初始化**，可训练参数正好 **9,296**（代码里 assert）。P/V 输入仍是
+``[feature 64 ‖ context 64]``，**不拼接 valid_count** 或质量标量（质量只在 head 输出 delta 之后乘）。
 
-输入：归一化后的 64 维点解码特征 ``h`` 与归一化后的 64 维辅助上下文拼接：
+输入：
 - P 的上下文：同帧 1 m 内至多 8 个最近其他点的 ``h`` 均值（空邻域取 ``h`` 本身）。
-- V 的上下文：对应 DINOv2-L/14 块向量经训练集固定 PCA 1024→64（不白化）。
+- V 的上下文：六路 DINOv2 块向量（第 12/18/24 层可拼接）经训练集固定 PCA 降到 64 维；
+  多视角只在**同一原始点的合法视角**上取平均：逐视角采样 → 只累加该点 mask=True 的视角 →
+  除以合法视角数。不加入 ``valid_count`` 输入，固定视角/缺相机时输入维度都不变。
 
-输出：``z + m × δ``，``m`` 是合格投影掩码；无相机或无合格投影直接返回 ``z``。修正后不再池化、
-传播、归一化或回写点特征。一个原始点出现在多个片段时，先按原始点号聚合原点预测与特征，
-再按统一原始掩码修正一次；若主评测沿用概率累加，用**平均概率的对数**作基准分数并保留原预测。
+输出：``z + m × δ``（O 为 ``z``；O+P 加 ``δ_P``；O+V 加 ``g ⊙ δ_V``；O+P+V 加
+``δ_P + g ⊙ δ_V``）。``g`` 是局部图像质量系数（标量/点），**在 head 输出 delta 之后**调制；
+P 只用点上下文，不受图像质量影响。无相机/无合格投影时直接返回 ``z``。修正后不再池化、
+传播、归一化或回写特征。
 
-配对初始化（§6.3「每个学生的 P/V 两头顶层独立训练、配对初始化」）：同一次 ``--student`` 的 P 与 V
-必须从**完全相同**的初始头参数出发（同 seed、同构造顺序）。``state_fingerprint`` 给出可核对的指纹，
-训练入口把它写进 ``initial_parameters.json``，评测入口比对两份指纹。
+原始点聚合：``merge_origin`` 只把代表点的平均概率与 h 沿 ``inverse`` 回填到原始点；原始点
+**自己的** mask/uv/depth/coord 由数据侧单独保存并直接用于修正（不再复制代表点属性）。
 """
 import hashlib
 
@@ -58,6 +61,8 @@ def build_head(feature_dims=FEATURE_DIMS, hidden=HIDDEN, classes=CLASSES):
     head = CorrectionHead(feature_dims, hidden, classes)
     if sum(parameter.numel() for parameter in head.parameters()) != PARAMETERS:
         raise ValueError("修正头参数量不符")
+    if head.first.in_features != 2 * FEATURE_DIMS:
+        raise ValueError(f"修正头输入维度应为 {2 * FEATURE_DIMS}，实际 {head.first.in_features}")
     return head
 
 
@@ -82,21 +87,106 @@ def aux_p(feature, coord, offsets, *, radius, neighbors):
     return frozen.neighbor_mean(feature, coord, offsets, radius=radius, k=neighbors)
 
 
-def aux_v(state, front, uv, offsets, *, patch, token_hw, dims=FEATURE_DIMS):
-    """V 的图像上下文：块向量按训练集固定 PCA 降到 64 维（设备侧，不白化）。"""
-    tokens = frozen.token_at(front, uv, offsets, patch=patch, token_hw=token_hw)
-    mean, components = pca.to_torch(state, device=tokens.device)
-    return (tokens.float() - mean) @ components.transpose(0, 1)
+def aux_v(state, front, uv, mask, offsets, *, patch, token_hw, dims=FEATURE_DIMS,
+          sampling="floor", chunk=frozen.TOKEN_CHUNK):
+    """V 的图像上下文：多视角合法均值 → 训练集 PCA 降维（不白化），返回 ``[N, dims]``。
+
+    ``front [B,V,C,h,w]``、``uv [N,V,2]``、``mask [N,V]``（该点在该视角是否合法）。只对
+    ``mask[:,v]`` 为真的视角采样/累加；逐一视角在块上做 PCA 投影后累加再除以合法视角数，
+    利用 PCA 的仿射线性等价于“先对合法视角 token 求均值、再做一次 PCA”，同时避免分配
+    ``[N,V,C]`` 大张量。**不返回也不拼接 valid_count**；没有任何合法视角的点 context 为 0
+    （其 mask 为 False，δ 本来不会被加回）。
+    """
+    if front.ndim == 4:
+        front = front.unsqueeze(0)
+    if uv.ndim == 2:
+        uv = uv[:, None, :]
+    if mask.ndim == 1:
+        mask = mask[:, None]
+    if front.ndim != 5:
+        raise ValueError(f"front 应为 [B,V,C,h,w]，实际 {tuple(front.shape)}")
+    if uv.ndim != 3 or uv.shape[-1] != 2:
+        raise ValueError(f"uv 应为 [N,V,2]，实际 {tuple(uv.shape)}")
+    mask = torch.as_tensor(mask, dtype=torch.bool, device=uv.device if torch.is_tensor(uv) else None)
+    if tuple(mask.shape) != tuple(uv.shape[:2]):
+        raise ValueError(f"mask 形状 {tuple(mask.shape)} 与 uv {tuple(uv.shape[:2])} 不一致")
+    if uv.shape[1] != front.shape[1]:
+        raise ValueError(f"uv 视角数 {uv.shape[1]} 与块向量视角数 {front.shape[1]} 不一致")
+    feature_dims = int(front.shape[2])
+    if int(np.asarray(state["mean"]).shape[0]) != feature_dims:
+        raise ValueError(f"PCA 输入维度 {np.asarray(state['mean']).shape[0]} 与块向量通道 "
+                         f"{feature_dims} 不一致（层数/PCA 契约不符，需重新拟合 PCA）")
+    if int(state.get("dims", dims)) != int(dims):
+        raise ValueError(f"PCA 输出维度 {state.get('dims')} 与请求 {dims} 不一致")
+    count = int(uv.shape[0])
+    device = front.device
+    mean_param, components = pca.to_torch(state, device=device)
+    total = torch.zeros((count, int(dims)), dtype=torch.float32, device=device)
+    valid_count = torch.zeros(count, dtype=torch.float32, device=device)
+    if count == 0:
+        return total
+    offsets_tensor = torch.as_tensor(offsets).reshape(-1)
+    uv_cpu = uv.detach().cpu().float() if torch.is_tensor(uv) else torch.as_tensor(uv, dtype=torch.float32)
+    mask_cpu = mask.detach().cpu()
+    for view in range(int(front.shape[1])):
+        valid = mask_cpu[:, view]
+        if not bool(valid.any()):
+            continue
+        safe_uv = torch.where(valid[:, None], uv_cpu[:, view], torch.zeros_like(uv_cpu[:, view]))
+        view_front = front[:, view:view + 1]
+        for start, end, tokens in frozen.iter_token_chunks(
+                view_front, safe_uv[:, None, :], offsets_tensor, view=0, patch=patch,
+                token_hw=token_hw, sampling=sampling, chunk=chunk):
+            block_valid = valid[start:end]
+            if not bool(block_valid.any()):
+                continue
+            selected = tokens.float() - mean_param
+            projected = selected @ components.transpose(0, 1)
+            block_total = total[start:end]
+            block_total[block_valid] = block_total[block_valid] + projected[block_valid]
+            block_count = valid_count[start:end]
+            block_count[block_valid] += 1.0
+    return total / valid_count.clamp_min(1.0).unsqueeze(-1)
 
 
-def corrected_scores(z, head, feature, context, mask):
-    """最终分数 ``z + m × δ``；返回 (scores, delta, 被修正点下标)。"""
-    index = mask.reshape(-1).nonzero(as_tuple=True)[0]
+def apply_delta(z, delta, index, quality=None):
+    """把 head 输出 delta 加到 z 的 mask 行；质量系数在 delta 之后逐点缩放（P 不传 quality）。
+
+    ``quality`` 为 ``[N]``（原始点数）或 None；只有 ``index`` 指向的行被修改。空 index 返回
+    ``z.clone()``（``corrected_scores`` 的空掩码语义仍是直接返回 ``z`` 本身）。
+    """
+    scores = z.clone()
+    index = torch.as_tensor(index, dtype=torch.long, device=z.device).reshape(-1)
+    if index.numel() == 0:
+        return scores
+    if delta is None:
+        raise ValueError("非空 index 但 delta 为 None")
+    applied = delta.to(scores.dtype)
+    if quality is not None:
+        q = torch.as_tensor(quality, device=scores.device, dtype=scores.dtype).reshape(-1)
+        if q.numel() != z.shape[0]:
+            raise ValueError(f"质量系数长度 {q.numel()} 与点数 {z.shape[0]} 不一致")
+        applied = applied * q[index].unsqueeze(-1)
+    scores.index_add_(0, index, applied)
+    return scores
+
+
+def corrected_scores(z, head, feature, context, mask, quality=None):
+    """最终分数 ``z + m × δ``（V 头传 ``quality=g`` 时在 δ 之后乘 g）；返回 (scores, δ, 下标)。
+
+    ``mask`` 可为 ``[N]`` 或 ``[N,V]``（后者取任一路合法）。空掩码直接返回 ``(z, None, index)``。
+    """
+    mask = torch.as_tensor(mask, dtype=torch.bool, device=z.device)
+    if mask.ndim > 1:
+        mask = mask.reshape(mask.shape[0], -1).any(-1)
+    mask = mask.reshape(-1)
+    if mask.numel() != z.shape[0]:
+        raise ValueError(f"mask 长度 {mask.numel()} 与点数 {z.shape[0]} 不一致")
+    index = mask.nonzero(as_tuple=True)[0]
     if index.numel() == 0:
         return z, None, index
     delta = head(feature[index], context[index])
-    scores = z.clone()
-    scores.index_add_(0, index, delta.to(scores.dtype))
+    scores = apply_delta(z, delta, index, quality=quality)
     return scores, delta, index
 
 
@@ -108,21 +198,28 @@ def baseline_scores(probability, eps=1e-12):
     return torch.log(probability.clamp_min(eps))
 
 
-def merge_origin(probability, feature, mask, uv, inverse):
-    """片段累加后的逐点量按原始点号聚合（``inverse`` 来自 test voxelize）。"""
+def merge_origin(probability, feature, inverse):
+    """只把代表点的平均概率与 h 沿 ``inverse`` 回填到原始点。
+
+    原始点**自己的** mask / uv / depth / coord 由 ``evaluate.frame_outputs`` 从数据侧单独保存的
+    原始点快照读取，绝不在这里用代表点属性沿 inverse 复制。
+    """
     inverse = torch.as_tensor(inverse, dtype=torch.long)
-    return {"probability": probability[inverse], "feature": feature[inverse],
-            "mask": mask.reshape(-1)[inverse], "uv": uv.reshape(-1, 2)[inverse]}
+    if probability.ndim != 2 or feature.ndim != 2:
+        raise ValueError(f"probability/feature 应为二维，实际 {tuple(probability.shape)}/{tuple(feature.shape)}")
+    if inverse.ndim != 1:
+        raise ValueError(f"inverse 应为一维原始点映射，实际 {tuple(inverse.shape)}")
+    return {"probability": probability[inverse], "feature": feature[inverse]}
 
 
-def correction_counts(baseline_prediction, corrected_prediction, label):
-    """改对 / 改错 / 净改对（docs/RESEARCH_PLAN.md §23.5 口径）与改变点数。"""
+def correction_counts(baseline_prediction, corrected_prediction, label, classes=CLASSES):
+    """改对 / 改错 / 净改对（docs/RESEARCH_PLAN.md §23.5 口径）与改变点数；只用 0<=label<16。"""
     baseline = np.asarray(baseline_prediction).reshape(-1)
     corrected = np.asarray(corrected_prediction).reshape(-1)
     target = np.asarray(label).reshape(-1)
     if not (len(baseline) == len(corrected) == len(target)):
         raise ValueError("基准/修正/标签点数不一致")
-    valid = target >= 0
+    valid = (target >= 0) & (target < int(classes))
     changed = (baseline != corrected) & valid
     fixed = changed & (corrected == target) & (baseline != target)
     broken = changed & (corrected != target) & (baseline == target)
@@ -134,12 +231,16 @@ def correction_counts(baseline_prediction, corrected_prediction, label):
             "wrong_to_other_wrong_points": int(drifted.sum())}
 
 
-def mask_statistics(mask, label):
-    """锥内（合格投影）/ 锥外（无合格投影）与可修正点数。"""
-    mask = np.asarray(mask).reshape(-1).astype(bool)
+def mask_statistics(mask, label, classes=CLASSES):
+    """锥内（任一合法视角）/ 锥外（无合法视角）与可修正点数；只用 0<=label<16。"""
+    mask = np.asarray(mask).reshape(len(np.asarray(mask)), -1).astype(bool)
+    mask_any = mask.any(-1)
     target = np.asarray(label).reshape(-1)
-    valid = target >= 0
-    return {"correctable_points": int((mask & valid).sum()),
-            "correctable_points_all": int(mask.sum()),
-            "outside_points": int((~mask & valid).sum()),
-            "projection_coverage_pct": float(100.0 * (mask & valid).sum() / max(int(valid.sum()), 1))}
+    if len(mask_any) != len(target):
+        raise ValueError(f"mask 点数 {len(mask_any)} 与标签点数 {len(target)} 不一致")
+    valid = (target >= 0) & (target < int(classes))
+    return {"correctable_points": int((mask_any & valid).sum()),
+            "correctable_points_all": int(mask_any.sum()),
+            "outside_points": int((~mask_any & valid).sum()),
+            "valid_view_pairs": int(mask.sum()),
+            "projection_coverage_pct": float(100.0 * (mask_any & valid).sum() / max(int(valid.sum()), 1))}
