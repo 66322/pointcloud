@@ -1,4 +1,4 @@
-# STATUS — 当前状态（2026-12-25）
+# STATUS — 当前状态（2026-12-26）
 
 [实验手册](EXPERIMENTS.md) · [已完成的七次完整训练](EXPERIMENTS.md#long) · [正在跑的 E02](EXPERIMENTS.md#running) · [下一阶段做什么](EXPERIMENTS.md#next)
 
@@ -22,12 +22,14 @@
 **E02 运行期间即可准备下面三组工作。** 它们回答不同问题，可以并行准备。具体训练、配置和用卡仍待确定。
 
 1. **点云网络能不能做得更好？** 核对旧的 LitePT 运行、作者权重和 PTv3 原权重，先用同一规则评估。再做 LitePT-S 完整训练、VINO 两阶段下游比较、Utonia 无颜色与带颜色的下游比较。每组都交代它解决了哪些旧错误，还漏掉了哪些点。[怎样比较三种新模型](EXPERIMENTS.md#papers-next)
-2. **把 PTv3 换成 LitePT 后，图像怎样帮得更准？** 第一套建议同时换点云骨干、保留 DITR 四层融合、让点在图像邻域内选择可信位置。对投在路面上的车身边缘点，检查能否找回车身，找不到时能否放弃这张图。[怎么找区域](EXPERIMENTS.md#point-region)
+2. **把 PTv3 换成 LitePT 后，图像怎样帮得更准？** 参考 PatchFusion，第一套建议同时换点云骨干、保留 DITR 四层融合、让点在图像邻域内选择可信位置。对投在路面上的车身边缘点，检查能否找回车身，找不到时能否放弃这张图。[怎么找区域](EXPERIMENTS.md#point-region)
 3. **能否只在训练时借助图像？** 参考 SAM2-AMML，用可信物体轮廓约束车身内部预测，防止把车和地面抹成同一类。再根据错误分布决定是否与在线区域选择结合。[怎么用轮廓](EXPERIMENTS.md#mask-training)
 
 **已经改掉的安排。** 不限实验数量。探索时允许多项改进共同训练，先跑完整周期，有收益再拆模块、换种子。后续项目长期留最佳权重，主评测只做正常输入、单次无增强，按原始点计分。原论文评测另列。H800 整帧能否放下仍需实测。[新评测办法](EXPERIMENTS.md#new-eval) · [技术方案](EXPERIMENT_PROPOSALS.md#experiments-1225)
 
 原 V3 余下名额、FSC 八项、GSRC 十次训练和 124 项评测，以及 Gemini 旧排程都不再是下一批任务。可借用的思路已写入手册。[原接续程序](../full_training/experiments/v3/continuation_queue.py)仍按旧规则工作。本次只更新规划，没有修改服务器队列或启动新实验。
+
+**Utonia 选模更正（12 月 26 日）。** [分割程序](../full_training/reproduction/R07_utonia/README.md)按验证 mIoU 保留最佳权重。旧说明误用了分类的总体准确率。用作者格式构造的日志测试发现，现有解析器会漏掉每类成绩。首批数据回传时要用原日志核对。
 
 ## 2026-12-23 服务器资源清单
 

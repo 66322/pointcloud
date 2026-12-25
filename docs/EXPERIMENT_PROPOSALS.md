@@ -64,7 +64,9 @@
 
 先查[已有资源](../records/server_uploads/resources/20261223/README.md)和旧运行是否有训练及终评原件，核对实际提交、类别顺序、权重键与形状。以下只使用公开发布的骨干或完整分割权重，不默认从零重做大规模预训练。论文原协议和[项目统一评测](#evaluation-1225)分开填。作者未给出的实跑种子记未知，项目配对使用同一有来源、开跑前登记的种子。
 
-**LitePT，先把轻解码的利弊量出来。** [R01 复现入口](../full_training/reproduction/R01_litept/README.md)及[作者配置](https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py)。作者表内 PTv3 80.4、LitePT-S 82.2、LitePT-S* 81.8，均为外部参照。项目 P0′ 单次 78.4536 与 P0 十次 80.62 也不能直接相减来评价骨干。
+**为什么同一个权重要把两种成绩分开？** 下方链接的 LitePT-S、VINO 两个下游配置和 Utonia 4d、4e、4f 的官方终评均有两次网格处理。先按原尺度 2.5 厘米选代表点，保存回填原始点的 `inverse`，再对各个增强版本按标称 5 厘米网格分片汇总。配置为五个缩放比例，各含原向与翻转。项目主评测则直接固定原尺度 5 厘米的代表点和映射，正常输入只测一次。即使关闭增强，前面多一次采样也可能改变结果。两种协议分列，缺哪一项就用同一权重补哪一项。
+
+**LitePT，先把轻解码的利弊量出来。** [R01 复现入口](../full_training/reproduction/R01_litept/README.md)及[作者配置](https://github.com/prs-eth/LitePT/blob/436d04801c8151faebe66a1b2d368a9711e7e6aa/configs/nuscenes/semseg-litept-small-v1m1.py)。[作者表 4](https://arxiv.org/html/2512.13689v1)给出 LitePT-S 82.2 和 `LitePT-S*` 81.8。PTv3 的 80.4 见[第一章论文表](EXPERIMENTS.md#papers)。这些都是外部参照。项目 P0′ 单次 78.4536 与 P0 十次 80.62 也不能直接相减来评价骨干。
 
 - 第一步只评作者 S 和可用 PTv3 权重。两处 S 文件大小相同，核对身份后只评一次。已有匹配的官方结果直接引用，缺项目同条件的分数再补。
 - 第二步用作者程序从头训 S。输入坐标和强度，全局批量 12、50 轮、AdamW，普通组和 block 组峰值学习率 0.002 和 0.0002，权重衰减 0.005。沿用原 OneCycle、混合场景、旋转、缩放、翻转、抖动及交叉熵加 Lovász。原作精测有多次增强，复现单列。S* 需单独核实公开配置和权重，不能将手工加块版登记成作者版。
@@ -87,7 +89,9 @@
 | [4e](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/configs/utonia/semseg-utonia-v1m1-4e-nuscenes-nocolor-dec.py) | 冻结编码器，训练解码器和头 | 4b | 恢复细节是否改善边界和小目标 |
 | [4f](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/configs/utonia/semseg-utonia-v1m1-4f-nuscenes-nocolor-ft.py) | 全网微调 | 4c | 允许全网适配后，颜色仍提供多少额外信息 |
 
-全局批量 64、50 轮，AdamW 和 OneCycle。线性版基础学习率 0.002、衰减 0.005，解码或全量版 0.001、block 组 0.00002、衰减 0.05。沿用各自增强和损失。单卡不足时记录每卡批量、累积、更新次数和归一化差异，标为硬件适配。原配置按 0.2 缩放坐标，再在缩放空间用 0.01 网格，对应原尺度 5 厘米。统一评测要在缩放前固定原始代表点，不能把缩放后的坐标再直接套 5 厘米。无颜色版仍[读取图像并投影取色](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/datasets/nuscenes.py#L295-L346)，随后[丢弃颜色](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/datasets/transform.py#L739-L757)。记录读图成本，区分不使用颜色与设备不接相机。
+4a 至 4f 采用 [SemSegEvaluator](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/engines/hooks/evaluator.py#L322-L327)，以验证 mIoU 选最佳权重。旧 R07 文档误引了分类的 allAcc，已更正。原表的具体增强次数和预训练是否涉及下游验证场景仍待核实。
+
+全局批量 64、50 轮，AdamW 和 OneCycle。线性版基础学习率 0.002、衰减 0.005，解码或全量版 0.001、block 组 0.00002、衰减 0.05。沿用各自增强和损失。单卡不足时记录每卡批量、累积、更新次数和归一化差异，标为硬件适配。原配置先将坐标乘以 0.2，终评两级网格分别写作 0.005 和 0.01，对应未加测试缩放时原尺度的 2.5 和 5 厘米。统一评测要在缩放前固定原始代表点，不能把缩放后的坐标再直接套 5 厘米。无颜色版仍[读取图像并投影取色](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/datasets/nuscenes.py#L295-L346)，随后[丢弃颜色](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/datasets/transform.py#L739-L757)。记录读图成本，区分不使用颜色与设备不接相机。
 
 <a id="region-1225"></a>
 

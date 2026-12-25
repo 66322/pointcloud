@@ -220,7 +220,7 @@
   ],
   "blockers": [
     {"item": "基础模型全量预训练不可重做", "detail": "预训练代码未公开（README）；只能复用 vino_outdoor_stage1/stage2.pth。计划已要求不安排重做，此处正式登记为缺条件", "severity": "n/a"},
-    {"item": "权重元数据未核实", "detail": "stage1/stage2 的大小与 SHA-256 为空占位（HF 401/超时）；下载后必须实测回填，否则不得进入正式记录", "severity": "medium"},
+    {"item": "权重元数据未核实", "detail": "两阶段文件在 2026-12-23 资源清单中各为 343,119,145 字节。此处的上游元数据仍未确认，先核对现有文件的阶段身份和指纹", "severity": "medium"},
     {"item": "nuScenes panoptic 标注与 10sweeps info 未在服务器核实", "detail": "需确认 data/nuscenes/info/nuscenes_infos_10sweeps_{train,val}.pkl 与 raw/ 软链；可优先复用 R02 Volt 的数据目录。缺 panoptic 时 dataset 会直接报错", "severity": "high"},
     {"item": "非商业许可", "detail": "户外权重受 Waymo Dataset License（非商业）约束；不得用于商业用途或重新分发", "severity": "n/a"}
   ]

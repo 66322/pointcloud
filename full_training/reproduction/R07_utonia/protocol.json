@@ -31,8 +31,8 @@
     "total_steps": "train.py: `scheduler.total_steps = len(train_loader) * eval_epoch // gradient_accumulation_steps`。",
     "assert": "engines/defaults.py 保证 cfg.epoch % cfg.eval_epoch == 0。",
     "validation_frequency": "每外层轮结束后评估（evaluate=True），因此 4a/4b/4c 的 eval_epoch=50 得到 50 次验证、每轮 1 遍数据。",
-    "model_selection": "SemSegEvaluator 把 current_metric_value 设为 **allAcc**（evaluator.py:146-147），CheckpointSaver 以 allAcc 决定 model_best.pth（不是 mIoU）。",
-    "checkpoint_policy": "CheckpointSaver(save_freq=None)：每外层轮覆盖写 model_last.pth（含 optimizer/scheduler/scaler），allAcc 提升时复制为 model_best.pth；不保留逐轮权重。",
+    "model_selection": "SemSegEvaluator 将 current_metric_value 设为 m_iou（evaluator.py:322-323）。CheckpointSaver 按验证 mIoU 选择 model_best.pth，allAcc 只作报告。",
+    "checkpoint_policy": "CheckpointSaver(save_freq=None)：每外层轮覆盖写 model_last.pth（含 optimizer/scheduler/scaler），验证 mIoU 严格提高时复制为 model_best.pth；不保留逐轮权重。",
     "weight_loading": "CheckpointLoader(keywords='module.student.backbone', replacement='module.backbone', strict=False)：先把 key 前缀补 'module.'，做一次字符串替换，单卡时再去掉 'module.'；缺失/多余键打印 Missing keys。",
     "precise_eval": "PreciseEvaluator(test_last=False)：训练结束后用 model_best.pth 走 cfg.data.test（0.005 预降采样 + 0.01 测试体素化 + 10 组 aug_transform）精测，测试器结尾同样打印 'Val result: mIoU/mAcc/allAcc'。",
     "seed": "cfg.seed=None 时引擎自行取随机种子并打印 'Set random seed to <n>'；作者未公布固定 seed，逐 run 记录实际值。",
@@ -238,7 +238,7 @@
     {"item": "if_sweep=False、单帧", "value": "三个主配置均 if_sweep=False", "how": "配置原文", "status": "verified"},
     {"item": "有效体素 0.05 m", "value": "RandomScale 0.2 × GridSample 0.01", "how": "transform.py RandomScale/GridSample 源码", "status": "verified"},
     {"item": "4d/4e/4f 与 4a/4b/4c 的唯一差异是 +RandomDropColor(1.0,1.0)", "value": "Compare-Object 逐行 diff", "how": "本地 diff", "status": "verified"},
-    {"item": "model_best 由 allAcc 选择", "value": "evaluator.py:146", "how": "源码", "status": "verified"},
+    {"item": "model_best 由验证 mIoU 选择", "value": "SemSegEvaluator evaluator.py:322-327, CheckpointSaver misc.py:169-216", "how": "源码", "status": "verified"},
     {"item": "Utonia 权重大小与 SHA-256", "value": "见 weights", "how": "HF API blobs=true", "status": "verified"},
     {"item": "作者参考成绩 lin/dec/ft = 75.5/78.2/82.2（nuScenes val）", "value": "Table 4", "how": "arXiv HTML 2603.03283v1", "status": "verified"},
     {"item": "作者 nocolor/nonormal 参考成绩", "value": "Table 6", "how": "arXiv HTML", "status": "verified"}
@@ -252,7 +252,7 @@
   "blockers": [
     {"item": "Utonia 预训练权重的具体 HF revision 依赖", "detail": "HF repo sha 9457f025e36c7001ee962a542f0d27a5b600e1e7 只是当前 main 快照；LFS sha256 已固定，下载后按 sha256 校验即可，无需固定 revision", "severity": "low"},
     {"item": "nuScenes --with_camera 预处理产物未在服务器核实", "detail": "需确认 <data_root>/info/nuscenes_infos_10sweeps_{train,val}.pkl 的每条是否含 cams 与 6 路 JPEG 路径，以及 raw 软链；缺失则本阶段不可启动", "severity": "high"},
-    {"item": "7.0 GB 权重未下载", "detail": "pretrain-utonia-v1m1-0-base_stagev2.pth 需一次 7 GB 下载 + sha256 校验；本任务未下载权重", "severity": "medium"},
+    {"item": "Stage V2 权重待核验", "detail": "2026-12-23 资源清单已登记 pretrain-utonia-v1m1-0-base_stagev2.pth（7,011,276,672 字节），需核对指纹与加载结果", "severity": "medium"},
     {"item": "纯点等价性判断", "detail": "已核实 4a/4b/4c 的 color 是相机 RGB 不是常量零，因此 4d/4e/4f 必须独立运行，不能由 4a-c 省算", "severity": "n/a"}
   ]
 }

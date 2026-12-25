@@ -52,7 +52,7 @@ sh scripts/train.sh -m 1 -g 8 -d utonia -c semseg-utonia-v1m1-4c-nuscenes-ft  -n
 | 测试 | `GridSample(0.005)` 预降采样 + `test_cfg` 里 `voxelize GridSample(0.01, mode=test)` + **10 组 `aug_transform`**（5 个 scale × 2 flip） | 4a `data.test` |
 | 权重加载 | `CheckpointLoader(keywords="module.student.backbone", replacement="module.backbone")`，`strict=False`，日志打印 `Missing keys` | `hooks` + `hooks/misc.py:230-274` |
 | 精测 | `PreciseEvaluator(test_last=False)` → 训练后用 **`model_best.pth`** 跑 `data.test` | `hooks/misc.py:278-309` |
-| 选模指标 | **`allAcc`**（`SemSegEvaluator` 把 `current_metric_value=all_acc`），不是 mIoU | `hooks/evaluator.py:146-147` |
+| 选模指标 | **普通验证 mIoU**。严格超过此前最高值时才更新最佳权重，并列保留先达到的轮次 | [语义分割评测器](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/engines/hooks/evaluator.py#L322-L327) · [保存逻辑](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/engines/hooks/misc.py#L169-L216) |
 
 ### 3.1 输入到底是什么（不能把 4a/4b/4c 称纯点）
 
@@ -108,7 +108,7 @@ dict(type="RandomDropColor", drop_ratio=1.0, drop_application_ratio=1.0),
 2. **纯点等价**：计划留了「若 color 已常量零可省算」的可能；核实为否，4d/4e/4f 必须跑。
 3. **LIN 的 `pct_start`/`final_div_factor` 与 DEC/FT 不同**（0.04/100 vs 0.05/1000），计划只写了 LR/WD；这是作者原配置差异，不能抹平。
 4. **基础权重两份**：`pretrain-utonia-v1m1-0-base_stagev2.pth`（7.0 GB，原预训练权重，默认 loader 直接可用）与 `utonia.pth`（549 MB，推理简化版，需把 `keywords` 从 `module.student.backbone` 改成 `module`）。计划只说「完整权重」；本复现**以 stagev2 为主**，`utonia.pth` 作备选并单独登记 loader 改动。
-5. **选模是 allAcc 而非 mIoU**：`model_best.pth` 按 allAcc 选；论文表格同时给 mIoU/mAcc/allAcc，比较时要说明「best 是按 allAcc 选的」。
+5. **选模更正（2026-12-26）。** 旧版误引了分类评测器 `ClsEvaluator` 的第 146–147 行。[4d 分割配置](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/configs/utonia/semseg-utonia-v1m1-4d-nuscenes-nocolor-lin.py#L248-L250)和本组 4a–4f 都使用 `SemSegEvaluator`。其中 `model_best.pth` 按 mIoU 选，mAcc 和 allAcc 一并报告。
 6. **分数是否含 10 组 aug**：配置有 `PreciseEvaluator` + 10 组 `aug_transform`，但论文正文没写表 4/6 是否用 TTA 得到 → 列为未验证，复评时普通验证与精测分列。
 7. **预训练域泄漏**（§10）：Utonia 预训练数据表包含 nuScenes 全量 40,157 扫描，需在结论里显式限定。
 
@@ -152,7 +152,7 @@ dict(type="RandomDropColor", drop_ratio=1.0, drop_application_ratio=1.0),
 
 ## 9. 日志格式与逐轮解析（`collect.py`）
 
-官方引擎实际打印（`hooks/misc.py:96-147`、`hooks/evaluator.py:101-116`、`engines/test.py:339-340`）：
+以下数字是合成示例，格式参照[普通验证](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/engines/hooks/evaluator.py#L255-L274)、[各轮最佳](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/engines/hooks/misc.py#L175-L191)及[最终评测](https://github.com/Pointcept/Pointcept/blob/77f87abe69bf098ebccf3e9b08400963954af6ac/pointcept/engines/test.py#L339-L350)。
 
 ```
 Set random seed to <n>
@@ -160,17 +160,19 @@ Train: [1/50][1/439] loss: 2.5000 loss_ce: 1.6000 loss_lovasz: 0.9000 Lr: 0.0004
 Train result: loss: 2.0000 loss_ce: 1.3000 loss_lovasz: 0.7000
 >>>>>>>>>>>>>>>> Start Evaluation >>>>>>>>>>>>>>>>
 Val result: mIoU/macroF1/mAcc/mPrecision/allAcc 0.7550/0.8000/0.8480/0.8600/0.9370.
-Class_0-barrier Result: iou/acc/precision/f1 0.1234/0.5678/0.9012/0.3456
-Best allAcc: 0.9370
+Class_0-barrier Metrics: IoU=0.1234, accuracy=0.5678, precision=0.9012, F1=0.3456
+Currently Best mIoU: 0.7550
 ...
 >>>>>>>>>>>>>>>> Start Precise Evaluation >>>>>>>>>>>>>>>>
-Val result: mIoU/mAcc/allAcc 0.7600/0.8500/0.9380.
+Val result: mIoU/mAcc/allAcc 0.7600/0.8500/0.9380
 ```
+
+**解析限制。** [现有采集器](collect.py)的合成用例使用旧式 `Class_… Result:` 和 `Best allAcc:`。固定版分割日志的 `Metrics:`、`Currently Best mIoU:` 和带空格的精测类别行可能被漏掉。先保留原日志并核对分组字段，采集器适配后再采信逐类表。12 月 26 日用两轮合成日志复查，第一轮 mIoU 更高，第二轮 allAcc 更高。解析器正确保留了第一轮，却漏掉了 `Class_0-barrier Metrics:` 行的逐类结果。核对最佳轮时只用普通验证行，排除精测行。
 
 `collect.py` 逐轮写 `metrics.csv`（表头来自 `_shared.EpochCSV`）：
 `stage, epoch, step, updates, train_loss, loss_parts, lr, val_miou, val_macc, val_oa, extra, source_log`；
 `lr` 记该外层轮首/末次打印的 LR（`{"first":..,"last":..}`，OneCycleLR 逐步变化，作者日志只打印 group0）；
-`loss_parts` 为 `loss_ce/loss_lovasz`；每类 IoU 进 `extra.classes`；精测单独一行 `epoch=precise`、`extra.eval=precise_10aug`。
+`loss_parts` 为 `loss_ce/loss_lovasz`；已匹配格式的每类 IoU 进 `extra.classes`；精测单独一行 `epoch=precise`、`extra.eval=precise_10aug`。
 **官方日志不打印**逐轮耗时/峰值显存/验证 loss/AMP 跳步/更新计数 → 这些列留空（不填 0）；`step`/`updates` 由迭代行位置推出（`accum=1` 时两者相等；`ADAPT=accum` 时 `updates` 实际为 `step/2`，解析时需人工降级，见 `extra` 说明）。
 格式异常（未知 `Val result:` 表头、空日志）→ 非零退出，不猜。
 
@@ -229,19 +231,19 @@ python collect.py --self-check
 ## 13. 复用点：`pointcloud_lab/point_foundation.py` 审计结论
 
 - 现有 `point_foundation.py` 是**探针**，不是官方下游入口：它从独立 `point_transformer_v3` 推理 API（`api.prepare/preset/load`）建冻结编码器，`color` 用常量（127.5 或 0）、`normal` 全零、`scale=0.2`、`pick="first"`，且 `POINT_PROBE_PRESETS` 只有 `sonata_small/concerto_origin/utonia_tiny`。
-- 因此 **不能**直接支撑 R07-LIN：R07 要求官方数据类（相机颜色 + Open3D 法向）、0.01 缩放网格、1386 维拼接、官方 AdamW/OneCycle 50 轮、官方评测器、allAcc 选模与 10 组 aug 精测、base 权重（不是 tiny）；探针也没有训练器/损失/评测。
+- 因此 **不能**直接支撑 R07-LIN：R07 要求官方数据类（相机颜色 + Open3D 法向）、0.01 缩放网格、1386 维拼接、官方 AdamW/OneCycle 50 轮、官方评测器、mIoU 选模与 10 组 aug 精测、base 权重（不是 tiny）；探针也没有训练器/损失/评测。
 - **实际复用**：① `_shared/provenance.require_pinned` 做官方 commit 锁定（与 `point_foundation.pointcept_api` 相同的「clean 且等于登记 commit」规则）；② 探针里「冻结编码器 + 只训头」的构造约定（`requires_grad_(False)`、`eval()`、权重加载后不落盘骨干）作为 R07-LIN 的检查参照。
 - 保持两套资产分开：**探针结果**（utonia_tiny，零 color/normal）与 **R07 官方下游**口径不同，不可互相替代或拼接。
 
 ## 14. 已验证 / 未验证 / 阻塞
 
-**已验证**（`protocol.json` 的 `verified` 段，共 13 项）：commit、9 份配置原文、batch/epoch/LR/WD/分组、冻结方式、色/法向来源、if_sweep、0.05 m 有效体素、4d=4a+DropColor 的 diff、allAcc 选模、两份权重 size+SHA-256、Table 4/6 参考成绩。
+**已验证**（`protocol.json` 的 `verified` 段，共 13 项）：commit、9 份配置原文、batch/epoch/LR/WD/分组、冻结方式、色/法向来源、if_sweep、0.05 m 有效体素、4d=4a+DropColor 的 diff、mIoU 选模、两份权重 size+SHA-256、Table 4/6 参考成绩。
 
 **未验证**：作者成绩是否含 10 组 aug；Utonia 预训练实际取样范围是否含 val/test；作者 seed；作者实际每卡 batch（由 64/8 反推）。
 
 **阻塞 / 前置依赖**：
 1. `info/nuscenes_infos_10sweeps_{train,val}.pkl` 必须是 `--with_camera` 版本（每帧 6 路 JPEG + `cams` 字段），且 `raw` 软链到 nuScenes v1.0-trainval；服务器是否有该产物**未核实** → 无则本阶段不可启动。项目现有 PTv3/DITR 的旧版 info 不含 `cams`，不能直接复用。
-2. `pretrain-utonia-v1m1-0-base_stagev2.pth`（7,011,276,672 B）尚未下载；下载后按 `protocol.json` 的 sha256 校验（`prepare.py --hash-weights`）。
+2. `pretrain-utonia-v1m1-0-base_stagev2.pth`（7,011,276,672 B）已见[12 月 23 日清单](../../../records/server_uploads/resources/20261223/README.md)，实跑前核对 `protocol.json` 登记的指纹和加载情况。
 3. 权重许可 CC-BY-NC-4.0：仅非商业研究使用；不得上传。
 4. 2 卡 × 32 帧是否 OOM 未实测（本任务不训练）；OOM 时按 §8 切 `ADAPT=accum` 并登记更新数变化。
 
