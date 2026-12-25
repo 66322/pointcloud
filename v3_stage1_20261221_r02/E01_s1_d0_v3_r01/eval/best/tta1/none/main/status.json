@@ -1,8 +1,1 @@
-{
- "status": "running",
- "gpu": "0",
- "condition": "none",
- "role": "best",
- "tta": 1,
- "head": "main"
-}
+{"status": "completed", "condition": "none", "role": "best", "tta": 1, "head": "main", "test_aug_count": 1}
