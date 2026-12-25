@@ -1,4 +1,4 @@
-> **2026-12-25 用户修订。** [最新方案](EXPERIMENT_PROPOSALS.md#revision-1225)优先于旧章节的候选顺序和评测建议。复用基线，按原始点的视觉覆盖和同点变化诊断，先看完整方案，取得收益后再消融和多种子复核。旧任务保留原始定义。实际状态见 [STATUS.md](STATUS.md)。
+> **2026-12-25 用户修订。** 日常入口是[当前状态](STATUS.md)和[实验手册](EXPERIMENTS.md)。优先读[第三章](EXPERIMENTS.md#next)，旧名额和评测矩阵不接续。比较 LitePT、VINO 与 Utonia，研究替换 DITR 骨干、点与图像区域的对应和物体轮廓监督。先看完整方案，取得收益后再消融和多种子复核。实验数量不设上限，具体训练仍待审。见[设计依据](EXPERIMENT_PROPOSALS.md#experiments-1225)。
 
 # 项目长期研究上下文（PROJECT_CONTEXT）
 
@@ -61,7 +61,7 @@
 | 方向 | 关键论文/路线 | 与本项目关系 | 当前证据状态 |
 |---|---|---|---|
 | 多模态基线 | **DITR**（冻结 DINOv2-L + PTv3，四级解码注入） | 作者权重复评 82.48，D0、E01 为项目从头训练 | [两次 50 轮及不同权重角色](EXPERIMENTS.md#fusion50)，官方条件一致性另查 |
-| 纯点主干 | **PTv3**（46.1 M）；**LitePT-S/S\***（CVPR 2026 Highlight，12.7 M，作者报 82.2 完整协议 / 80.4 关闭分片及 TTA）、**PointCNN++**（CVPR 2026，原生连续点卷积）、**VaViT**、**FLARES**、**RangeRet**、**JPT** | PTv3 自训为纯点参照；LitePT-S 列为 R01 首项新基线；PointCNN++ 为浅层算子候选；RangeRet 为 SemanticKITTI 新基线 | PTv3 自训 50 轮 [实测]；LitePT-S 两处权重路径已登记，能否加载和复评成绩待核 |
+| 纯点主干 | **PTv3**（46.1 M）；[LitePT-S 和 `S*`](https://arxiv.org/html/2512.13689v1)（CVPR 2026 Highlight，S 为 12.7 M，表 4 两版在 nuScenes 分别为 82.2 和 81.8）、**PointCNN++**（CVPR 2026，原生连续点卷积）、**VaViT**、**FLARES**、**RangeRet**、**JPT** | PTv3 自训为纯点参照；LitePT-S 列为 R01 首项新基线；PointCNN++ 为浅层算子候选；RangeRet 为 SemanticKITTI 新基线 | PTv3 自训 50 轮 [实测]；LitePT-S 两处权重路径已登记，能否加载和复评成绩待核 |
 | 图像分支 | **DINOv2/DINOv3-L**；**AnchorUp/NAF/UPLiFT/AnyUp**（VFM 特征上采样，Value 零投影保流形）；**LoftUp**（流形扭曲反例）；**INSID3**（DINOv3 绝对坐标偏置）；**FreqFusion**（内容感知低通/高频）；**IAL PieAug** | 图像分支高分辨率/上采样/去偏/频率/退化一致性；A01 AnyUp 五种评测方案已列入队列 | [RGB、SD](EXPERIMENTS.md#long) 前视图像任务已完成 50 轮，三维融合收益待测；官方 AnyUp/AnchorUp 等未在服务器完整跑通 [源码+回执] |
 | 跨模态对应 | 几何标定（yaw/平移/时差/可见性/多相机）；学习式匹配（3×7 候选+细偏移；相机系坐标回归+Kabsch）；**PatchFusion**（点-区域抗投影误差，付费墙待查重）；**DRS-VPT**（几何匹配基线）；**GeoFree-CoSeg** | 对应分支已实现几何专项五评测 + 两种学习式匹配（full_training/experiments/alignment）；分割内 9 候选接入 DITR 尚未落实 | 历史 L2 `Offset` 内部 +1.01 [实测·短训]；新实现未见 H800 回执 [源码] |
 | 融合/可靠性与缺失 | **UP-Fuse**（相机不确定性闭门门控）；**PanDA**（AMD 非对称丢弃 + 辅助头）；**RobustSeg/IncomSeg**（缺失原型补全）；**IPFP**（5% 反投影、训练多模态推理纯点）；**D-DITR**（蒸馏，纯点部署） | 融合分支核心命题：0-cam 下界、退化/外参/双侧可靠性；现有多级 DITR 融合、F0 有效行、F 独立修正头、尺度分工；训练期图像教师三学生 | D0、F0、E01 已有 50 轮记录，E02 等待回传。不能据此认定物理零相机有效 |

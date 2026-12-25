@@ -33,9 +33,17 @@
 | DITR | [`reproduction/ditr/`](../reproduction/ditr/README.md) | 固定源码/权重/评测协议、82.48% 的来源与差异 |
 | PTv3 | [`reproduction/ptv3/`](../reproduction/ptv3/README.md) | 官方协议、单卡硬件适配登记、13 项差异 |
 
-## 四、尚未开始的复现候选
+## 四、下一阶段计划核对的论文
 
-[LitePT-S](../full_training/reproduction/R01_litept/README.md) 优先核对[两处文件](../records/server_uploads/resources/20261223/README.md)并评估作者权重，尚无项目实测成绩。作者权重能否加载、项目统一评测和从头训练分别登记。VINO 等仍为候选。
+以下均为拟开展的工作。已核对[12 月 23 日文件清单](../records/server_uploads/resources/20261223/README.md)和作者配置，未取得相应的项目终评。先查是否有尚未同步的同条件结果。[实验手册](EXPERIMENTS.md#papers-next)说明为什么跑，[训练条件](EXPERIMENT_PROPOSALS.md#repro-1225)给出可比的组合。
+
+| 论文 | 可复用什么 | 怎样记录结果 |
+|---|---|---|
+| [LitePT-S](../full_training/reproduction/R01_litept/README.md) | 两处同大小的作者权重，需核验是否相同 | 作者权重复评、从头训练和项目同协议评测分列。换入 DITR 另记为本项目实验 |
+| [VINO](../full_training/reproduction/R08_vino/README.md) | 室外 Stage 1 和 Stage 2 预训练权重 | 各自训练分类头和微调整网，按同种下游方式比较。暂按 2026 预印本记录 |
+| [Utonia](../full_training/reproduction/R07_utonia/README.md) | Stage V2 权重，另有 Tiny | 无颜色的 4d、4e、4f 与对应有颜色版本分开，不把大模型与 Tiny 合并 |
+
+PatchFusion、SAM2-AMML 暂作[方法参考](EXPERIMENT_PROPOSALS.md#literature-1225)。按公开说明设计的区域匹配或掩码训练不能登记为原论文完整复现。
 依据：新增完整论文复现须先说明理由、原协议、资源与成本，经用户同意后再执行。
 
 ## 五、论文对比时复用哪一项
