@@ -1,6 +1,8 @@
 # V3 三分支分割实验运行说明
 
-本页命令均从 **`full_training/`** 目录执行（下文简写为 cwd）。2026-12-21 对 V3 首阶段完成源码独立复检、修复和本地测试，并增加 GPU 0 串行队列。**尚无正式训练或 GPU 评测回执**。旧配置、旧入口默认行为保持不变；V3 只通过 `experiments/v3/configgen.py` 生成的**新有效配置**（`v3.enabled=true`）启用，`v3_protocol.json` 本身不直接交给训练器。
+> 2026-12-25 更新　[E01 已经完成，E02 已见启动日志](../../docs/STATUS.md)。本文记录原协议和命令。[后续研究修订](../../docs/EXPERIMENT_PROPOSALS.md#revision-1225)已暂缓第 5.2 节的批量接续。程序本身仍会按旧规则调度，勿按此页自动开跑。
+
+本页命令以 `full_training/` 为工作目录。首阶段实际使用 `84390cb`。V3 通过 `experiments/v3/configgen.py` 生成的有效配置启用，`v3_protocol.json` 不直接交给训练器。
 
 ## 1. 文件与契约
 
