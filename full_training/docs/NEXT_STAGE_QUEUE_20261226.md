@@ -18,15 +18,18 @@
 
 ```bash
 cd /home/jovyan/zzx/pointcloud/full_training
+export ENV=/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4
 export PATHS=/home/jovyan/zzx/pointcloud/configs/paths.local.json
 mkdir -p /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01
-nohup python -u -m experiments.v3.next_stage_queue run \
+nohup "$ENV/bin/python" -u -m experiments.v3.next_stage_queue run \
   --queue-file /home/jovyan/zzx/pointcloud/configs/training/next_stage_queue_20261226.json \
   --run-root /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01 \
-  --paths "$PATHS" --gpu 0 --watch --poll-seconds 60 \
+  --paths "$PATHS" --python "$ENV/bin/python" --gpu 0 --watch --poll-seconds 60 \
   > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue.log 2>&1 &
 echo $! > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue.pid
 ```
+
+队列会把启动时的 Python 放到子任务 `PATH` 最前面，并用非登录 shell 执行子命令，避免服务器 `.bashrc` 把任务切回 base conda。`paths.local.json` 中的 `hf_cache` 也会自动传给 `HF_HOME` 和 `HF_HUB_CACHE`。这里不能再使用裸的 `python` 或 `torchrun` 启动队列。
 
 查看状态时不需要停止队列。
 

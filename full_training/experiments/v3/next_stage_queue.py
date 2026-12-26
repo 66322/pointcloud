@@ -90,7 +90,7 @@ def queue_lock(path):
 
 class NextStageQueue:
     def __init__(self, queue_file, run_root=None, paths=None, gpu="0", poll_seconds=60,
-                 retry_blocked=False, watch=False):
+                 retry_blocked=False, watch=False, python=None):
         self.queue_file = Path(queue_file).resolve()
         self.queue = read_json(self.queue_file)
         if not isinstance(self.queue, dict) or not isinstance(self.queue.get("tasks"), list):
@@ -104,6 +104,9 @@ class NextStageQueue:
         self.poll_seconds = max(5, int(poll_seconds))
         self.retry_blocked = retry_blocked
         self.watch = watch
+        self.python = Path(python or os.environ.get("QUEUE_PYTHON") or sys.executable).resolve()
+        if not self.python.is_file():
+            raise FileNotFoundError(f"队列 Python 不存在：{self.python}")
         self.log_dir = self.run_root / "queue_logs"
         self.state_path = self.run_root / "queue_state.json"
         self.values = {
@@ -120,7 +123,14 @@ class NextStageQueue:
             "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
             "QUEUE_GPU": self.gpu,
             "QUEUE_ROOT": str(self.run_root),
+            "QUEUE_PYTHON": str(self.python),
+            "PYTHON": str(self.python),
         })
+        # 子任务不能重新落回 base conda。把启动队列所用解释器放到 PATH 最前面，
+        # 同时用 --noprofile/--norc 执行，避免服务器 .bashrc 改写 PATH 或报错。
+        self.env["PATH"] = os.pathsep.join(
+            [str(self.python.parent), self.env.get("PATH", "")]
+        )
         if self.paths:
             self.env["PATHS"] = str(self.paths)
         self._load_paths_env()
@@ -147,6 +157,12 @@ class NextStageQueue:
                 self.env[variable] = str(value)
         if payload.get("data_root") and not self.env.get("NUSCENES_DATA"):
             self.env["NUSCENES_DATA"] = str(payload["data_root"])
+        # DITR 代码会从 HF_HOME 离线读取 DINOv2。路径文件是实验协议的权威来源，
+        # 队列必须把它传给每个子任务，否则子任务会在错误的默认缓存中找权重。
+        if payload.get("hf_cache"):
+            hf_cache = Path(str(payload["hf_cache"])).expanduser()
+            self.env["HF_HOME"] = str(hf_cache)
+            self.env["HF_HUB_CACHE"] = str(hf_cache / "hub")
 
     def _initial_status(self, task):
         registered = task.get("status", "waiting")
@@ -265,7 +281,8 @@ class NextStageQueue:
             log.write(f"\n$ {command}\n")
             log.flush()
             process = subprocess.run(
-                ["bash", "-lc", command], cwd=FULL_TRAINING, env=task_env,
+                ["bash", "--noprofile", "--norc", "-c", command],
+                cwd=FULL_TRAINING, env=task_env,
                 stdout=log, stderr=subprocess.STDOUT, check=False,
             )
         record[f"{kind}_exit_code"] = process.returncode
@@ -403,6 +420,8 @@ def parse_args(argv=None):
     parser.add_argument("--gpu", default="0", choices=("0", "1"))
     parser.add_argument("--watch", action="store_true", help="没有可运行任务时持续等待并重查")
     parser.add_argument("--poll-seconds", type=int, default=60)
+    parser.add_argument("--python", type=Path,
+                        help="子任务使用的 Python。省略时沿用启动队列的解释器")
     parser.add_argument("--retry-blocked", action="store_true",
                         help="保留参数以兼容后续重试策略，默认不强行重跑已失败预检")
     return parser.parse_args(argv)
@@ -412,7 +431,8 @@ def main(argv=None):
     args = parse_args(argv)
     runner = NextStageQueue(args.queue_file, run_root=args.run_root, paths=args.paths,
                             gpu=args.gpu, poll_seconds=args.poll_seconds,
-                            retry_blocked=args.retry_blocked, watch=args.watch)
+                            retry_blocked=args.retry_blocked, watch=args.watch,
+                            python=args.python)
     if args.mode == "status":
         runner.print_status()
         return 0
