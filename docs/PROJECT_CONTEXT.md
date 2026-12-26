@@ -1,4 +1,4 @@
-> **最新决定（2026-12-16）**：先深入分析历史方案、实际源码、训练过程与评测、记录及文献，再重写科研方案。历史队列仅作待审资产，未授权训练。正常读取和推送自身授权分支允许；main 合入、正式远端清理、服务器与训练须用户单独授权。详见 [当前状态](STATUS.md)。
+> **2026-12-25 用户修订。** 日常入口是[当前状态](STATUS.md)和[实验手册](EXPERIMENTS.md)。优先读[第三章](EXPERIMENTS.md#next)，旧名额和评测矩阵不接续。比较 LitePT、VINO 与 Utonia，研究替换 DITR 骨干、点与图像区域的对应和物体轮廓监督。先看完整方案，取得收益后再消融和多种子复核。实验数量不设上限，具体训练仍待审。见[设计依据](EXPERIMENT_PROPOSALS.md#experiments-1225)。
 
 # 项目长期研究上下文（PROJECT_CONTEXT）
 
@@ -22,7 +22,7 @@
 
 - **研究标签**：F1 图像分支、F2 点云分支、F3 融合、A 跨模态可靠对应、Q 模态质量与互补、M 图像缺失鲁棒性；T 训练期教师/图像监督；HET 异构与覆盖；EFF 效率。新方案以“方向 + 方案名 + 运行编号”为主名，旧 Phase/Stage/B/EXP 编号只作追溯（`AGENTS.md` §5）。
 - **实验系列**：`B1–B37`、`C01–C26`、`P201–P248`、`EXP-*`、`REDESIGN-*`、`STAGE*`、`Plan A/B/C`、`D0/D1/D2…`、`F0/F2/F`、`E/U`、`R01–R08`（新基线复现）、`A01`（AnyUp 评测）、`T1–T3`（图像教师三学生）、`O/P/V`（冻结学生三输出）；编号仅在同一批/同一对照内可比，不跨批直接相减。
-- **协议缩写**：`2ep/6ep/10ep/50ep` 为实际训练轮数；`clean` 正常六路；`only_front` 固定单前视；`none`/`0-cam` 无图；`blur/dark/sparse/dark_sparse` 图像退化；`yaw ±1°/±3°`、`tx_020` 外参扰动；`L*` 指缺相机/零相机设置（UP-Fuse 语境）。
+- **协议缩写**：`2ep/6ep/10ep/50ep` 为实际训练轮数；`clean` 正常六路；`only_front` 固定单前视；E01 的 `none` 屏蔽对应但仍编码，物理 `0-cam` 要验证不读图、不编码；`blur/dark/sparse/dark_sparse` 图像退化；`yaw ±1°/±3°`、`tx_020` 外参扰动；`L*` 指缺相机/零相机设置（UP-Fuse 语境）。
 - **证据文件**：服务器批次 `records/server_uploads/<run_id>/<观察时间UTC>/`（`jobs/`、`progress.json`、`blocked.json`）；跨实验分析 `records/analyses/`；批次总结 `records/experiments/<run_id>/README.md`；代码与方案 `experiments/`、`reproduction/`、`full_training/`（分支版）。**旧 PID/running/Counter/旧回执都不是实时状态**；引用必须带观察时间与来源。
 
 ## 2. 研究范围与关键用户要求
@@ -60,11 +60,11 @@
 
 | 方向 | 关键论文/路线 | 与本项目关系 | 当前证据状态 |
 |---|---|---|---|
-| 多模态基线 | **DITR**（3DV 2026，冻结 DINOv2-L + PTv3，四级解码注入，`2503.18944`） | 主对照与起点；D0 独立 50 轮复现待跑；作者权重本机复评 82.48 | 作者权重复评 [实测]；D0 仅 12-15 三更新探针 [实测]；独立全程训练未完成 |
-| 纯点主干 | **PTv3**（46.1 M）；**LitePT-S/S\***（CVPR 2026 Highlight，12.7 M，作者报 82.2 TTA / 80.4 no-TTA）、**PointCNN++**（CVPR 2026，原生连续点卷积）、**VaViT**、**FLARES**、**RangeRet**、**JPT** | PTv3 自训为纯点参照；LitePT-S 列为 R01 首项新基线；PointCNN++ 为浅层算子候选；RangeRet 为 SemanticKITTI 新基线 | PTv3 自训 50 轮 [实测]；LitePT 等仅文献 [文献] + 待审复现计划 |
-| 图像分支 | **DINOv2/DINOv3-L**；**AnchorUp/NAF/UPLiFT/AnyUp**（VFM 特征上采样，Value 零投影保流形）；**LoftUp**（流形扭曲反例）；**INSID3**（DINOv3 绝对坐标偏置）；**FreqFusion**（内容感知低通/高频）；**IAL PieAug** | 图像分支高分辨率/上采样/去偏/频率/退化一致性；A01 AnyUp 五种评测方案已列入队列 | 本项目仅有短训/代理实现（B1、B3、M1、R04 等）；官方 AnyUp/AnchorUp 等未在服务器完整跑通 [源码+回执] |
+| 多模态基线 | **DITR**（冻结 DINOv2-L + PTv3，四级解码注入） | 作者权重复评 82.48，D0、E01 为项目从头训练 | [两次 50 轮及不同权重角色](EXPERIMENTS.md#fusion50)，官方条件一致性另查 |
+| 纯点主干 | **PTv3**（46.1 M）；[LitePT-S 和 `S*`](https://arxiv.org/html/2512.13689v1)（CVPR 2026 Highlight，S 为 12.7 M，表 4 两版在 nuScenes 分别为 82.2 和 81.8）、**PointCNN++**（CVPR 2026，原生连续点卷积）、**VaViT**、**FLARES**、**RangeRet**、**JPT** | PTv3 自训为纯点参照；LitePT-S 列为 R01 首项新基线；PointCNN++ 为浅层算子候选；RangeRet 为 SemanticKITTI 新基线 | PTv3 自训 50 轮 [实测]；LitePT-S 两处权重路径已登记，能否加载和复评成绩待核 |
+| 图像分支 | **DINOv2/DINOv3-L**；**AnchorUp/NAF/UPLiFT/AnyUp**（VFM 特征上采样，Value 零投影保流形）；**LoftUp**（流形扭曲反例）；**INSID3**（DINOv3 绝对坐标偏置）；**FreqFusion**（内容感知低通/高频）；**IAL PieAug** | 图像分支高分辨率/上采样/去偏/频率/退化一致性；A01 AnyUp 五种评测方案已列入队列 | [RGB、SD](EXPERIMENTS.md#long) 前视图像任务已完成 50 轮，三维融合收益待测；官方 AnyUp/AnchorUp 等未在服务器完整跑通 [源码+回执] |
 | 跨模态对应 | 几何标定（yaw/平移/时差/可见性/多相机）；学习式匹配（3×7 候选+细偏移；相机系坐标回归+Kabsch）；**PatchFusion**（点-区域抗投影误差，付费墙待查重）；**DRS-VPT**（几何匹配基线）；**GeoFree-CoSeg** | 对应分支已实现几何专项五评测 + 两种学习式匹配（full_training/experiments/alignment）；分割内 9 候选接入 DITR 尚未落实 | 历史 L2 `Offset` 内部 +1.01 [实测·短训]；新实现未见 H800 回执 [源码] |
-| 融合/可靠性与缺失 | **UP-Fuse**（相机不确定性闭门门控）；**PanDA**（AMD 非对称丢弃 + 辅助头）；**RobustSeg/IncomSeg**（缺失原型补全）；**IPFP**（5% 反投影、训练多模态推理纯点）；**D-DITR**（蒸馏，纯点部署） | 融合分支核心命题：0-cam 下界、退化/外参/双侧可靠性；现有多级 DITR 融合、F0 有效行、F 独立修正头、尺度分工；训练期图像教师三学生 | 多数为文献 [文献] + 本项目短训线索；50 轮未验 |
+| 融合/可靠性与缺失 | **UP-Fuse**（相机不确定性闭门门控）；**PanDA**（AMD 非对称丢弃 + 辅助头）；**RobustSeg/IncomSeg**（缺失原型补全）；**IPFP**（5% 反投影、训练多模态推理纯点）；**D-DITR**（蒸馏，纯点部署） | 融合分支核心命题：0-cam 下界、退化/外参/双侧可靠性；现有多级 DITR 融合、F0 有效行、F 独立修正头、尺度分工；训练期图像教师三学生 | D0、F0、E01 已有 50 轮记录，E02 等待回传。不能据此认定物理零相机有效 |
 | 点云局部/解码 | **LitePT** 层级分工（浅层 SpConv、深层 PointROPE 注意力）；**PT-WNO**、**RaSFNet**；扫描邻域/分频/历史占据/类别平衡 | 点云分支 E（浅层局部+40 cm 区域摘要）、U（父子细节恢复）、扫描邻域四格、束稀疏、类别平衡、占据辅助、EMA、完整纯点整网 | 新实现 [源码]；无 H800 完整结果 |
 | 训练期图像辅助 | **IPFP**、**D-DITR**、**2DPASS**、**DeepAlign**（成对相似度关系蒸馏）、**Learn from Color, Deploy without it** | 训练期图像教师三学生 T1/T2/T3（关系蒸馏/错位对照/对齐）；纯点部署 | 方案待审/实现已入 full_training；无结果 |
 | 跨库/鲁棒 | SemanticKITTI（16% FOV 级）、SemanticSTF（8.8% FOV 真实雨雪雾）；**Utonia**、**GeoID**（nuScenes-C 测试时适应）、**VINO** | 覆盖率统计已完成（HET 专项）；跨库独立训练与迁移为后续；R06/R07/R08 条件/待审 | 覆盖率 [实测]；跨库分割结果尚无 |
@@ -77,7 +77,7 @@
 |---|---|---|---|
 | nuScenes-lidarseg val 6,019 帧 / 150,248,550 有效标注点（12 月批次参考分母） | 六路 76.96%；仅前视 11.20%；多视角重叠占 6.52%；六路均投不到 23.04% | 主基准；正常/前视/缺图/退化/偏移评测 | `codex20261213@d0b0c09:docs/FOUR_BRANCH_RESEARCH.md` §02–§03、`records/analyses/camera_coverage_effects_20261213.csv` |
 | SemanticKITTI 序列 08 | 首帧左前视 17,521/116,465 = 15.04%；`main` 旧表记“原始点 16.18%” | 投影/覆盖验证完成；跨库训练评测待 | `FOUR_BRANCH_RESEARCH.md` §03；`main@5e0092f:docs/EXPERIMENT_MASTER.md`（口径/帧差异待核实） |
-| SemanticSTF 多模态包 250 帧 | 校正左前视 851,697/9,681,978 = 8.80%（雪 9.71/雨 9.02/轻雾 8.76/浓雾 7.67）；`main` 旧表记 7.91% | 真实恶劣天气与低覆盖验证；数据约 7 GB 待下载（`SERVER_BATCH.md`）；旧口径差异待核实 | `FOUR_BRANCH_RESEARCH.md` §03、`codex20261213@d0b0c09:full_training/docs/SERVER_BATCH.md` |
+| SemanticSTF 多模态包 250 帧 | 校正左前视 851,697/9,681,978 = 8.80%（雪 9.71/雨 9.02/轻雾 8.76/浓雾 7.67）；`main` 旧表记 7.91% | 真实恶劣天气与低覆盖验证。已登记[验证集和 ZIP](../records/server_uploads/resources/20261223/README.md)，旧口径差异待核实 | `FOUR_BRANCH_RESEARCH.md` §03、`codex20261213@d0b0c09:full_training/docs/SERVER_BATCH.md` |
 | 输入与标签 | 单关键帧 XYZI，强度 /255；16 类，忽略 −1；5 cm 训练网格；官方划分与验证点集 | 所有 nuScenes 实验共用；标签映射错误涉及的离线诊断已撤回、原件保留 | `docs/EXPERIMENT_PROPOSALS.md` §2.2；`codex20261213@d0b0c09:docs/STATUS.md` |
 
 ### 5.2 网络与基线资产（务必分清来源与证据）
@@ -87,7 +87,7 @@
 | PTv3 作者权重 | 4 卡×3、50 轮、seed 28024989、10-TTA 官方评测 | 本机复评 80.31 [实测]；作者日志 80.32、论文验证 80.4、模型库 80.3 [文献/公开日志] | 官方协议只作外部参照 |
 | PTv3 独立自训（P0） | 单 H800×12、50 轮、seed 28024989、随机初始化 | 普通验证最佳 **78.17**；10-TTA 终评 **80.62** [实测]；逐轮验证/实测 LR 缺，最佳轮号待查日志 | `reproduction/ptv3/README.md#自训权重定位`；第 2/6/10/20 轮与最佳轮不为补表重训 |
 | DITR 作者权重 | 载入作者兼容权重，本机复评 | **82.48**（6 路，旧评测变换数未证实）[实测]；作者日志 83.06、论文 83.1 [公开日志/文献]；0-cam 37.5 [文献]；本机 EXP-L1 control 82.58→37.27（10 轮微调）[实测·短训] | 作者配置指向最佳权重 + 一次零角度变换；旧 82.48 是否 1 次或 10 次 TTA 未证实（`docs/RESEARCH_PLAN.md` §24.4） |
-| DITR 独立全程 D0 | 空整网初始化、作者真实日志配置、50 轮、seed 24549500、双卡各 6（项目先单卡 12）、10-TTA 终评 + 单次原始点 | **未完成**；12-15 仅 3 更新/2 验证帧探针 [实测] | 作者权重与短程微调不能替代 D0；`docs/REPRODUCTION.md`、`full_training/docs/STATUS.md` |
+| DITR 单卡自训 D0 与 E01 | 冻结预训练视觉，点云和融合从头训练，50 轮，种子 24549500，单卡批量 12 | 最佳权重六路单次分别为 82.4053、82.5635。E01 末轮单次 81.2581、十次增强 82.3263 | [项目基线与论文范围](REPRODUCTION.md)，[E01 实测](../records/experiments/v3_stage1_20261221_r02/README.md) |
 | 历史短训资产 | 95 次完成训练中 94 次为 2/6/10 轮；288 条评测中 284 条来自短训 | 例：b1_input_518 82.85（2ep）、M1_blur_consistency 82.80/80.11（6ep）、F2 joint 79.77/74.93/74.12（10ep 随机点骨干）、p_center 77.38→p_reject 79.04（2ep）[实测·短训] | 只作趋势/误判模式/代理实现证据；不得与 50 轮或作者权重直接排名 |
 | 新基线队列 R01–R08/A01 | LitePT-S、Volt-S、PointCNN++、VaViT-B、RangeViM、GeoID、Utonia、VINO、AnyUp | 均已登记协议/来源/待审；**未核到完训回执**（12-15 前）；服务器可能有未同步结果，先查 `litept_repro` [待核实] | `codex20261213@d0b0c09:full_training/docs/NEW_BASELINE_QUEUE.md`、`BASELINE_REPRODUCTIONS_2026.md` |
 | 代码资产 | `main`：`pointcloud_lab/` + `configs/`；`deepseek/refactor`：`experiments/`（18 个 mock 占位 + 2 个真实入口 F0/P1）与 `reproduction/`；`full_training/`：24 个方案目录（3 共享底座 + 18 训练入口 + 3 纯评测），四支 47 训练位置，复现 15/21 阶段，合计 68 位置 | 状态口径：①机制代码已迁移 ②mock 链路验证 ③真实训练/评测代码 ④服务器实际运行验证；不得把目录存在当可运行结果 | `deepseek/refactor@a4a3a11:docs/STATUS.md` §2、`codex20261213@d0b0c09:full_training/docs/STATUS.md` |
@@ -204,8 +204,8 @@
 
 ## 11. 未解决的重大问题
 
-1. **DITR 口径缺口**：82.48 与作者 83.06/83.1 的差是否仅由 TTA 数/分片/评测变换造成？需同权重补缺评测，不重训；D0 独立全程训练尚未开始。
-2. **完整周期下的真实排序**：所有 50 轮对照（D0、LitePT-S、E/U、F、F-Spatial、图像频率/上采样、对应、教师、跨库）尚无结果；2/6/10 轮只有趋势价值。
+1. **DITR 口径缺口**：82.48 与作者 83.06/83.1 的差是否仅由 TTA 数/分片/评测变换造成？需同权重补缺评测，不重训；D0 和 E01 已有单卡自训结果，未验证与作者全条件等价。
+2. **完整周期比较**　[D0、F0、P0、P0′、RGB、SD、E01](EXPERIMENTS.md#long)已有回传。LitePT-S 与 PTv3 的统一评测、E02 对 E01 的同条件比较待核。不同任务和协议不能直接排名。
 3. **“满模态上限 vs 0-cam 下界”能否同时成立**：现有证据分别支持两端，缺少同一完整底座下的联合验证；6-cam 融合上限受“视觉注入后无 3D 空间传播/仅端部 MLP”限制的假设待 F vs F-Spatial 裁决。
 4. **归因边界**：E 合改浅层与区域摘要；F0 合改赋值与投影行；b1_input_518 合改训练/推理尺寸；M1 增强 vs 一致性；区域融合辅助损失放大点头错误；均需拆分/等容量对照。
 5. **频率/上采样真实收益**：B3/B1 线索、A01 离线对照、FreqFusion 内容核与深度边界阻断尚未形成受控对照；编码前/编码后频率引导无项目实证。
@@ -213,7 +213,7 @@
 7. **对应接入分割**：§5.3 要求的“融合前点表示查询、只替换赋值、保留四级融合”入口未落实；L2 末端融合与完整 DITR 不可比。
 8. **数据与资产缺口**：R01 LitePT 作者日志采集器漏行；R08 VINO 解析首条损失误当轮均值（保留原件重采即可）；服务器 `litept_repro` 旧运行未盘点；SemanticKITTI/SemanticSTF/新基线权重/数据待下载与核对；`184→129` 计划差额需服务器侧恢复计划清单。
 9. **历史证据缺口**：PTv3 自训第 2/6/10/20/最佳轮日志缺；12 月短训缺逐轮验证与实测 LR；旧运行环境未提交差异文件未附；28 项评测无场景矩阵；旧 129 队列中 7 项沿用旧训练未确认、3 项 M1 偏移未达条件（不重训补表）。
-10. **服务器实时状态未知**：本轮未访问服务器；12-15 后是否有 D0/F0/新队列运行结果、是否有未同步权重/日志未知；所有“运行中/最新”须以新回执为准。
+10. **服务器实时状态**　按[最新回传及用户日志](STATUS.md)区分已完成、已启动与未核实项。旧快照只支持当时状态。
 11. **清理轮历史**：原分支、审查和修复的证据见 `docs/audits/cleanup_20261216/`；历史资产按归档标签和本机私人 bundle 分别保存。
 
 ## 12. 分支间矛盾与易混点（本轮核对发现，须保留双方来源）

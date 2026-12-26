@@ -208,7 +208,7 @@ Best validation mIoU updated to: 0.7000
 | ID | 缺什么 | 需要什么才能放行 |
 |---|---|---|
 | R01-B1 | 官方环境未在 H800 验证：README 要求 Torch 2.4.1+cu124、spconv-cu124、FlashAttention、CUDA 编译 PointROPE（sm_90）；项目文档记录现用 Torch 2.5.1+cu124 | 按 `docs/PROPOSAL_RUNBOOK.md` 的 LitePT 段建独立 conda、编译/安装并跑单帧真实冒烟（有限 loss、有效梯度、严格重载），记录实际 ABI/回退路径 |
-| R01-B2 | 作者权重未下载（只登记 URL/SHA） | 服务器下载 152,723,619 字节文件，`check_litept_resources --author-weight` 通过后才跑 `eval-author` |
+| R01-B2 | [12 月 23 日清单](../../../records/server_uploads/resources/20261223/README.md)有两处同大小权重 | 优先核对 152,723,619 字节的已有文件，核验版本和加载结果后再评作者权重 |
 | R01-B3 | 服务器数据未核实（10 sweeps / raw/lidarseg） | `run.sh prepare` 带 `NUSCENES_DATA`，核对 info pkl 条数与首条 raw 文件；不符则按官方 `datasets/preprocessing` 在独立目录重生成 |
 | R01-B4 | 作者 seed 未公布 | 用户决策：保持随机（与作者一致）或固定 `28024989`（项目配对）；固定值只能记为项目适配 |
 
