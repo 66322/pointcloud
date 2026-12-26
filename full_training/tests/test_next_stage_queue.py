@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 from pathlib import Path
 import tempfile
@@ -130,6 +131,23 @@ class NextStageQueueTests(unittest.TestCase):
                     try_to_load_from_cache=lambda *args, **kwargs: None)
             }):
                 self.assertEqual(queue.prepare_dino_cache(cache), weight)
+
+    def test_code_commit_uses_reusable_archived_source(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            queue_path = self.write_queue(root, [])
+            from experiments.v3 import next_stage_queue as queue
+
+            commit = subprocess.check_output(
+                ["git", "-C", str(queue.REPO_ROOT), "rev-parse", "HEAD"],
+                text=True,
+            ).strip()
+            runner = NextStageQueue(queue_path, run_root=root / "runs",
+                                    python=Path(sys.executable))
+            task = {"id": "archive-test", "code_commit": commit}
+            source = runner.task_source_root(task)
+            self.assertTrue((source / "experiments/v3/next_stage_queue.py").is_file())
+            self.assertEqual(runner.task_source_root(task), source)
 
 
 if __name__ == "__main__":

@@ -24,7 +24,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import sys
+import tarfile
 import time
 
 
@@ -297,6 +299,84 @@ class NextStageQueue:
         return [self.resolve_path(shell_expand(item, self.values)) for item in outputs]
 
     @staticmethod
+    def _task_slug(value):
+        return "".join(char if char.isalnum() or char in "._-" else "_" for char in str(value))
+
+    def task_source_root(self, task):
+        """Return the source tree used by a task.
+
+        E02 has a registered frozen commit, while this queue branch contains later
+        development changes.  A task-level ``code_commit`` therefore runs from a
+        read-only Git archive under the queue run directory.  The repository work
+        tree itself is never checked out or changed on the server.
+        """
+        commit = task.get("code_commit")
+        if not commit:
+            return FULL_TRAINING
+        commit = str(commit)
+        check = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "--verify", f"{commit}^{{commit}}"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False,
+        )
+        if check.returncode != 0:
+            raise RuntimeError(f"代码提交不存在：{commit}（{check.stderr.strip()}）")
+        resolved = check.stdout.strip()
+        archive_root = self.run_root / "_code" / f"{self._task_slug(commit)}"
+        marker = archive_root / ".commit"
+        source_root = archive_root / "full_training"
+        if marker.is_file() and marker.read_text(encoding="utf-8").strip() == resolved \
+                and source_root.is_dir():
+            return source_root
+
+        if archive_root.exists():
+            # This directory is owned by this queue's run root and has no user
+            # outputs.  Remove only an incomplete archive before rebuilding it.
+            shutil.rmtree(archive_root)
+        staging = archive_root.with_name(archive_root.name + f".tmp-{os.getpid()}")
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir(parents=True, exist_ok=True)
+        process = subprocess.Popen(
+            ["git", "-C", str(REPO_ROOT), "archive", "--format=tar", resolved,
+             "full_training"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        try:
+            # Git archive is generated from the trusted local repository.  Reject
+            # unexpected absolute or parent paths before extracting it.
+            with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
+                for member in archive:
+                    member_path = Path(member.name)
+                    if member_path.is_absolute() or ".." in member_path.parts:
+                        raise RuntimeError(f"代码归档含非法路径：{member.name}")
+                    (staging / member_path).parent.mkdir(parents=True, exist_ok=True)
+                    archive.extract(member, path=staging)
+            stderr = process.stderr.read().decode("utf-8", errors="replace")
+            return_code = process.wait()
+        except BaseException:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+            process.wait()
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+        finally:
+            if process.stdout is not None:
+                process.stdout.close()
+            if process.stderr is not None:
+                process.stderr.close()
+        if return_code != 0:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise RuntimeError(f"无法生成代码归档 {resolved}：{stderr.strip()}")
+        if not (staging / "full_training").is_dir():
+            shutil.rmtree(staging, ignore_errors=True)
+            raise RuntimeError(f"代码归档 {resolved} 缺少 full_training 目录")
+        (staging / ".commit").write_text(resolved + "\n", encoding="utf-8")
+        staging.replace(archive_root)
+        return source_root
+
+    @staticmethod
     def resolve_path(value):
         path = Path(value)
         return path if path.is_absolute() else (FULL_TRAINING / path)
@@ -340,6 +420,13 @@ class NextStageQueue:
                         if not hf_cache:
                             raise RuntimeError("paths.local.json 没有 hf_cache")
                         details[check] = str(prepare_dino_cache(hf_cache))
+                    elif check == "code_commit":
+                        if not task.get("code_commit"):
+                            raise RuntimeError("任务没有登记 code_commit")
+                        details[check] = {
+                            "requested": str(task["code_commit"]),
+                            "source_root": str(self.task_source_root(task)),
+                        }
                     else:
                         raise RuntimeError(f"未支持的内置预检：{check}")
                 log.write(json.dumps(details, ensure_ascii=False) + "\n")
@@ -378,12 +465,22 @@ class NextStageQueue:
         task_env["QUEUE_GPU"] = task_env["CUDA_VISIBLE_DEVICES"]
         for key, value in (task.get("env") or {}).items():
             task_env[str(key)] = shell_expand(value, self.values)
+        try:
+            command_cwd = self.task_source_root(task)
+        except Exception as error:
+            with log_path.open("a", encoding="utf-8") as log:
+                log.write(f"\n[code source error] {error}\n")
+            record[f"{kind}_exit_code"] = 1
+            record[f"{kind}_ended_at"] = now()
+            self.save()
+            print(f"[queue] end {task['id']} ({kind}) exit=1 log={log_path}", flush=True)
+            return 1
         with log_path.open("a", encoding="utf-8") as log:
             log.write(f"\n$ {command}\n")
             log.flush()
             process = subprocess.run(
                 ["bash", "--noprofile", "--norc", "-c", command],
-                cwd=FULL_TRAINING, env=task_env,
+                cwd=command_cwd, env=task_env,
                 stdout=log, stderr=subprocess.STDOUT, check=False,
             )
         record[f"{kind}_exit_code"] = process.returncode

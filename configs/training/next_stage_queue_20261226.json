@@ -36,7 +36,8 @@
       "preflight_checks": [
         "paths_file",
         "resume_checkpoint",
-        "dino_cache"
+        "dino_cache",
+        "code_commit"
       ],
       "run_id": "E02_s1_f05a_v3_r01",
       "run_dir": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01",
@@ -59,6 +60,7 @@
         "E02-RESUME-50"
       ],
       "run_id": "E02_s1_f05a_v3_r01",
+      "code_commit": "84390cb6ac9500e3cc4e03c7f56032135e3152bf",
       "weight_role": "best",
       "tta": 1,
       "condition": "clean",
@@ -69,7 +71,8 @@
         "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval/best/tta1/clean/closed_vision/status.json"
       ],
       "command_template": "python -B experiments/fusion/point_independent_correction/evaluate.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --weight /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_best.pth --weight-role best --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval --condition clean --head fused --tta 1 --gpu 0",
-      "old_six_evaluations": "暂不启动"
+      "old_six_evaluations": "暂不启动",
+      "preflight_checks": ["code_commit"]
     },
     {
       "order": 3,

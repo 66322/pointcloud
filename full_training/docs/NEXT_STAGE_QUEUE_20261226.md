@@ -1,6 +1,6 @@
 # 下一阶段实验队列（2026-12-26）
 
-本文件解释 [`configs/training/next_stage_queue_20261226.json`](../../configs/training/next_stage_queue_20261226.json)。现在有连续调度入口 `python -m experiments.v3.next_stage_queue run`。它先在 CPU 上核对 `paths.local.json`、E02 断点和 DINOv2 实体权重，再按依赖自动下发正式训练与评测。服务器运行根目录使用新的 `/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02`，不覆盖此前失败的 `r01`，也不复用旧 `stage1_queue` 和 `continuation_queue`。网络结构、损失和手动命令见[下一阶段具体实验方案](NEXT_STAGE_DETAILED_PLAN_20261227.md)。
+本文件解释 [`configs/training/next_stage_queue_20261226.json`](../../configs/training/next_stage_queue_20261226.json)。现在有连续调度入口 `python -m experiments.v3.next_stage_queue run`。它先在 CPU 上核对 `paths.local.json`、E02 断点、DINOv2 实体权重和 E02 冻结提交，再按依赖自动下发正式训练与评测。服务器运行根目录使用新的 `/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02`，不覆盖此前失败的 `r01`，也不复用旧 `stage1_queue` 和 `continuation_queue`。网络结构、损失和手动命令见[下一阶段具体实验方案](NEXT_STAGE_DETAILED_PLAN_20261227.md)。
 
 
 ## 连续自动执行
@@ -29,7 +29,7 @@ nohup "$ENV/bin/python" -u -m experiments.v3.next_stage_queue run \
 echo $! > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02/queue.pid
 ```
 
-队列会把启动时的 Python 放到子任务 `PATH` 最前面，并用非登录 shell 执行子命令，避免服务器 `.bashrc` 把任务切回 base conda。`paths.local.json` 中的 `hf_cache` 也会自动传给 `HF_HOME` 和 `HF_HUB_CACHE`。DINOv2 预检会调用原来 stage-1 队列使用的离线缓存检查，只有发现真实权重文件才允许 E02 进入 GPU。这里不能再使用裸的 `python` 或 `torchrun` 启动队列。
+队列会把启动时的 Python 放到子任务 `PATH` 最前面，并用非登录 shell 执行子命令，避免服务器 `.bashrc` 把任务切回 base conda。`paths.local.json` 中的 `hf_cache` 也会自动传给 `HF_HOME` 和 `HF_HUB_CACHE`。DINOv2 预检会调用原来 stage-1 队列使用的离线缓存检查，只有发现真实权重文件才允许 E02 进入 GPU。E02 训练和它的精简终评会从登记的 `84390cb6ac9500e3cc4e03c7f56032135e3152bf` 生成队列运行目录下的独立代码归档，再从归档运行，不会因为队列所在分支较新而静默使用修改后的 E02 文件。这里不能再使用裸的 `python` 或 `torchrun` 启动队列。
 
 查看状态时不需要停止队列。
 
