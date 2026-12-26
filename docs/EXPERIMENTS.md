@@ -457,6 +457,8 @@ E02 目前只完成 38/50 轮。恢复时要使用原冻结代码、原配置、
 
 [原队列](https://github.com/66322/pointcloud/blob/84390cb6ac9500e3cc4e03c7f56032135e3152bf/full_training/experiments/v3/stage1_queue.py#L97-L126)仍会补做所有缺项，但新队列不再启动它。精简时只调整后续调度，保留原训练配置。单项完成后单独登记，不把原六项记为全部完成。新队列的完整顺序见[`next_stage_queue_20261226.json`](../configs/training/next_stage_queue_20261226.json)。
 
+**新队列是连续自动下发的。** 服务器只需启动一次 [`next_stage_queue.py`](../full_training/experiments/v3/next_stage_queue.py)。它先做几秒钟的启动检查，然后自动恢复 E02、执行精简终评，再寻找下一个依赖已满足的任务。正式任务退出码非零时会保留日志并继续执行不依赖它的任务。必须使用失败权重的后续任务会标成 `blocked_dependency`，不会用猜测结果继续训练。`--watch` 让队列在暂时没有可运行任务时继续等待，因此不需要用户一直看服务器。
+
 需要注意，`configgen` 只能按权重角色和 TTA 过滤，仍会列出 `clean`、`only_front`、`none` 三种条件。要只做一次 `clean` 评测，应从 dry-run 结果中复制 `clean` 那一条评测命令单独执行，不能直接重启 `stage1_queue`。
 
 ### 2.3　E02 要回答的问题，图像能否只在有帮助时改答案？
