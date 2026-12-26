@@ -1,6 +1,6 @@
 # 下一阶段实验队列（2026-12-26）
 
-本文件解释 [`configs/training/next_stage_queue_20261226.json`](../../configs/training/next_stage_queue_20261226.json)。现在有连续调度入口 `python -m experiments.v3.next_stage_queue run`。它先做很快的路径、权重和入口检查，再按依赖自动下发正式训练与评测。服务器运行根目录单独使用 `/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01`，不复用旧 `stage1_queue` 和 `continuation_queue`。网络结构、损失和手动命令见[下一阶段具体实验方案](NEXT_STAGE_DETAILED_PLAN_20261227.md)。
+本文件解释 [`configs/training/next_stage_queue_20261226.json`](../../configs/training/next_stage_queue_20261226.json)。现在有连续调度入口 `python -m experiments.v3.next_stage_queue run`。它先在 CPU 上核对 `paths.local.json`、E02 断点和 DINOv2 实体权重，再按依赖自动下发正式训练与评测。服务器运行根目录使用新的 `/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02`，不覆盖此前失败的 `r01`，也不复用旧 `stage1_queue` 和 `continuation_queue`。网络结构、损失和手动命令见[下一阶段具体实验方案](NEXT_STAGE_DETAILED_PLAN_20261227.md)。
 
 
 ## 连续自动执行
@@ -20,27 +20,27 @@
 cd /home/jovyan/zzx/pointcloud/full_training
 export ENV=/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4
 export PATHS=/home/jovyan/zzx/pointcloud/configs/paths.local.json
-mkdir -p /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01
+mkdir -p /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02
 nohup "$ENV/bin/python" -u -m experiments.v3.next_stage_queue run \
   --queue-file /home/jovyan/zzx/pointcloud/configs/training/next_stage_queue_20261226.json \
-  --run-root /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01 \
+  --run-root /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02 \
   --paths "$PATHS" --python "$ENV/bin/python" --gpu 0 --watch --poll-seconds 60 \
-  > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue.log 2>&1 &
-echo $! > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue.pid
+  > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02/queue.log 2>&1 &
+echo $! > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02/queue.pid
 ```
 
-队列会把启动时的 Python 放到子任务 `PATH` 最前面，并用非登录 shell 执行子命令，避免服务器 `.bashrc` 把任务切回 base conda。`paths.local.json` 中的 `hf_cache` 也会自动传给 `HF_HOME` 和 `HF_HUB_CACHE`。这里不能再使用裸的 `python` 或 `torchrun` 启动队列。
+队列会把启动时的 Python 放到子任务 `PATH` 最前面，并用非登录 shell 执行子命令，避免服务器 `.bashrc` 把任务切回 base conda。`paths.local.json` 中的 `hf_cache` 也会自动传给 `HF_HOME` 和 `HF_HUB_CACHE`。DINOv2 预检会调用原来 stage-1 队列使用的离线缓存检查，只有发现真实权重文件才允许 E02 进入 GPU。这里不能再使用裸的 `python` 或 `torchrun` 启动队列。
 
 查看状态时不需要停止队列。
 
 ```bash
 cd /home/jovyan/zzx/pointcloud/full_training
-python -m experiments.v3.next_stage_queue status \
+"$ENV/bin/python" -m experiments.v3.next_stage_queue status \
   --queue-file /home/jovyan/zzx/pointcloud/configs/training/next_stage_queue_20261226.json \
-  --run-root /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01
+  --run-root /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02
 ```
 
-每项任务的正式日志在 `queue_logs/<任务编号>.run.log`，快速检查日志在同目录的 `*.preflight.log` 或 `*.smoke.log`。这两个检查失败时也会写入状态，然后继续寻找下一个可运行任务。
+每项任务的正式日志在 `queue_logs/<任务编号>.run.log`，快速检查日志在同目录的 `*.preflight.log` 或 `*.smoke.log`。DINOv2、路径和断点检查也会写入 `*.preflight.log`。检查失败时会写入状态，然后继续寻找下一个可运行任务。
 
 ## 队列顺序
 

@@ -23,7 +23,6 @@ import datetime as dt
 import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 import time
@@ -34,6 +33,8 @@ FULL_TRAINING = HERE.parents[2]
 REPO_ROOT = FULL_TRAINING.parent
 DEFAULT_QUEUE = REPO_ROOT / "configs" / "training" / "next_stage_queue_20261226.json"
 TERMINAL = {"completed", "failed", "blocked_dependency", "blocked_preflight", "waiting_condition"}
+DINO_REPO = "timm/vit_large_patch14_reg4_dinov2.lvd142m"
+DINO_WEIGHT_FILES = ("model.safetensors", "pytorch_model.bin")
 
 
 def now():
@@ -60,6 +61,27 @@ def shell_expand(command, values):
     for key, value in values.items():
         command = command.replace("{" + key + "}", str(value))
     return command
+
+
+def prepare_dino_cache(hf_cache):
+    """Check the offline DINOv2 cache before a subprocess or GPU is started."""
+    home = Path(hf_cache).expanduser().resolve()
+    cache = home / "hub"
+    os.environ.update(HF_HOME=str(home), HF_HUB_CACHE=str(cache), HF_HUB_OFFLINE="1")
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except Exception as error:
+        raise RuntimeError(f"无法检查 DINOv2 缓存，huggingface_hub 不可用：{error}") from error
+
+    for filename in DINO_WEIGHT_FILES:
+        weight = try_to_load_from_cache(DINO_REPO, filename, cache_dir=str(cache))
+        if isinstance(weight, str) and Path(weight).is_file():
+            return Path(weight)
+    raise RuntimeError(
+        f"缺少 DINOv2 离线权重：{cache}。需要 {DINO_REPO} 的 "
+        "model.safetensors 或 pytorch_model.bin。只有 refs/locks 也算未完成，"
+        "请先用正确环境填充缓存。"
+    )
 
 
 @contextlib.contextmanager
@@ -96,7 +118,7 @@ class NextStageQueue:
         if not isinstance(self.queue, dict) or not isinstance(self.queue.get("tasks"), list):
             raise ValueError(f"队列登记文件无效：{self.queue_file}")
         configured_root = self.queue.get("server_run_root")
-        self.run_root = Path(run_root or configured_root or "runs/next_stage_20261226_r01")
+        self.run_root = Path(run_root or configured_root or "runs/next_stage_20261226_r02")
         if not self.run_root.is_absolute():
             self.run_root = (FULL_TRAINING / self.run_root).resolve()
         self.paths = Path(paths).resolve() if paths else None
@@ -166,6 +188,8 @@ class NextStageQueue:
 
     def _initial_status(self, task):
         registered = task.get("status", "waiting")
+        if task.get("preflight_can_run_early") and task.get("preflight_checks"):
+            return "preflight_pending"
         if registered == "ready":
             return "pending"
         if registered == "blocked_preflight":
@@ -174,7 +198,9 @@ class NextStageQueue:
             return "pending_implementation"
         if registered == "conditional":
             return "waiting_condition"
-        return "waiting"
+        # ``waiting`` in the JSON means queued behind dependencies. It must
+        # remain runnable after those dependencies complete.
+        return "pending"
 
     def _load_state(self):
         existing = read_json(self.state_path)
@@ -186,6 +212,12 @@ class NextStageQueue:
                 state["tasks"].setdefault(task["id"], {
                     "status": self._initial_status(task), "attempts": 0,
                 })
+                record = state["tasks"][task["id"]]
+                # Older versions permanently stranded dependency-waiting tasks
+                # by converting their state to ``waiting``. Normalize that state.
+                if record.get("status") == "waiting" and task.get("status") != "conditional":
+                    record["status"] = "pending"
+                    record.pop("waiting_on", None)
             for task_id in list(state["tasks"]):
                 if task_id not in task_ids:
                     del state["tasks"][task_id]
@@ -254,6 +286,54 @@ class NextStageQueue:
             return True
         return all(self.resolve_path(shell_expand(item, self.values)).is_file() for item in files)
 
+    def run_builtin_preflight(self, task):
+        """Run checks that must happen before any subprocess or GPU allocation."""
+        checks = [str(item) for item in task.get("preflight_checks", [])]
+        if not checks:
+            return
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = self.log_dir / f"{task['id']}.preflight.log"
+        record = self.task_record(task)
+        record["preflight_started_at"] = now()
+        record["preflight_log"] = str(log_path)
+        details = {}
+        with log_path.open("a", encoding="utf-8") as log:
+            log.write(f"checks={checks}\n")
+            try:
+                for check in checks:
+                    if check == "paths_file":
+                        if not self.paths or not self.paths.is_file():
+                            raise RuntimeError(f"paths.local.json 不存在：{self.paths}")
+                        details[check] = str(self.paths)
+                    elif check == "resume_checkpoint":
+                        checkpoint = task.get("resume_checkpoint")
+                        if not checkpoint:
+                            raise RuntimeError("任务没有登记 resume_checkpoint")
+                        path = self.resolve_path(shell_expand(checkpoint, self.values))
+                        if not path.is_file():
+                            raise RuntimeError(f"断点文件不存在：{path}")
+                        details[check] = str(path)
+                    elif check == "dino_cache":
+                        payload = read_json(self.paths, {}) if self.paths else {}
+                        hf_cache = payload.get("hf_cache") if isinstance(payload, dict) else None
+                        if not hf_cache:
+                            raise RuntimeError("paths.local.json 没有 hf_cache")
+                        details[check] = str(prepare_dino_cache(hf_cache))
+                    else:
+                        raise RuntimeError(f"未支持的内置预检：{check}")
+                log.write(json.dumps(details, ensure_ascii=False) + "\n")
+            except Exception as error:
+                log.write(f"ERROR: {error}\n")
+                record["preflight_exit_code"] = 1
+                record["preflight_ended_at"] = now()
+                record["preflight_details"] = details
+                self.save()
+                raise RuntimeError(str(error)) from error
+        record["preflight_exit_code"] = 0
+        record["preflight_ended_at"] = now()
+        record["preflight_details"] = details
+        self.save()
+
     def command(self, task, key="command_template"):
         value = task.get(key)
         if not value:
@@ -292,8 +372,16 @@ class NextStageQueue:
         return process.returncode
 
     def run_preflight(self, task):
+        try:
+            self.run_builtin_preflight(task)
+        except RuntimeError as error:
+            self.set_status(task, "blocked_preflight", reason=str(error))
+            return False
         command = self.command(task, "preflight_command")
         if not command:
+            if task.get("preflight_checks"):
+                self.set_status(task, "pending", preflight="passed")
+                return True
             self.set_status(task, "blocked_preflight", reason="未登记 preflight_command")
             return False
         code = self.run_command(task, command, "preflight")
@@ -343,10 +431,13 @@ class NextStageQueue:
                                 reason=f"依赖失败：{failed}", dependency_status=statuses)
                 progress = True
                 continue
-            if waiting and not (current == "preflight_pending" and task.get("preflight_can_run_early")):
-                if current != "waiting":
-                    self.set_status(task, "waiting", waiting_on=waiting)
-                    progress = True
+            if waiting:
+                # Keep queued work runnable. Older code changed this to
+                # ``waiting`` and had no transition back to pending, which could
+                # strand E02 evaluation and all dependent tasks forever.
+                record = self.task_record(task)
+                record["waiting_on"] = waiting
+                self.save()
                 continue
             if current == "pending_implementation":
                 if not self.implementation_ready(task):
@@ -363,6 +454,9 @@ class NextStageQueue:
                 self.set_status(task, "pending", smoke="passed")
                 current = "pending"
                 progress = True
+                if task.get("preflight_checks"):
+                    self.set_status(task, "preflight_pending", smoke="passed")
+                    current = "preflight_pending"
             if current == "preflight_pending":
                 if not self.run_preflight(task):
                     progress = True

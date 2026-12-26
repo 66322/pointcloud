@@ -1,10 +1,10 @@
 {
   "schema": "next_stage_experiment_queue_v2",
-  "queue_id": "next_stage_20261226_r01",
+  "queue_id": "next_stage_20261226_r02",
   "created_at": "2026-12-26T23:49:42+08:00",
   "purpose": "先完成被中断的 E02，再按修订后的研究路线做论文方法复现、网络移植和点对区域融合研究",
-  "server_run_root": "/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01",
-  "state_file": "/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue_state.json",
+  "server_run_root": "/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02",
+  "state_file": "/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02/queue_state.json",
   "gpu_policy": {
     "allowed_physical_gpus": [
       0,
@@ -32,6 +32,12 @@
       "kind": "resume_training",
       "status": "ready",
       "depends_on": [],
+      "preflight_can_run_early": true,
+      "preflight_checks": [
+        "paths_file",
+        "resume_checkpoint",
+        "dino_cache"
+      ],
       "run_id": "E02_s1_f05a_v3_r01",
       "run_dir": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01",
       "code_commit": "84390cb6ac9500e3cc4e03c7f56032135e3152bf",

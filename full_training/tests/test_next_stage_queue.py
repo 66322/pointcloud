@@ -1,6 +1,8 @@
 import json
+import sys
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -49,6 +51,68 @@ class NextStageQueueTests(unittest.TestCase):
                 runner.step()
             self.assertEqual(runner.state["tasks"]["P"]["status"], "completed")
             self.assertEqual(command.call_count, 2)
+
+    def test_waiting_dependency_is_promoted_to_runnable_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            queue_path = self.write_queue(root, [
+                {"order": 1, "id": "train", "status": "ready", "depends_on": [],
+                 "command_template": "true"},
+                {"order": 2, "id": "eval", "status": "waiting", "depends_on": ["train"],
+                 "command_template": "true"},
+            ])
+            runner = NextStageQueue(queue_path, run_root=root / "runs",
+                                    python=Path(sys.executable))
+            self.assertEqual(runner.status(runner.queue["tasks"][1]), "pending")
+            self.assertEqual(runner.run(), 0)
+            self.assertEqual(runner.state["tasks"]["train"]["status"], "completed")
+            self.assertEqual(runner.state["tasks"]["eval"]["status"], "completed")
+
+    def test_missing_dino_cache_blocks_before_subprocess(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            paths = root / "paths.json"
+            paths.write_text(json.dumps({"hf_cache": str(root / "hf_cache")}), encoding="utf-8")
+            queue_path = self.write_queue(root, [{
+                "order": 1, "id": "e02", "status": "ready", "depends_on": [],
+                "preflight_can_run_early": True, "preflight_checks": ["dino_cache"],
+                "command_template": "false",
+            }])
+            runner = NextStageQueue(queue_path, run_root=root / "runs", paths=paths,
+                                    python=Path(sys.executable))
+            with patch.dict("sys.modules", {
+                "huggingface_hub": SimpleNamespace(
+                    try_to_load_from_cache=lambda *args, **kwargs: None)
+            }), patch.object(runner, "run_command") as launch:
+                self.assertEqual(runner.run(), 1)
+                launch.assert_not_called()
+            self.assertEqual(runner.state["tasks"]["e02"]["status"], "blocked_preflight")
+            self.assertIn("缺少 DINOv2", runner.state["tasks"]["e02"]["reason"])
+
+    def test_dino_cache_passes_before_formal_command(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cache = root / "hf_cache"
+            weight = cache / "hub" / "model.safetensors"
+            weight.parent.mkdir(parents=True)
+            weight.touch()
+            paths = root / "paths.json"
+            paths.write_text(json.dumps({"hf_cache": str(cache)}), encoding="utf-8")
+            queue_path = self.write_queue(root, [{
+                "order": 1, "id": "e02", "status": "ready", "depends_on": [],
+                "preflight_can_run_early": True, "preflight_checks": ["dino_cache"],
+                "command_template": "true",
+            }])
+            runner = NextStageQueue(queue_path, run_root=root / "runs", paths=paths,
+                                    python=Path(sys.executable))
+            lookup = lambda repo, filename, cache_dir: (
+                str(weight) if filename == "model.safetensors" else None)
+            with patch.dict("sys.modules", {
+                "huggingface_hub": SimpleNamespace(try_to_load_from_cache=lookup)
+            }):
+                self.assertEqual(runner.run(), 0)
+            self.assertEqual(runner.state["tasks"]["e02"]["status"], "completed")
+            self.assertEqual(runner.state["tasks"]["e02"]["preflight_exit_code"], 0)
 
 
 if __name__ == "__main__":
