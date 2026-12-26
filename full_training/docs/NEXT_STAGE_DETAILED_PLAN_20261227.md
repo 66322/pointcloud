@@ -127,7 +127,22 @@ N4 是组合实验，不在第一轮服务器队列中自动启动。只有 N2 �
 
 ## 4. 服务器命令
 
-下面命令按顺序手动执行。每一步结束后先查看 `status.json`、`summary.json` 和 `epochs.csv`，再决定下一步。命令不会自动提交 GitHub。
+服务器不需要用户逐项盯着下发。推荐启动连续队列入口，由它先做快速检查，再自动执行正式训练和评测。任务正常结束后立即进入下一个可独立执行的任务。任务中途失败时保留日志并继续，依赖失败输出的任务会标成 `blocked_dependency`。命令不会自动提交 GitHub。下面的单项命令作为需要单独重跑时的备用方式。
+
+### 4.0 连续队列入口
+
+```bash
+cd /home/jovyan/zzx/pointcloud/full_training
+export PATHS=/home/jovyan/zzx/pointcloud/configs/paths.local.json
+nohup python -u -m experiments.v3.next_stage_queue run \
+  --queue-file /home/jovyan/zzx/pointcloud/configs/training/next_stage_queue_20261226.json \
+  --run-root /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01 \
+  --paths "$PATHS" --gpu 0 --watch --poll-seconds 60 \
+  > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue.log 2>&1 &
+echo $! > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue.pid
+```
+
+快速检查只负责早期发现明显的路径、权重和入口问题。它失败时也会写入日志，队列继续寻找下一个可运行任务。正式训练或评测中途失败时，行为相同。只有依赖失败结果的后续任务会停止，避免产生没有依据的结果。
 
 ### 4.1 E02 恢复和精简终评
 

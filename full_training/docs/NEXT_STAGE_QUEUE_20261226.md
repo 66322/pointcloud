@@ -1,6 +1,42 @@
 # 下一阶段实验队列（2026-12-26）
 
-本文件解释 [`configs/training/next_stage_queue_20261226.json`](../../configs/training/next_stage_queue_20261226.json)。它是新队列的登记文件，不会自动启动服务器任务。服务器运行根目录单独使用 `/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01`，不复用旧 `stage1_queue` 和 `continuation_queue`。网络结构、损失和手动命令见[下一阶段具体实验方案](NEXT_STAGE_DETAILED_PLAN_20261227.md)。
+本文件解释 [`configs/training/next_stage_queue_20261226.json`](../../configs/training/next_stage_queue_20261226.json)。现在有连续调度入口 `python -m experiments.v3.next_stage_queue run`。它先做很快的路径、权重和入口检查，再按依赖自动下发正式训练与评测。服务器运行根目录单独使用 `/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01`，不复用旧 `stage1_queue` 和 `continuation_queue`。网络结构、损失和手动命令见[下一阶段具体实验方案](NEXT_STAGE_DETAILED_PLAN_20261227.md)。
+
+
+## 连续自动执行
+
+服务器只需要启动一次连续入口。它会在同一个进程里完成以下动作。
+
+1. 对可以提前检查的任务做快速检查。这个步骤不训练，不占用长时间 GPU。
+2. 运行 E02 恢复和精简终评。
+3. 一个任务正常结束后，立即寻找下一个依赖已经满足的任务。
+4. 一个任务退出码非零时，保存失败原因和日志，然后继续执行不依赖它的任务。
+5. 如果后续任务必须使用失败任务的权重，就标记为 `blocked_dependency`，不会拿不存在的结果继续跑。
+6. N1、N2、N3 的实现文件出现后，队列才运行各自的 `--self-check`，通过后自动进入正式训练。
+
+推荐在服务器后台启动。`--watch` 表示暂时没有可运行任务时继续等待，不需要用户一直查看终端。
+
+```bash
+cd /home/jovyan/zzx/pointcloud/full_training
+export PATHS=/home/jovyan/zzx/pointcloud/configs/paths.local.json
+nohup python -u -m experiments.v3.next_stage_queue run \
+  --queue-file /home/jovyan/zzx/pointcloud/configs/training/next_stage_queue_20261226.json \
+  --run-root /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01 \
+  --paths "$PATHS" --gpu 0 --watch --poll-seconds 60 \
+  > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue.log 2>&1 &
+echo $! > /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue.pid
+```
+
+查看状态时不需要停止队列。
+
+```bash
+cd /home/jovyan/zzx/pointcloud/full_training
+python -m experiments.v3.next_stage_queue status \
+  --queue-file /home/jovyan/zzx/pointcloud/configs/training/next_stage_queue_20261226.json \
+  --run-root /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01
+```
+
+每项任务的正式日志在 `queue_logs/<任务编号>.run.log`，快速检查日志在同目录的 `*.preflight.log` 或 `*.smoke.log`。这两个检查失败时也会写入状态，然后继续寻找下一个可运行任务。
 
 ## 队列顺序
 

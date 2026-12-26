@@ -1,5 +1,5 @@
 {
-  "schema": "next_stage_experiment_queue_v1",
+  "schema": "next_stage_experiment_queue_v2",
   "queue_id": "next_stage_20261226_r01",
   "created_at": "2026-12-26T23:49:42+08:00",
   "purpose": "先完成被中断的 E02，再按修订后的研究路线做论文方法复现、网络移植和点对区域融合研究",
@@ -19,7 +19,11 @@
     "main_evaluation": "model_best.pth + tta1 + clean + 全部有效原始点",
     "do_not_start_blocked_tasks": true,
     "keep_original_runs": true,
-    "network_wave": "N1 LitePT-DITR-BASE, N2 LitePT-DITR-REGION-FULL, N3 LitePT-POINT-TEACHER; N4组合仅在N2与N3显示互补收益后安排"
+    "network_wave": "N1 LitePT-DITR-BASE, N2 LitePT-DITR-REGION-FULL, N3 LitePT-POINT-TEACHER; N4组合仅在N2与N3显示互补收益后安排",
+    "scheduler": "continuous runner: CPU preflight first, then sequential GPU dispatch; failed task is recorded and independent tasks continue",
+    "failure_policy": "failed tasks never fabricate outputs; dependent tasks become blocked_dependency; independent tasks continue automatically",
+    "preflight_policy": "preflight_can_run_early tasks may check resources before E02 finishes",
+    "smoke_policy": "pending_implementation tasks run smoke_command only after implementation_files exist"
   },
   "tasks": [
     {
@@ -34,7 +38,11 @@
       "config": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json",
       "resume_checkpoint": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_resume.pth",
       "goal": "从第 38 轮断点恢复到原协议的第 50 轮",
-      "command_template": "torchrun --nnodes=1 --node_rank=0 --nproc_per_node=1 --master_addr=127.0.0.1 --master_port=29531 experiments/fusion/point_independent_correction/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01 --resume"
+      "command_template": "torchrun --nnodes=1 --node_rank=0 --nproc_per_node=1 --master_addr=127.0.0.1 --master_port=29531 experiments/fusion/point_independent_correction/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01 --resume",
+      "expected_outputs": [
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/completion.json",
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_best.pth"
+      ]
     },
     {
       "order": 2,
@@ -50,9 +58,9 @@
       "condition": "clean",
       "goal": "只保留一项正式终评，同时输出 fused、point_head、closed_vision 三个已登记头的回执",
       "expected_outputs": [
-        "eval/best/tta1/clean/fused/status.json",
-        "eval/best/tta1/clean/point_head/status.json",
-        "eval/best/tta1/clean/closed_vision/status.json"
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval/best/tta1/clean/fused/status.json",
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval/best/tta1/clean/point_head/status.json",
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval/best/tta1/clean/closed_vision/status.json"
       ],
       "command_template": "python -B experiments/fusion/point_independent_correction/evaluate.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --weight /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_best.pth --weight-role best --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval --condition clean --head fused --tta 1 --gpu 0",
       "old_six_evaluations": "暂不启动"
@@ -69,7 +77,16 @@
       "action": "prepare、作者权重普通评测、作者精测分开记录",
       "blockers": [
         "LitePT 独立环境、作者权重指纹、数据布局和单帧真实冒烟尚未在服务器核实"
-      ]
+      ],
+      "preflight_can_run_early": true,
+      "preflight_command": "python -B reproduction/R01_litept/prepare.py --paths \"$PATHS\" --out \"$QUEUE_ROOT/preflight/R01_litept\"",
+      "command_template": "bash reproduction/R01_litept/run.sh eval-author",
+      "expected_outputs": [
+        "{QUEUE_ROOT}/R01_litept/eval_author/metrics.csv"
+      ],
+      "env": {
+        "WORK": "{QUEUE_ROOT}/R01_litept"
+      }
     },
     {
       "order": 4,
@@ -83,7 +100,16 @@
       "action": "LitePT-S 按作者协议完成 50 轮自训，再评 model_best.pth",
       "blockers": [
         "同上，且需确认 H800 上的官方依赖和有效数据"
-      ]
+      ],
+      "preflight_command": "python -B reproduction/R01_litept/prepare.py --paths \"$PATHS\" --out \"$QUEUE_ROOT/preflight/R01_litept_selftrain\"",
+      "command_template": "bash reproduction/R01_litept/run.sh train && bash reproduction/R01_litept/run.sh eval-selftrain",
+      "expected_outputs": [
+        "{QUEUE_ROOT}/R01_litept/train/metrics.csv",
+        "{QUEUE_ROOT}/R01_litept/eval_selftrain/metrics.csv"
+      ],
+      "env": {
+        "WORK": "{QUEUE_ROOT}/R01_litept"
+      }
     },
     {
       "order": 5,
@@ -98,7 +124,24 @@
       "blockers": [
         "VINO 权重阶段、panoptic/10sweeps 数据和两卡适配尚未核实"
       ],
-      "parallel_group": "paper_preflight_after_e02"
+      "parallel_group": "paper_preflight_after_e02",
+      "preflight_can_run_early": true,
+      "gpu_devices": [
+        "0",
+        "1"
+      ],
+      "preflight_command": "python -B reproduction/R08_vino/prepare.py --official-root \"$VINO_REPO\" --data-root \"$NUSCENES_DATA\" --weights-dir \"$WEIGHTS_DIR\" --out \"$QUEUE_ROOT/preflight/R08_vino\" --strict",
+      "command_template": "bash reproduction/R08_vino/run.sh train s1_lin && bash reproduction/R08_vino/run.sh train s2_lin && bash reproduction/R08_vino/run.sh train s1_ft && bash reproduction/R08_vino/run.sh train s2_ft && bash reproduction/R08_vino/run.sh eval s1_lin && bash reproduction/R08_vino/run.sh eval s2_lin && bash reproduction/R08_vino/run.sh eval s1_ft && bash reproduction/R08_vino/run.sh eval s2_ft",
+      "expected_outputs": [
+        "{QUEUE_ROOT}/R08_vino/s1_lin/metrics.csv",
+        "{QUEUE_ROOT}/R08_vino/s2_lin/metrics.csv",
+        "{QUEUE_ROOT}/R08_vino/s1_ft/metrics.csv",
+        "{QUEUE_ROOT}/R08_vino/s2_ft/metrics.csv"
+      ],
+      "env": {
+        "WORK": "{QUEUE_ROOT}/R08_vino",
+        "GPUS": "2"
+      }
     },
     {
       "order": 6,
@@ -113,7 +156,26 @@
       "blockers": [
         "Utonia stagev2 权重、with_camera 信息文件和独立内存预检尚未核实"
       ],
-      "parallel_group": "paper_preflight_after_e02"
+      "parallel_group": "paper_preflight_after_e02",
+      "preflight_can_run_early": true,
+      "gpu_devices": [
+        "0",
+        "1"
+      ],
+      "preflight_command": "python -B reproduction/R07_utonia/prepare.py --official-root \"$POINTCEPT_ROOT\" --data-root \"$NUSCENES_DATA\" --weights-dir \"$(dirname \"$UTONIA_WEIGHT\")\" --out \"$QUEUE_ROOT/preflight/R07_utonia\" --strict",
+      "command_template": "for stage in lin dec ft lin_nocolor dec_nocolor ft_nocolor; do bash reproduction/R07_utonia/run.sh \"$stage\"; done",
+      "expected_outputs": [
+        "{QUEUE_ROOT}/R07_utonia/lin/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/dec/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/ft/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/lin_nocolor/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/dec_nocolor/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/ft_nocolor/metrics.csv"
+      ],
+      "env": {
+        "WORK": "{QUEUE_ROOT}/R07_utonia",
+        "GPUS": "2"
+      }
     },
     {
       "order": 7,
@@ -140,7 +202,15 @@
         "only_front 和 none 作为诊断",
         "距离、边界、小目标、逐类和逐场景"
       ],
-      "command_template": "torchrun --standalone --nproc_per_node=1 --master_port=29532 experiments/fusion/ditr_litept/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config experiments/fusion/ditr_litept/configs/n1_50ep.json --out runs/n1_ditr_litept_r01"
+      "command_template": "torchrun --standalone --nproc_per_node=1 --master_port=29532 experiments/fusion/ditr_litept/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config experiments/fusion/ditr_litept/configs/n1_50ep.json --out runs/n1_ditr_litept_r01",
+      "implementation_files": [
+        "experiments/fusion/ditr_litept/train.py",
+        "experiments/fusion/ditr_litept/configs/n1_50ep.json"
+      ],
+      "smoke_command": "python -B experiments/fusion/ditr_litept/train.py --self-check",
+      "expected_outputs": [
+        "{RUN_ROOT}/n1_ditr_litept_r01/completion.json"
+      ]
     },
     {
       "order": 8,
@@ -180,7 +250,15 @@
         "合成像素平移和小幅旋转",
         "候选偏移、null率、遮挡拒绝率、锥外改动、边界和小目标"
       ],
-      "command_template": "torchrun --standalone --nproc_per_node=1 --master_port=29533 experiments/fusion/ditr_litept_region/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config experiments/fusion/ditr_litept_region/configs/n2_50ep.json --out runs/n2_ditr_litept_region_r01"
+      "command_template": "torchrun --standalone --nproc_per_node=1 --master_port=29533 experiments/fusion/ditr_litept_region/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config experiments/fusion/ditr_litept_region/configs/n2_50ep.json --out runs/n2_ditr_litept_region_r01",
+      "implementation_files": [
+        "experiments/fusion/ditr_litept_region/train.py",
+        "experiments/fusion/ditr_litept_region/configs/n2_50ep.json"
+      ],
+      "smoke_command": "python -B experiments/fusion/ditr_litept_region/train.py --self-check",
+      "expected_outputs": [
+        "{RUN_ROOT}/n2_ditr_litept_region_r01/completion.json"
+      ]
     },
     {
       "order": 9,
@@ -218,7 +296,15 @@
         "真正无图推理耗时和显存",
         "锥外、距离、边界、小目标和逐类"
       ],
-      "command_template": "torchrun --standalone --nproc_per_node=1 --master_port=29534 experiments/fusion/litept_point_teacher/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config experiments/fusion/litept_point_teacher/configs/n3_50ep.json --out runs/n3_litept_point_teacher_r01"
+      "command_template": "torchrun --standalone --nproc_per_node=1 --master_port=29534 experiments/fusion/litept_point_teacher/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config experiments/fusion/litept_point_teacher/configs/n3_50ep.json --out runs/n3_litept_point_teacher_r01",
+      "implementation_files": [
+        "experiments/fusion/litept_point_teacher/train.py",
+        "experiments/fusion/litept_point_teacher/configs/n3_50ep.json"
+      ],
+      "smoke_command": "python -B experiments/fusion/litept_point_teacher/train.py --self-check",
+      "expected_outputs": [
+        "{RUN_ROOT}/n3_litept_point_teacher_r01/completion.json"
+      ]
     },
     {
       "order": 10,
