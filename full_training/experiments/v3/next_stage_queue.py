@@ -121,6 +121,8 @@ class NextStageQueue:
             "QUEUE_GPU": self.gpu,
             "QUEUE_ROOT": str(self.run_root),
         })
+        if self.paths:
+            self.env["PATHS"] = str(self.paths)
         self._load_paths_env()
         self.state = self._load_state()
 
