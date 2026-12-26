@@ -19,7 +19,9 @@
 
 ## 下一项科研任务
 
-**12 月 26 日更新。[下一阶段完整计划](EXPERIMENTS.md#next)按实际研究顺序展开。** E02 已停止，断点已保留。新的队列已经登记，顺序是 E02 恢复、E02 精简终评、LitePT、VINO、Utonia，再进入 LitePT-DITR、点对区域和训练期图像教师研究。队列文件见 [`next_stage_queue_20261226.json`](../configs/training/next_stage_queue_20261226.json) 和[队列说明](../full_training/docs/NEXT_STAGE_QUEUE_20261226.md)。本次没有在服务器启动新任务。
+**12 月 27 日更新。[下一阶段完整计划](EXPERIMENTS.md#next)按实际研究顺序展开。** E02 已停止，断点已保留。新的队列已经登记，顺序是 E02 恢复、E02 精简终评、LitePT、VINO、Utonia，再进入 LitePT-DITR、点对区域和训练期图像教师研究。具体网络结构、损失、诊断和服务器命令见[下一阶段具体实验方案](../full_training/docs/NEXT_STAGE_DETAILED_PLAN_20261227.md)。队列文件见 [`next_stage_queue_20261226.json`](../configs/training/next_stage_queue_20261226.json) 和[队列说明](../full_training/docs/NEXT_STAGE_QUEUE_20261226.md)。本次没有在服务器启动新任务。
+
+**第一轮新网络暂定三个模型。** N1 只替换 LitePT-S 点云骨干，作为强纯点与原 DITR 融合的桥接基线。N2 在 N1 上加入多候选点对区域对应、深度遮挡软判断、相机级和局部级选择、null 拒绝、四层门控残差和边界辅助监督。N3 使用 LitePT-S 主干，训练期借助 DINOv2 与 SAM2 的区域关系，推理期完全删除图像分支。三者都按完整周期训练，N2 和 N3 的组件收益只有在整套模型有效后才做消融。
 
 **为什么优先查交界位置？** 用 E01 第 32 轮最佳权重看正常六路，1 米格内有多个真实类别的点只占 17.00%，却占全部错点的 43.51%。先查车身和路面、车道和人行道在哪一步混在了一起。还要单看远处行人与自行车，避免被大量近处点掩盖。[补算依据](../records/experiments/v3_stage1_20261221_r02/README.md#priority-1226)
 

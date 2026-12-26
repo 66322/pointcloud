@@ -1,6 +1,6 @@
 # 下一阶段实验队列（2026-12-26）
 
-本文件解释 [`configs/training/next_stage_queue_20261226.json`](../../configs/training/next_stage_queue_20261226.json)。它是新队列的登记文件，不会自动启动服务器任务。服务器运行根目录单独使用 `/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01`，不复用旧 `stage1_queue` 和 `continuation_queue`。
+本文件解释 [`configs/training/next_stage_queue_20261226.json`](../../configs/training/next_stage_queue_20261226.json)。它是新队列的登记文件，不会自动启动服务器任务。服务器运行根目录单独使用 `/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01`，不复用旧 `stage1_queue` 和 `continuation_queue`。网络结构、损失和手动命令见[下一阶段具体实验方案](NEXT_STAGE_DETAILED_PLAN_20261227.md)。
 
 ## 队列顺序
 
@@ -10,11 +10,11 @@
 | 2 | `E02-BEST-CLEAN-TTA1` | 等待第 1 项 | 只评最佳权重、正常六路、单次预测，输出 `fused`、`point_head`、`closed_vision` 回执 |
 | 3 | `R01-LITEPT-AUTHOR-EVAL` | 等待预检 | 先核对 LitePT 环境、作者权重和数据，再做作者权重复评 |
 | 4 | `R01-LITEPT-SELFTRAIN` | 等待预检 | LitePT-S 完整 50 轮自训，不能用短训代替 |
-| 5 | `R08-VINO-FOUR-STAGES` | 等待预检 | VINO 两个发布阶段分别做 LIN 和 FT，共四个阶段 |
-| 6 | `R07-UTONIA-COLOUR-NOCOLOUR` | 等待预检 | Utonia 的 LIN、DEC、FT 各做有颜色和无颜色版本 |
-| 7 | `DITR-LITEPT-INTEGRATION` | 待实现 | 用 LitePT-S 替换 DITR 的 PTv3，保留四层融合 |
-| 8 | `DITR-POINT-TO-REGION` | 待实现 | 从点对点取图扩展为点对区域候选搜索，加入遮挡和拒绝机制 |
-| 9 | `TRAINING-ONLY-VISION-TEACHER` | 待实现 | 训练时用图像教点云，推理时真正关闭图像读取与计算 |
+| 5 | `R08-VINO-FOUR-STAGES` | 等待预检 | E02 精简终评后即可独立预检，两个发布阶段分别做 LIN 和 FT，共四个阶段 |
+| 6 | `R07-UTONIA-COLOUR-NOCOLOUR` | 等待预检 | E02 精简终评后即可独立预检，LIN、DEC、FT 各做有颜色和无颜色版本 |
+| 7 | `DITR-LITEPT-INTEGRATION`（N1） | 待实现 | 只替换 LitePT-S 点云骨干，加入四个局部邻域适配器，保留原四层融合 |
+| 8 | `DITR-POINT-TO-REGION`（N2） | 待实现 | 多候选点对区域搜索、几何遮挡软判断、相机级与局部级选择、null拒绝和边界监督 |
+| 9 | `TRAINING-ONLY-VISION-TEACHER`（N3） | 待实现 | LitePT-S 训练期使用 DINOv2 和 SAM2 区域关系，推理期完全点云 |
 | 10 | `VALIDATED-ABLATIONS` | 条件项 | 只有完整模型有效后，才拆关键改动并补第二随机种子 |
 
 ## E02 的恢复规则
