@@ -1,0 +1,52 @@
+# 下一阶段实验队列（2026-12-26）
+
+本文件解释 [`configs/training/next_stage_queue_20261226.json`](../../configs/training/next_stage_queue_20261226.json)。它是新队列的登记文件，不会自动启动服务器任务。服务器运行根目录单独使用 `/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01`，不复用旧 `stage1_queue` 和 `continuation_queue`。
+
+## 队列顺序
+
+| 顺序 | 任务 | 当前状态 | 说明 |
+|---:|---|---|---|
+| 1 | `E02-RESUME-50` | 可恢复 | 使用原代码、原配置、原目录和 `model_resume.pth` 从第 38 轮恢复到第 50 轮 |
+| 2 | `E02-BEST-CLEAN-TTA1` | 等待第 1 项 | 只评最佳权重、正常六路、单次预测，输出 `fused`、`point_head`、`closed_vision` 回执 |
+| 3 | `R01-LITEPT-AUTHOR-EVAL` | 等待预检 | 先核对 LitePT 环境、作者权重和数据，再做作者权重复评 |
+| 4 | `R01-LITEPT-SELFTRAIN` | 等待预检 | LitePT-S 完整 50 轮自训，不能用短训代替 |
+| 5 | `R08-VINO-FOUR-STAGES` | 等待预检 | VINO 两个发布阶段分别做 LIN 和 FT，共四个阶段 |
+| 6 | `R07-UTONIA-COLOUR-NOCOLOUR` | 等待预检 | Utonia 的 LIN、DEC、FT 各做有颜色和无颜色版本 |
+| 7 | `DITR-LITEPT-INTEGRATION` | 待实现 | 用 LitePT-S 替换 DITR 的 PTv3，保留四层融合 |
+| 8 | `DITR-POINT-TO-REGION` | 待实现 | 从点对点取图扩展为点对区域候选搜索，加入遮挡和拒绝机制 |
+| 9 | `TRAINING-ONLY-VISION-TEACHER` | 待实现 | 训练时用图像教点云，推理时真正关闭图像读取与计算 |
+| 10 | `VALIDATED-ABLATIONS` | 条件项 | 只有完整模型有效后，才拆关键改动并补第二随机种子 |
+
+## E02 的恢复规则
+
+E02 在 2026 年 12 月 26 日 23:49:42（北京时间）停止。最后完整完成第 38 轮，断点时间为 23:41:46。恢复必须满足以下条件：
+
+1. 代码提交仍是 `84390cb6ac9500e3cc4e03c7f56032135e3152bf`。
+2. 配置仍是 `E02_s1_f05a_v3_r01.json`。
+3. 输出目录仍是原目录，不能另起目录冒充续训。
+4. 命令显式带 `--resume`。
+5. 训练完成后只执行队列登记的一项正式终评。旧六项评测不自动启动。
+
+恢复完成后，在同一冻结代码目录执行下面这条评测命令。`evaluate.py` 会在同一项 `clean` 评测下写出 `fused`、`point_head` 和 `closed_vision` 三个头的回执。
+
+```bash
+python -B experiments/fusion/point_independent_correction/evaluate.py \
+  --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json \
+  --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json \
+  --weight /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_best.pth \
+  --weight-role best \
+  --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval \
+  --condition clean --head fused --tta 1 --gpu 0
+```
+
+## 新实验的共同规则
+
+- 探索第一轮允许把多个改进合并进完整模型，先回答整套方案是否有效。
+- 只有出现有效结果，才把关键改动拆成消融实验，并决定是否增加第二随机种子。
+- 论文复现先记录作者权重、作者协议和项目内统一评测，不能把不同阶段、不同输入和不同 TTA 混成一个分数。
+- LitePT、VINO、Utonia 的任务在环境、权重、数据和单帧真实冒烟完成前保持 `blocked_preflight`，不会被队列误启动。
+- `DITR-LITEPT-INTEGRATION`、`DITR-POINT-TO-REGION` 和 `TRAINING-ONLY-VISION-TEACHER` 目前只有研究登记，没有声称代码已经接通。
+
+## 当前未做的事
+
+没有在本次更新中启动新队列、恢复 E02、下载权重、修改服务器文件或改变旧实验回执。服务器启动仍由用户手动执行，实际命令和终态回执需要回传后再更新 `STATUS.md` 与 `EXPERIMENTS.md`。

@@ -1,0 +1,137 @@
+{
+  "schema": "next_stage_experiment_queue_v1",
+  "queue_id": "next_stage_20261226_r01",
+  "created_at": "2026-12-26T23:49:42+08:00",
+  "purpose": "先完成被中断的 E02，再按修订后的研究路线做论文方法复现、网络移植和点对区域融合研究",
+  "server_run_root": "/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01",
+  "state_file": "/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01/queue_state.json",
+  "gpu_policy": {
+    "allowed_physical_gpus": [0, 1],
+    "max_active_training_per_gpu": 1,
+    "default_gpu": 0,
+    "old_v3_queue": "stopped"
+  },
+  "execution_policy": {
+    "exploration": "完整周期先看组合改动，出现收益后再做消融和第二随机种子",
+    "main_evaluation": "model_best.pth + tta1 + clean + 全部有效原始点",
+    "do_not_start_blocked_tasks": true,
+    "keep_original_runs": true
+  },
+  "tasks": [
+    {
+      "order": 1,
+      "id": "E02-RESUME-50",
+      "kind": "resume_training",
+      "status": "ready",
+      "depends_on": [],
+      "run_id": "E02_s1_f05a_v3_r01",
+      "run_dir": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01",
+      "code_commit": "84390cb6ac9500e3cc4e03c7f56032135e3152bf",
+      "config": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json",
+      "resume_checkpoint": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_resume.pth",
+      "goal": "从第 38 轮断点恢复到原协议的第 50 轮",
+      "command_template": "torchrun --nnodes=1 --node_rank=0 --nproc_per_node=1 --master_addr=127.0.0.1 --master_port=29531 experiments/fusion/point_independent_correction/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01 --resume"
+    },
+    {
+      "order": 2,
+      "id": "E02-BEST-CLEAN-TTA1",
+      "kind": "evaluation",
+      "status": "waiting",
+      "depends_on": ["E02-RESUME-50"],
+      "run_id": "E02_s1_f05a_v3_r01",
+      "weight_role": "best",
+      "tta": 1,
+      "condition": "clean",
+      "goal": "只保留一项正式终评，同时输出 fused、point_head、closed_vision 三个已登记头的回执",
+      "expected_outputs": [
+        "eval/best/tta1/clean/fused/status.json",
+        "eval/best/tta1/clean/point_head/status.json",
+        "eval/best/tta1/clean/closed_vision/status.json"
+      ],
+      "command_template": "python -B experiments/fusion/point_independent_correction/evaluate.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --weight /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_best.pth --weight-role best --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval --condition clean --head fused --tta 1 --gpu 0",
+      "old_six_evaluations": "暂不启动"
+    },
+    {
+      "order": 3,
+      "id": "R01-LITEPT-AUTHOR-EVAL",
+      "kind": "paper_reproduction_eval",
+      "status": "blocked_preflight",
+      "depends_on": ["E02-BEST-CLEAN-TTA1"],
+      "package": "full_training/reproduction/R01_litept",
+      "action": "prepare、作者权重普通评测、作者精测分开记录",
+      "blockers": ["LitePT 独立环境、作者权重指纹、数据布局和单帧真实冒烟尚未在服务器核实"]
+    },
+    {
+      "order": 4,
+      "id": "R01-LITEPT-SELFTRAIN",
+      "kind": "paper_reproduction_train",
+      "status": "blocked_preflight",
+      "depends_on": ["R01-LITEPT-AUTHOR-EVAL"],
+      "package": "full_training/reproduction/R01_litept",
+      "action": "LitePT-S 按作者协议完成 50 轮自训，再评 model_best.pth",
+      "blockers": ["同上，且需确认 H800 上的官方依赖和有效数据"]
+    },
+    {
+      "order": 5,
+      "id": "R08-VINO-FOUR-STAGES",
+      "kind": "paper_reproduction_train",
+      "status": "blocked_preflight",
+      "depends_on": ["R01-LITEPT-SELFTRAIN"],
+      "package": "full_training/reproduction/R08_vino",
+      "action": "stage1/stage2 各做 LIN 和 FT，共四个阶段，保留发布权重阶段身份",
+      "blockers": ["VINO 权重阶段、panoptic/10sweeps 数据和两卡适配尚未核实"]
+    },
+    {
+      "order": 6,
+      "id": "R07-UTONIA-COLOUR-NOCOLOUR",
+      "kind": "paper_reproduction_train",
+      "status": "blocked_preflight",
+      "depends_on": ["R08-VINO-FOUR-STAGES"],
+      "package": "full_training/reproduction/R07_utonia",
+      "action": "LIN、DEC、FT 各做有颜色和无颜色版本，共六个版本",
+      "blockers": ["Utonia stagev2 权重、with_camera 信息文件和独立内存预检尚未核实"]
+    },
+    {
+      "order": 7,
+      "id": "DITR-LITEPT-INTEGRATION",
+      "kind": "new_model_train",
+      "status": "pending_implementation",
+      "depends_on": ["R01-LITEPT-SELFTRAIN"],
+      "action": "用 LitePT-S 替换 DITR 的 PTv3，保留四层融合，先把多个已选改动合在完整模型中",
+      "main_question": "更强点云骨干能否在 DITR 的跨模态任务上改善边界和小目标？",
+      "blockers": ["LitePT-DITR 适配代码、统一输入和单帧冒烟尚未完成"]
+    },
+    {
+      "order": 8,
+      "id": "DITR-POINT-TO-REGION",
+      "kind": "new_model_train",
+      "status": "pending_implementation",
+      "depends_on": ["DITR-LITEPT-INTEGRATION"],
+      "action": "将点对点取图改为点对区域候选搜索，加入遮挡判断、置信度和拒绝视觉的机制",
+      "main_question": "区域候选能否减少投影偏移、边界和遮挡造成的错误传播？",
+      "references": ["PatchFusion 2026", "SAM2-AMML 2026"],
+      "blockers": ["候选区域、监督轮廓、深度遮挡和拒绝策略尚未实现"]
+    },
+    {
+      "order": 9,
+      "id": "TRAINING-ONLY-VISION-TEACHER",
+      "kind": "new_model_train",
+      "status": "pending_implementation",
+      "depends_on": ["R01-LITEPT-SELFTRAIN"],
+      "action": "训练阶段使用图像教师，推理阶段关闭图像读取和图像计算",
+      "main_question": "图像能否只用于教点云学习形状和区域关系，并在部署时保留点云能力？",
+      "references": ["SAM2-AMML 2026", "VINO 2026"],
+      "blockers": ["教师目标、蒸馏损失和真正跳过图像计算的推理入口尚未实现"]
+    },
+    {
+      "order": 10,
+      "id": "VALIDATED-ABLATIONS",
+      "kind": "ablation_and_seed_check",
+      "status": "conditional",
+      "depends_on": ["DITR-POINT-TO-REGION", "TRAINING-ONLY-VISION-TEACHER"],
+      "action": "只对有收益的完整模型拆分关键改动，补一个第二随机种子并做同条件复核",
+      "goal": "区分组合收益、单个模块收益和随机起点波动",
+      "blockers": ["必须先有完整模型的有效结果，不能预先把所有消融排入执行队列"]
+    }
+  ]
+}
