@@ -77,6 +77,23 @@ def prepare_dino_cache(hf_cache):
         weight = try_to_load_from_cache(DINO_REPO, filename, cache_dir=str(cache))
         if isinstance(weight, str) and Path(weight).is_file():
             return Path(weight)
+
+    # The project cache was created by Hugging Face's snapshot layout.  The
+    # visible file under snapshots/ is commonly a symlink to a hash-named file
+    # under blobs/.  A plain ``find -type f`` can therefore miss a valid model,
+    # and older huggingface_hub versions can fail to resolve the ref even when
+    # the snapshot is intact.  Follow the snapshot entry explicitly before
+    # declaring the cache missing.
+    model_dir = cache / ("models--" + DINO_REPO.replace("/", "--"))
+    snapshots = model_dir / "snapshots"
+    if snapshots.is_dir():
+        for snapshot in sorted(snapshots.iterdir()):
+            if not snapshot.is_dir():
+                continue
+            for filename in DINO_WEIGHT_FILES:
+                candidate = snapshot / filename
+                if candidate.is_file() and candidate.stat().st_size > 0:
+                    return candidate.resolve()
     raise RuntimeError(
         f"缺少 DINOv2 离线权重：{cache}。需要 {DINO_REPO} 的 "
         "model.safetensors 或 pytorch_model.bin。只有 refs/locks 也算未完成，"
@@ -147,6 +164,10 @@ class NextStageQueue:
             "QUEUE_ROOT": str(self.run_root),
             "QUEUE_PYTHON": str(self.python),
             "PYTHON": str(self.python),
+            # No queue task is allowed to turn a local cache miss into a
+            # network download.  The DITR paths loader also sets this, but the
+            # controller propagates it explicitly to every child command.
+            "HF_HUB_OFFLINE": "1",
         })
         # 子任务不能重新落回 base conda。把启动队列所用解释器放到 PATH 最前面，
         # 同时用 --noprofile/--norc 执行，避免服务器 .bashrc 改写 PATH 或报错。

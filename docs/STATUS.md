@@ -23,7 +23,7 @@
 
 **12 月 27 日启动故障记录。** 首次队列使用裸 `python` 和 `torchrun`，服务器 `bash -lc` 将任务切回 base Python 3.7，导致 E02 在导入阶段报 `:=` 语法错误。改用项目环境后，E02 又在 DINOv2 初始化时发现离线 HF 缓存未被正确传入。该问题属于队列接入层的环境传递缺陷，不代表原 E02 断点损坏。队列入口现已固定子任务解释器、禁用登录 shell 对 PATH 的改写，并从 `paths.local.json` 传递 `hf_cache`。重新启动前仍需核对服务器缓存目录确实包含 `timm/vit_large_patch14_reg4_dinov2.lvd142m`。
 
-**启动故障复盘与修复。** 继续核对后发现，服务器的 DINOv2 目录当时只有 `refs/main` 和 `.locks`，没有 `model.safetensors` 或 `pytorch_model.bin`。因此第二次失败的直接原因是缓存没有下载完成，和 E02 的断点、训练代码都无关。新增队列还漏掉了旧 `stage1_queue.py` 已有的 DINOv2 离线缓存预检，并把依赖等待状态写成了不会自动恢复的 `waiting`。现已在 `next_stage_queue.py` 中补回三项启动前检查，分别核对 `paths.local.json`、E02 断点和 DINOv2 实体权重，并修正依赖状态机。缺少权重时会在 CPU 预检阶段记录 `blocked_preflight`，不会初始化 NCCL 或占用 GPU。修复后的队列使用新的运行目录 `next_stage_20261226_r02`，旧的失败回执保留不覆盖。
+**启动故障复盘与修复。** 上一阶段已经登记了 DINOv2 的固定缓存位置 `/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache`。后来用 `find -type f` 检查时没有跟随 Hugging Face 快照下的符号链接，因而把“没有显示实体文件”误写成“缓存没有下载完成”。服务器资源清单实际记录了 `snapshots/.../model.safetensors` 指向 `blobs/c893d72294d4c327e631ff92f428dbc14c4f93cb5581b6c5f9d89bb5d17def27`。真正的第一次失败是新连续队列没有把 `paths.local.json` 的 `hf_cache` 传给子进程，子进程回到默认缓存并触发了离线下载请求，这不是 E02 断点或原训练代码损坏。现已在 `next_stage_queue.py` 中复用旧 `stage1_queue.py` 的缓存装配，显式传递 `HF_HOME`、`HF_HUB_CACHE`、`HF_HUB_OFFLINE`，并在预检中跟随快照符号链接。缺少权重时会在 CPU 预检阶段记录 `blocked_preflight`，不会初始化 NCCL 或占用 GPU。修复后的队列使用新的运行目录 `next_stage_20261226_r02`，旧的失败回执保留不覆盖。
 
 **第一轮新网络暂定三个模型。** N1 只替换 LitePT-S 点云骨干，作为强纯点与原 DITR 融合的桥接基线。N2 在 N1 上加入多候选点对区域对应、深度遮挡软判断、相机级和局部级选择、null 拒绝、四层门控残差和边界辅助监督。N3 使用 LitePT-S 主干，训练期借助 DINOv2 与 SAM2 的区域关系，推理期完全删除图像分支。三者都按完整周期训练，N2 和 N3 的组件收益只有在整套模型有效后才做消融。
 

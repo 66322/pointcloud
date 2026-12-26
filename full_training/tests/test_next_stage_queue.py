@@ -114,6 +114,23 @@ class NextStageQueueTests(unittest.TestCase):
             self.assertEqual(runner.state["tasks"]["e02"]["status"], "completed")
             self.assertEqual(runner.state["tasks"]["e02"]["preflight_exit_code"], 0)
 
+    def test_dino_snapshot_entry_is_followed_when_hub_ref_lookup_misses(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cache = root / "hf_cache"
+            snapshot = (cache / "hub" /
+                        "models--timm--vit_large_patch14_reg4_dinov2.lvd142m" /
+                        "snapshots" / "f3c408e77602bb412aa65fb03dfa0d5f95cb3832")
+            snapshot.mkdir(parents=True)
+            weight = snapshot / "model.safetensors"
+            weight.write_bytes(b"cached")
+            from experiments.v3 import next_stage_queue as queue
+            with patch.dict("sys.modules", {
+                "huggingface_hub": SimpleNamespace(
+                    try_to_load_from_cache=lambda *args, **kwargs: None)
+            }):
+                self.assertEqual(queue.prepare_dino_cache(cache), weight)
+
 
 if __name__ == "__main__":
     unittest.main()
