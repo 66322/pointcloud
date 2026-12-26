@@ -45,7 +45,7 @@
       "config": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json",
       "resume_checkpoint": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_resume.pth",
       "goal": "从第 38 轮断点恢复到原协议的第 50 轮",
-      "command_template": "torchrun --nnodes=1 --node_rank=0 --nproc_per_node=1 --master_addr=127.0.0.1 --master_port=29531 experiments/fusion/point_independent_correction/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01 --resume",
+      "command_template": "torchrun --standalone --nproc_per_node=1 experiments/fusion/point_independent_correction/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01 --resume",
       "expected_outputs": [
         "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/completion.json",
         "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_best.pth"
