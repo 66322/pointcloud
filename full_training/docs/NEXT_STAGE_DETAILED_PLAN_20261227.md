@@ -134,6 +134,7 @@ N4 是组合实验，不在第一轮服务器队列中自动启动。只有 N2 �
 ```bash
 cd /home/jovyan/zzx/pointcloud/full_training
 export PATHS=/home/jovyan/zzx/pointcloud/configs/paths.local.json
+mkdir -p /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01
 nohup python -u -m experiments.v3.next_stage_queue run \
   --queue-file /home/jovyan/zzx/pointcloud/configs/training/next_stage_queue_20261226.json \
   --run-root /home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r01 \
