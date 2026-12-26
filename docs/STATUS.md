@@ -1,6 +1,6 @@
 # STATUS — 当前状态（2026-12-26）
 
-[实验手册](EXPERIMENTS.md) · [已完成的七次完整训练](EXPERIMENTS.md#long) · [正在跑的 E02](EXPERIMENTS.md#running) · [下一阶段做什么](EXPERIMENTS.md#next)
+[实验手册](EXPERIMENTS.md) · [已完成的七次完整训练](EXPERIMENTS.md#long) · [E02 最近进度](EXPERIMENTS.md#running) · [下一阶段做什么](EXPERIMENTS.md#next)
 
 ## 2026-12-25 更新　实验综合台账
 
