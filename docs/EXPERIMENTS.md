@@ -2,6 +2,8 @@
 
 # EXPERIMENTS — 科研实验总表
 
+> **2026-12-27 审查补记**　`v3_stage1_20261221_r02 / E02_s1_f05a_v3_r01` 的终端观察为训练已到 50 轮，`best / clean / tta1` 失败。完整训练回执待复核，三头终评未收齐，暂不登记最终分数。[故障定位、显存核对与独立补评](audits/GPU0_REVIEW_20261227.md)记录了可重现的审查证据。`gemini` 的 21 项调度任务不计为已跑实验。
+
 > [按批次去重的 288 项评测](../records/analyses/evaluation_evidence_20261214.csv) · [训练长度与作者曲线](RESEARCH_PLAN.md#full-evidence) · [四支完整训练设计](EXPERIMENT_PROPOSALS.md)。本表只计项目实跑。
 > [main 旧归档](https://github.com/66322/pointcloud/tree/5e0092fdf52940ffcc8e6f259947505d29c5ddf2/records)与[本分支 12 月 13 日服务器提交](https://github.com/66322/pointcloud/commit/55339d462db591d3aaa3e14c749a7c14729fb07c)合并统计，
 > 机器汇总见 `records/analyses/all_job_receipts.csv`（逐任务）与
