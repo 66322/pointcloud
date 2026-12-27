@@ -1,47 +1,58 @@
-# STATUS — 当前状态（2026-12-24）
+# STATUS — 当前状态（2026-12-26）
 
-`main` 是正式科研资产入口；两轮审查、修复和历史恢复记录见 [审计入口](audits/cleanup_20261216/README.md)。实时分支、保护和 PR 状态以 GitHub 实况为准。历史服务器数字不是实时状态；清理工作未访问服务器，也未训练。
+[实验手册](EXPERIMENTS.md) · [已完成的七次完整训练](EXPERIMENTS.md#long) · [E02 最近进度](EXPERIMENTS.md#running) · [下一阶段做什么](EXPERIMENTS.md#next)
 
-## 2026-12-23 服务器资源清单
+## 2026-12-26 更新　实验综合台账
 
-[数据集、权重和源码路径](../records/server_uploads/resources/20261223/README.md) · [JSON 清单](../records/server_uploads/resources/20261223/inventory.json)。旧配置中的 SemanticSTF、SemanticKITTI 及其彩色图像路径均缺失。SemanticSTF 另有 250 对验证点云与标签，已有 ZIP 包含三套划分。S3DIS 和 ScanNet 已核对分区数量和首个样本字段。WHU 未见实际点云，Volt 主权重和 VaViT 压缩包只见部分下载。见[统一存放规范和手动命令](DATASET_STORAGE.md)。本次未更改服务器配置和训练队列。
+**E01 已完成。E02 已于 12 月 26 日 23:49:42（北京时间）主动中断。** E02 最后完整完成第 38/50 轮，旧调度器、`torchrun` 和实际训练进程均已退出。两项属于 `v3_stage1_20261221_r02`，E02 的恢复仍必须使用原冻结代码和原输出目录。证据见[中断回执](../records/server_uploads/v3_stage1_20261221_r02/20261226_234942_CST/e02_interrupt_observation.md)。
 
-## 2026-12-24 更新：实验综合台账
+| 任务 | 目前能确认的进度 | 接下来需要什么 |
+|---|---|---|
+| E01 · 原版 DITR | 50 轮训练、9 次终评全部完成。[12 月 25 日上传的原件](https://github.com/66322/pointcloud/tree/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01)已补齐 12 月 24 日尚缺的成绩 | 九份评测状态和摘要齐全。训练目录里的 `eval_status=pending` 已滞后。本批原定评测已齐，后续另按新规则补测最佳权重 |
+| E02 · 点云先判断，再用图像修正 | 已完成第 38/50 轮。第 38 轮普通验证为融合 81.2179%、修正前 77.2109%。23:41:46 保存 `model_resume.pth`，23:49:42 停止。旧六项终评均没有回执 | 新队列第 1 项从第 38 轮恢复到第 50 轮，第 2 项只做 `best/tta1/clean`。原五项评测暂不启动 |
 
-- [实验与 95 项训练追溯](EXPERIMENTS.md) 已增加当前综合台账，统一记录已完成训练、当前服务器队列、V3 名额、已写代码但未执行的 FSC/GSRC 候选、实验反馈、去重规则和后续队列。
-- 仓库已有 docs/EXPERIMENTS.md 作为唯一实验索引。历史总账、V3 名额和外层 FSC 计划属于不同统计口径，不能相加。
-- 当前服务器状态采用用户 2026-12-24 14:21（北京时间）提供的信息。E01 训练已完成，评测进行中。E02 等待 E01 评测完成。该状态仍需以服务器原始 completion.json、summary.json 和评测 status.json 独立核验。
-- 当前推荐顺序是收齐 E01、核验或完成 E02、做 E02 三头分析，然后在 C03 和 FSC B0 之间按研究问题选择一条。E03–E08、C01/C02、V01/V02 和 GSRC 大矩阵暂不自动排队。
+**E01 最值得记住的结果。** 原定第 50 轮单次评测，六路正常时 mIoU 为 **81.26**，仅保留前视对应时为 **52.37**，屏蔽全部图像对应时为 **42.28**。只保留前视后，原本六台相机都投不到的点也下降了 **21.76 个百分点**。这提示要追踪图像信息在点之间如何传递。屏蔽对应时图像编码器仍在运行，42.28 不能当作纯点模型成绩。
 
-## 2026-12-21 更新：V3 后续实验接续
+[手册中的主要结果与分区对比](EXPERIMENTS.md#fusion50) · [E01 详细记录、训练曲线、误判类别与复算方法](../records/experiments/v3_stage1_20261221_r02/README.md)
 
-- 用户回执显示修复版 `84390cb` 首阶段在 `runs/v3_stage1_20261221_r02` 启动，E01 已通过首次真实参数更新并持续训练，GPU 0 利用率 100%。该回执未包含 50 轮训练完成或正式评测结果。
-- 后续条件模型、前视专训、真实残余证据采集和名额选择接入训练及评测，采用单独代码快照和输出根目录。GPU 0 接续控制器等待原 E01/E02 锁自然释放，并核实正式回执后调度；GPU 1 继续由现有任务使用。详见 [V3 运行说明 §5.2](../full_training/docs/V3_RUNBOOK.md#52-v3-后续名额接续)。
-- 2026-12-21 用户明确确认 F05a-G 判据为至少两次固定批深检的双头梯度余弦为负。V3 其他已登记阈值、完整 50 轮和 s1/s2 名额执行规则沿用。
-- 后续模型的真实 CUDA 训练与评测尚待接续服务器运行。新条件和前视训练先用固定全局 batch 12 做独立三次成功更新和普通验证实测，通过后开始正式 50 轮训练。
-
-## 2026-12-21 更新：V3 首阶段启动准备
-
-- 用户在服务器启动 `main@8661b2a` 的首阶段队列。GPU 0 空闲，NCCL 单卡初始化成功，E01 在模型构建阶段因 DINOv2-L/14 Reg4 本地缓存缺失退出，尚未进入训练更新。用户随后以同一 timm 模型在 CPU 成功准备作者预训练缓存（`DINOv2 loaded: 1024`）。修复了后续会触发的 V3 布局哈希问题，队列增加缓存路径绑定及只读预检。重试使用新运行根目录，保留首次失败记录。
-- 用户授权审查、修复并同步 V3 到 `main`，服务器由用户手动启动；当前 GPU 1 有其他任务，本次 E01/E02 使用 GPU 0 串行训练与评测（均单卡 batch 12，50 轮，s1）。
-- 独立 AI 比对本地 DITR 测试采样源码，发现并复检通过 F05a 重叠分片回退修复。新增单卡执行队列，检查所选卡占用及训练/评测完成回执。见 [运行说明](../full_training/docs/V3_RUNBOOK.md) §5.1 和 [复检记录](../full_training/docs/V3_IMPLEMENTATION_REPORT.md) §7。
-- 在 2026-12-21 这一历史时点，尚无真实 GPU 训练、正式评测或科研结论。随后 E01 已取得完整训练回执，当前评测进度以本文件顶部综合台账和服务器原始回执为准。E03/E04 等后续名额仍需真实机制证据，未接线模块及 V01/V02 仍待开发。
-
-## 2026-12-20 历史更新：V3 实现候选
-
-- DeepSeek 在独立工作区 `pointcloud_deepseek` 的 `deepseek` 分支实现第三版三分支分割实验代码（基点 `3e973c7b26438f50b5fb0ed4d88e75eb3e3637a5`）：V3 有效配置/名额与静态端点 dry-run、五个训练入口的双权重 `best/last/resume` 与幂等收尾、显式角色/TTA 评测与隔离输出、掩码/深度与 F04b/F05a 修正、F05a 设备端遥测与首 5 梯度/双头深检、三张底表、同点配对/残余交叉/六报表/固定决策规则、条件模块与压力/TTA 工具。
-- 已做本地 CPU 自检/合成与入口边界测试；**未连接服务器、未训练、未读写已有权重或数据、未开跑/排队、未 push、未合并 main**，没有新增实验成绩或科研结论。运行说明与逐项证据见 [V3 运行说明](../full_training/docs/V3_RUNBOOK.md) 与 [V3 实现报告](../full_training/docs/V3_IMPLEMENTATION_REPORT.md)。
-- 主要待办：另一 AI 独立复检；授权后进行 E01/E02 的真实 GPU 短测与完整训练、E01/E02 三条件双权重评测、真实配对/残余/成本报表；除 F05a-G 外的条件模块尚未接入训练主循环，未接线前不得启动相应名额。
+**收到 E02 终评后先看两件事。** 第一，在相同权重角色和相机条件下，按场景比较 E02 和 E01，看看正常输入有没有损失。第二，在 E02 同一次推理中数点云原先认错而图像改对的点，也数原先认对却被改错的点。优先看车身边缘、卡车和小汽车、路面和人行道。关闭视觉的输出复用了点云预测，不能额外算一份独立纯点实验。详见[第二章](EXPERIMENTS.md#running)。
 
 ## 下一项科研任务
 
-系统重读历史方案、实际执行源码、训练过程与评测结果、科研记录及文献，分析每个网络设计的问题、位置、算子、证据、竞争方案和可验证机制，再重写研究方案。四个方向可独立研究；不预锁 DITR。E/U/F、D0 及既有队列是历史或候选，不代表新训练授权。
+**12 月 27 日更新。[下一阶段完整计划](EXPERIMENTS.md#next)按实际研究顺序展开。** E02 已停止，断点已保留。新的队列已经登记，顺序是 E02 恢复、E02 精简终评、LitePT、VINO、Utonia，再进入 LitePT-DITR、点对区域和训练期图像教师研究。具体网络结构、损失、诊断和服务器命令见[下一阶段具体实验方案](../full_training/docs/NEXT_STAGE_DETAILED_PLAN_20261227.md)。队列文件见 [`next_stage_queue_20261226.json`](../configs/training/next_stage_queue_20261226.json) 和[队列说明](../full_training/docs/NEXT_STAGE_QUEUE_20261226.md)。 连续入口是 [`next_stage_queue.py`](../full_training/experiments/v3/next_stage_queue.py)。它不会把尚未实现的 N1、N2、N3 当成可运行实验。本次没有替用户在服务器执行启动命令。仓库已经补上连续调度入口，用户启动一次后，队列会自动完成可运行任务，失败任务会保留日志并转到不依赖它的下一项。
+
+**12 月 27 日启动故障记录。** 首次队列使用裸 `python` 和 `torchrun`，服务器 `bash -lc` 将任务切回 base Python 3.7，导致 E02 在导入阶段报 `:=` 语法错误。改用项目环境后，E02 又在 DINOv2 初始化时发现离线 HF 缓存未被正确传入。该问题属于队列接入层的环境传递缺陷，不代表原 E02 断点损坏。队列入口现已固定子任务解释器、禁用登录 shell 对 PATH 的改写，并从 `paths.local.json` 传递 `hf_cache`。重新启动前仍需核对服务器缓存目录确实包含 `timm/vit_large_patch14_reg4_dinov2.lvd142m`。
+
+**启动故障复盘与修复。** 上一阶段已经登记了 DINOv2 的固定缓存位置 `/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache`。后来用 `find -type f` 检查时没有跟随 Hugging Face 快照下的符号链接，因而把“没有显示实体文件”误写成“缓存没有下载完成”。服务器资源清单实际记录了 `snapshots/.../model.safetensors` 指向 `blobs/c893d72294d4c327e631ff92f428dbc14c4f93cb5581b6c5f9d89bb5d17def27`。真正的第一次失败是新连续队列没有把 `paths.local.json` 的 `hf_cache` 传给子进程，子进程回到默认缓存并触发了离线下载请求，这不是 E02 断点或原训练代码损坏。现已在 `next_stage_queue.py` 中复用旧 `stage1_queue.py` 的缓存装配，显式传递 `HF_HOME`、`HF_HUB_CACHE`、`HF_HUB_OFFLINE`，并在预检中跟随快照符号链接。缺少权重时会在 CPU 预检阶段记录 `blocked_preflight`，不会初始化 NCCL 或占用 GPU。修复后的队列使用新的运行目录 `next_stage_20261226_r02`，旧的失败回执保留不覆盖。另一个容易忽略的问题是当前队列分支包含 E02 之后的开发修改，登记提交号本身不能锁住实际代码。现在队列会先从 `84390cb6ac9500e3cc4e03c7f56032135e3152bf` 生成独立代码归档，再运行 E02 训练和精简终评，避免误用新分支文件。
+
+**第一轮新网络暂定三个模型。** N1 只替换 LitePT-S 点云骨干，作为强纯点与原 DITR 融合的桥接基线。N2 在 N1 上加入多候选点对区域对应、深度遮挡软判断、相机级和局部级选择、null 拒绝、四层门控残差和边界辅助监督。N3 使用 LitePT-S 主干，训练期借助 DINOv2 与 SAM2 的区域关系，推理期完全删除图像分支。三者都按完整周期训练，N2 和 N3 的组件收益只有在整套模型有效后才做消融。
+
+**为什么优先查交界位置？** 用 E01 第 32 轮最佳权重看正常六路，1 米格内有多个真实类别的点只占 17.00%，却占全部错点的 43.51%。先查车身和路面、车道和人行道在哪一步混在了一起。还要单看远处行人与自行车，避免被大量近处点掩盖。[补算依据](../records/experiments/v3_stage1_20261221_r02/README.md#priority-1226)
+
+| 什么时候 | 建议先做什么 | 要拿到什么答案 |
+|---|---|---|
+| 等 E02 回传时 | 核对 E01、PTv3 和 LitePT-S 的现有权重，缺统一成绩的先补评。固定原始点编号，准备训练图像里的车辆轮廓 | 老模型在相同条件下谁更好？点云一开始就认错了，还是照片把它带错了？后一个问题等 E02 回传后逐点查 |
+| 首批新训练 | 缺少同条件完整训练时，优先补纯点 LitePT-S。同时准备 [VINO 和 Utonia 的配对实验](EXPERIMENTS.md#papers-next) | 点云自己能认准哪些物体，还缺哪些信息？ |
+| 第一套 | [LitePT-S 替换 DITR 的 PTv3](EXPERIMENTS.md#lite-in-ditr)，保留四层融合。训练时用轮廓教它选位置，使用时在附近找车身，找不到允许不用图 | 错投能找回多少？原本正确的点又被改错了多少？ |
+| 第二套 | [只在训练时看照片](EXPERIMENTS.md#mask-training)，学同一物体的轮廓和外观，实际使用只给点云 | 与同条件纯点 LitePT-S 比，拿掉照片还能保留多少收益？ |
+
+若 E02 显示点云初判偏弱，第二套可以提前。若问题集中在遮挡或重叠视角，优先第一套。两套都允许多个改进一起跑完整周期。根据[剩余错误](EXPERIMENTS.md#extensions)再拓展，不限实验数量，有收益后才拆开验证、换种子复核。
+
+**新实验怎么评。** 长期保留按验证 mIoU 选出的最佳权重。主评测用正常完整输入、单次无增强、固定 5 厘米代表点、全部有效原始点计分。论文原评测另列。H800 整帧能否放下仍待实测。[计分方法](EXPERIMENTS.md#new-eval) · [具体训练设计](EXPERIMENT_PROPOSALS.md#experiments-1225)
+
+原 V3 余下名额、FSC 八项、GSRC 十次训练和 124 项评测，以及 Gemini 旧排程都不再是下一批任务。可借用的思路已写入手册。[原接续程序](../full_training/experiments/v3/continuation_queue.py)仍按旧规则保留，但不再作为新队列入口。新队列只登记可复用的 E02 和经预检后才可执行的论文复现与新模型方案。
+
+**Utonia 选模更正（12 月 26 日）。** [分割程序](../full_training/reproduction/R07_utonia/README.md)按验证 mIoU 保留最佳权重。旧说明误用了分类的总体准确率。用作者格式构造的日志测试发现，现有解析器会漏掉每类成绩。首批数据回传时要用原日志核对。
+
+## 2026-12-23 服务器资源清单
+
+[数据集、权重和源码路径](../records/server_uploads/resources/20261223/README.md) · [JSON 清单](../records/server_uploads/resources/20261223/inventory.json) · [统一存放规范](DATASET_STORAGE.md)
+
+- **已登记的文件。** LitePT-S 有两处同大小文件，VINO 有第一、二阶段室外权重，Utonia 有 Stage V2 和 Tiny。尚需核对版本与实际加载情况。Tiny 不能直接替代大模型，两份 VINO 也要查清阶段。VINO 还要核对数据索引和全景标注，Utonia 要核对六路图像读取和颜色处理。
+- **其他资源。** 旧配置中的 SemanticSTF、SemanticKITTI 及其彩色图像路径缺失。SemanticSTF 另有 250 对验证点云与标签，ZIP 含三套划分。S3DIS、ScanNet 已核对分区和首样本。WHU 未见实际点云，Volt 主权重和 VaViT 压缩包下载不全。
 
 ## 资产与缺口
 
-- [实验与 95 项训练追溯](EXPERIMENTS.md)；[论文复现](REPRODUCTION.md)；[方案唯一入口](EXPERIMENT_PROPOSALS.md)。
-- `source_snapshot`、工作区 SHA/dirty、上游与当前迁移代码分别登记；缺失的工作区 diff、日志、数据与权重不能由整理恢复，见 [缺证清单](audits/cleanup_20261216/EVIDENCE_GAPS.md)。
-- 历史 PR 与分支保全依据见 [远端归档清单](audits/cleanup_20261216/REMOTE_ARCHIVE_MANIFEST.tsv)；四个本机独有历史版本见 [本机资产](audits/cleanup_20261216/LOCAL_ONLY_ASSETS.md)。后续不得擅自删除历史标签和备份。
-- 正常获取远端、在自身授权分支提交推送、创建 PR 和复检允许；服务器操作和训练仍须单独授权。
-
-旧状态原文见 [历史快照](archive/STATUS_before_integration_20261216.md)。
+- [论文复现](REPRODUCTION.md) · [历史实验复盘](RESEARCH_PLAN.md#review-1225) · [缺证清单](audits/cleanup_20261216/EVIDENCE_GAPS.md)。作者报告、权重复评、项目自训和新提案分开记录。
+- [12 月 24 日台账原文](https://github.com/66322/pointcloud/blob/677a410e8a0c41fb92a19e52de28b8b126e8317f/docs/STATUS.md)保留了 12 月 20–21 日实现、首次启动失败与接续经过。[V3 运行说明](../full_training/docs/V3_RUNBOOK.md)只用于查旧任务。更早记录见[历史快照](archive/STATUS_before_integration_20261216.md)。
+- [审计入口](audits/cleanup_20261216/README.md) · [远端归档](audits/cleanup_20261216/REMOTE_ARCHIVE_MANIFEST.tsv) · [本机资产](audits/cleanup_20261216/LOCAL_ONLY_ASSETS.md)。正式入口为 `main`。用户日志与回传只说明当时的状态，本次未连接服务器。

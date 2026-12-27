@@ -1,5 +1,7 @@
 # F 组｜点云始终给出完整预测，图像只修正自己看得到的点
 
+> 2026-12-25 更新　V3 的 E02 已见训练启动日志，成绩待回传。[按原协议比较 E01](../../../../docs/EXPERIMENTS.md#running)。先查同一次前向的 `comparison.transitions` 与 `comparison.hard_checks`。`closed_vision` 与 `point_head` 共用预测。后续研究按[修订方案](../../../../docs/EXPERIMENT_PROPOSALS.md#revision-1225)另行设计。
+
 > **12 月 15 日硬件调整**　作者原记录为两卡各 6，项目优先单卡试 12。正式 D0、F0 与 F 直接对照保持相同卡数、每卡批量、全局 12 及种子。实测用训练入口的 `--probe-batch 12`，只做 3 次更新和 2 帧验证，最多 5 批。正式运行不要传此参数。
 
 **对应 `docs/EXPERIMENT_PROPOSALS.md` §6.2（F 组五步）**，直接对照是 **D0**

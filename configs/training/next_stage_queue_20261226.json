@@ -1,0 +1,346 @@
+{
+  "schema": "next_stage_experiment_queue_v2",
+  "queue_id": "next_stage_20261226_r02",
+  "created_at": "2026-12-26T23:49:42+08:00",
+  "purpose": "先完成被中断的 E02，再按修订后的研究路线做论文方法复现、网络移植和点对区域融合研究",
+  "server_run_root": "/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02",
+  "state_file": "/home/jovyan/zzx/pointcloud/runs/next_stage_20261226_r02/queue_state.json",
+  "gpu_policy": {
+    "allowed_physical_gpus": [
+      0,
+      1
+    ],
+    "max_active_training_per_gpu": 1,
+    "default_gpu": 0,
+    "old_v3_queue": "stopped"
+  },
+  "execution_policy": {
+    "exploration": "完整周期先看组合改动，出现收益后再做消融和第二随机种子",
+    "main_evaluation": "model_best.pth + tta1 + clean + 全部有效原始点",
+    "do_not_start_blocked_tasks": true,
+    "keep_original_runs": true,
+    "network_wave": "N1 LitePT-DITR-BASE, N2 LitePT-DITR-REGION-FULL, N3 LitePT-POINT-TEACHER; N4组合仅在N2与N3显示互补收益后安排",
+    "scheduler": "continuous runner: CPU preflight first, then sequential GPU dispatch; failed task is recorded and independent tasks continue",
+    "failure_policy": "failed tasks never fabricate outputs; dependent tasks become blocked_dependency; independent tasks continue automatically",
+    "preflight_policy": "preflight_can_run_early tasks may check resources before E02 finishes",
+    "smoke_policy": "pending_implementation tasks run smoke_command only after implementation_files exist"
+  },
+  "tasks": [
+    {
+      "order": 1,
+      "id": "E02-RESUME-50",
+      "kind": "resume_training",
+      "status": "ready",
+      "depends_on": [],
+      "preflight_can_run_early": true,
+      "preflight_checks": [
+        "paths_file",
+        "resume_checkpoint",
+        "dino_cache",
+        "code_commit"
+      ],
+      "run_id": "E02_s1_f05a_v3_r01",
+      "run_dir": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01",
+      "code_commit": "84390cb6ac9500e3cc4e03c7f56032135e3152bf",
+      "config": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json",
+      "resume_checkpoint": "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_resume.pth",
+      "goal": "从第 38 轮断点恢复到原协议的第 50 轮",
+      "command_template": "torchrun --standalone --nproc_per_node=1 experiments/fusion/point_independent_correction/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01 --resume",
+      "expected_outputs": [
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/completion.json",
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_best.pth"
+      ]
+    },
+    {
+      "order": 2,
+      "id": "E02-BEST-CLEAN-TTA1",
+      "kind": "evaluation",
+      "status": "waiting",
+      "depends_on": [
+        "E02-RESUME-50"
+      ],
+      "run_id": "E02_s1_f05a_v3_r01",
+      "code_commit": "84390cb6ac9500e3cc4e03c7f56032135e3152bf",
+      "weight_role": "best",
+      "tta": 1,
+      "condition": "clean",
+      "goal": "只保留一项正式终评，同时输出 fused、point_head、closed_vision 三个已登记头的回执",
+      "expected_outputs": [
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval/best/tta1/clean/fused/status.json",
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval/best/tta1/clean/point_head/status.json",
+        "/home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval/best/tta1/clean/closed_vision/status.json"
+      ],
+      "command_template": "python -B experiments/fusion/point_independent_correction/evaluate.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/configs/E02_s1_f05a_v3_r01.json --weight /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/model/model_best.pth --weight-role best --out /home/jovyan/zzx/pointcloud/runs/v3_stage1_20261221_r02/E02_s1_f05a_v3_r01/eval --condition clean --head fused --tta 1 --gpu 0",
+      "old_six_evaluations": "暂不启动",
+      "preflight_checks": ["code_commit"]
+    },
+    {
+      "order": 3,
+      "id": "R01-LITEPT-AUTHOR-EVAL",
+      "kind": "paper_reproduction_eval",
+      "status": "blocked_preflight",
+      "depends_on": [
+        "E02-BEST-CLEAN-TTA1"
+      ],
+      "package": "full_training/reproduction/R01_litept",
+      "action": "prepare、作者权重普通评测、作者精测分开记录",
+      "blockers": [
+        "LitePT 独立环境、作者权重指纹、数据布局和单帧真实冒烟尚未在服务器核实"
+      ],
+      "preflight_can_run_early": true,
+      "preflight_command": "python -B reproduction/R01_litept/prepare.py --paths \"$PATHS\" --out \"$QUEUE_ROOT/preflight/R01_litept\"",
+      "command_template": "bash reproduction/R01_litept/run.sh eval-author",
+      "expected_outputs": [
+        "{QUEUE_ROOT}/R01_litept/eval_author/metrics.csv"
+      ],
+      "env": {
+        "WORK": "{QUEUE_ROOT}/R01_litept"
+      }
+    },
+    {
+      "order": 4,
+      "id": "R01-LITEPT-SELFTRAIN",
+      "kind": "paper_reproduction_train",
+      "status": "blocked_preflight",
+      "depends_on": [
+        "R01-LITEPT-AUTHOR-EVAL"
+      ],
+      "package": "full_training/reproduction/R01_litept",
+      "action": "LitePT-S 按作者协议完成 50 轮自训，再评 model_best.pth",
+      "blockers": [
+        "同上，且需确认 H800 上的官方依赖和有效数据"
+      ],
+      "preflight_command": "python -B reproduction/R01_litept/prepare.py --paths \"$PATHS\" --out \"$QUEUE_ROOT/preflight/R01_litept_selftrain\"",
+      "command_template": "bash reproduction/R01_litept/run.sh train && bash reproduction/R01_litept/run.sh eval-selftrain",
+      "expected_outputs": [
+        "{QUEUE_ROOT}/R01_litept/train/metrics.csv",
+        "{QUEUE_ROOT}/R01_litept/eval_selftrain/metrics.csv"
+      ],
+      "env": {
+        "WORK": "{QUEUE_ROOT}/R01_litept"
+      }
+    },
+    {
+      "order": 5,
+      "id": "R08-VINO-FOUR-STAGES",
+      "kind": "paper_reproduction_train",
+      "status": "blocked_preflight",
+      "depends_on": [
+        "E02-BEST-CLEAN-TTA1"
+      ],
+      "package": "full_training/reproduction/R08_vino",
+      "action": "stage1/stage2 各做 LIN 和 FT，共四个阶段，保留发布权重阶段身份",
+      "blockers": [
+        "VINO 权重阶段、panoptic/10sweeps 数据和两卡适配尚未核实"
+      ],
+      "parallel_group": "paper_preflight_after_e02",
+      "preflight_can_run_early": true,
+      "gpu_devices": [
+        "0",
+        "1"
+      ],
+      "preflight_command": "python -B reproduction/R08_vino/prepare.py --official-root \"$VINO_REPO\" --data-root \"$NUSCENES_DATA\" --weights-dir \"$WEIGHTS_DIR\" --out \"$QUEUE_ROOT/preflight/R08_vino\" --strict",
+      "command_template": "bash reproduction/R08_vino/run.sh train s1_lin && bash reproduction/R08_vino/run.sh train s2_lin && bash reproduction/R08_vino/run.sh train s1_ft && bash reproduction/R08_vino/run.sh train s2_ft && bash reproduction/R08_vino/run.sh eval s1_lin && bash reproduction/R08_vino/run.sh eval s2_lin && bash reproduction/R08_vino/run.sh eval s1_ft && bash reproduction/R08_vino/run.sh eval s2_ft",
+      "expected_outputs": [
+        "{QUEUE_ROOT}/R08_vino/s1_lin/metrics.csv",
+        "{QUEUE_ROOT}/R08_vino/s2_lin/metrics.csv",
+        "{QUEUE_ROOT}/R08_vino/s1_ft/metrics.csv",
+        "{QUEUE_ROOT}/R08_vino/s2_ft/metrics.csv"
+      ],
+      "env": {
+        "WORK": "{QUEUE_ROOT}/R08_vino",
+        "GPUS": "2"
+      }
+    },
+    {
+      "order": 6,
+      "id": "R07-UTONIA-COLOUR-NOCOLOUR",
+      "kind": "paper_reproduction_train",
+      "status": "blocked_preflight",
+      "depends_on": [
+        "E02-BEST-CLEAN-TTA1"
+      ],
+      "package": "full_training/reproduction/R07_utonia",
+      "action": "LIN、DEC、FT 各做有颜色和无颜色版本，共六个版本",
+      "blockers": [
+        "Utonia stagev2 权重、with_camera 信息文件和独立内存预检尚未核实"
+      ],
+      "parallel_group": "paper_preflight_after_e02",
+      "preflight_can_run_early": true,
+      "gpu_devices": [
+        "0",
+        "1"
+      ],
+      "preflight_command": "python -B reproduction/R07_utonia/prepare.py --official-root \"$POINTCEPT_ROOT\" --data-root \"$NUSCENES_DATA\" --weights-dir \"$(dirname \"$UTONIA_WEIGHT\")\" --out \"$QUEUE_ROOT/preflight/R07_utonia\" --strict",
+      "command_template": "for stage in lin dec ft lin_nocolor dec_nocolor ft_nocolor; do bash reproduction/R07_utonia/run.sh \"$stage\"; done",
+      "expected_outputs": [
+        "{QUEUE_ROOT}/R07_utonia/lin/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/dec/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/ft/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/lin_nocolor/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/dec_nocolor/metrics.csv",
+        "{QUEUE_ROOT}/R07_utonia/ft_nocolor/metrics.csv"
+      ],
+      "env": {
+        "WORK": "{QUEUE_ROOT}/R07_utonia",
+        "GPUS": "2"
+      }
+    },
+    {
+      "order": 7,
+      "id": "DITR-LITEPT-INTEGRATION",
+      "kind": "new_model_train",
+      "status": "pending_implementation",
+      "depends_on": [
+        "R01-LITEPT-SELFTRAIN"
+      ],
+      "action": "只替换 DITR 的 PTv3 为 LitePT-S，保留原四层图像融合，使用四个局部邻域适配器对齐层级输出",
+      "main_question": "更强点云骨干在原始点对点融合下能否改善纯点能力和跨模态分割",
+      "blockers": [
+        "LitePT-DITR 适配代码、统一输入和单帧冒烟尚未完成"
+      ],
+      "short_name": "N1 LitePT-DITR-BASE",
+      "network_requirements": [
+        "保存 LitePT 各层点坐标、父子索引和原帧索引，不能假设点序与 PTv3 相同",
+        "每层使用相对坐标和邻域聚合后再做 LayerNorm+两层MLP 通道适配",
+        "四级融合保留粗层语义、细层边界和原始点云 skip connection",
+        "适配器残差缩放从零初始化，保证首步不破坏点云表示"
+      ],
+      "evaluation": [
+        "clean tta1 全部原始点",
+        "only_front 和 none 作为诊断",
+        "距离、边界、小目标、逐类和逐场景"
+      ],
+      "command_template": "torchrun --standalone --nproc_per_node=1 --master_port=29532 experiments/fusion/ditr_litept/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config experiments/fusion/ditr_litept/configs/n1_50ep.json --out runs/n1_ditr_litept_r01",
+      "implementation_files": [
+        "experiments/fusion/ditr_litept/train.py",
+        "experiments/fusion/ditr_litept/configs/n1_50ep.json"
+      ],
+      "smoke_command": "python -B experiments/fusion/ditr_litept/train.py --self-check",
+      "expected_outputs": [
+        "{RUN_ROOT}/n1_ditr_litept_r01/completion.json"
+      ]
+    },
+    {
+      "order": 8,
+      "id": "DITR-POINT-TO-REGION",
+      "kind": "new_model_train",
+      "status": "pending_implementation",
+      "depends_on": [
+        "DITR-LITEPT-INTEGRATION"
+      ],
+      "action": "在 N1 上加入多候选点对区域对应、几何遮挡软判断、相机级与局部级选择、null拒绝、四层FiLM门控残差和边界辅助监督",
+      "main_question": "区域候选是否能减少投影偏移、遮挡和边界错误传播",
+      "references": [
+        "PatchFusion 2026",
+        "SAM2-AMML 2026"
+      ],
+      "blockers": [
+        "候选区域、监督轮廓、深度遮挡和拒绝策略尚未实现"
+      ],
+      "short_name": "N2 LitePT-DITR-REGION-FULL",
+      "network_requirements": [
+        "每点每相机中心加八邻位共九候选，按深度和焦距自适应搜索范围",
+        "候选同时使用DINO语义、中间层局部差异、RGB、偏移、深度、支持数和视线夹角",
+        "相机级注意力后做局部多头注意力，保留前3候选软聚合并加入null候选",
+        "40/20厘米层传递区域语义，10/5厘米层传递语义加局部细节",
+        "输出纯点z和融合z，只有本点有可信候选时才使用门控残差",
+        "总损失包含融合、纯点、区域候选、边界和区域一致性五项"
+      ],
+      "loss_weights": {
+        "fused": 1.0,
+        "point": 0.5,
+        "region": 0.2,
+        "boundary": 0.1,
+        "consistency": 0.05
+      },
+      "evaluation": [
+        "clean tta1 主评测",
+        "合成像素平移和小幅旋转",
+        "候选偏移、null率、遮挡拒绝率、锥外改动、边界和小目标"
+      ],
+      "command_template": "torchrun --standalone --nproc_per_node=1 --master_port=29533 experiments/fusion/ditr_litept_region/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config experiments/fusion/ditr_litept_region/configs/n2_50ep.json --out runs/n2_ditr_litept_region_r01",
+      "implementation_files": [
+        "experiments/fusion/ditr_litept_region/train.py",
+        "experiments/fusion/ditr_litept_region/configs/n2_50ep.json"
+      ],
+      "smoke_command": "python -B experiments/fusion/ditr_litept_region/train.py --self-check",
+      "expected_outputs": [
+        "{RUN_ROOT}/n2_ditr_litept_region_r01/completion.json"
+      ]
+    },
+    {
+      "order": 9,
+      "id": "TRAINING-ONLY-VISION-TEACHER",
+      "kind": "new_model_train",
+      "status": "pending_implementation",
+      "depends_on": [
+        "R01-LITEPT-SELFTRAIN"
+      ],
+      "action": "LitePT-S 作为学生，训练期用冻结DINOv2与SAM2区域关系监督，推理期完全移除图像分支",
+      "main_question": "图像知识能否迁移为点云区域和边界表示，部署时不读图仍有收益",
+      "references": [
+        "SAM2-AMML 2026",
+        "VINO 2026"
+      ],
+      "blockers": [
+        "教师目标、蒸馏损失和真正跳过图像计算的推理入口尚未实现"
+      ],
+      "short_name": "N3 LitePT-POINT-TEACHER",
+      "network_requirements": [
+        "学生在5厘米层建立由相对坐标、深度和法向差编码的区域图",
+        "同区域近邻作为正样本，跨区域近距离点作为困难负样本",
+        "教师使用DINO区域池化和SAM2区域ID，教师模块只存在训练入口",
+        "使用关系KL、边界辅助和区域原型对比，不直接把图像伪类别当真值",
+        "推理dataloader不返回图像，state_dict不保存教师参数，记录读图和编码次数必须为零"
+      ],
+      "loss_weights": {
+        "seg": 1.0,
+        "same_relation": 0.1,
+        "boundary": 0.1,
+        "contrast": 0.05
+      },
+      "evaluation": [
+        "clean tta1 主评测",
+        "真正无图推理耗时和显存",
+        "锥外、距离、边界、小目标和逐类"
+      ],
+      "command_template": "torchrun --standalone --nproc_per_node=1 --master_port=29534 experiments/fusion/litept_point_teacher/train.py --paths /home/jovyan/zzx/pointcloud/configs/paths.local.json --config experiments/fusion/litept_point_teacher/configs/n3_50ep.json --out runs/n3_litept_point_teacher_r01",
+      "implementation_files": [
+        "experiments/fusion/litept_point_teacher/train.py",
+        "experiments/fusion/litept_point_teacher/configs/n3_50ep.json"
+      ],
+      "smoke_command": "python -B experiments/fusion/litept_point_teacher/train.py --self-check",
+      "expected_outputs": [
+        "{RUN_ROOT}/n3_litept_point_teacher_r01/completion.json"
+      ]
+    },
+    {
+      "order": 10,
+      "id": "VALIDATED-ABLATIONS",
+      "kind": "ablation_and_seed_check",
+      "status": "conditional",
+      "depends_on": [
+        "DITR-POINT-TO-REGION",
+        "TRAINING-ONLY-VISION-TEACHER"
+      ],
+      "action": "只对 N2 或 N3 有效的完整模型拆除关键组件，再补第二随机种子",
+      "goal": "区分组合收益、单个模块收益和随机起点波动",
+      "blockers": [
+        "必须先有完整模型的有效结果，不能预先把所有消融排入执行队列"
+      ],
+      "short_name": "A1 CONDITIONAL ABLATIONS",
+      "ablation_order": [
+        "N2-no-region",
+        "N2-no-geometry",
+        "N2-no-null",
+        "N2-no-boundary",
+        "N3-no-relation",
+        "N3-no-mask",
+        "seed2"
+      ],
+      "command_template": "仅在 N1/N2/N3 完整结果回传并确认值得继续后登记，不提前启动"
+    }
+  ],
+  "detailed_plan": "full_training/docs/NEXT_STAGE_DETAILED_PLAN_20261227.md"
+}

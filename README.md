@@ -1,4 +1,4 @@
-> **当前阶段**：先深入分析历史实验及真实执行证据，再重写科研方案；旧队列和候选实现不构成新训练授权。入口：[状态](docs/STATUS.md) · [实验](docs/EXPERIMENTS.md) · [方案](docs/EXPERIMENT_PROPOSALS.md) · [两轮审计与修复](docs/audits/cleanup_20261216/README.md)。
+> **2026-12-25**　[E01 九项评测与失分分析](records/experiments/v3_stage1_20261221_r02/README.md) · [E02 最新已知进度](docs/STATUS.md) · [实验手册](docs/EXPERIMENTS.md) · [研究规划修订](docs/EXPERIMENT_PROPOSALS.md#revision-1225) · [统一评测](docs/EXPERIMENT_PROPOSALS.md#evaluation-1225)
 
 # 点云与图像语义分割 · 硕士论文研究
 
@@ -25,12 +25,12 @@
 | **审计与复检** | [审计、证据和归档入口](docs/audits/cleanup_20261216/README.md) · [AGENTS.md](AGENTS.md) §2.1 |
 | 代码运行入口 | [full_training/docs/SERVER_BATCH.md](full_training/docs/SERVER_BATCH.md) · [full_training/docs/EXPERIMENT_EXECUTION_GUIDE.md](full_training/docs/EXPERIMENT_EXECUTION_GUIDE.md) · [docs/PROPOSAL_RUNBOOK.md](docs/PROPOSAL_RUNBOOK.md) · [docs/PTV3_OFFICIAL_PARITY_AUDIT.md](docs/PTV3_OFFICIAL_PARITY_AUDIT.md) |
 
-## 当前关键事实（截至 2026-12-16，旧回执非实时）
+## 当前关键事实（截至 2026-12-25，按已回传资料）
 
 - **完整训练**：2026-12-14 用户决定新训练按所选直接基线完成全部轮次/步数；四支各自选直接基线；组内种子一致；撤回“第 6/10 轮收尾”；Batch/Seed 不再跨任务强制统一（历史 Batch 6/20261101 只保留为实际历史配置）。详见 [DECISION_LOG.md](docs/archive/DECISION_LOG.md)。
-- **已有锚点**：PTv3 自训 50 轮完成（普通验证最佳 78.17 / 10-TTA 终评 80.62；作者权重同协议 80.31）；DITR 作者权重本机复评 82.48（TTA 次数待核实）；DITR 独立全程 D0 **尚未完成**（仅 12-15 H800 三更新/两帧探针，非精度结果）。
+- **已有参照。** PTv3 作者程序自训练 50 轮，普通验证最佳 78.17，十次增强终评 80.62。DITR 作者权重复评 82.48，增强次数待核。项目单卡从头训练的 D0、E01 均已完成，分别见[基线表](docs/EXPERIMENTS.md#fusion50)与[论文复现口径](docs/REPRODUCTION.md)。
 - **历史短训**：95 次完成训练中 94 次为 2/6/10 轮；288 条评测中 284 条来自短训。短训只作过程观察与线索，**不得用于最终排名或淘汰方向**，也不得与 50 轮/作者权重复评混排。
-- **已实现待上机**：四支完整训练实验（`full_training/experiments/`，24 个方案目录）与 R01–R08/A01 新基线复现队列（`full_training/reproduction/`，15 默认/21 展开训练阶段）均**尚无完训回执**。
+- **下一步。** 核对 E02 同点修正，优先评估 LitePT-S 作者权重。按有效视角数、图像可靠性与邻点传播分析真实错误。先验证完整方案，有效果再拆解。旧队列暂缓接续。
 - **执行 provenance**：12-11/12-13 回执由 `9c08646`（redesign-impl）执行，`lab_git=c0cdabe` 工作区有未上传差异；历史代码以归档标签保存，不能声称 12-13 结果可由新 main 代码逐行复现。
 
 ## 目录导航

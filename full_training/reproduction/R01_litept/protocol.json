@@ -316,9 +316,9 @@
   },
   {
    "id": "R01-B2",
-   "item": "作者权重未下载（只登记 URL/SHA）",
-   "detail": "评测前需下载 152,723,619 字节文件并通过 scripts/check_litept_resources.py --author-weight 校验；本包不自动下载。",
-   "needs": "服务器网络 + 校验命令"
+   "item": "作者权重已见清单，身份待核",
+   "detail": "2026-12-23 清单有两处 152,723,619 字节的文件，先用 scripts/check_litept_resources.py --author-weight 核对已有文件。",
+   "needs": "既有权重路径和校验命令"
   },
   {
    "id": "R01-B3",

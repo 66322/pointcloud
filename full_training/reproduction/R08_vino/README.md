@@ -12,7 +12,7 @@
 | 上游 | Volt `8dcd608a…`；Pointcept `04a0232b…`（README 声明） |
 | 代码许可 | MIT |
 | 权重许可 | Waymo Dataset License **非商业**（HF LICENSE.md）→ 只作科研，不商用/不再分发 |
-| 权重 | HF `adrkruse/VINO`：`vino_outdoor_stage1.pth`（2D 蒸馏前）、`vino_outdoor_stage2.pth`（蒸馏后）；**大小与 SHA 本轮未取得（HF 401/超时），下载后回填** |
+| 权重 | HF `adrkruse/VINO`：`vino_outdoor_stage1.pth`（2D 蒸馏前）、`vino_outdoor_stage2.pth`（蒸馏后）；[12 月 23 日资源清单](../../../records/server_uploads/resources/20261223/README.md)已登记两份文件各 343,119,145 字节。阶段身份、指纹与可加载性待核 |
 | 入口 | `sh scripts/train.sh -g 4 -d nuscenes -c <semseg-vino-lin\|semseg-vino-ft> -n <name> -w <stage 权重>`；评测 `sh scripts/test.sh -g 4 -d nuscenes -n <name>` |
 
 ## 2 协议（来自官方配置，逐项核实见 `protocol.json`）
@@ -26,7 +26,7 @@
 
 **引擎语义（必须保留，不能改数字后声称等量）**：`engines/defaults.py:122` `cfg.data.train.loop = cfg.epoch // cfg.eval_epoch`，`train.py:135` `max_epoch = cfg.eval_epoch` → 外层轮数 = eval_epoch，每层数据重复 `epoch/eval_epoch` 遍；`total_steps = len(train_loader) * eval_epoch // gradient_accumulation_steps`。改 `eval_epoch` 会同时改变外层轮数与数据重复，**默认不动**。
 
-**输入**：配置 `sweeps=10`、含法向/颜色等特征，需按作者代码核对是否真拼多扫及法向是否零填充；**不把可能含颜色/法向的输入称纯点**（`protocol.json.input_protocol` 已登记）。
+**输入核对（12 月 25 日）。** 按[固定版本数据类](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/pointcept/datasets/nuscenes.py#L21-L91)，`sweeps=10` 用于索引文件名，这条下游路径读取单帧激光点和标注。[线性探测](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/configs/nuscenes/semseg-vino-lin.py#L84-L103)和[微调](https://github.com/AdrianKruse/VINO/blob/16c0c5cbb74bcd92ed11a07773e9b590deb2d4d2/configs/nuscenes/semseg-vino-ft.py)都以强度和法向外积的六个独立分量作为七通道特征，没有输入相机颜色。详见[本地协议](protocol.json)和[阶段比较](../../../docs/EXPERIMENT_PROPOSALS.md#repro-1225)。
 
 ## 3 阶段依赖
 
@@ -65,7 +65,7 @@ bash reproduction/R08_vino/run.sh status
 ## 6 阻塞（`protocol.json.blockers`）
 
 1. 基础模型全量预训练不可重做（代码未公开，按计划不安排）。
-2. 权重大小/SHA 未取得 → 下载后实测回填；未回填不得进正式记录。
+2. 优先核对已有权重的阶段身份、指纹和加载结果。相同大小不足以证明两个阶段可互换。
 3. nuScenes panoptic 标注与 10sweeps info 未在服务器核实（缺则 dataset 直接报错）。
 4. 非商业许可：只科研使用。
 
