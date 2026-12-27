@@ -45,16 +45,18 @@ esac
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 EXP_NAME="${EXP_NAME:-R07-${STAGE}}"
-GPUS="${GPUS:-2}"
-ADAPT="${ADAPT:-none}"
+GPUS="${GPUS:-1}"
+ADAPT="${ADAPT:-gpu0_bs64}"
+export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
+export CUDA_DEVICE_ORDER="PCI_BUS_ID"
 LOG_DIR="${LOG_DIR:-${HERE}/logs}"
 LOG="${LOG_DIR}/${STAGE}.log"
 WORK="${WORK:-${POINTCEPT_ROOT:-.}/exp/utonia/${EXP_NAME}}"
 PYTHON="${PYTHON:-python}"
 
 case "${ADAPT}" in
-  none|accum) ;;
-  *) echo "ADAPT 只能是 none 或 accum，收到 ${ADAPT}" >&2; exit 2 ;;
+  none|accum|gpu0_bs64) ;;
+  *) echo "ADAPT 只能是 none、accum 或 gpu0_bs64，收到 ${ADAPT}" >&2; exit 2 ;;
 esac
 
 : "${POINTCEPT_ROOT:?需要 POINTCEPT_ROOT 指向官方 Pointcept 检出}"
@@ -94,6 +96,9 @@ CMD=("$PYTHON" tools/train.py --config-file "configs/utonia/${CONFIG}.py" --num-
      "data.val.data_root=$DATA" "data.test.data_root=$DATA")
 if [ "$ADAPT" = accum ]; then
   CMD+=("batch_size=32" "gradient_accumulation_steps=2")
+elif [ "$ADAPT" = gpu0_bs64 ]; then
+  # GPU 0 (80GB H100/H800) 单卡：每微批 16 帧 × 累积 4 次 = 严格对齐官方有效全局 Batch 64！
+  CMD+=("batch_size=16" "gradient_accumulation_steps=4")
 fi
 
 if [ "${DRY_RUN:-0}" = "1" ]; then

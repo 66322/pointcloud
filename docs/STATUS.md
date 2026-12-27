@@ -1,35 +1,33 @@
-# STATUS — 当前状态（2026-12-23 · `gemini` 分支 · 双 H100 单卡满 Batch 50 轮总规划已交付，待独立复检）
+# STATUS — 当前状态（2026-12-27 · `gemini` 分支 · 下一阶段七阶段完整实验代码、GPU 0 高吞吐引擎与串行容错队列已交付）
 
-> 基线：`main` / `baseline/post-cleanup-20261216`（`3e973c7b26438f50b5fb0ed4d88e75eb3e3637a5`），已只读拉通核查远端 `origin/main@84390cb6ac9500e3cc4e03c7f56032135e3152bf`（V3 遥测与断点框架）、`origin/exp-december-full-observation-20261218@8708038c44df25fec3a41cee26f3166089ae1d53`（12 月 17–21 日 50 轮 `D0/F0/P0′/RGB` 实测回执）与 `origin/codex@10a9c2b71ebde3c48f1caee93ec7e31b000a20c2`。本轮未访问服务器、未启动任何训练、未修改 `main` 或其他 AI 工作分支。
+> 基线：保持 `gemini` 分支独立演进（遵循 `AGENTS.md`，未合并其他 AI 工作分支或修改 `main`），已只读拉通核查远端 `origin/codex-e01-analysis-20261225`（PR #13《下一阶段完整实验计划》、E01 九项终评与 E02 第 38/50 轮中断状态）及本地 2026-12-26 方案评议文档。**本轮仅在 `gemini` 分支交付完整可执行代码、队列配置与本地自检回归测试，未自动连接服务器、未自动启动训练、未伪造任何实验指标。**
 
-## 2026-12-23 用户最新明确决定
+## 2026-12-27 本轮核心交付（[full_training/docs/GEMINI_GPU0_COMPLETE_PLAN_20261227.md](../full_training/docs/GEMINI_GPU0_COMPLETE_PLAN_20261227.md)）
 
-1. **初步实验 100% 聚焦单一 `nuScenes` 数据集，确证有效后再扩展其他数据集**：第一阶段全部探索、对照、少样本（`1%/10%`）、永久单前视（`88.8%` 盲区）、原生夜雨/退化/偏航与 `10-Sweep` 时空异步实验均只在 `nuScenes-lidarseg` 上完成；跨数据集（`SemanticKITTI`、`SemanticSTF`、`nuScenes-C`、`Cityscapes`、`Waymo`）列为满足定量门槛后才按需下载触发的第二阶段。
-2. **不限制实验方案数量，全部直接跑满 50 轮**：取消 2/6/10 轮短训筛选；所有竞争方案与主线模块均可并行推进并跑满 50 Epochs（`1%/10%` 极少标注统一锁定最小有效更新步数）。
-3. **双 H100（2×80GB）单卡直接使用原论文总 `Global Batch Size`**：不再因旧论文 24GB 显卡限制拆多卡 DDP；常规 `Global BS = 12` 任务全部由单张 H100 独占直跑（`GPU 0` 与 `GPU 1` 作为两条独立流水线同时并行跑 2 个独立实验）。
-4. **强制记录 50 轮全过程诊断数据**：每个实验落盘标准化轻量过程遥测（`<10 MB/run`），确保不涨点或掉点时可直接定量归因。
+围绕《下一阶段完整实验计划》第一至第七阶段全部实验设计，完成深度多模块协同代码落地与物理 **`GPU 0`（80GB H100/H800）** 单卡资源规划：
 
-## 本轮已交付成果
+1. **高吞吐数据加载与 GPU 0 极速验证底座**（[`full_training/experiments/next_stage/runtime/`](../full_training/experiments/next_stage/runtime/)）：
+   - 以 `LEARNING_LUT[256]` C 数组映射、OpenCV `IMREAD_REDUCED_COLOR_2` 半尺度 SIMD JPEG 解码、纯矩阵向量化相机坐标与 `K_scaled` 变换（输出真实相机系深度 `Z_cam` 与归一化前四通道原图物理活性图 `image_vitality`）消除历史 CPU/GIL 卡顿；
+   - `CUDAPrefetcher` 独立 CUDA 侧流异步 H2D 预取 + `forkserver` 持久工作进程 + `MultiLayerFrozenDINOv2` 仅打包有效相机单次前向提取 12/18/24 多层高低频特征（自动排除于 `state_dict` 之外）；
+   - `GPUBincountSliceEvaluator` 纯 GPU `torch.bincount` 一次统计全部有效原始点 14 维切片、150 场景分值与同点四象限转换（`keep_right / wrong_to_right / right_to_wrong / keep_wrong`），彻底消除历史每轮 20–35 分钟 0% GPU 验证停顿。
+2. **第一、二阶段分析与新一代点云骨干单卡适配**：
+   - 阶段一 E02/E01 同点四象限转换与距离/边界/盲区细粒度归因器（[`stage1_analysis/e02_and_baseline_audit.py`](../full_training/experiments/next_stage/stage1_analysis/e02_and_baseline_audit.py)）；
+   - 多尺度单次重排 `BatchedPointROPEWindowBlock`（支持 3D 与 4D `Time-PointROPE`）及 `LitePT-S / LitePT-S* / Asym-D3` 骨干（[`common/litept_backbone.py`](../full_training/experiments/next_stage/common/litept_backbone.py)、[`stage2_backbones/`](../full_training/experiments/next_stage/stage2_backbones/)）；
+   - `R01_litept`（新增 `train-star/eval-star`）、`R08_vino`（`V1–V4` + 25 cm 体块原点偏移翻转审计）、`R07_utonia`（`U1–U6` 单卡 `micro_bs=16 × grad_accum=4` 等效 `Global BS=64` + 修复 `collect.py` 指标解析）全部适配物理 `GPU 0` 单卡执行。
+3. **严格真实离线 SAM2 轮廓缓存与第三、四阶段两套核心改进网络**：
+   - 离线 SAM2 物体轮廓与实例边界提取流水线（[`sam2_contours/extract_sam2_cache.py`](../full_training/experiments/next_stage/sam2_contours/extract_sam2_cache.py)）：三维深度连续前景簇种子驱动 + 双峰深度不连续面自动切分；**严格要求真实 SAM2 权重/缓存，缺失时预检显式报告并由队列自动跳过 SAM2 依赖项，绝不静默伪造轮廓**；
+   - **第一套核心模型（阶段三，`S3-Region-SAM2-Full`）**（[`stage3_litept_region_ditr/`](../full_training/experiments/next_stage/stage3_litept_region_ditr/)）：`LitePT-S` + `(fx, fy, Z_cam)` 自适应 9 候选区域匹配 + `1×3` 斜坡安全 Z-buffer 遮挡惩罚 + 多视角仲裁与 `Null` 图像拒绝令牌 + 4 层 `FiLM` 融合与纯点安全残差 + 5 项协同损失，配套 6 种受控跨尺度阻断/盲区传播评测器；
+   - **第二套核心模型（阶段四，`S4-PointTeacher`）**（[`stage4_point_teacher_distill/`](../full_training/experiments/next_stage/stage4_point_teacher_distill/)）：`LitePT-S` + SAM2×3D 深度连通同物概率分布 KL 一致性 + 2 层几何关系图与近距难负例对比 + VINO 256 原型在线 EMA 中心化蒸馏；覆盖 `state_dict()` 自动剥离 `_train_only_aux.*`，确保推理 100% 零图像纯点运行。
+4. **第五、六阶段五套深度多模块复合拓展网络 + 阶段七条件消融**：
+   - [`stage5_6_expansions/`](../full_training/experiments/next_stage/stage5_6_expansions/)：`E5-1`（5 cm 亚体素原始点精修 + 父体素内竞争反池化 + 40 cm 曲面屏障非对称盲区传播）、`E5-2`（`504×896` `<2%` 点驱动稀疏保流形上采样 + SAM2 掩膜内激光锚定反投影虚拟点稠密化 `IPFP`）、`E6-1`（软硬相机失效 `Asym-ConflictGate` + `Dual-Mode LoRA` + 单向梯度阀 + 满→缺视角在线 EMA 自蒸馏，附 `1%/10%` 少标注与永久单前视专训配置）、`E6-2`（`10-Sweep` 激光多帧 + 帧内快门时间同步 + 4D `Time-PointROPE` 动态运动补偿）、`E6-3`（激光深度锚定 `256×256` BEV 道路拓扑桥接 + `Top-20%` 固定预算难例动态精修）；
+   - [`stage7_ablations/run_ablations.py`](../full_training/experiments/next_stage/stage7_ablations/run_ablations.py)：完整方案见效后按需触发模块拆解与第二随机种子（`24549501`）复核。
+5. **GPU 0 串行容错主队列**（[`gpu0_queue.py`](../full_training/experiments/next_stage/gpu0_queue.py) · [`configs/training/gemini_gpu0_master_queue_20261227.json`](../configs/training/gemini_gpu0_master_queue_20261227.json) · [`scripts/start_gemini_gpu0_queue.sh`](../scripts/start_gemini_gpu0_queue.sh)）：
+   - 严格锁定 `GPU 0` 串行推进 21 项有序任务；仅在真实产物依赖处建立 `depends_on`，任一任务预检未就绪或运行失败自动登记原因并跳过，立即启动下一个独立实验。
 
-### 1. 双 H100 单卡满 Batch 全量 50 轮实验总规划（[docs/research/h100_50ep_master_plan_20261223/](research/h100_50ep_master_plan_20261223/README.md)）
+---
 
-- **总纲、跨分支 50 轮实测纠偏与单卡满 Batch 硬件规划**：[README.md](research/h100_50ep_master_plan_20261223/README.md)（复用已完成 `P0/P0′/D0/RGB` 50 轮资产；吸取 `F0` 第 6 轮 `+1.53 pp` 到第 50 轮 `-0.50 / -6.30 pp` 模态成瘾教训；纠偏 `nuscenes.py` 单关键帧 `ring_index` 读取、对称余弦/JS 门控方向性盲区及双卡 `<50%` 均功耗停机隐患）。
-- **50 轮过程数据采集与无效实验归因规范**：[01_PROCESS_TELEMETRY_AND_DIAGNOSIS_SPEC.md](research/h100_50ep_master_plan_20261223/01_PROCESS_TELEMETRY_AND_DIAGNOSIS_SPEC.md)（规定 `<2.5 min/轮` GPU `bincount` 极速验证器、`first_updates.jsonl`、`epochs.csv`、`val_slices_epochs.csv` 五维正交切片、`mechanism_probes.jsonl` 四象限门控与双头梯度余弦探针，以及 6 步失败排查矩阵）。
-- **第一阶段 `nuScenes` 全量具体实验详表（`G00`–`G10`，53 训 + 5 诊断/压测包）**：[02_NUSCENES_PRIMARY_50EP_EXPERIMENTS.md](research/h100_50ep_master_plan_20261223/02_NUSCENES_PRIMARY_50EP_EXPERIMENTS.md)（涵盖 `G00` 零训练探针、`G01` 2026 标尺复现 `LitePT/Utonia/Sonata/PointCNN++/D0-DINOv3`、`G02` 纯点几何内化与 `LitePT` 盲区传播悖论 `Asym-D3-LiteFuse`、`G03` `504×896` 点驱动稀疏上采样与 `enc[2]` 可变形软对齐、`G04` 真 `10-Sweep` 时空异步解耦融合、`G05` 非对称冲突门控 + EMA 在线自蒸馏 + 闭门 vs 幻觉双臂决胜、`G06` 编码中期注入与 Top-20% 熵引导精修、`G07` DINOv3 噪声 SVD 去偏 + 末 4 层 LoRA + Z-buffer 2D 辅损 + 解耦原型对比、`G08` 激光深度锚定 `256×256` BEV 全局桥接、`G09` `Feat-PieAug` 与两阶段抗惰性课程、`G10` `Window-RKD/Lite-IPFP` 纯点部署 + 永久单前视 + `1%/10%` 少样本 + `A1~A4` 反向大消融与五大主图压测）。
-- **第二阶段条件触发跨数据集验证方案（`G11`）**：[03_CONDITIONAL_CROSS_DATASET_STAGE.md](research/h100_50ep_master_plan_20261223/03_CONDITIONAL_CROSS_DATASET_STAGE.md)（定义 `nuScenes` 晋级定量门槛与触发后 `SemanticKITTI / SemanticSTF / nuScenes-C / Cityscapes / Waymo` 按需实验规格）。
-- **图像缺失零退化专项方案（`MM-01`–`MM-06`，“有图显著更强、无图追平/反超纯点云”）**：[04_MISSING_MODALITY_ZERO_DEGRADATION_PLAN.md](research/h100_50ep_master_plan_20261223/04_MISSING_MODALITY_ZERO_DEGRADATION_PLAN.md)（针对硬断线 `6→0 Cam` 与黑屏/过曝/死机卡帧软失效，设计冻结纯点多尺度空间残差、单阶段单向梯度阻断阀、深层逐点 `Dual-Mode Norm` + 可开关模态 LoRA、满→缺视角在线 EMA 自蒸馏、3D 确定度调制类别原型凸包补全及软硬故障统一自回退 6 套可并行单卡 H100 `BS=12` 50 轮方案及 5 项缺图专属过程监控曲线）。
+## 历史规划与既有资产追溯
 
-### 2. 本分支既有代码与三层机制资产（保留有效）
-
-- Round 1–2 四方向 10 项真实底座接线代码、28 项契约修复与三层候选库详见 [06_experiment_and_code_index.md](research/redesign_v2_20261217/06_experiment_and_code_index.md) 与 [07_local_verification_report.md](research/redesign_v2_20261217/07_local_verification_report.md)。
-
-## 当前门禁、阻塞与下一步具体动作
-
-1. **多 AI 独立复检（`AGENTS.md` §2.1）**：本版 `h100_50ep_master_plan_20261223` 实验规划已推送 `gemini` 分支，处于“候选科研规划 / 待另一 AI 独立复检”状态；未经独立复检与用户明确同意不合入 `main`。
-2. **上机前统一工程底座接线（待用户确认启动代码准备后执行）**：
-   - 基于 `origin/main@84390cb` V3 检查点与遥测框架，接入 `01` 规范要求的 **多进程预取 + GPU `bincount` `<2.5 min/轮` 验证器** 与 **四类过程遥测落盘钩子**，修复 12-20 暴露的 OneCycle `div_factor` 预检误报与 `matching-local` 离线 `HF_HUB_CACHE` 绑定；
-   - 按 `Wave 1`（`G00` 零训补评探针 + `G01 LitePT-S/S*/D0-DINOv3` + `G03` 高速 2D 对照 + `G02 Asym-D3-LiteFuse`）生成单卡满 `BS=12` 启动配置与服务器只读预检脚本（核查 `nuScenes` `raw/sweeps/LIDAR_TOP` 与离线 `LitePT/DINOv3` 权重）。
-
-## 固定资产与追溯入口
-
-- [实验总表](EXPERIMENTS.md) · [论文复现](REPRODUCTION.md) · [方案入口](EXPERIMENT_PROPOSALS.md) · [深度与过程标准](DEPTH_STANDARD.md) · [清理审计与缺证入口](audits/cleanup_20261216/README.md)。
+- **2026-12-23 双 H100 单卡满 Batch 50 轮总规划**：[docs/research/h100_50ep_master_plan_20261223/README.md](research/h100_50ep_master_plan_20261223/README.md)
+- **Round 1–2 三层机制与历史验证报告**：[06_experiment_and_code_index.md](research/redesign_v2_20261217/06_experiment_and_code_index.md) · [07_local_verification_report.md](research/redesign_v2_20261217/07_local_verification_report.md)
+- **固定台账入口**：[实验总表](EXPERIMENTS.md) · [论文复现](REPRODUCTION.md) · [方案入口](EXPERIMENT_PROPOSALS.md) · [深度与过程标准](DEPTH_STANDARD.md)

@@ -20,7 +20,9 @@ REPO=${LITEPT_REPO:-}
 DATA=${NUSCENES_DATA:-}
 PATHS=${PATHS:-}
 WORK=${WORK:-$HERE/runs}
-GPUS=${GPUS:-2}
+GPUS=${GPUS:-1}
+export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
+export CUDA_DEVICE_ORDER=PCI_BUS_ID
 NAME=${NAME:-semseg-litept-small-v1m1}
 AUTHOR_WEIGHT=${AUTHOR_WEIGHT:-}
 CONFIG=configs/nuscenes/semseg-litept-small-v1m1.py
@@ -33,8 +35,10 @@ usage() {
 用法: run.sh <命令>
   prepare              核对 commit/config/关键超参/官方代码语义/可选作者权重/数据，写 provenance.json
   eval-author          作者权重复评：官方 tools/test.py（test_cfg 10 组 TTA 精测）
-  train                prepare 通过后跑官方 scripts/train.sh（-g $GPUS，全局 batch 12），结束后自动 collect
+  train                prepare 通过后跑官方 scripts/train.sh（GPU 0 单卡满全局 batch 12），结束后自动 collect
   eval-selftrain       自训 model_best.pth 复评：官方 tools/test.py（10 组 TTA 精测）
+  train-star           LitePT-S* 加强对称解码器版本（dec_depths=(2,2,2,2)）50 轮训练
+  eval-star            LitePT-S* 自训最佳权重复评
   collect <stage> <log> <out>   解析官方日志 → metrics.csv（stage ∈ train/eval_author/eval_selftrain）
   status               打印检出/产物/逐轮记录状态
 环境变量: LITEPT_REPO NUSCENES_DATA PATHS WORK GPUS NAME AUTHOR_WEIGHT PYTHON
@@ -137,11 +141,42 @@ cmd_status() {
   done
 }
 
+cmd_train_star() {
+  [ -n "$REPO" ] || die "需要 LITEPT_REPO=<官方检出目录>"
+  cmd_prepare || die "prepare 未通过（见上方 ERROR/BLOCK）；修复后再训练"
+  local run_dir="$WORK/train_star"
+  mkdir -p "$run_dir"
+  if [ -f "$run_dir/console.log" ]; then
+    mv "$run_dir/console.log" "$run_dir/console.$(date +%Y%m%d_%H%M%S).log"
+  fi
+  run_official "$run_dir/console.log" "$PYTHON" -u tools/train.py \
+    --config-file "$CONFIG" --num-gpus "$GPUS" --options save_path="$run_dir" \
+    "model.backbone.dec_depths=(2,2,2,2)" \
+    data.train.data_root="${DATA:-data/nuscenes}" data.val.data_root="${DATA:-data/nuscenes}" \
+    data.test.data_root="${DATA:-data/nuscenes}"
+  "$PYTHON" "$HERE/collect.py" --log "$run_dir/console.log" --stage train_star --out "$run_dir"
+}
+
+cmd_eval_star() {
+  [ -n "$REPO" ] || die "需要 LITEPT_REPO=<官方检出目录>"
+  local weight="$WORK/train_star/model/model_best.pth"
+  [ -f "$weight" ] || die "LitePT-S* 自训最佳权重不存在：$weight（先完成 train-star）"
+  local exp="$WORK/eval_star"
+  mkdir -p "$exp"
+  run_official "$exp/test_star.log" "$PYTHON" -u tools/test.py \
+    --config-file "$CONFIG" --num-gpus 1 \
+    --options save_path="$exp" weight="$weight" "model.backbone.dec_depths=(2,2,2,2)" \
+    data.test.data_root="${DATA:-data/nuscenes}"
+  "$PYTHON" "$HERE/collect.py" --log "$exp/test_star.log" --stage eval_star --out "$exp"
+}
+
 case "${1:-}" in
   prepare) cmd_prepare ;;
   eval-author) cmd_eval_author ;;
   train) cmd_train ;;
   eval-selftrain) cmd_eval_selftrain ;;
+  train-star) cmd_train_star ;;
+  eval-star) cmd_eval_star ;;
   collect) shift; cmd_collect "$@" ;;
   status) cmd_status ;;
   -h|--help|"") usage ;;

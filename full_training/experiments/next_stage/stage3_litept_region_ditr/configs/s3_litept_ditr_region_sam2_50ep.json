@@ -1,0 +1,41 @@
+{
+  "schema": "gemini_next_stage_v1",
+  "id": "S3_litept_ditr_region_sam2_50ep",
+  "stage": "Stage 3 Flagship - LitePT-S + 9-Candidate Intrinsic Region Matching + Slope-Safe Occlusion/Null + SAM2 Contour Guidance",
+  "model": {
+    "arch": "region_sam2_full",
+    "require_sam2_cache": true,
+    "decoder_mode": "lite",
+    "in_channels": 4,
+    "enc_channels": [36, 72, 144, 252, 504],
+    "enc_depths": [2, 2, 2, 6, 2],
+    "dec_channels": [252, 144, 72, 72],
+    "enabled_fusion_scales": [0, 1, 2, 3],
+    "allow_blind_parent_propagation": true
+  },
+  "loss_weights": {
+    "fused": 1.0,
+    "point": 0.5,
+    "region": 0.2,
+    "boundary": 0.1,
+    "consistency": 0.05
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "grad_accum_steps": 1,
+    "seed": 24549500,
+    "image_hw": [378, 672],
+    "base_grid": 0.05,
+    "mix_prob": 0.8,
+    "perturb_projection": true,
+    "camera_failure_aug": "single_drop",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "workers": 12,
+    "val_workers": 8,
+    "val_batch_size": 2,
+    "prefetch_factor": 4
+  }
+}

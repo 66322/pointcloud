@@ -1,0 +1,29 @@
+{
+  "schema": "gemini_next_stage_v1",
+  "id": "S2_litept_s_pure_50ep",
+  "stage": "Stage 2 - Pure Point LitePT-S",
+  "model": {
+    "decoder_mode": "lite",
+    "in_channels": 4,
+    "enc_channels": [36, 72, 144, 252, 504],
+    "enc_depths": [2, 2, 2, 6, 2],
+    "dec_channels": [252, 144, 72, 72],
+    "window_size": 64,
+    "drop_path": 0.25
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "grad_accum_steps": 1,
+    "seed": 24549500,
+    "base_grid": 0.05,
+    "mix_prob": 0.8,
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "workers": 12,
+    "val_workers": 8,
+    "val_batch_size": 4,
+    "prefetch_factor": 4
+  }
+}

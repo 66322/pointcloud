@@ -33,8 +33,8 @@ NUM = r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
 TRAIN_ITER = re.compile(rf"^Train: \[(\d+)/(\d+)\]\[(\d+)/(\d+)\] (.*)$")
 TRAIN_EPOCH = re.compile(r"^Train result: (.*)$")
 VAL = re.compile(r"^Val result: (\S+) (.*)$")
-CLS = re.compile(r"^Class_(\d+)-(\S+) Result: (\S+) (.*)$")
-BEST = re.compile(rf"^Best (\w+): ({NUM})")
+CLS = re.compile(r"^Class_(\d+)\s*-\s*(.+?)\s+(?:Result|Metrics):\s*(\S+)\s+(.*)$")
+BEST = re.compile(rf"^(?:Currently\s+)?Best\s+(\w+):\s*({NUM})")
 SEED = re.compile(r"Set random seed to (\d+)")
 KV = re.compile(rf"([A-Za-z][\w/]*): ({NUM})")
 LR = re.compile(rf"Lr: ({NUM})")
@@ -164,7 +164,7 @@ def parse_log(text, stage="unknown", log="<memory>"):
         for key in BLANK_ON_PURPOSE:
             row.setdefault(key, "")
         value = row.get("val_miou")
-        if isinstance(value, float) and (best is None or value > best[0]):
+        if row.get("epoch") != "precise" and isinstance(value, float) and (best is None or value > best[0]):
             best = (value, row["epoch"])
         if best is not None:
             row["best_val_miou"] = best[0]
