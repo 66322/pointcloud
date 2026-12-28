@@ -1,0 +1,63 @@
+{
+  "id": "E02_s1_f05a_v3_r01",
+  "status": "completed",
+  "observed_at": "20261228_065618_796954_UTC",
+  "training": {
+    "status": "completed",
+    "full_protocol": true,
+    "completed_epochs": 50,
+    "best_epoch": 36
+  },
+  "evaluation": {
+    "condition": "clean",
+    "tta": 1,
+    "heads": {
+      "fused": {
+        "miou_pct": 81.17394053498106,
+        "frames": 6019,
+        "timing": {
+          "frames": 6019,
+          "total_seconds": 7265.250913634896,
+          "mean_ms": 1207.052818347715,
+          "median_ms": 1199.4724571704865,
+          "p95_ms": 1359.0383037924764
+        }
+      },
+      "point_head": {
+        "miou_pct": 77.54805231141076,
+        "frames": 6019,
+        "timing": {
+          "frames": 6019,
+          "total_seconds": 7265.250913634896,
+          "mean_ms": 1207.052818347715,
+          "median_ms": 1199.4724571704865,
+          "p95_ms": 1359.0383037924764
+        }
+      },
+      "closed_vision": {
+        "miou_pct": 77.54805231141076,
+        "frames": 6019,
+        "timing": {
+          "frames": 6019,
+          "total_seconds": 7265.250913634896,
+          "mean_ms": 1207.052818347715,
+          "median_ms": 1199.4724571704865,
+          "p95_ms": 1359.0383037924764
+        }
+      }
+    }
+  },
+  "evidence": [
+    "training/completion.json",
+    "training/summary.json",
+    "training/epochs.csv",
+    "training/config.json",
+    "evaluation/fused/status.json",
+    "evaluation/fused/summary.json",
+    "evaluation/point_head/status.json",
+    "evaluation/point_head/summary.json",
+    "evaluation/closed_vision/status.json",
+    "evaluation/closed_vision/summary.json",
+    "evaluation/eval_config.py"
+  ]
+}

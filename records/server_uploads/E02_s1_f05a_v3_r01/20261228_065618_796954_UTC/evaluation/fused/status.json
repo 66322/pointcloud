@@ -1,0 +1,9 @@
+{
+  "status": "completed",
+  "condition": "clean",
+  "role": "best",
+  "tta": 1,
+  "head": "fused",
+  "test_aug_count": 1,
+  "outside_changes_zero": true
+}
