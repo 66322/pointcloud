@@ -8,7 +8,7 @@
 #   NUSCENES_DATA  data/nuscenes（含 info/ 与 raw/；需 panoptic 与 10sweeps info）
 #   PATHS        可选 configs/paths.local.json
 #   WORK         实验根目录（默认本包 runs）
-#   GPUS         训练卡数（默认 2；作者示例为 4）
+#   GPUS         训练卡数（默认 1，作者示例为 4）
 #   PYTHON       官方依赖环境解释器
 set -euo pipefail
 
@@ -65,8 +65,15 @@ cmd_train() {
   [ -n "$WEIGHTS" ] || die "需要 WEIGHTS_DIR（stage1/stage2 权重）"
   local weight="$WEIGHTS/vino_outdoor_$role.pth"
   [ -f "$weight" ] || die "缺权重：$weight"
-  cmd_prepare "$role"
   local run="$WORK/$stage"
+  if [[ -n "${QUEUE_ROOT:-}" ]]; then
+    action=$("$PYTHON" "$HERE/../_shared/stage_result.py" "$run")
+    if [[ "$action" == reuse ]]; then
+      echo "已核对并复用 $run"
+      exit 0
+    fi
+  fi
+  cmd_prepare "$role"
   mkdir -p "$run/logs"
   "$PYTHON" - "$HERE" "$REPO" "$run/logs/train.log" "$PYTHON" -u tools/train.py \
     --config-file "configs/nuscenes/$config.py" --num-gpus "$GPUS" --options "save_path=$run" "weight=$weight" \
@@ -80,11 +87,7 @@ from _shared import launch
 launch(command, cwd=repo, log_path=log, env={"PYTHONPATH": "."})
 PY
   local log="$run/logs/train.log"
-  if "$PYTHON" "$HERE/collect.py" --log "$log" --stage "$stage" --out "$run/metrics.csv"; then
-    :
-  else
-    echo "提示：官方日志格式与登记正则不符时 collect 会失败；请核对日志后更新 collect.py 的正则（不写猜测值）。" >&2
-  fi
+  "$PYTHON" "$HERE/collect.py" --log "$log" --stage "$stage" --out "$run/metrics.csv"
 }
 
 cmd_eval() {
@@ -92,6 +95,13 @@ cmd_eval() {
   [ -n "$REPO" ] || die "需要 VINO_REPO"
   read -r config _ <<<"$(stage_conf "$stage")"
   local run="$WORK/$stage"
+  if [[ -n "${QUEUE_ROOT:-}" ]]; then
+    action=$("$PYTHON" "$HERE/../_shared/stage_result.py" "$run/eval")
+    if [[ "$action" == reuse ]]; then
+      echo "已核对并复用 $run/eval"
+      exit 0
+    fi
+  fi
   local weight="$run/model/model_best.pth"
   [ -f "$weight" ] || die "缺权重：$weight"
   mkdir -p "$run/logs"

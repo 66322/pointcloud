@@ -7,7 +7,7 @@
 #   NUSCENES_DATA   nuScenes 根目录（含 info/ 与 raw/）；缺省时 prepare 跳过数据核对
 #   PATHS           可选 configs/paths.local.json（litept_repo/litept_commit/data_root/author_weight）
 #   WORK            实验目录根（默认本包 runs/）
-#   GPUS            训练卡数（默认 2，H800 两卡；全局 batch 保持 12 ⇒ 每卡 6）
+#   GPUS            训练卡数（默认单卡，批量 12）
 #   NAME            官方实验名（默认 semseg-litept-small-v1m1，产物在 <repo>/exp/nuscenes/<NAME>）
 #   AUTHOR_WEIGHT   作者权重绝对路径（仅 eval-author 需要）
 #   PYTHON          python 解释器（默认 python；应指向已装好官方依赖的独立环境）
@@ -141,6 +141,11 @@ cmd_status() {
   done
 }
 
+# Project S* variant. The upstream decoder indexes fine to coarse.
+STAR_OPTIONS=("model.backbone.dec_depths=(2,2,2,2)"
+              "model.backbone.dec_conv=(True,True,True,False)"
+              "model.backbone.dec_attn=(False,False,False,True)")
+
 cmd_train_star() {
   [ -n "$REPO" ] || die "需要 LITEPT_REPO=<官方检出目录>"
   cmd_prepare || die "prepare 未通过（见上方 ERROR/BLOCK）；修复后再训练"
@@ -151,7 +156,7 @@ cmd_train_star() {
   fi
   run_official "$run_dir/console.log" "$PYTHON" -u tools/train.py \
     --config-file "$CONFIG" --num-gpus "$GPUS" --options save_path="$run_dir" \
-    "model.backbone.dec_depths=(2,2,2,2)" \
+    "${STAR_OPTIONS[@]}" \
     data.train.data_root="${DATA:-data/nuscenes}" data.val.data_root="${DATA:-data/nuscenes}" \
     data.test.data_root="${DATA:-data/nuscenes}"
   "$PYTHON" "$HERE/collect.py" --log "$run_dir/console.log" --stage train_star --out "$run_dir"
@@ -165,10 +170,22 @@ cmd_eval_star() {
   mkdir -p "$exp"
   run_official "$exp/test_star.log" "$PYTHON" -u tools/test.py \
     --config-file "$CONFIG" --num-gpus 1 \
-    --options save_path="$exp" weight="$weight" "model.backbone.dec_depths=(2,2,2,2)" \
+    --options save_path="$exp" weight="$weight" "${STAR_OPTIONS[@]}" \
     data.test.data_root="${DATA:-data/nuscenes}"
   "$PYTHON" "$HERE/collect.py" --log "$exp/test_star.log" --stage eval_star --out "$exp"
 }
+
+case "${1:-}" in
+  eval-author|train|eval-selftrain|train-star|eval-star)
+    if [[ -n "${QUEUE_ROOT:-}" ]]; then
+      action=$("$PYTHON" "$HERE/../_shared/stage_result.py" "$WORK/${1//-/_}")
+      if [[ "$action" == reuse ]]; then
+        echo "已核对并复用 $WORK/${1//-/_}"
+        exit 0
+      fi
+    fi
+    ;;
+esac
 
 case "${1:-}" in
   prepare) cmd_prepare ;;

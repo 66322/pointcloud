@@ -38,7 +38,7 @@ ABLATION_SPECS = (
     ("S7_s3_no_sam2_guidance", "s3", {"loss_weights": {"region": 0.0}, "model": {"require_sam2_cache": False}}),
     ("S7_s3_no_blind_prop", "s3", {"model": {"allow_blind_parent_propagation": False}}),
     ("S7_s3_seed2_24549501", "s3", {"protocol": {"seed": 24549501}}),
-    ("S7_s4_no_sam2_contour", "s4", {"loss_weights": {"sam2_prob_consistency": 0.0}}),
+    ("S7_s4_no_sam2_contour", "s4", {"loss_weights": {"sam2_prob_consistency": 0.0}, "model": {"require_sam2_cache": False}}),
     ("S7_s4_no_vino_proto", "s4", {"loss_weights": {"vino_prototype_kl": 0.0}}),
     ("S7_s4_seed2_24549501", "s4", {"protocol": {"seed": 24549501}}),
 )
@@ -68,6 +68,8 @@ def main() -> None:
     s4_base = json.loads(S4_CFG_PATH.read_text(encoding="utf-8"))
     selected = set(args.only) if args.only else {item[0] for item in ABLATION_SPECS}
 
+    if not selected.issubset({item[0] for item in ABLATION_SPECS}):
+        parser.error("未知消融 ID")
     results: Dict[str, Any] = {}
     for ab_id, family, patch in ABLATION_SPECS:
         if ab_id not in selected:
@@ -81,7 +83,8 @@ def main() -> None:
             )
         else:
             trainer = UnifiedGPU0Trainer(
-                ab_id, cfg, build_stage4_model, require_dino=True, require_sam2_cache=True, pure_point_inference=True
+                ab_id, cfg, build_stage4_model, require_dino=True,
+                require_sam2_cache=cfg["model"].get("require_sam2_cache", True), pure_point_inference=True
             )
 
         if args.self_check:
@@ -94,7 +97,7 @@ def main() -> None:
                 config="",
                 out=str(Path(args.out).expanduser().resolve() / ab_id),
                 weight=None,
-                resume=True,
+                resume=False,
                 probe_batch=None,
                 epochs=args.epochs,
                 gpu=args.gpu,
@@ -103,6 +106,8 @@ def main() -> None:
                 self_check=False,
             )
             results[ab_id] = trainer.train(sub_ns)
+            if results[ab_id].get("status") != "completed":
+                raise RuntimeError(f"消融 {ab_id} 未完成")
 
     if args.self_check:
         print(json.dumps({"status": "self_check_passed", "ablations_checked": list(results.keys())}, indent=2))

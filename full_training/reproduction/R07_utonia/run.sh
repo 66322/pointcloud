@@ -16,8 +16,8 @@
 #   POINTCEPT_ROOT  官方 Pointcept 检出（必须 clean 且等于 protocol.json 的 commit）
 #   UTONIA_WEIGHT   预训练权重（primary: pretrain-utonia-v1m1-0-base_stagev2.pth）
 #   EXP_NAME        实验名（默认 R07-<STAGE>），决定 exp/utonia/<EXP_NAME>
-#   GPUS            卡数（默认 2）
-#   ADAPT           none|accum（默认 none）
+#   GPUS            卡数（默认 1）
+#   ADAPT           none|accum|gpu0_bs64（默认 gpu0_bs64）
 #   DRY_RUN         1 只打印
 #   LOG_DIR         日志目录（默认本目录 logs）
 set -euo pipefail
@@ -61,7 +61,7 @@ esac
 
 : "${POINTCEPT_ROOT:?需要 POINTCEPT_ROOT 指向官方 Pointcept 检出}"
 : "${UTONIA_WEIGHT:?需要 UTONIA_WEIGHT 指向预训练权重}"
-DATA="${UTONIA_DATA:-${POINTCEPT_ROOT}/data/nuscenes}"
+DATA="${UTONIA_DATA:-${NUSCENES_DATA:-${POINTCEPT_ROOT}/data/nuscenes}}"
 
 if [ ! -d "${POINTCEPT_ROOT}/configs/utonia" ]; then
   echo "POINTCEPT_ROOT 下没有 configs/utonia：${POINTCEPT_ROOT}" >&2
@@ -108,8 +108,18 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
   exit 0
 fi
 
+if [[ -n "${QUEUE_ROOT:-}" ]]; then
+  action=$("$PYTHON" "$HERE/../_shared/stage_result.py" "$WORK")
+  if [[ "$action" == reuse ]]; then
+    echo "已核对并复用 $WORK"
+    exit 0
+  fi
+fi
+if [[ -f "$LOG" ]]; then
+  mv "$LOG" "$LOG.$(date +%Y%m%d_%H%M%S)"
+fi
 cd "${POINTCEPT_ROOT}"
-PYTHONPATH=. "${CMD[@]}" 2>&1 | tee -a "${LOG}"
+PYTHONPATH=. "${CMD[@]}" 2>&1 | tee "${LOG}"
 "$PYTHON" "$HERE/collect.py" --log "$LOG" --stage "$STAGE" --out "$WORK/metrics.csv"
 
-echo "训练结束；解析: python ${HERE}/collect.py --log ${LOG} --stage ${STAGE} --out ${HERE}/metrics.csv"
+echo "训练结束；解析: python ${HERE}/collect.py --log ${LOG} --stage ${STAGE} --out ${WORK}/metrics.csv"

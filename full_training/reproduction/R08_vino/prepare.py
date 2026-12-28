@@ -339,11 +339,12 @@ def main(argv=None):
             print(f"[dry-run] 报告写入 {args.out}")
         return 1 if (args.strict and failures) else 0
 
-    provenance.record(HERE, **{**sections, "failures": failures})
-    written = HERE / "provenance.json"
-    if args.out:
-        provenance.write_json(args.out, json.loads(written.read_text(encoding="utf-8")))
-        written = Path(args.out)
+    written = Path(args.out) if args.out else HERE / "provenance.json"
+    if written.name == "provenance.json":
+        provenance.record(written.parent, **sections, failures=failures)
+    else:
+        provenance.write_json(written, {"environment": provenance.collect_environment(),
+                                        **sections, "failures": failures})
     print(f"\nprovenance 写入 {written}")
     return 1 if (args.strict and failures) else 0
 

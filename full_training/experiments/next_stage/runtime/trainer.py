@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import random
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -124,6 +125,55 @@ def build_grouped_optimizer_and_scheduler(
     return optimizer, scheduler, audit
 
 
+def training_budget(batches, grad_accum, protocol):
+    if batches <= 0:
+        raise ValueError("没有完整训练批次")
+    updates_per_epoch = (batches + grad_accum - 1) // grad_accum
+    target = protocol.get("target_updates")
+    if target is None:
+        epochs = int(protocol["epochs"])
+        return epochs, epochs * updates_per_epoch
+    target = int(target)
+    if target <= 0:
+        raise ValueError("target_updates must be positive")
+    return (target + updates_per_epoch - 1) // updates_per_epoch, target
+
+
+def check_validation(report, *, probe=False):
+    if report["labelled_points"] <= 0 or not np.isfinite(report["val_loss"]):
+        raise RuntimeError("验证集没有有效点或损失非有限")
+    if not probe and (report["frames"], len(report["scene_confusion"]), report["labelled_points"]) != (6019, 150, 150248550):
+        raise RuntimeError(f"nuScenes 验证集不完整: {report['frames']} 帧 / "
+                           f"{len(report['scene_confusion'])} 场景 / {report['labelled_points']} 有效点")
+
+
+def save_training_state(model):
+    # S4 deliberately excludes training-only heads from deployment checkpoints.
+    return {"state_dict": nn.Module.state_dict(model),
+            "ema": {k: v.state_dict() for k, v in getattr(model, "_ema_holder", {}).items()},
+            "rng": torch.get_rng_state(), "cuda_rng": torch.cuda.get_rng_state_all(),
+            "python_rng": random.getstate(), "numpy_rng": np.random.get_state()}
+
+
+def restore_training_state(model, saved):
+    nn.Module.load_state_dict(model, saved["state_dict"], strict=True)
+    if saved["ema"]:
+        model.ema_teacher().load_state_dict(saved["ema"]["teacher"], strict=True)
+    torch.set_rng_state(saved["rng"])
+    torch.cuda.set_rng_state_all(saved["cuda_rng"])
+    random.setstate(saved["python_rng"])
+    np.random.set_state(saved["numpy_rng"])
+
+
+def load_backbone(model, checkpoint):
+    weights = {k.removeprefix("module.").removeprefix("backbone."): v
+               for k, v in checkpoint["state_dict"].items()
+               if k.removeprefix("module.").startswith("backbone.")}
+    if not weights:
+        raise ValueError("热启动权重不含 backbone")
+    model.backbone.load_state_dict(weights, strict=True)
+
+
 class UnifiedGPU0Trainer:
     """High-throughput GPU 0 trainer + unified `clean/tta1` raw-point evaluator."""
 
@@ -149,7 +199,8 @@ class UnifiedGPU0Trainer:
         """Thorough CPU/GPU contract verification: Step-0 safety, forward+backward, non-zero grads,
         zero-image inference check (when `pure_point_inference=True`), and GPU bincount slice eval.
         """
-        device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+        torch.manual_seed(int(self.protocol.get("seed", 24549500)))
+        device = torch.device("cpu")
         model = self.model_builder(self.config, {}, True).to(device)
         image_hw = tuple(self.protocol.get("image_hw", [84, 140]))
         if image_hw[0] > 168:
@@ -162,7 +213,7 @@ class UnifiedGPU0Trainer:
             image_hw=image_hw,
             with_sam2=self.require_sam2_cache,
             with_sweeps=int(self.protocol.get("num_sweeps", 1)) > 1,
-            mix_prob=0.5,
+            mix_prob=1.0,
         )
         batch = {k: (v.to(device) if isinstance(v, torch.Tensor) else v) for k, v in batch.items()}
 
@@ -261,7 +312,7 @@ class UnifiedGPU0Trainer:
         else:
             eval_cams = configured_cams
 
-        sam2_dir = paths.get("sam2_mask_cache") if self.require_sam2_cache else paths.get("sam2_mask_cache")
+        sam2_dir = paths.get("sam2_mask_cache") if self.require_sam2_cache else None
         samples_json = paths.get("nuscenes_samples")
 
         train_ds = None
@@ -328,11 +379,13 @@ class UnifiedGPU0Trainer:
             val_workers=int(self.protocol.get("val_workers", 8)),
         )
 
-        model = self.model_builder(self.config, paths, False).to(device)
+        model = self.model_builder(self.config, {} if self.pure_point_inference else paths, False).to(device)
         ckpt = torch.load(weight_path, map_location="cpu", weights_only=False)
         state = ckpt.get("state_dict", ckpt)
         clean_state = {k.removeprefix("module."): v for k, v in state.items()}
-        model.load_state_dict(clean_state, strict=False)
+        if ckpt.get("experiment_id") != self.config["id"]:
+            raise ValueError(f"评测权重与实验不匹配: {weight_path}")
+        model.load_state_dict(clean_state, strict=True)
         model.eval()
 
         if torch.cuda.is_available():
@@ -350,6 +403,7 @@ class UnifiedGPU0Trainer:
 
         elapsed = time.perf_counter() - t0
         report = evaluator.finalize()
+        check_validation(report)
         scene_conf = report.pop("scene_confusion")
         overall_conf = report.pop("overall_confusion")
 
@@ -372,17 +426,19 @@ class UnifiedGPU0Trainer:
             "peak_allocated_gib": peak_gib,
             "image_encode_calls": enc_calls,
             "metrics": report,
+            "road_fp_to_vehicles": int(overall_conf[CLASS_NAMES.index("driveable_surface"),
+                                                   [CLASS_NAMES.index("car"), CLASS_NAMES.index("truck")]].sum()),
         }
         cond_dir = out_dir / condition
         cond_dir.mkdir(parents=True, exist_ok=True)
         _atomic_write_json(cond_dir / "summary.json", payload)
-        _atomic_write_json(cond_dir / "status.json", {"status": "completed", "origin_miou": report["origin_miou"]})
         np.savez_compressed(
             cond_dir / "confusion_matrices.npz",
             scenes=np.array(val_ds.scene_tokens),
             scene_confusion=scene_conf,
             overall_confusion=overall_conf,
         )
+        _atomic_write_json(cond_dir / "status.json", {"status": "completed", "origin_miou": report["origin_miou"]})
         return payload
 
     def train(self, args: argparse.Namespace) -> Dict[str, Any]:
@@ -397,9 +453,33 @@ class UnifiedGPU0Trainer:
             weight = Path(args.weight).expanduser().resolve() if args.weight else (out_dir / "model" / "model_best.pth")
             return self.evaluate_checkpoint(paths, weight, out_dir / "eval", condition=args.condition, gpu_id=args.gpu)
 
-        if not args.resume and not args.probe_batch and (out_dir / "completion.json").is_file():
-            print(f"[{self.experiment_id}] 检测到已完成 completion.json，跳过重复训练：{out_dir}", flush=True)
-            return json.loads((out_dir / "completion.json").read_text(encoding="utf-8"))
+        resume_path = out_dir / "model" / "model_resume.pth"
+        complete_path = out_dir / "completion.json"
+        if complete_path.exists():
+            done = json.loads(complete_path.read_text(encoding="utf-8"))
+            if (done.get("status") != "completed" or done.get("experiment_id") != self.experiment_id
+                    or done.get("config") != self.config or not (out_dir / "model/model_best.pth").is_file()
+                    or not (out_dir / "eval/clean/confusion_matrices.npz").is_file()):
+                raise RuntimeError(f"不能复用不匹配或不完整的结果: {out_dir}")
+            print(f"[{self.experiment_id}] 已完成，跳过重复训练：{out_dir}", flush=True)
+            return done
+        if args.probe_batch and out_dir.exists() and any(out_dir.iterdir()):
+            raise ValueError("实测需要独立的空目录")
+        if args.resume and not resume_path.is_file():
+            raise ValueError(f"指定恢复，但缺少断点: {resume_path}")
+        prior = out_dir / "run_config.json"
+        if prior.is_file():
+            previous = json.loads(prior.read_text(encoding="utf-8"))
+            if previous.get("config") != self.config or previous.get("warmstart") != args.weight:
+                raise ValueError(f"训练配置或初始化与原目录不符: {out_dir}")
+        recorded = False
+        if (out_dir / "epochs.csv").is_file():
+            with (out_dir / "epochs.csv").open(encoding="utf-8", newline="") as stream:
+                recorded = next(csv.DictReader(stream), None) is not None
+        if not resume_path.is_file() and (recorded or (out_dir / "model/model_best.pth").exists()):
+            raise RuntimeError(f"已有训练记录却缺少恢复权重，请保留目录并排查: {out_dir}")
+        if args.epochs is not None and args.epochs < 1:
+            raise ValueError("epochs 必须为正数")
 
         env_info = enforce_gpu0_environment(
             paths,
@@ -421,11 +501,19 @@ class UnifiedGPU0Trainer:
 
         bsz = int(args.probe_batch or self.protocol.get("batch_size", 12))
         grad_accum = max(1, int(self.protocol.get("grad_accum_steps", 1)))
-        plan_epochs = int(self.protocol.get("epochs", 50))
-        run_epochs = int(args.epochs or plan_epochs)
+        env_info["batch_size"] = bsz
+        env_info["grad_accum_steps"] = grad_accum
 
         train_ds, val_ds = self._build_datasets(paths, eval_only=False, condition="clean")
         assert train_ds is not None
+        if prior.is_file() and (previous["scenes"] != train_ds.scene_tokens
+                                or previous["train_frames"] != len(train_ds)):
+            raise ValueError("原训练场景或帧数不匹配")
+        _atomic_write_json(out_dir / "run_config.json", {
+            "config": self.config, "environment": env_info, "paths": paths["_paths_file"],
+            "scenes": train_ds.scene_tokens, "train_frames": len(train_ds),
+            "warmstart": args.weight,
+        })
         train_loader, val_loader = build_gpu0_dataloaders(
             train_ds,
             val_ds,
@@ -439,20 +527,16 @@ class UnifiedGPU0Trainer:
         )
 
         model = self.model_builder(self.config, paths, False).to(device)
-        if args.weight:
+        if args.weight and not resume_path.is_file():
             warm = torch.load(Path(args.weight).expanduser().resolve(), map_location="cpu", weights_only=False)
-            w_state = {k.removeprefix("module."): v for k, v in warm.get("state_dict", warm).items()}
-            missing, unexpected = model.load_state_dict(w_state, strict=False)
-            print(f"[{self.experiment_id}] 热启动加载 {args.weight}: missing={len(missing)} unexpected={len(unexpected)}", flush=True)
+            if warm.get("experiment_id") != "S4_litept_sam2_vino_point_teacher_50ep":
+                raise ValueError("热启动要求对应的 S4 最佳权重")
+            load_backbone(model, warm)
+            del warm
 
-        # Support optional target_updates (for 1%/10% low-label fixed-update protocols!)
-        steps_per_epoch = max(1, len(train_loader) // grad_accum)
+        plan_epochs, total_steps = training_budget(len(train_loader), grad_accum, self.protocol)
         target_updates = self.protocol.get("target_updates")
-        if target_updates and not args.epochs:
-            plan_epochs = max(plan_epochs, int(np.ceil(int(target_updates) / steps_per_epoch)))
-            run_epochs = plan_epochs
-        total_steps = plan_epochs * steps_per_epoch
-
+        run_epochs = min(plan_epochs, args.epochs or plan_epochs)
         optimizer, scheduler, group_audit = build_grouped_optimizer_and_scheduler(model, self.protocol, total_steps)
         use_amp = device.type == "cuda"
         use_bf16 = env_info["amp_dtype"] == "bfloat16"
@@ -461,7 +545,6 @@ class UnifiedGPU0Trainer:
         clip_grad = float(self.protocol.get("clip_grad", 3.0))
 
         best_path = out_dir / "model" / "model_best.pth"
-        resume_path = out_dir / "model" / "model_resume.pth"
         start_epoch = 0
         attempts = 0
         updates = 0
@@ -469,9 +552,12 @@ class UnifiedGPU0Trainer:
         best_miou = -1.0
         best_epoch = 0
 
-        if args.resume and resume_path.is_file():
+        if resume_path.is_file():
             saved = torch.load(resume_path, map_location="cpu", weights_only=False)
-            model.load_state_dict(saved["state_dict"], strict=True)
+            if (saved.get("config") != self.config or saved.get("total_steps") != total_steps
+                    or saved.get("train_scenes") != train_ds.scene_tokens or not best_path.is_file()):
+                raise RuntimeError(f"续训配置、场景、预算或最佳权重不匹配: {resume_path}")
+            restore_training_state(model, saved)
             optimizer.load_state_dict(saved["optimizer"])
             scheduler.load_state_dict(saved["scheduler"])
             if scaler is not None and saved.get("scaler"):
@@ -494,21 +580,43 @@ class UnifiedGPU0Trainer:
             "epoch", "updates", "amp_skips", "train_loss", "data_sec", "compute_sec",
             "val_sec", "val_loss", "origin_miou", "rep_5cm_miou", "origin_macc", "origin_oa",
             "point_head_miou", "w2r_points", "r2w_points", "best_miou", "best_epoch",
-            "lr_main", "peak_gib",
+            "lr_main", "peak_gib", "peak_reserved_gib",
         ] + [f"iou_{c}" for c in CLASS_NAMES]
         slice_cols = ["epoch"] + [f"miou_{s}" for s in SLICE_NAMES]
 
-        if not epochs_csv.is_file():
+        if not args.probe_batch and not epochs_csv.is_file():
             with epochs_csv.open("w", encoding="utf-8", newline="") as f:
                 csv.writer(f).writerow(epoch_cols)
-        if not slices_csv.is_file():
+        if not args.probe_batch and not slices_csv.is_file():
             with slices_csv.open("w", encoding="utf-8", newline="") as f:
                 csv.writer(f).writerow(slice_cols)
 
-        first_audit_count = 5 if (args.resume and first_jsonl.is_file()) else 0
+        first_audit_count = min(5, updates)
         scene_archive: Dict[str, Any] = {"scenes": np.array(val_ds.scene_tokens)}
 
+        if start_epoch:
+            with np.load(out_dir / "scene_confusion.npz", allow_pickle=False) as history:
+                if history["scenes"].tolist() != val_ds.scene_tokens:
+                    raise ValueError("续训验证场景不匹配")
+                for i in range(1, start_epoch + 1):
+                    key = f"epoch_{i:03d}"
+                    scene_archive[key] = history[key]
+            # An interrupted write may leave a row missing after the checkpoint is durable.
+            for csv_path, row in ((epochs_csv, saved["epoch_row"]), (slices_csv, saved["slice_row"])):
+                with csv_path.open(encoding="utf-8", newline="") as stream:
+                    rows = list(csv.reader(stream))
+                if len(rows) == start_epoch:
+                    with csv_path.open("a", encoding="utf-8", newline="") as stream:
+                        csv.writer(stream).writerow(row)
+                elif len(rows) != start_epoch + 1 or int(rows[-1][0]) != start_epoch:
+                    raise ValueError(f"断点和逐轮记录不一致: {csv_path}")
+            del saved
+        finished_epoch = start_epoch
         for epoch in range(start_epoch, run_epochs):
+            if target_updates and updates >= total_steps:
+                break
+            train_ds.epoch.fill_(epoch)
+            train_loader.sampler.generator.manual_seed(int(self.protocol["seed"]) + 503 + epoch)
             model.train()
             if torch.cuda.is_available():
                 torch.cuda.reset_peak_memory_stats()
@@ -530,7 +638,8 @@ class UnifiedGPU0Trainer:
                 with torch.autocast(device_type=device.type if use_amp else "cpu", dtype=amp_dtype, enabled=use_amp):
                     outputs = model(batch)
                     raw_loss = outputs["loss"]
-                    scaled_loss = raw_loss / float(grad_accum)
+                    chunk = min(grad_accum, len(train_loader) - (step_idx // grad_accum) * grad_accum)
+                    scaled_loss = raw_loss / chunk
 
                 if not bool(torch.isfinite(raw_loss.detach())):
                     raise RuntimeError(f"Epoch {epoch + 1} step {step_idx} 非有限损失：{raw_loss}")
@@ -546,6 +655,7 @@ class UnifiedGPU0Trainer:
                 is_step_boundary = ((step_idx + 1) % grad_accum == 0) or (step_idx + 1 == len(train_loader))
                 if is_step_boundary:
                     attempts += 1
+                    step_lrs = [float(group["lr"]) for group in optimizer.param_groups]
                     if scaler is not None:
                         scaler.unscale_(optimizer)
                         torch.nn.utils.clip_grad_norm_(model.parameters(), clip_grad)
@@ -554,7 +664,7 @@ class UnifiedGPU0Trainer:
                         scaler.update()
                         stepped = before_sc <= scaler.get_scale()
                     else:
-                        torch.nn.utils.clip_grad_norm_(model.parameters(), clip_grad)
+                        torch.nn.utils.clip_grad_norm_(model.parameters(), clip_grad, error_if_nonfinite=True)
                         optimizer.step()
                         stepped = True
 
@@ -581,13 +691,13 @@ class UnifiedGPU0Trainer:
                                 "epoch": epoch + 1,
                                 "updates": updates,
                                 "loss": round(float(raw_loss.detach().item()), 5),
-                                "lrs": [round(g["lr"], 8) for g in optimizer.param_groups],
+                                "lrs": step_lrs,
                             }, ensure_ascii=False) + "\n")
 
                 compute_sec += time.perf_counter() - t_got
                 t_iter = time.perf_counter()
 
-                if args.probe_batch and updates >= 3:
+                if (args.probe_batch and updates >= 3) or (target_updates and updates >= total_steps):
                     break
 
             # Fast Multi-Worker + GPU bincount Validation
@@ -603,16 +713,20 @@ class UnifiedGPU0Trainer:
                         break
 
             val_report = evaluator.finalize()
+            check_validation(val_report, probe=bool(args.probe_batch))
+            if args.probe_batch and updates < 3:
+                raise RuntimeError("实测未完成 3 次更新")
             val_sec = time.perf_counter() - val_t0
             peak_gib = round(torch.cuda.max_memory_allocated() / (1024 ** 3), 3) if torch.cuda.is_available() else 0.0
 
+            reserved_gib = round(torch.cuda.max_memory_reserved() / (1024 ** 3), 3) if torch.cuda.is_available() else 0.0
             if args.probe_batch:
                 probe_res = {
                     "experiment_id": self.experiment_id,
                     "status": "probe_passed",
                     "updates": updates,
                     "origin_miou": val_report["origin_miou"],
-                    "peak_gib": peak_gib,
+                    "peak_gib": peak_gib, "peak_reserved_gib": reserved_gib,
                 }
                 _atomic_write_json(out_dir / "status.json", probe_res)
                 return probe_res
@@ -621,7 +735,9 @@ class UnifiedGPU0Trainer:
             scene_conf = val_report.pop("scene_confusion")
             val_report.pop("overall_confusion", None)
             scene_archive[f"epoch_{epoch + 1:03d}"] = scene_conf
-            np.savez_compressed(out_dir / "scene_confusion.npz", **scene_archive)
+            temp_archive = out_dir / "scene_confusion.tmp.npz"
+            np.savez_compressed(temp_archive, **scene_archive)
+            temp_archive.replace(out_dir / "scene_confusion.npz")
 
             # Strictly `>` preserves earlier epoch on exact ties
             if cur_miou > best_miou:
@@ -635,20 +751,6 @@ class UnifiedGPU0Trainer:
                     "state_dict": model.state_dict(),
                     "protocol": self.protocol,
                 })
-
-            _atomic_save_torch(resume_path, {
-                "experiment_id": self.experiment_id,
-                "epoch": epoch + 1,
-                "attempts": attempts,
-                "updates": updates,
-                "amp_skips": amp_skips,
-                "best_miou": best_miou,
-                "best_epoch": best_epoch,
-                "state_dict": model.state_dict(),
-                "optimizer": optimizer.state_dict(),
-                "scheduler": scheduler.state_dict(),
-                "scaler": scaler.state_dict() if scaler is not None else None,
-            })
 
             tr_all = val_report.get("transitions", {}).get("overall", {})
             ep_row = {
@@ -669,20 +771,36 @@ class UnifiedGPU0Trainer:
                 "r2w_points": tr_all.get("right_to_wrong", ""),
                 "best_miou": best_miou,
                 "best_epoch": best_epoch,
-                "lr_main": round(optimizer.param_groups[0]["lr"], 8),
-                "peak_gib": peak_gib,
+                "lr_main": round(step_lrs[0], 10),
+                "peak_gib": peak_gib, "peak_reserved_gib": reserved_gib,
             }
             for cname in CLASS_NAMES:
                 ep_row[f"iou_{cname}"] = val_report["per_class"][cname]["iou_pct"]
 
-            with epochs_csv.open("a", encoding="utf-8", newline="") as f:
-                csv.writer(f).writerow([ep_row.get(col, "") for col in epoch_cols])
-
             sl_row = {"epoch": epoch + 1}
             for sname in SLICE_NAMES:
                 sl_row[f"miou_{sname}"] = val_report["slices"][sname]["miou_pct"]
-            with slices_csv.open("a", encoding="utf-8", newline="") as f:
-                csv.writer(f).writerow([sl_row.get(col, "") for col in slice_cols])
+            epoch_row = [ep_row.get(col, "") for col in epoch_cols]
+            slice_row = [sl_row.get(col, "") for col in slice_cols]
+            finished_epoch = epoch + 1
+            _atomic_save_torch(resume_path, {
+                "experiment_id": self.experiment_id, "config": self.config, "total_steps": total_steps,
+                "train_scenes": train_ds.scene_tokens, "epoch": finished_epoch,
+                "attempts": attempts, "updates": updates, "amp_skips": amp_skips,
+                "best_miou": best_miou, "best_epoch": best_epoch,
+                "epoch_row": epoch_row, "slice_row": slice_row,
+                **save_training_state(model),
+                "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
+                "scaler": scaler.state_dict() if scaler is not None else None,
+            })
+            for csv_path, row in ((epochs_csv, epoch_row), (slices_csv, slice_row)):
+                with csv_path.open("a", encoding="utf-8", newline="") as stream:
+                    csv.writer(stream).writerow(row)
+            _atomic_write_json(out_dir / "status.json", {
+                "status": "running", "epoch": finished_epoch, "updates": updates,
+                "best_miou": best_miou, "peak_gib": peak_gib, "peak_reserved_gib": reserved_gib,
+                "environment": env_info,
+            })
 
             if (epoch + 1) in (1, 5, 10, 15, 20, 30, 40, 50) or (epoch + 1 == run_epochs):
                 with probes_jsonl.open("a", encoding="utf-8") as pj:
@@ -697,16 +815,30 @@ class UnifiedGPU0Trainer:
                 f"[{self.experiment_id}] Ep {epoch + 1:02d}/{run_epochs} "
                 f"loss={ep_row['train_loss']:.4f} val_mIoU={cur_miou:.4f}% "
                 f"(best={best_miou:.4f}%@{best_epoch}) "
-                f"data={data_sec:.1f}s comp={compute_sec:.1f}s val={val_sec:.1f}s mem={peak_gib:.2f}GiB",
+                f"data={data_sec:.1f}s comp={compute_sec:.1f}s val={val_sec:.1f}s alloc={peak_gib:.2f}GiB "
+                f"reserved={reserved_gib:.2f}GiB",
                 flush=True,
             )
 
-        # Final clean evaluation on `model_best.pth` and cleanup temporary resume file
+        if finished_epoch < plan_epochs or (target_updates and updates != total_steps):
+            partial = {"status": "incomplete", "epochs_completed": finished_epoch, "total_updates": updates}
+            _atomic_write_json(out_dir / "status.json", partial)
+            if target_updates and run_epochs == plan_epochs:
+                raise RuntimeError(f"未达到固定更新数: {updates}/{total_steps}")
+            return partial
+        if not updates or not best_path.is_file():
+            raise RuntimeError("没有成功更新或缺少最佳权重")
+        # Release persistent training workers and GPU allocations before building the final evaluator.
+        del train_loader, val_loader, train_ds, val_ds, optimizer, scheduler, model
+        import gc
+        gc.collect()
+        torch.cuda.empty_cache()
         final_eval = self.evaluate_checkpoint(paths, best_path, out_dir / "eval", condition="clean", gpu_id=args.gpu)
         completion = {
             "experiment_id": self.experiment_id,
             "status": "completed",
-            "epochs_completed": run_epochs,
+            "epochs_completed": finished_epoch,
+            "config": self.config,
             "total_updates": updates,
             "best_epoch": best_epoch,
             "best_val_origin_miou": best_miou,
@@ -714,8 +846,8 @@ class UnifiedGPU0Trainer:
             "final_clean_tta1_miou": final_eval["metrics"]["origin_miou"],
         }
         _atomic_write_json(out_dir / "summary.json", {**completion, "final_eval": final_eval})
-        _atomic_write_json(out_dir / "completion.json", completion)
         _atomic_write_json(out_dir / "status.json", {"status": "completed", "best_miou": best_miou})
+        _atomic_write_json(out_dir / "completion.json", completion)
         if resume_path.is_file() and best_path.is_file():
             resume_path.unlink()
         return completion

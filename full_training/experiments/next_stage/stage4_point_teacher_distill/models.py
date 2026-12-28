@@ -121,6 +121,7 @@ class LitePTSAM2VINOPointTeacherModel(nn.Module):
         mcfg = cfg.get("model", {})
         lw = cfg.get("loss_weights", {})
 
+        self.use_sam2 = bool(mcfg.get("require_sam2_cache", True))
         self.w_sam2_prob = float(lw.get("sam2_prob_consistency", 0.12))
         self.w_rel_graph = float(lw.get("rel_graph_contrast", 0.10))
         self.w_vino_proto = float(lw.get("vino_prototype_kl", 0.10))
@@ -167,6 +168,10 @@ class LitePTSAM2VINOPointTeacherModel(nn.Module):
 
     def load_state_dict(self, state_dict, strict: bool = True):  # type: ignore[override]
         has_aux = any(k.startswith("_train_only_aux.") for k in state_dict.keys())
+        if strict and not has_aux:
+            expected = self.state_dict().keys()
+            if expected != state_dict.keys():
+                raise RuntimeError("S4 部署权重与纯点网络键不匹配")
         return super().load_state_dict(state_dict, strict=(strict and has_aux))
 
     @torch.no_grad()
@@ -174,11 +179,11 @@ class LitePTSAM2VINOPointTeacherModel(nn.Module):
         self, batch: Dict[str, Any], device: torch.device
     ) -> Optional[Dict[str, torch.Tensor]]:
         """Extract unoccluded multi-view DINOv2 features & 3D-connected SAM2 object region IDs."""
-        if "image" not in batch or "sam2_region_map" not in batch:
-            return None
+        if "image" not in batch or (self.use_sam2 and "sam2_region_map" not in batch):
+            raise ValueError("S4 训练缺少图像或轮廓输入")
         dino = self._teacher_vision_holder.get("dino")
         if dino is None:
-            return None
+            raise RuntimeError("S4 训练缺少 DINOv2 教师")
 
         dino_out = dino(batch["image"], batch.get("cam_alive"))
         sem_map = dino_out["semantic"]
@@ -199,8 +204,12 @@ class LitePTSAM2VINOPointTeacherModel(nn.Module):
             z_cam, batch["clean_image_coord"].float(), mask, orig_f, b, (ht, wt), patch_size
         )
 
-        sam2_reg = batch["sam2_region_map"].long()    # (B, V, Ht, Wt)
-        sam2_conf = batch["sam2_conf_map"].float()    # (B, V, Ht, Wt)
+        if self.use_sam2:
+            sam2_reg = batch["sam2_region_map"].long()
+            sam2_conf = batch["sam2_conf_map"].float()
+        else:
+            sam2_reg = torch.zeros((b, v_cnt, ht, wt), device=device, dtype=torch.long)
+            sam2_conf = torch.zeros_like(sam2_reg, dtype=torch.float32)
 
         # Accumulate multi-view unoccluded teacher visual embeddings & assign 3D-connected SAM2 object IDs
         vis_sem_sum = torch.zeros((n_pts, c_dim), device=device, dtype=torch.float32)
@@ -351,6 +360,7 @@ class LitePTSAM2VINOPointTeacherModel(nn.Module):
         nb_c = torch.roll(c_ord, shifts=-1, dims=0)
         nb_an = torch.roll(an_ord, shifts=-1, dims=0)
         same_fr = (fr_ord >= 0) & (fr_ord == torch.roll(fr_ord, shifts=-1, dims=0))
+        same_fr[-1] = False
         rel_xyz = (nb_c - c_ord).clamp(-3.0, 3.0)
         rel_dist = rel_xyz.norm(dim=-1, keepdim=True)
         an_diff = (nb_an[:, 3:6] - an_ord[:, 3:6]).abs()  # linearity/planarity/sphericity edge change!
@@ -414,7 +424,9 @@ class LitePTSAM2VINOPointTeacherModel(nn.Module):
 
                 sim_s = torch.matmul(sw, sw.transpose(-1, -2)) / 0.12
                 sim_t = torch.matmul(tw, tw.transpose(-1, -2)) / 0.08
+                frames = fr_ord[sel]
                 eye_m = torch.eye(ws, device=device, dtype=torch.bool).unsqueeze(0)
+                eye_m = eye_m | (frames.unsqueeze(1) != frames.unsqueeze(2))
                 sim_s = sim_s.masked_fill(eye_m, -1e4)
                 sim_t = sim_t.masked_fill(eye_m, -1e4)
                 log_ps = F.log_softmax(sim_s, dim=-1)

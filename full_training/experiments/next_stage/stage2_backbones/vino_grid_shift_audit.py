@@ -125,10 +125,18 @@ def main() -> None:
     out_dir = Path(args.out).expanduser().resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     stages = {}
+    import csv
+
     for s in ("s1_lin", "s2_lin", "s1_ft", "s2_ft"):
-        mfile = work / s / "metrics.csv"
-        stages[s] = {"exists": mfile.is_file(), "path": str(mfile)}
-    payload = {"status": "completed", "stages": stages}
+        stages[s] = {}
+        for phase, suffix in (("train", "metrics.csv"), ("eval", "eval/metrics.csv")):
+            mfile = work / s / suffix
+            with mfile.open(encoding="utf-8-sig", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            if not rows:
+                raise ValueError(f"No metrics: {mfile}")
+            stages[s][phase] = {"path": str(mfile), "rows": len(rows), "last": rows[-1]}
+    payload = {"status": "completed", "stages": stages, "grid_shift_evaluated": False}
     (out_dir / "vino_four_stages_summary.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

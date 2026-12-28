@@ -107,8 +107,11 @@ def paired_scene_bootstrap_ci(
 
     rng = np.random.Generator(np.random.PCG64(int(seed)))
     idx = rng.integers(0, n_scenes, size=(int(num_resamples), n_scenes))
-    a_boot = a[idx].sum(axis=1)
-    b_boot = b[idx].sum(axis=1)
+    # Per-resample scene multiplicities avoid allocating two 2000x150x16x16 arrays.
+    counts = np.zeros((len(idx), n_scenes), dtype=np.int64)
+    np.add.at(counts, (np.arange(len(idx))[:, None], idx), 1)
+    a_boot = (counts @ a.reshape(n_scenes, -1)).reshape(-1, NUM_CLASSES, NUM_CLASSES)
+    b_boot = (counts @ b.reshape(n_scenes, -1)).reshape(-1, NUM_CLASSES, NUM_CLASSES)
     diffs = _miou_batch(a_boot) - _miou_batch(b_boot)
     ci_low, ci_high = np.percentile(diffs, [2.5, 97.5])
 
@@ -153,6 +156,9 @@ class GPUBincountSliceEvaluator:
     @torch.no_grad()
     def update(self, batch: Dict[str, Any], outputs: Dict[str, Any]) -> None:
         seg_logits = outputs["seg_logits"]
+        for key in ("seg_logits", "raw_seg_logits", "point_logits"):
+            if outputs.get(key) is not None and not torch.isfinite(outputs[key]).all():
+                raise ValueError(f"非有限评测输出: {key}")
         point_logits = outputs.get("point_logits")
         raw_logits = outputs.get("raw_seg_logits")  # Optional direct per-raw-point logits from Stage 5 1D head!
 
@@ -193,7 +199,7 @@ class GPUBincountSliceEvaluator:
 
         # Scene confusion accumulation (single GPU bincount!)
         raw_fids = batch["raw_frame_id"].long()[valid]
-        scene_ids = batch["scene_ids"].long()[raw_fids].clamp(0, self.num_scenes - 1)
+        scene_ids = batch["scene_ids"].long()[raw_fids]
         self.scene_bins += torch.bincount(
             scene_ids * (NUM_CLASSES * NUM_CLASSES) + pair_code,
             minlength=self.num_scenes * NUM_CLASSES * NUM_CLASSES,

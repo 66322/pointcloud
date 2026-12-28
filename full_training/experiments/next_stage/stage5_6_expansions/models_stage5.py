@@ -272,13 +272,11 @@ class E5_1_DetailBlindPropModel(nn.Module):
         aniso = enc_pyr[0]["anisotropy_9d"].float()
         geom_barrier = torch.cat((dz, aniso[:, 3:5], aniso[:, 6:7]), dim=-1)  # [|dz|, lin, planarity, |nz|]
         b_gate = self.blind_barrier_gate(torch.cat((f5, f40_diffused, geom_barrier), dim=-1))
-        blind_active = ((~own_vis) & bool(own_vis.any()) & (orig_f >= 0)).float()[:, None] if isinstance(own_vis, torch.Tensor) else 0.0
-        if isinstance(blind_active, torch.Tensor):
-            f5_refined = f5 + blind_active * b_gate * self.blind_proj(f40_diffused)
-        else:
-            f5_refined = f5
-
-        active_any = (own_vis | ((~own_vis) & (orig_f >= 0))) if bool(own_vis.any()) else own_vis
+        _, parent_visible, _ = mix3d_safe_scale_pool(
+            own_vis.float()[:, None], own_vis, to40, orig_f, enc_pyr[3]["feat"].shape[0])
+        blind_active = (~own_vis) & parent_visible[to40]
+        f5_refined = f5 + blind_active.float()[:, None] * b_gate * self.blind_proj(f40_diffused)
+        active_any = own_vis | blind_active
         voxel_logits = point_logits.float() + active_any.float()[:, None] * self.voxel_delta_head(f5_refined)
         raw_seg_logits = self.raw_refiner(f5_refined, voxel_logits, batch)
 
@@ -375,7 +373,7 @@ class PointDrivenSparseManifoldUpsampler(nn.Module):
         edge_act = self.rgb_edge_stem(images.reshape(b * v_cnt, 3, h_img, w_img).index_select(0, act_idx).float())
         he, we = edge_act.shape[-2], edge_act.shape[-1]
         edge_bv = torch.zeros((b * v_cnt, edge_act.shape[1], he, we), device=device, dtype=torch.float32)
-        edge_bv.index_copy_(0, act_idx, edge_act)
+        edge_bv.index_copy_(0, act_idx, edge_act.float())
 
         sem_bv = sem_map.reshape(b * v_cnt, c_dim, ht, wt).float()
         out_feat = torch.zeros((n, c_dim), device=device, dtype=torch.float32)
@@ -443,8 +441,8 @@ class PointDrivenSparseManifoldUpsampler(nn.Module):
                     torch.minimum(u_m / float(w_img), 1.0 - u_m / float(w_img)),
                     torch.minimum(v_m / float(h_img), 1.0 - v_m / float(h_img)),
                 ).clamp_min(0.05)
-                out_feat.index_add_(0, idx, v_upsampled * b_margin[:, None])
-                view_w_sum.index_add_(0, idx, b_margin)
+                out_feat.index_add_(0, idx, v_upsampled.float() * b_margin.float()[:, None])
+                view_w_sum.index_add_(0, idx, b_margin.float())
 
         has_vis = view_w_sum > 0.0
         out_feat = torch.where(has_vis[:, None], out_feat / view_w_sum.clamp_min(1e-6)[:, None], out_feat)
@@ -538,7 +536,6 @@ class ControlledIPFPBackProjector(nn.Module):
                 idx5 = idx5[valid_r]
                 r_ids = r_ids[valid_r]
                 z_anchors = z_5[idx5, vi]
-                c_anchors = batch["coord"][idx5].float()
 
                 uniq_r, r_inv, r_cnt = torch.unique(r_ids, return_inverse=True, return_counts=True)
                 # Held-out depth self-validation on multi-point masks (`count >= 3`)
@@ -559,18 +556,27 @@ class ControlledIPFPBackProjector(nn.Module):
                 hit_grid = torch.zeros((ht, wt), dtype=torch.bool, device=device)
                 hit_grid[gy[valid_r], gx[valid_r]] = True
 
+                camera_total = 0
                 for rid_val in sparse_r:
                     unhit = (reg_grid == rid_val) & (~hit_grid) & (conf_grid >= 0.55)
                     uy, ux = unhit.nonzero(as_tuple=True)
                     if len(uy) == 0:
                         continue
-                    sel_u = torch.arange(min(len(uy), 8), device=device)
+                    sel_u = torch.arange(min(len(uy), 8, self.max_virtual_per_cam - camera_total), device=device)
                     uy, ux = uy[sel_u], ux[sel_u]
 
                     # Anchor 3D centroid & bounded depth from same-mask real LiDAR echoes
                     m_anc = r_ids == rid_val
                     z_med = z_anchors[m_anc].median()
-                    xyz_anchor = c_anchors[m_anc].mean(dim=0, keepdim=True)  # (1, 3)
+                    # Back-project each unhit patch center at its mask's median depth.
+                    # The matrix includes the image flip and the 3D augmentation.
+                    with torch.autocast(device_type=device.type, enabled=False):
+                        pixels = torch.stack(((ux.float() + 0.5) * patch_size,
+                                              (uy.float() + 0.5) * patch_size,
+                                              torch.ones_like(ux, dtype=torch.float32)), dim=1)
+                        camera_xyz = torch.linalg.solve(batch["K_scaled"][bi, vi].float(), pixels.T).T * z_med
+                        transform = batch["cam_to_augmented"][bi, vi].float()
+                        virtual_xyz = camera_xyz @ transform[:3, :3].T + transform[:3, 3]
 
                     v_sem = sem_map[bi, vi].float()[:, uy, ux].T  # (Mv, 1024)
                     v_meta = torch.stack((
@@ -581,9 +587,10 @@ class ControlledIPFPBackProjector(nn.Module):
                     ), dim=-1)
                     vf = self.virt_enc(torch.cat((v_sem, v_meta), dim=-1))  # (Mv, pt_dim)
                     virt_feats_frame.append(vf)
-                    virt_dist_frame.append(xyz_anchor.expand(len(uy), 3))
+                    virt_dist_frame.append(virtual_xyz)
                     virtual_total += len(uy)
-                    if virtual_total >= self.max_virtual_per_cam * 2:
+                    camera_total += len(uy)
+                    if camera_total >= self.max_virtual_per_cam:
                         break
 
             if virt_feats_frame:
@@ -604,7 +611,7 @@ class ControlledIPFPBackProjector(nn.Module):
                     # Random 50% virtual drop regularization so real 3D points internalize representation!
                     drop_gate = 0.5 if torch.rand((), device=device).item() < 0.5 else 1.0
                     delta20 = self.out_proj(torch.matmul(attn, v)) * drop_gate
-                    out_20.index_add_(0, act_p20, delta20)
+                    out_20.index_add_(0, act_p20, delta20.float())
 
         self.last_diagnostics = {
             "ipfp_virtual_tokens": float(virtual_total),

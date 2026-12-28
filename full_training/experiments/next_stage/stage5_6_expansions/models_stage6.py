@@ -52,7 +52,7 @@ if str(NEXT_STAGE_ROOT.parent / "point" / "geom_modulated_backbone") not in sys.
 
 from geometry_ops import multiclass_lovasz_softmax_loss  # noqa: E402
 from experiments.next_stage.common.litept_backbone import MultiScaleLitePTBackbone  # noqa: E402
-from experiments.next_stage.runtime.fast_data import NUM_CLASSES  # noqa: E402
+from experiments.next_stage.runtime.fast_data import NUM_CLASSES, IMAGENET_MEAN, IMAGENET_STD  # noqa: E402
 from experiments.next_stage.runtime.gpu_env import MultiLayerFrozenDINOv2  # noqa: E402
 from experiments.next_stage.stage3_litept_region_ditr.models import (  # noqa: E402
     FiLMGatedCrossModalBlock,
@@ -112,7 +112,7 @@ class DualModeLoRAFusionBlock(nn.Module):
         lora_delta = self.lora_B(self.lora_A(torch.cat((normed[idx], v_sub * g_sub), dim=-1))) * g_sub
 
         out = xf + base_out
-        out.index_add_(0, idx, lora_delta)
+        out.index_add_(0, idx, lora_delta.to(out.dtype))
         return out.to(pt_feat.dtype)
 
 
@@ -211,7 +211,7 @@ class AsymmetricConflictGate(nn.Module):
         gate_sub = torch.sigmoid(gate_logits_sub) * alive_vitality
 
         gate_all = torch.zeros((n,), device=device, dtype=torch.float32)
-        gate_all.index_copy_(0, idx, gate_sub)
+        gate_all.index_copy_(0, idx, gate_sub.float())
 
         aux_vis_loss = pt_logits_detached.sum() * 0.0
         gate_bce_loss = pt_logits_detached.sum() * 0.0
@@ -347,25 +347,42 @@ class E6_1_CameraFailureSelfDistillModel(nn.Module):
         denom = cnt_acc.clamp_min(1.0)[:, None]
         return vis_acc / denom, vit_acc / denom, prim_cam, has_v
 
-    @torch.no_grad()
-    def _update_and_query_ema_teacher(
-        self, pure_feat_5cm: torch.Tensor, fused_logits: torch.Tensor, gate_5cm: torch.Tensor
-    ) -> torch.Tensor:
-        """Maintain lightweight EMA teacher distribution from high-confidence clean multimodal predictions."""
-        if "head" not in self._ema_holder:
-            ema_h = copy.deepcopy(self.point_head).to(pure_feat_5cm.device)
-            ema_h.requires_grad_(False)
-            self._ema_holder["head"] = ema_h
-        ema_h = self._ema_holder["head"].to(pure_feat_5cm.device)
-        for p_ema, p_stu in zip(ema_h.parameters(), self.point_head.parameters()):
-            p_ema.data.mul_(self.ema_momentum).add_(p_stu.data * (1.0 - self.ema_momentum))
+    def ema_teacher(self):
+        if "teacher" not in self._ema_holder:
+            # Share the frozen ViT. Keep the EMA copy out of deployment weights.
+            teacher = copy.deepcopy(self, {id(self.vision_backbone): self.vision_backbone})
+            self._ema_holder["teacher"] = teacher.requires_grad_(False).eval()
+        return self._ema_holder["teacher"]
 
-        ema_pt_logits = ema_h(pure_feat_5cm)
-        # Blend EMA point logits with trustworthy high-gate fused logits (`gate > 0.65`) as privileged target!
-        trust = (gate_5cm > 0.65).float()[:, None]
-        return trust * fused_logits.detach().float() + (1.0 - trust) * ema_pt_logits.float()
+    @torch.no_grad()
+    def _clean_teacher(self, batch):
+        if "teacher_rgb" not in batch:
+            return None
+        teacher = self.ema_teacher()
+        for target, current in zip(teacher.parameters(), self.parameters()):
+            target.lerp_(current.detach(), 1.0 - self.ema_momentum)
+        for target, current in zip(teacher.buffers(), self.buffers()):
+            target.copy_(current)
+        rgb = batch["teacher_rgb"].float() / 255.0
+        rgb = (rgb - rgb.new_tensor(IMAGENET_MEAN)) / rgb.new_tensor(IMAGENET_STD)
+        clean = dict(batch, image=rgb.permute(0, 1, 4, 2, 3),
+                     image_vitality=batch["teacher_vitality"],
+                     image_coord=batch["clean_image_coord"], image_mask=batch["clean_image_mask"],
+                     cam_alive=torch.ones_like(batch["cam_alive"]))
+        clean.pop("segment", None)
+        return teacher(clean)["seg_logits"].float()
+
+    def _distillation(self, batch, point_logits, target, needs_teacher):
+        if target is None:
+            return point_logits.sum() * 0.0
+        mask = needs_teacher & batch["clean_image_mask"].any(-1) & (batch["segment"].reshape(-1) >= 0)
+        if not bool(mask.any()):
+            return point_logits.sum() * 0.0
+        return 4.0 * F.kl_div(F.log_softmax(point_logits[mask].float() / 2, dim=-1),
+                              F.softmax(target[mask] / 2, dim=-1), reduction="batchmean")
 
     def forward(self, batch: Dict[str, Any]) -> Dict[str, torch.Tensor]:
+        teacher_logits = self._clean_teacher(batch) if self.training else None
         encoded = self.backbone.encode(batch)
         orig_f = batch["orig_frame_id"].long()
 
@@ -388,6 +405,8 @@ class E6_1_CameraFailureSelfDistillModel(nn.Module):
                 gt = batch["segment"].reshape(-1).long()
                 gt_c = torch.where((gt >= 0) & (gt < NUM_CLASSES), gt, torch.full_like(gt, -1))
                 out0["loss"] = F.cross_entropy(point_logits.float(), gt_c, ignore_index=-1) + multiclass_lovasz_softmax_loss(point_logits.float(), gt_c, ignore_index=-1) + keep
+                out0["loss"] = out0["loss"] + 0.20 * self._distillation(
+                    batch, point_logits, teacher_logits, torch.ones_like(gt, dtype=torch.bool))
             return out0
 
         # 2. Active-camera DINO encoding & Dual-Sided Asymmetric Conflict Disambiguation Gate
@@ -441,17 +460,7 @@ class E6_1_CameraFailureSelfDistillModel(nn.Module):
             l_pt = F.cross_entropy(point_logits.float(), gt_c, ignore_index=-1) + multiclass_lovasz_softmax_loss(point_logits.float(), gt_c, ignore_index=-1)
             l_fu = F.cross_entropy(seg_logits, gt_c, ignore_index=-1) + multiclass_lovasz_softmax_loss(seg_logits, gt_c, ignore_index=-1)
 
-            l_distill = point_logits.sum() * 0.0
-            if self.training:
-                t_logits = self._update_and_query_ema_teacher(pure_feat_5cm.detach(), eval_seg_logits.detach(), gate_5.detach())
-                # Distill onto missing/soft-faulted points (`~has_vis_5 | gate_5 < 0.35`) so 0-Cam surpasses pure-point!
-                distill_mask = ((~has_vis_5) | (gate_5 < 0.35)) & (gt_c >= 0)
-                if bool(distill_mask.any()):
-                    temp = 2.0
-                    p_t = F.softmax(t_logits[distill_mask] / temp, dim=-1)
-                    log_p_s = F.log_softmax(point_logits[distill_mask].float() / temp, dim=-1)
-                    l_distill = F.kl_div(log_p_s, p_t, reduction="batchmean") * (temp ** 2)
-
+            l_distill = self._distillation(batch, point_logits, teacher_logits, (~has_vis_5) | (gate_5 < 0.35))
             out["loss"] = l_pt + l_fu + 0.25 * gate_out["aux_vis_loss"] + 0.25 * gate_out["gate_bce_loss"] + 0.20 * l_distill
 
         self.last_diagnostics = {
@@ -698,7 +707,7 @@ class DepthAnchoredBEVBridge(nn.Module):
 
         bev_flat = torch.zeros((total_cells, self.bev_dim), device=device, dtype=torch.float32)
         cnt_flat = torch.zeros((total_cells, 1), device=device, dtype=torch.float32)
-        bev_flat.index_add_(0, cell_flat, p_emb)
+        bev_flat.index_add_(0, cell_flat, p_emb.float())
         cnt_flat.index_add_(0, cell_flat, torch.ones((len(idx), 1), device=device))
         bev_map = (bev_flat / cnt_flat.clamp_min(1.0)).reshape(batch_size, gn, gn, self.bev_dim).permute(0, 3, 1, 2).contiguous()
 
@@ -718,7 +727,7 @@ class DepthAnchoredBEVBridge(nn.Module):
             grid = torch.stack((gx_norm[m_b], gy_norm[m_b]), dim=-1).reshape(1, len(b_pts), 1, 2)
             sampled = F.grid_sample(h[bi : bi + 1], grid, mode="bilinear", padding_mode="border", align_corners=False).reshape(self.bev_dim, len(b_pts)).T
             h_meta = torch.stack((z_sub[m_b], dz_above_floor[m_b], pillar_span[m_b]), dim=-1)
-            reinjected.index_copy_(0, b_pts, self.height_gate(torch.cat((sampled, h_meta), dim=-1)))
+            reinjected.index_copy_(0, b_pts, self.height_gate(torch.cat((sampled, h_meta), dim=-1)).float())
 
         bev_loss = pt_feat_40.sum() * 0.0
         if self.training and gt_40_optional is not None:
@@ -776,7 +785,6 @@ class FixedBudgetTopKSelectiveRefiner(nn.Module):
         n = int(coarse_logits.shape[0])
         if n == 0:
             return coarse_logits
-        budget = min(max(1, int(round(n * self.ratio))), self.max_points, n)
 
         probs = F.softmax(coarse_logits.detach().float(), dim=-1).clamp_min(1e-7)
         entropy = -(probs * probs.log()).sum(dim=-1) / math.log(NUM_CLASSES)
@@ -785,7 +793,14 @@ class FixedBudgetTopKSelectiveRefiner(nn.Module):
         non_planar = 1.0 - aniso_5cm[:, 4].float().clamp(0.0, 1.0)
 
         difficulty = 0.50 * entropy + 0.30 * margin_uncert + 0.20 * non_planar
-        _, hard_idx = torch.topk(difficulty, k=budget, dim=-1)
+        # Keep both the budget and the local graph independent of other frames.
+        picked = []
+        for frame_id in torch.unique(orig_frame_5cm):
+            ids = (orig_frame_5cm == frame_id).nonzero(as_tuple=True)[0]
+            k = min(max(1, round(len(ids) * self.ratio)), self.max_points, len(ids))
+            picked.append(ids[torch.topk(difficulty[ids], k=k).indices])
+        hard_idx = torch.cat(picked)
+        budget = len(hard_idx)
 
         # Heavy cross-modal + serialized local k-NN geometric refinement ONLY on the `<= 8192` hard points!
         h_heavy = feat_5cm[hard_idx].float() + self.heavy_xmodal(
@@ -793,7 +808,8 @@ class FixedBudgetTopKSelectiveRefiner(nn.Module):
         )
         c_hard = coord_5cm[hard_idx].float()
         f_hard = orig_frame_5cm[hard_idx].long()
-        order = torch.argsort(f_hard.clamp_min(0) * 100000 + ((c_hard[:, 0] * 100.0).long() * 1000 + (c_hard[:, 1] * 100.0).long()))
+        order = torch.argsort((c_hard[:, 0] * 100.0).long() * 1000 + (c_hard[:, 1] * 100.0).long())
+        order = order[torch.argsort(f_hard[order], stable=True)]
         inv_ord = torch.empty_like(order)
         inv_ord[order] = torch.arange(budget, device=coarse_logits.device)
 
@@ -803,7 +819,8 @@ class FixedBudgetTopKSelectiveRefiner(nn.Module):
         nb_h = 0.5 * (torch.roll(h_ord, 1, dims=0) + torch.roll(h_ord, -1, dims=0))
         nb_c = 0.5 * (torch.roll(c_ord, 1, dims=0) + torch.roll(c_ord, -1, dims=0))
         same_f = (f_ord == torch.roll(f_ord, 1, dims=0)) & (f_ord == torch.roll(f_ord, -1, dims=0))
-        rel = (nb_c - c_ord).clamp(-3.0, 3.0)
+        same_f[0] = same_f[-1] = False
+        rel = torch.where(same_f[:, None], nb_c - c_ord, 0.0).clamp(-3.0, 3.0)
         dist = rel.norm(dim=-1, keepdim=True)
         nb_ctx = torch.where(same_f[:, None] & (dist < 2.5), nb_h, h_ord)
 
@@ -811,7 +828,7 @@ class FixedBudgetTopKSelectiveRefiner(nn.Module):
         delta_hard = delta_ord[inv_ord]
 
         refined = coarse_logits.float().clone()
-        refined.index_add_(0, hard_idx, delta_hard)
+        refined.index_add_(0, hard_idx, delta_hard.float())
 
         with torch.no_grad():
             err_recall = 0.0

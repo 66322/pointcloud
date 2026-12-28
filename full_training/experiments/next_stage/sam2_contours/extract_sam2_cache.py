@@ -215,6 +215,18 @@ def build_sam2_predictor(sam2_info: Dict[str, str], device: torch.device):
     return SAM2ImagePredictor(sam2_model)
 
 
+def predict_masks(predictor, prompts):
+    """SAM2 accepts independent prompts in B x 1 x 2; B=1 is squeezed."""
+    n = len(prompts)
+    masks, scores, _ = predictor.predict(point_coords=prompts[:, None, :],
+                                         point_labels=np.ones((n, 1), dtype=np.int32),
+                                         multimask_output=True)
+    scores = np.asarray(scores).reshape(n, -1)
+    masks = np.asarray(masks).reshape(n, scores.shape[1], *masks.shape[-2:])
+    chosen = (np.arange(n), scores.argmax(axis=1))
+    return masks[chosen].astype(bool), scores[chosen]
+
+
 def run_offline_extraction(
     paths: Dict[str, Any],
     out_cache_dir: Path,
@@ -236,8 +248,15 @@ def run_offline_extraction(
     with info_path.open("rb") as f:
         loaded = pickle.load(f)
     entries = list(loaded.values()) if isinstance(loaded, dict) else list(loaded)
+    if not entries:
+        raise ValueError(f"索引为空: {info_path}")
     if max_frames is not None:
+        if max_frames < 1:
+            raise ValueError("max_frames must be positive")
         entries = entries[: int(max_frames)]
+        out_cache_dir = out_cache_dir / "probe"
+    elif split != "train":
+        out_cache_dir = out_cache_dir / split
 
     split_dir = out_cache_dir / split
     split_dir.mkdir(parents=True, exist_ok=True)
@@ -299,18 +318,7 @@ def run_offline_extraction(
                     continue
 
                 predictor.set_image(im_rgb)
-                coords_t = torch.from_numpy(p_uv[:, None, :]).to(device)
-                labels_t = torch.ones((len(p_uv), 1), dtype=torch.int32, device=device)
-                masks_t, scores_t, _ = predictor.predict_torch(
-                    point_coords=coords_t,
-                    point_labels=labels_t,
-                    multimask_output=True,
-                )
-                # Pick highest predicted IoU mask for each prompt
-                best_m_idx = scores_t.argmax(dim=-1)
-                picked_masks = masks_t[torch.arange(len(p_uv), device=device), best_m_idx].bool().cpu().numpy()
-                picked_scores = scores_t[torch.arange(len(p_uv), device=device), best_m_idx].float().cpu().numpy()
-
+                picked_masks, picked_scores = predict_masks(predictor, p_uv)
                 reg_id, reg_conf, stats = compose_depth_split_region_grid(
                     picked_masks, picked_scores, p_z, uv, valid, z_cam, grid_hw
                 )
@@ -338,6 +346,7 @@ def run_offline_extraction(
 
     manifest = {
         "source": "sam2_offline",
+        "full_split": max_frames is None,
         "split": split,
         "num_frames": processed,
         "reused_frames": reused,
@@ -349,7 +358,11 @@ def run_offline_extraction(
         "total_depth_discontinuity_splits": total_depth_splits,
         "wall_seconds": round(time.perf_counter() - t0, 2),
     }
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp = manifest_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(manifest_path)
+    if max_frames is not None:
+        return manifest
     (out_cache_dir / "completion.json").write_text(
         json.dumps({"status": "completed", "manifest": str(manifest_path)}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",

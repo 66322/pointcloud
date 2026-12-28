@@ -38,7 +38,7 @@ if str(NEXT_STAGE_ROOT.parent / "point" / "geom_modulated_backbone") not in sys.
     sys.path.insert(0, str(NEXT_STAGE_ROOT.parent / "point" / "geom_modulated_backbone"))
 
 from geometry_ops import gpu_multiscale_boundary_loss, multiclass_lovasz_softmax_loss  # noqa: E402
-from experiments.next_stage.common.litept_backbone import MultiScaleLitePTBackbone  # noqa: E402
+from experiments.next_stage.common.litept_backbone import MultiScaleLitePTBackbone, frame_windows  # noqa: E402
 from experiments.next_stage.runtime.fast_data import NUM_CLASSES  # noqa: E402
 from experiments.next_stage.runtime.gpu_env import MultiLayerFrozenDINOv2  # noqa: E402
 
@@ -142,10 +142,10 @@ def mix3d_safe_scale_pool(
     # Isolate any coarse voxel that merged valid visual points from >= 2 different Mix3D frames
     fmin = torch.full((num_scale_points,), 10**9, device=device, dtype=torch.long)
     fmax = torch.full((num_scale_points,), -10**9, device=device, dtype=torch.long)
-    if bool(val_b.any()):
-        fmin.scatter_reduce_(0, idx_s[val_b], orig_frame_5cm[val_b].long(), reduce="amin")
-        fmax.scatter_reduce_(0, idx_s[val_b], orig_frame_5cm[val_b].long(), reduce="amax")
-    pure_frame = fmin == fmax
+    # Include blind children. A visible point cannot give its camera to another frame.
+    fmin.scatter_reduce_(0, idx_s, orig_frame_5cm.long(), reduce="amin")
+    fmax.scatter_reduce_(0, idx_s, orig_frame_5cm.long(), reduce="amax")
+    pure_frame = (fmin == fmax) & (fmin >= 0)
     has_vis = (cnt > 0.5) & pure_frame
 
     if mode == "max" and bool(val_b.any()):
@@ -213,32 +213,20 @@ class LocalNeighborhoodFusionAdapter(nn.Module):
         n, c = pt_feat.shape
         v_aligned = torch.zeros((n, c), device=pt_feat.device, dtype=torch.float32)
         vis_idx = has_vis.nonzero(as_tuple=True)[0]
-        v_aligned.index_copy_(0, vis_idx, self.vis_proj(vis_feat[vis_idx].float()))
+        v_aligned.index_copy_(0, vis_idx, self.vis_proj(vis_feat[vis_idx].float()).float())
 
         # Local K=16 serialized neighborhood distance-biased aggregation
         grid = state["grid_coord"].long()
         b_ids = state["batch_ids"].long()
         g_shift = grid - grid.min(dim=0, keepdim=True).values
         key = b_ids * (4096 ** 3) + (g_shift[:, 0] * 4096 + g_shift[:, 1]) * 4096 + g_shift[:, 2]
-        perm = torch.argsort(key)
-        inv_perm = torch.empty_like(perm)
-        inv_perm[perm] = torch.arange(n, device=pt_feat.device)
-
+        k = min(self.k_neighbors, n)
+        perm, inv_perm, valid = frame_windows(key, b_ids, k)
         x_mix = (pt_feat.float() + v_aligned)[perm]
         coord_ord = state["coord"].float()[perm]
-        b_ord = b_ids[perm]
-
-        k = min(self.k_neighbors, n)
-        pad = (k - (n % k)) % k
-        if pad > 0:
-            x_mix = torch.cat((x_mix, x_mix[-pad:]), dim=0)
-            coord_ord = torch.cat((coord_ord, coord_ord[-pad:]), dim=0)
-            b_ord = torch.cat((b_ord, b_ord[-pad:]), dim=0)
-
         nw = x_mix.shape[0] // k
         xw = x_mix.reshape(nw, k, c)
         cw = coord_ord.reshape(nw, k, 3)
-        bw = b_ord.reshape(nw, k)
 
         rel_xyz = cw.unsqueeze(2) - cw.unsqueeze(1)  # (W, k, k, 3)
         rel_dist = rel_xyz.norm(dim=-1, keepdim=True)
@@ -249,10 +237,9 @@ class LocalNeighborhoodFusionAdapter(nn.Module):
         k_t, v_t = kv[0], kv[1]
 
         scores = torch.matmul(q, k_t.transpose(-2, -1)) / math.sqrt(self.head_dim) + bias
-        same_b = (bw.unsqueeze(2) == bw.unsqueeze(1)).unsqueeze(1)
-        scores = scores.masked_fill(~same_b, -1e4)
+        scores = scores.masked_fill(~valid[:, None, None, :], -1e4)
         attn = torch.softmax(scores, dim=-1)
-        agg = torch.matmul(attn, v_t).transpose(1, 2).reshape(nw * k, c)[:n][inv_perm]
+        agg = torch.matmul(attn, v_t).transpose(1, 2).reshape(nw * k, c)[inv_perm]
 
         adapted = self.post_mlp(agg)
         # Apply residual strictly on voxels with visual support so blind voxels aren't shifted by bias
@@ -307,7 +294,7 @@ class FiLMGatedCrossModalBlock(nn.Module):
         delta = self.out_proj(gate * modulated * r_sub)
 
         out = pt_feat.float().clone()
-        out.index_add_(0, idx, delta)
+        out.index_add_(0, idx, delta.float())
         return out.to(pt_feat.dtype)
 
 
@@ -621,10 +608,10 @@ class IntrinsicRegionMatcherSAM2(nn.Module):
                 w_view = torch.exp(arb_out[:, 0].clamp(-8.0, 8.0))
                 w_null = torch.exp(arb_out[:, 1].clamp(-8.0, 8.0))
 
-                acc_sem.index_add_(0, pt_idx, reg_sem_m * w_view[:, None])
-                acc_det.index_add_(0, pt_idx, reg_det_m * w_view[:, None])
-                acc_view_exp.index_add_(0, pt_idx, w_view)
-                acc_null_exp.index_add_(0, pt_idx, w_null)
+                acc_sem.index_add_(0, pt_idx, reg_sem_m.float() * w_view.float()[:, None])
+                acc_det.index_add_(0, pt_idx, reg_det_m.float() * w_view.float()[:, None])
+                acc_view_exp.index_add_(0, pt_idx, w_view.float())
+                acc_null_exp.index_add_(0, pt_idx, w_null.float())
 
                 # Non-contradictory SAM2 Contour + Geometric Perturbation Recovery Supervision (train-only)
                 if self.training:
@@ -966,7 +953,7 @@ class LitePTDITRRegionSAM2Model(nn.Module):
                 if d_idx not in self.enabled_fusion_scales:
                     return merged
                 n_s = merged.shape[0]
-                pooled_sem, has_s, fine_sem_diff_5 = mix3d_safe_scale_pool(
+                pooled_sem, has_s, _ = mix3d_safe_scale_pool(
                     reg_sem_5, own_vis_5, map_5_to_s, orig_f, n_s, mode="mean"
                 )
                 rel_sum = torch.zeros((n_s,), device=merged.device, dtype=torch.float32).index_add_(
@@ -982,6 +969,12 @@ class LitePTDITRRegionSAM2Model(nn.Module):
                     return self.film_blocks[d_idx](merged, pooled_sem, rel_s, has_s)
 
                 # 10 cm & 5 cm inject regional semantics + intra-parent fine visual diff + high-freq edge detail
+                # Compare siblings to the next coarser parent. Averaging residuals
+                # against this same cell's mean would identically cancel.
+                parent_map = to20 if d_idx == 2 else to10
+                _, _, fine_sem_diff_5 = mix3d_safe_scale_pool(
+                    reg_sem_5, own_vis_5, parent_map, orig_f, enc_pyr[4 - d_idx]["feat"].shape[0]
+                )
                 pooled_diff, _, _ = mix3d_safe_scale_pool(
                     fine_sem_diff_5, own_vis_5, map_5_to_s, orig_f, n_s, mode="mean"
                 )

@@ -51,10 +51,14 @@ def compute_four_quadrant_table(
     gt = np.asarray(gt_labels, dtype=np.int64).reshape(-1)
     pt = np.asarray(point_preds, dtype=np.int64).reshape(-1)
     fu = np.asarray(fused_preds, dtype=np.int64).reshape(-1)
+    if not (gt.size == pt.size == fu.size):
+        raise ValueError("逐点输入长度不一致")
     valid = (gt >= 0) & (gt < NUM_CLASSES)
 
     gt_v, pt_v, fu_v = gt[valid], pt[valid], fu[valid]
-    n_total = max(1, int(gt_v.size))
+    n_total = int(gt_v.size)
+    if not n_total or np.any((pt_v < 0) | (pt_v >= NUM_CLASSES) | (fu_v < 0) | (fu_v >= NUM_CLASSES)):
+        raise ValueError("缺少有效真值或预测类别越界")
 
     pt_ok = pt_v == gt_v
     fu_ok = fu_v == gt_v
@@ -208,46 +212,90 @@ def render_markdown_report(audit: Dict[str, Any], title: str = "阶段一：同�
     return "\n".join(lines) + "\n"
 
 
+def _v3_summary(run, role, condition, head, tta=1):
+    def read(path):
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    completion = read(run / "completion.json")
+    directory = run / "eval" / role / f"tta{tta}" / condition / head
+    status = read(directory / "status.json")
+    data = read(directory / "summary.json")
+    expected = {"role": role, "condition": condition, "head": head, "tta": tta, "test_aug_count": tta}
+    weight = data["v3_weight"]
+    identity = completion["roles"][role]
+    slot = "E01" if head == "main" else "E02"
+    if (completion["status"] != "completed" or not completion["full_protocol"]
+            or completion["slot"] != slot or completion["completed_epochs"] != 50
+            or status["status"] != "completed" or data["frames"] != 6019
+            or data.get("skipped_vision") is not False or not identity["weight_hash"]
+            or any(row.get(k) != v for row in (status, data) for k, v in expected.items())
+            or weight["weight_hash"] != identity["weight_hash"] or weight["epoch"] != identity["epoch"]
+            or weight["role"] != role or weight["tta"] != tta
+            or weight["run_id"] != completion["run_id"] or weight["protocol_hash"] != completion["protocol_hash"]):
+        raise ValueError(f"V3 回执不完整或身份不匹配: {directory}")
+    overall = data.get("overall") or data["outputs"][head]["overall"]
+    scene = data["scene_confusion"]
+    ids = sorted(scene)
+    conf = np.asarray([scene[k] for k in ids]).reshape(len(ids), NUM_CLASSES, NUM_CLASSES)
+    if (len(ids) != 150 or conf.dtype.kind not in "iu" or np.any(conf < 0)
+            or conf.sum() != 150248550 or conf.sum() != overall["labelled_points"]):
+        raise ValueError(f"验证点集缺失: {directory}")
+    check = compute_metrics_from_confusion(conf.sum(0))
+    if not np.isclose(check["miou_pct"], overall["miou_pct"], rtol=0, atol=0.0001):
+        raise ValueError(f"场景矩阵与总分不符: {directory}")
+    return ids, conf, data
+
+
 def inspect_existing_e02_or_summaries(paths: Dict[str, Any], out_dir: Path) -> Dict[str, Any]:
-    """Read existing E02/E01/D0/P0' evaluation summaries & transition counters from server paths."""
+    """Offline only. No training, inference or writes to the original V3 runs."""
+    if not paths.get("e02_run_dir"):
+        raise ValueError("请指定 e02_run_dir")
+    e02 = Path(paths["e02_run_dir"])
+    e01 = Path(paths.get("e01_run_dir") or e02.with_name("E01_s1_d0_v3_r01"))
+    if any(out_dir.resolve().is_relative_to(run.resolve()) for run in (e01, e02)):
+        raise ValueError("分析输出目录必须与原实验隔离")
+    result = {"e01": str(e01), "e02": str(e02), "comparisons": {},
+              "scope": "V3 既有回执，未执行物理零相机重推或分区逐点重放"}
+    for condition in ("clean", "only_front", "none"):
+        _v3_summary(e01, "last", condition, "main", tta=10)
+        for role in ("last", "best"):
+            ids, base, _ = _v3_summary(e01, role, condition, "main")
+            heads = {}
+            for head in ("fused", "point_head", "closed_vision"):
+                keys, conf, summary = _v3_summary(e02, role, condition, head)
+                if ids != keys or not np.array_equal(base.sum(-1), conf.sum(-1)):
+                    raise ValueError(f"场景或逐类真值不匹配: {role}/{condition}/{head}")
+                heads[head] = conf
+                if head == "fused":
+                    comparison = summary["comparison"]
+            point, fused = heads["point_head"], heads["fused"]
+            checks = comparison["hard_checks"]
+            trans = comparison["transitions"]
+            if (not checks["outside_changes_zero"] or not checks["closed_equals_point"]
+                    or not np.array_equal(point, heads["closed_vision"])
+                    or (condition == "none" and (trans["changed_points"] or not np.array_equal(point, fused)))):
+                raise ValueError(f"视觉关闭一致性检查未通过: {role}/{condition}")
+            kept_wrong = trans["wrong_to_other_wrong"] + trans["wrong_stays_wrong"]
+            kept_right = int(point.sum(0).trace()) - trans["right_to_wrong"]
+            if (trans["labelled_points"] != int(point.sum()) or kept_right < 0
+                    or kept_right + trans["wrong_to_right"] != int(fused.sum(0).trace())
+                    or kept_right + kept_wrong + trans["wrong_to_right"] + trans["right_to_wrong"] != int(point.sum())):
+                raise ValueError(f"逐点纠错计数与混淆矩阵不符: {role}/{condition}")
+            result["comparisons"][f"{role}/{condition}"] = {
+                "miou_pct": {k: compute_metrics_from_confusion(v.sum(0))["miou_pct"]
+                             for k, v in {"e01": base, **heads}.items()},
+                "transitions": dict(trans, keep_right=kept_right, keep_wrong=kept_wrong),
+                "e02_minus_e01": paired_scene_bootstrap_ci(fused, base),
+                "fused_minus_point": paired_scene_bootstrap_ci(fused, point),
+            }
+
     out_dir.mkdir(parents=True, exist_ok=True)
-    discovered: Dict[str, Any] = {"status": "completed", "inspected": {}}
-
-    # 1. Check E02 evaluation output if `e02_run_dir` exists
-    e02_dir = Path(paths["e02_run_dir"]) if paths.get("e02_run_dir") else None
-    if e02_dir and e02_dir.is_dir():
-        fused_summary = e02_dir / "eval" / "best" / "tta1" / "clean" / "fused" / "summary.json"
-        pt_summary = e02_dir / "eval" / "best" / "tta1" / "clean" / "point_head" / "summary.json"
-        if fused_summary.is_file():
-            f_data = json.loads(fused_summary.read_text(encoding="utf-8"))
-            discovered["inspected"]["e02_fused"] = {
-                "path": str(fused_summary),
-                "miou_pct": f_data.get("miou_pct") or f_data.get("metrics", {}).get("miou_pct"),
-                "comparison": f_data.get("comparison"),
-            }
-        if pt_summary.is_file():
-            p_data = json.loads(pt_summary.read_text(encoding="utf-8"))
-            discovered["inspected"]["e02_point_head"] = {
-                "path": str(pt_summary),
-                "miou_pct": p_data.get("miou_pct") or p_data.get("metrics", {}).get("miou_pct"),
-            }
-
-    # 2. Check paired scene confusions if two `.npz` files exist
-    e01_npz = Path(paths["e01_scene_npz"]) if paths.get("e01_scene_npz") else None
-    e02_npz = Path(paths["e02_scene_npz"]) if paths.get("e02_scene_npz") else None
-    if e01_npz and e02_npz and e01_npz.is_file() and e02_npz.is_file():
-        with np.load(e01_npz, allow_pickle=False) as a, np.load(e02_npz, allow_pickle=False) as b:
-            sa = a["scene_confusion"]
-            sb = b["scene_confusion"]
-            discovered["e02_minus_e01_paired_ci"] = paired_scene_bootstrap_ci(sb, sa)
-
-    out_file = out_dir / "stage1_baseline_audit.json"
-    out_file.write_text(json.dumps(discovered, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (out_dir / "completion.json").write_text(
-        json.dumps({"status": "completed", "audit_file": str(out_file)}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    return discovered
+    report = out_dir / "stage1_baseline_audit.json"
+    with report.open("x", encoding="utf-8") as stream:
+        json.dump(result, stream, ensure_ascii=False, indent=2, allow_nan=False)
+    with (out_dir / "completion.json").open("x", encoding="utf-8") as stream:
+        json.dump({"status": "completed", "audit_file": str(report)}, stream)
+    return result
 
 
 def run_self_check() -> Dict[str, Any]:

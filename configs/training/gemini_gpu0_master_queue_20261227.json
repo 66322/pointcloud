@@ -1,10 +1,10 @@
 {
   "schema": "gemini_gpu0_master_queue_v1",
-  "queue_id": "gemini_gpu0_next_stage_20261227_r01",
+  "queue_id": "gemini_gpu0_next_stage_20261228_r02",
   "created_at": "2026-12-27T22:30:00+08:00",
-  "branch": "gemini",
-  "purpose": "GPU 0 单卡满全局批量串行容错队列：完整覆盖阶段一（E02四象限转换与基线统一分析）、阶段二（LitePT-S/S*、VINO V1-V4、Utonia U1-U6）、离线SAM2轮廓缓存、阶段三（LitePT+区域匹配+SAM2轮廓+遮挡Null拒绝+传播追踪）、阶段四（LitePT+SAM2三维连通轮廓+VINO原型蒸馏纯点部署）、阶段五与阶段六（五套多模块复合拓展网络+少标注/单前视）及阶段七条件消融。任一实验启动或预检失败自动记录并跳过，绝不阻塞后续独立实验。",
-  "server_run_root": "/home/jovyan/zzx/pointcloud/runs/gemini_gpu0_next_stage_20261227_r01",
+  "branch": "codex-next-stage-review-20261228",
+  "purpose": "GPU 0 单卡串行执行 Gemini 第二至六阶段。E02 已由用户报告跑完，原队列和回执独立保留。阶段七仅显式开启。",
+  "server_run_root": "/home/jovyan/zzx/pointcloud/runs/gemini_gpu0_next_stage_20261228_r02",
   "gpu_policy": {
     "physical_gpu": 0,
     "max_concurrent_tasks": 1,
@@ -14,27 +14,6 @@
   },
   "tasks": [
     {
-      "order": 1,
-      "id": "S1_01_E02_RESUME_AND_CLEAN_EVAL",
-      "stage": "第一阶段：E02 断点恢复与单次统一终评（若已完成或未配置自动跳过）",
-      "depends_on": [],
-      "preflight_checks": ["paths_file", "dino_cache", "e02_resume"],
-      "cwd": "{FULL_TRAINING}",
-      "command": "torchrun --standalone --nproc_per_node=1 experiments/fusion/point_independent_correction/train.py --paths \"{PATHS}\" --config \"{E02_RUN_DIR}/configs/E02_s1_f05a_v3_r01.json\" --out \"{E02_RUN_DIR}\" --resume && \"{PYTHON}\" -B experiments/fusion/point_independent_correction/evaluate.py --paths \"{PATHS}\" --config \"{E02_RUN_DIR}/configs/E02_s1_f05a_v3_r01.json\" --weight \"{E02_RUN_DIR}/model/model_best.pth\" --weight-role best --out \"{E02_RUN_DIR}/eval\" --condition clean --head fused --tta 1 --gpu 0",
-      "expected_outputs": ["{E02_RUN_DIR}/completion.json"]
-    },
-    {
-      "order": 2,
-      "id": "S1_02_FOUR_QUADRANT_AND_BASELINE_AUDIT",
-      "stage": "第一阶段：E02 四象限同点转换表（对→对/错→对/对→错/错→错）与已有基线统一核查",
-      "depends_on": [],
-      "preflight_checks": ["paths_file"],
-      "cwd": "{FULL_TRAINING}",
-      "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage1_analysis/e02_and_baseline_audit.py --self-check",
-      "command": "\"{PYTHON}\" -B experiments/next_stage/stage1_analysis/e02_and_baseline_audit.py --paths \"{PATHS}\" --out \"{RUN_ROOT}/S1_baseline_audit\"",
-      "expected_outputs": ["{RUN_ROOT}/S1_baseline_audit/completion.json"]
-    },
-    {
       "order": 3,
       "id": "S2_01_NATIVE_LITEPT_S_PURE_50EP",
       "stage": "第二阶段 1A：高吞吐统一 5cm 原点口径纯点 LitePT-S（轻解码器）50 轮完整训练与评测",
@@ -43,7 +22,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage2_backbones/train_litept_variants.py --config experiments/next_stage/stage2_backbones/configs/s2_litept_s_50ep.json --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage2_backbones/train_litept_variants.py --paths \"{PATHS}\" --config experiments/next_stage/stage2_backbones/configs/s2_litept_s_50ep.json --out \"{RUN_ROOT}/S2_litept_s_pure_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/S2_litept_s_pure_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/S2_litept_s_pure_50ep/completion.json"
+      ]
     },
     {
       "order": 4,
@@ -54,25 +35,31 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage2_backbones/train_litept_variants.py --config experiments/next_stage/stage2_backbones/configs/s2_litept_star_50ep.json --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage2_backbones/train_litept_variants.py --paths \"{PATHS}\" --config experiments/next_stage/stage2_backbones/configs/s2_litept_star_50ep.json --out \"{RUN_ROOT}/S2_litept_star_pure_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/S2_litept_star_pure_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/S2_litept_star_pure_50ep/completion.json"
+      ]
     },
     {
       "order": 5,
       "id": "S2_03_OFFICIAL_R01_LITEPT_AUTHOR_AND_STAR",
       "stage": "第二阶段 1A：官方 LitePT 仓库作者权重复评 + 官方 50 轮 S 与 S* 训练（GPU 0 单卡）",
       "depends_on": [],
-      "preflight_checks": ["paths_file", "path_key:litept_repo"],
+      "preflight_checks": ["paths_file", "path_key:litept_repo", "path_key:litept_author_weight"],
       "cwd": "{FULL_TRAINING}",
-      "preflight_command": "\"{PYTHON}\" -B reproduction/R01_litept/prepare.py --paths \"{PATHS}\" --out \"{RUN_ROOT}/preflight/R01_litept\"",
+      "preflight_command": "bash reproduction/R01_litept/run.sh prepare",
       "env": {
         "WORK": "{RUN_ROOT}/R01_litept",
         "GPUS": "1"
       },
       "command": "bash reproduction/R01_litept/run.sh eval-author && bash reproduction/R01_litept/run.sh train && bash reproduction/R01_litept/run.sh eval-selftrain && bash reproduction/R01_litept/run.sh train-star && bash reproduction/R01_litept/run.sh eval-star",
       "expected_outputs": [
+        "{RUN_ROOT}/R01_litept/eval_author/metrics.csv",
         "{RUN_ROOT}/R01_litept/train/metrics.csv",
-        "{RUN_ROOT}/R01_litept/train_star/metrics.csv"
-      ]
+        "{RUN_ROOT}/R01_litept/eval_selftrain/metrics.csv",
+        "{RUN_ROOT}/R01_litept/train_star/metrics.csv",
+        "{RUN_ROOT}/R01_litept/eval_star/metrics.csv"
+      ],
+      "self_check_command": "\"{PYTHON}\" -B reproduction/R01_litept/collect.py --self-check"
     },
     {
       "order": 6,
@@ -81,14 +68,24 @@
       "depends_on": [],
       "preflight_checks": ["paths_file", "path_key:vino_repo", "path_key:vino_weights"],
       "cwd": "{FULL_TRAINING}",
-      "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage2_backbones/vino_grid_shift_audit.py --self-check",
+      "self_check_command": "\"{PYTHON}\" -B reproduction/R08_vino/collect.py --self-check && \"{PYTHON}\" -B experiments/next_stage/stage2_backbones/vino_grid_shift_audit.py --self-check",
       "preflight_command": "bash reproduction/R08_vino/run.sh prepare",
       "env": {
         "WORK": "{RUN_ROOT}/R08_vino",
         "GPUS": "1"
       },
       "command": "bash reproduction/R08_vino/run.sh train s1_lin && bash reproduction/R08_vino/run.sh train s2_lin && bash reproduction/R08_vino/run.sh train s1_ft && bash reproduction/R08_vino/run.sh train s2_ft && bash reproduction/R08_vino/run.sh eval s1_lin && bash reproduction/R08_vino/run.sh eval s2_lin && bash reproduction/R08_vino/run.sh eval s1_ft && bash reproduction/R08_vino/run.sh eval s2_ft && \"{PYTHON}\" -B experiments/next_stage/stage2_backbones/vino_grid_shift_audit.py --vino-work \"{RUN_ROOT}/R08_vino\" --out \"{RUN_ROOT}/R08_vino/audit\"",
-      "expected_outputs": ["{RUN_ROOT}/R08_vino/audit/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/R08_vino/audit/completion.json",
+        "{RUN_ROOT}/R08_vino/s1_lin/metrics.csv",
+        "{RUN_ROOT}/R08_vino/s1_lin/eval/metrics.csv",
+        "{RUN_ROOT}/R08_vino/s2_lin/metrics.csv",
+        "{RUN_ROOT}/R08_vino/s2_lin/eval/metrics.csv",
+        "{RUN_ROOT}/R08_vino/s1_ft/metrics.csv",
+        "{RUN_ROOT}/R08_vino/s1_ft/eval/metrics.csv",
+        "{RUN_ROOT}/R08_vino/s2_ft/metrics.csv",
+        "{RUN_ROOT}/R08_vino/s2_ft/eval/metrics.csv"
+      ]
     },
     {
       "order": 7,
@@ -103,9 +100,14 @@
         "ADAPT": "gpu0_bs64",
         "LOG_DIR": "{RUN_ROOT}/R07_utonia/logs"
       },
-      "command": "for st in lin lin_nocolor dec dec_nocolor ft ft_nocolor; do WORK=\"{RUN_ROOT}/R07_utonia/$st\" bash reproduction/R07_utonia/run.sh \"$st\"; done",
+      "preflight_command": "\"{PYTHON}\" -B reproduction/R07_utonia/prepare.py --official-root \"$POINTCEPT_ROOT\" --weights-dir \"$(dirname \"$UTONIA_WEIGHT\")\" --data-root \"$UTONIA_DATA\" --out \"{RUN_ROOT}/R07_utonia/provenance.json\" --strict",
+      "command": "for st in lin lin_nocolor dec dec_nocolor ft ft_nocolor; do WORK=\"{RUN_ROOT}/R07_utonia/$st\" bash reproduction/R07_utonia/run.sh \"$st\" || exit $?; done",
       "expected_outputs": [
         "{RUN_ROOT}/R07_utonia/lin/metrics.csv",
+        "{RUN_ROOT}/R07_utonia/lin_nocolor/metrics.csv",
+        "{RUN_ROOT}/R07_utonia/dec/metrics.csv",
+        "{RUN_ROOT}/R07_utonia/dec_nocolor/metrics.csv",
+        "{RUN_ROOT}/R07_utonia/ft/metrics.csv",
         "{RUN_ROOT}/R07_utonia/ft_nocolor/metrics.csv"
       ]
     },
@@ -118,7 +120,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/sam2_contours/extract_sam2_cache.py --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/sam2_contours/extract_sam2_cache.py --paths \"{PATHS}\" --out \"{SAM2_CACHE}\" --split train --gpu 0",
-      "expected_outputs": ["{SAM2_CACHE}/manifest.json"]
+      "expected_outputs": [
+        "{SAM2_CACHE}/manifest.json"
+      ]
     },
     {
       "order": 9,
@@ -129,7 +133,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage3_litept_region_ditr/train.py --config experiments/next_stage/stage3_litept_region_ditr/configs/s3_litept_ditr_base_50ep.json --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage3_litept_region_ditr/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage3_litept_region_ditr/configs/s3_litept_ditr_base_50ep.json --out \"{RUN_ROOT}/S3_litept_ditr_base_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/S3_litept_ditr_base_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/S3_litept_ditr_base_50ep/completion.json"
+      ]
     },
     {
       "order": 10,
@@ -140,7 +146,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage3_litept_region_ditr/train.py --config experiments/next_stage/stage3_litept_region_ditr/configs/s3_litept_ditr_region_sam2_50ep.json --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage3_litept_region_ditr/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage3_litept_region_ditr/configs/s3_litept_ditr_region_sam2_50ep.json --out \"{RUN_ROOT}/S3_litept_region_sam2_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/S3_litept_region_sam2_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/S3_litept_region_sam2_50ep/completion.json"
+      ]
     },
     {
       "order": 11,
@@ -151,7 +159,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage3_litept_region_ditr/evaluate_propagation.py --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage3_litept_region_ditr/evaluate_propagation.py --paths \"{PATHS}\" --config experiments/next_stage/stage3_litept_region_ditr/configs/s3_litept_ditr_region_sam2_50ep.json --weight \"{RUN_ROOT}/S3_litept_region_sam2_50ep/model/model_best.pth\" --out \"{RUN_ROOT}/S3_propagation_audit\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/S3_propagation_audit/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/S3_propagation_audit/completion.json"
+      ]
     },
     {
       "order": 12,
@@ -162,7 +172,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage4_point_teacher_distill/train.py --config experiments/next_stage/stage4_point_teacher_distill/configs/s4_litept_sam2_vino_point_teacher_50ep.json --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage4_point_teacher_distill/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage4_point_teacher_distill/configs/s4_litept_sam2_vino_point_teacher_50ep.json --out \"{RUN_ROOT}/S4_point_teacher_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/S4_point_teacher_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/S4_point_teacher_50ep/completion.json"
+      ]
     },
     {
       "order": 13,
@@ -172,7 +184,10 @@
       "preflight_checks": ["paths_file", "dino_cache", "sam2_cache"],
       "cwd": "{FULL_TRAINING}",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage3_litept_region_ditr/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage3_litept_region_ditr/configs/s3_plus_s4_warmstart_50ep.json --weight \"{RUN_ROOT}/S4_point_teacher_50ep/model/model_best.pth\" --out \"{RUN_ROOT}/S3_from_S4_warmstart_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/S3_from_S4_warmstart_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/S3_from_S4_warmstart_50ep/completion.json"
+      ],
+      "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage3_litept_region_ditr/train.py --config experiments/next_stage/stage3_litept_region_ditr/configs/s3_plus_s4_warmstart_50ep.json --self-check"
     },
     {
       "order": 14,
@@ -183,7 +198,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --config experiments/next_stage/stage5_6_expansions/configs/e5_1_detail_blind_prop_50ep.json --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage5_6_expansions/configs/e5_1_detail_blind_prop_50ep.json --out \"{RUN_ROOT}/E5_1_detail_blind_prop_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/E5_1_detail_blind_prop_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/E5_1_detail_blind_prop_50ep/completion.json"
+      ]
     },
     {
       "order": 15,
@@ -194,7 +211,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --config experiments/next_stage/stage5_6_expansions/configs/e5_2_hires_ipfp_far_50ep.json --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage5_6_expansions/configs/e5_2_hires_ipfp_far_50ep.json --out \"{RUN_ROOT}/E5_2_hires_504_ipfp_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/E5_2_hires_504_ipfp_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/E5_2_hires_504_ipfp_50ep/completion.json"
+      ]
     },
     {
       "order": 16,
@@ -207,7 +226,8 @@
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage5_6_expansions/configs/e6_1_camera_failure_selfdistill_50ep.json --out \"{RUN_ROOT}/E6_1_camera_failure_50ep\" --gpu 0 && \"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage5_6_expansions/configs/e6_1_camera_failure_selfdistill_50ep.json --out \"{RUN_ROOT}/E6_1_camera_failure_50ep\" --eval-only --condition only_front --gpu 0 && \"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage5_6_expansions/configs/e6_1_camera_failure_selfdistill_50ep.json --out \"{RUN_ROOT}/E6_1_camera_failure_50ep\" --eval-only --condition zero_cam --gpu 0",
       "expected_outputs": [
         "{RUN_ROOT}/E6_1_camera_failure_50ep/completion.json",
-        "{RUN_ROOT}/E6_1_camera_failure_50ep/eval/zero_cam/status.json"
+        "{RUN_ROOT}/E6_1_camera_failure_50ep/eval/zero_cam/status.json",
+        "{RUN_ROOT}/E6_1_camera_failure_50ep/eval/only_front/status.json"
       ]
     },
     {
@@ -219,7 +239,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --config experiments/next_stage/stage5_6_expansions/configs/e6_2_multisweep_async_50ep.json --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage5_6_expansions/configs/e6_2_multisweep_async_50ep.json --out \"{RUN_ROOT}/E6_2_10sweep_async_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/E6_2_10sweep_async_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/E6_2_10sweep_async_50ep/completion.json"
+      ]
     },
     {
       "order": 18,
@@ -230,7 +252,9 @@
       "cwd": "{FULL_TRAINING}",
       "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --config experiments/next_stage/stage5_6_expansions/configs/e6_3_bev_selective_refine_50ep.json --self-check",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage5_6_expansions/configs/e6_3_bev_selective_refine_50ep.json --out \"{RUN_ROOT}/E6_3_bev_topk_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/E6_3_bev_topk_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/E6_3_bev_topk_50ep/completion.json"
+      ]
     },
     {
       "order": 19,
@@ -243,7 +267,8 @@
       "expected_outputs": [
         "{RUN_ROOT}/E6_4a_lowlabel_1pct/completion.json",
         "{RUN_ROOT}/E6_4b_lowlabel_10pct/completion.json"
-      ]
+      ],
+      "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --config experiments/next_stage/stage5_6_expansions/configs/e6_4a_lowlabel_1pct_15k.json --self-check && \"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --config experiments/next_stage/stage5_6_expansions/configs/e6_4b_lowlabel_10pct_25k.json --self-check"
     },
     {
       "order": 20,
@@ -253,7 +278,10 @@
       "preflight_checks": ["paths_file", "dino_cache"],
       "cwd": "{FULL_TRAINING}",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --paths \"{PATHS}\" --config experiments/next_stage/stage5_6_expansions/configs/e6_4c_permanent_front_only_50ep.json --out \"{RUN_ROOT}/E6_4c_permanent_front_50ep\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/E6_4c_permanent_front_50ep/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/E6_4c_permanent_front_50ep/completion.json"
+      ],
+      "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage5_6_expansions/train.py --config experiments/next_stage/stage5_6_expansions/configs/e6_4c_permanent_front_only_50ep.json --self-check"
     },
     {
       "order": 21,
@@ -261,10 +289,13 @@
       "stage": "第七阶段（条件触发）：完整方法有效后启用 2x2 骨干×区域对应消融、去轮廓/去遮挡Null/去原型消融及独立第二随机种子 (24549501) 复核",
       "conditional": true,
       "depends_on": [],
-      "preflight_checks": ["paths_file", "dino_cache"],
+      "preflight_checks": ["paths_file", "dino_cache", "sam2_cache"],
       "cwd": "{FULL_TRAINING}",
       "command": "\"{PYTHON}\" -B experiments/next_stage/stage7_ablations/run_ablations.py --paths \"{PATHS}\" --out \"{RUN_ROOT}/S7_ablations\" --gpu 0",
-      "expected_outputs": ["{RUN_ROOT}/S7_ablations/completion.json"]
+      "expected_outputs": [
+        "{RUN_ROOT}/S7_ablations/completion.json"
+      ],
+      "self_check_command": "\"{PYTHON}\" -B experiments/next_stage/stage7_ablations/run_ablations.py --self-check"
     }
   ]
 }

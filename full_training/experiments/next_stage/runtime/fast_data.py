@@ -252,6 +252,8 @@ class FastNuScenesDataset(Dataset):
     ):
         super().__init__()
         self.data_root = Path(data_root).resolve()
+        self.seed = int(subset_seed)
+        self.epoch = torch.zeros((), dtype=torch.int64).share_memory_()
         self.split = str(split)
         self.is_train = self.split == "train"
         self.with_images = bool(with_images)
@@ -278,6 +280,13 @@ class FastNuScenesDataset(Dataset):
             full_list, samples_json_path, scene_subset_fraction, subset_seed
         )
         self.data_list = filtered_list
+        if require_sam2 and self.is_train:
+            if not self.sam2_cache_dir:
+                raise ValueError("缺少训练轮廓目录")
+            cached = {p.stem for p in (self.sam2_cache_dir / self.split).glob("*.npz")}
+            missing = {row["lidar_token"] for row in filtered_list} - cached
+            if missing:
+                raise ValueError(f"SAM2 训练缓存缺少 {len(missing)} 帧")
         if not self.data_list:
             raise RuntimeError(f"数据集为空：{info_file}")
 
@@ -310,16 +319,32 @@ class FastNuScenesDataset(Dataset):
                 break
 
         raw_scenes = []
-        for idx, row in enumerate(entries):
+        for row in entries:
             tok = str(row.get("token", ""))
-            sc = str(row.get("scene_token") or sample_to_scene.get(tok) or f"scene_{idx // 40:04d}")
+            sc = row.get("scene_token") or sample_to_scene.get(tok)
+            if not sc:
+                raise ValueError(f"缺失真实场景映射，请核对 nuscenes_samples / sample.json: {tok}")
             raw_scenes.append(sc)
+
+        def weather(scene):
+            if scene not in scene_desc:
+                return -1
+            desc = scene_desc[scene]
+            return 1 if "night" in desc else 2 if "rain" in desc or "wet" in desc else 0
 
         unique_scenes = sorted(set(raw_scenes))
         if self.is_train and 0.0 < float(fraction) < 0.999:
             target_count = max(1, round(len(unique_scenes) * float(fraction)))
             rng = np.random.default_rng(int(seed))
-            chosen = set(rng.choice(unique_scenes, size=target_count, replace=False).tolist())
+            # Allocate exactly the requested scene count by largest remainders.
+            strata = [[s for s in unique_scenes if weather(s) == tag] for tag in (0, 1, 2)]
+            if sum(map(len, strata)) != len(unique_scenes):
+                raise ValueError("分层少标注实验需要完整的 scene.json")
+            quotas = np.array(list(map(len, strata))) * target_count / len(unique_scenes)
+            counts = np.floor(quotas).astype(int)
+            counts[np.argsort(counts - quotas)[:target_count - counts.sum()]] += 1
+            chosen = {s for group, count in zip(strata, counts) if count
+                      for s in rng.choice(group, size=count, replace=False)}
             kept_entries, kept_scenes = [], []
             for row, sc in zip(entries, raw_scenes):
                 if sc in chosen:
@@ -332,13 +357,7 @@ class FastNuScenesDataset(Dataset):
         scene_to_id = {sc: i for i, sc in enumerate(unique_scenes)}
         scene_ids = np.array([scene_to_id[sc] for sc in raw_scenes], dtype=np.int64)
         # env_tag: 0=day_clear, 1=night, 2=rain
-        env_tags = np.zeros((len(entries),), dtype=np.int64)
-        for i, sc in enumerate(raw_scenes):
-            desc = scene_desc.get(sc, "")
-            if "night" in desc:
-                env_tags[i] = 1
-            elif "rain" in desc or "wet" in desc:
-                env_tags[i] = 2
+        env_tags = np.array([weather(sc) for sc in raw_scenes], dtype=np.int64)
         return unique_scenes, scene_ids, env_tags, entries
 
     def __len__(self) -> int:
@@ -356,9 +375,11 @@ class FastNuScenesDataset(Dataset):
         if "gt_segment_path" in entry:
             seg_path = self.data_root / "raw" / entry["gt_segment_path"]
             raw_seg = np.fromfile(str(seg_path), dtype=np.uint8)
+            if not len(raw_seg) or len(raw_seg) != len(coord_kf):
+                raise ValueError(f"标签和点数不一致: {seg_path}")
             seg_kf = LEARNING_LUT[raw_seg]
         else:
-            seg_kf = np.full((len(coord_kf),), -1, dtype=np.int64)
+            raise ValueError(f"缺少训练或验证标签: {lidar_path}")
 
         # Intra-spin laser firing offset: 20Hz rotating LiDAR (~50ms per 360 deg revolution)
         if self.intra_spin_sync or self.num_sweeps > 1:
@@ -368,7 +389,9 @@ class FastNuScenesDataset(Dataset):
             dt_kf = np.zeros((len(coord_kf),), dtype=np.float32)
         is_kf = np.ones((len(coord_kf),), dtype=np.bool_)
 
-        if self.num_sweeps <= 1 or not entry.get("sweeps"):
+        if self.num_sweeps > 1 and not entry.get("sweeps"):
+            raise ValueError(f"多帧任务缺少历史索引: {lidar_path}")
+        if self.num_sweeps <= 1:
             return coord_kf, strength_kf, seg_kf, dt_kf[:, None], is_kf
 
         kf_ts = float(entry.get("timestamp", 0.0))
@@ -379,25 +402,34 @@ class FastNuScenesDataset(Dataset):
         iskf_list = [is_kf]
 
         sweeps = list(entry["sweeps"])[: self.num_sweeps - 1]
+        seen = {lidar_path}
         for sw in sweeps:
             rel_path = sw.get("data_path") or sw.get("lidar_path")
             if not rel_path:
-                continue
+                raise ValueError(f"历史帧缺少路径: {lidar_path}")
             sw_file = self.data_root / "raw" / rel_path
-            if not sw_file.is_file():
-                continue
+            if sw_file in seen:
+                continue  # DITR pads scene starts with duplicate records.
+            seen.add(sw_file)
             sw_pts = np.fromfile(str(sw_file), dtype=np.float32).reshape(-1, 5)
-            sw_xyz = sw_pts[:, :3]
-            rot = np.asarray(sw["sensor2lidar_rotation"], dtype=np.float32)
-            trans = np.asarray(sw["sensor2lidar_translation"], dtype=np.float32)
-            sw_xyz = sw_xyz @ rot.T + trans
+            az = np.arctan2(sw_pts[:, 1], sw_pts[:, 0]).astype(np.float32)
+            if "transform_matrix" in sw:
+                tm = np.asarray(sw["transform_matrix"], dtype=np.float32)
+                if tm.shape != (4, 4):
+                    raise ValueError(f"历史帧变换有误: {sw_file}")
+                rot, trans = tm[:3, :3], tm[:3, 3]
+                dt_sec = float(sw["time_lag"])
+            else:
+                rot = np.asarray(sw["sensor2lidar_rotation"], dtype=np.float32)
+                trans = np.asarray(sw["sensor2lidar_translation"], dtype=np.float32)
+                dt_sec = kf_ts - float(sw["timestamp"])
+                if abs(dt_sec) > 100.0:
+                    dt_sec /= 1e6
+            if not np.isfinite(dt_sec) or dt_sec < 0:
+                raise ValueError(f"非法历史帧时差: {sw_file}")
+            sw_xyz = sw_pts[:, :3] @ rot.T + trans
             sw_str = (sw_pts[:, 3:4] / 255.0).astype(np.float32)
-            sw_seg = np.full((len(sw_xyz),), -1, dtype=np.int64)  # unlabeled historical sweep
-            sw_ts = float(sw.get("timestamp", kf_ts))
-            # nuScenes timestamps are in microseconds (1e6)
-            dt_sec = (kf_ts - sw_ts) / 1e6 if abs(kf_ts - sw_ts) > 100.0 else (kf_ts - sw_ts)
-            dt_sec = float(np.clip(dt_sec, 0.0, 0.60))
-            az = np.arctan2(sw_xyz[:, 1], sw_xyz[:, 0]).astype(np.float32)
+            sw_seg = np.full((len(sw_xyz),), -1, dtype=np.int64)
             sw_dt = np.full((len(sw_xyz),), dt_sec, dtype=np.float32) + (az / (2.0 * math.pi) * 0.05).astype(np.float32)
 
             coords_list.append(sw_xyz)
@@ -414,23 +446,23 @@ class FastNuScenesDataset(Dataset):
             np.concatenate(iskf_list, axis=0),
         )
 
-    def _augment_3d(self, coord: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    def _augment_3d(self, coord: np.ndarray, rng: np.random.Generator) -> Tuple[np.ndarray, np.ndarray]:
         """Standard DITR/LitePT 3D geometric augmentations (applied AFTER camera projection!)."""
-        out = coord.copy()
+        rot = np.eye(3, dtype=np.float32)
         if rng.random() < 0.5:
             theta = float(rng.uniform(-math.pi, math.pi))
             c, s = math.cos(theta), math.sin(theta)
             rot = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float32)
-            out = out @ rot.T
         scale = float(rng.uniform(0.9, 1.1))
-        out *= scale
+        rot *= scale
         if rng.random() < 0.5:
-            out[:, 0] = -out[:, 0]
+            rot[0] *= -1
         if rng.random() < 0.5:
-            out[:, 1] = -out[:, 1]
+            rot[1] *= -1
+        out = coord @ rot.T
         jitter = np.clip(rng.normal(0.0, 0.005, size=out.shape).astype(np.float32), -0.02, 0.02)
         out += jitter
-        return out
+        return out, rot
 
     def _apply_soft_or_hard_camera_faults(
         self,
@@ -537,8 +569,8 @@ class FastNuScenesDataset(Dataset):
 
     def __getitem__(self, idx: int) -> Dict[str, Any]:
         entry = self.data_list[idx]
-        lidar_token = str(entry.get("lidar_token", f"frame_{idx:06d}"))
-        rng = np.random.default_rng() if self.is_train else None
+        lidar_token = str(entry["lidar_token"])
+        rng = np.random.default_rng([self.seed, int(self.epoch), idx]) if self.is_train else None
 
         raw_coord_sensor, raw_strength, raw_segment, raw_dt, raw_is_kf = self._load_lidar_and_sweeps(entry)
         n_raw = len(raw_coord_sensor)
@@ -560,7 +592,9 @@ class FastNuScenesDataset(Dataset):
 
         # Camera projection BEFORE 3D random rotation/flip so physical correspondence stays exact!
         v_count = len(RING_CAMERAS)
-        if self.with_images and "cams" in entry:
+        teacher_rgb = None
+        cam_to_lidar = np.repeat(np.eye(4, dtype=np.float32)[None], v_count, axis=0)
+        if self.with_images:
             th, tw = self.image_hw
             images_u8: List[np.ndarray] = []
             vitality_maps: List[np.ndarray] = []
@@ -605,6 +639,7 @@ class FastNuScenesDataset(Dataset):
                     points2cam = points2cam_flip
                     flipped_flags[c_idx] = True
 
+                cam_to_lidar[c_idx] = np.linalg.inv(points2cam)
                 # Train-time light color jitter on clean cameras
                 if self.is_train and rng is not None and cam_alive[c_idx]:
                     gain = rng.uniform(0.75, 1.25, size=(1, 1, 3)).astype(np.float32)
@@ -612,11 +647,10 @@ class FastNuScenesDataset(Dataset):
                     im_rgb = np.clip(im_rgb.astype(np.float32) * gain + bias, 0.0, 255.0).astype(np.uint8)
 
                 uv_c, m_c, z_c = _project_points_to_camera(raw_coord_sensor, points2cam, K, (th, tw))
-                if not cam_alive[c_idx]:
-                    m_c[:] = False
+
 
                 # Optional training-time projection perturbation (50% clean, 25% pixel shift, 25% small yaw/pitch)
-                uv_in, m_in = uv_c.copy(), m_c.copy()
+                uv_in, m_in = uv_c.copy(), m_c & cam_alive[c_idx]
                 if self.perturb_projection and rng is not None and cam_alive[c_idx]:
                     p_roll = float(rng.random())
                     if 0.50 <= p_roll < 0.75:
@@ -624,7 +658,7 @@ class FastNuScenesDataset(Dataset):
                         dv = float(rng.uniform(-10.0, 10.0))
                         uv_in[:, 0] += du
                         uv_in[:, 1] += dv
-                        m_in = (z_c > 0.1) & (uv_in[:, 0] >= 0.0) & (uv_in[:, 0] < float(tw)) & (uv_in[:, 1] >= 0.0) & (uv_in[:, 1] < float(th))
+                        m_in = m_c & (uv_in[:, 0] >= 0.0) & (uv_in[:, 0] < float(tw)) & (uv_in[:, 1] >= 0.0) & (uv_in[:, 1] < float(th))
                     elif p_roll >= 0.75:
                         dyaw = math.radians(float(rng.uniform(-1.5, 1.5)))
                         dpitch = math.radians(float(rng.uniform(-0.8, 0.8)))
@@ -633,7 +667,7 @@ class FastNuScenesDataset(Dataset):
                         r_yaw = np.array([[cy_r, 0.0, sy_r], [0.0, 1.0, 0.0], [-sy_r, 0.0, cy_r]], dtype=np.float32)
                         r_pit = np.array([[1.0, 0.0, 0.0], [0.0, cp_r, -sp_r], [0.0, sp_r, cp_r]], dtype=np.float32)
                         p2c_pert = points2cam.copy()
-                        p2c_pert[:3, :3] = (r_pit @ r_yaw) @ p2c_pert[:3, :3]
+                        p2c_pert[:3, :] = (r_pit @ r_yaw) @ p2c_pert[:3, :]
                         uv_in, m_in, _ = _project_points_to_camera(raw_coord_sensor, p2c_pert, K, (th, tw))
 
                 images_u8.append(im_rgb)
@@ -645,6 +679,9 @@ class FastNuScenesDataset(Dataset):
                 depth_list.append(z_c)
 
             if self.is_train and rng is not None and self.camera_failure_aug != "none":
+                if self.camera_failure_aug == "structured_hard_soft":
+                    teacher_rgb = np.stack(images_u8)
+                    teacher_vitality = np.stack([_compute_image_vitality_map(im, self.grid_hw) for im in images_u8])
                 self._apply_soft_or_hard_camera_faults(idx, images_u8, cam_alive, cam_healthy_gt, rng)
                 for c_idx in range(v_count):
                     if not cam_alive[c_idx]:
@@ -673,14 +710,28 @@ class FastNuScenesDataset(Dataset):
             uv_clean_arr = np.zeros((n_raw, v_count, 2), dtype=np.float32)
             mask_clean_arr = np.zeros((n_raw, v_count), dtype=np.bool_)
             uv_in_arr = uv_clean_arr
-            mask_in_arr = mask_clean_arr
+            # Evaluation slices always use the original six frusta, even for 0-Cam.
+            # Calibration is sufficient. Never open a JPEG in the point-only path.
+            mask_in_arr = np.zeros_like(mask_clean_arr)
+            if not self.is_train:
+                for vi, name in enumerate(RING_CAMERAS):
+                    cam = entry["cams"][name]
+                    cam_to_lidar[vi, :3, :3] = cam["sensor2lidar_rotation"]
+                    cam_to_lidar[vi, :3, 3] = cam["sensor2lidar_translation"]
+                    _, mask_clean_arr[:, vi], _ = _project_points_to_camera(
+                        raw_coord_sensor, np.linalg.inv(cam_to_lidar[vi]),
+                        np.asarray(cam["camera_intrinsics"], dtype=np.float32), (900, 1600))
             depth_arr = np.zeros((n_raw, v_count), dtype=np.float32)
             cam_alive = np.zeros((v_count,), dtype=np.bool_)
             cam_healthy_gt = np.zeros((v_count,), dtype=np.float32)
             flipped_flags = np.zeros((v_count,), dtype=np.bool_)
 
         # 3D augmentation AFTER camera projection
-        coord_aug = self._augment_3d(raw_coord_sensor, rng) if (self.is_train and rng is not None) else raw_coord_sensor.copy()
+        if self.is_train:
+            coord_aug, transform = self._augment_3d(raw_coord_sensor, rng)
+            cam_to_lidar[:, :3, :] = transform @ cam_to_lidar[:, :3, :]
+        else:
+            coord_aug = raw_coord_sensor.copy()
 
         # 5 cm voxelization with full raw-point statistics & inverse mapping
         vox = _voxelize_5cm_preserve_raw(
@@ -692,7 +743,12 @@ class FastNuScenesDataset(Dataset):
             rng=rng,
         )
         rep = vox["rep_idx"]
-        m_vox = len(rep)
+        if self.num_sweeps > 1:
+            # Preserve keyframe supervision when a history echo shares its voxel.
+            kf = np.flatnonzero(raw_is_kf)
+            cell, first = np.unique(vox["raw_to_voxel"][kf], return_index=True)
+            dropped = ~raw_is_kf[rep[cell]]
+            rep[cell[dropped]] = kf[first[dropped]]
 
         coord_vox = coord_aug[rep]
         sensor_coord_vox = raw_coord_sensor[rep]
@@ -747,6 +803,8 @@ class FastNuScenesDataset(Dataset):
             "clean_image_mask": torch.from_numpy(mask_clean_arr[rep]),
             "camera_depth": torch.from_numpy(depth_arr[rep].astype(np.float32)),
             "K_scaled": torch.from_numpy(k_arr.astype(np.float32)),
+            "cam_to_augmented": torch.from_numpy(cam_to_lidar),
+            "mix_draw": float(rng.random()) if rng is not None else 1.0,
             "cam_alive": torch.from_numpy(cam_alive),
             "cam_healthy_gt": torch.from_numpy(cam_healthy_gt),
             # Raw-point preservation for exact 150,248,550 evaluation & Stage 5 1D sub-voxel head!
@@ -759,6 +817,9 @@ class FastNuScenesDataset(Dataset):
             "raw_multiclass_1m": torch.from_numpy(raw_multiclass_1m),
             "raw_clean_mask": torch.from_numpy(mask_clean_arr),
         }
+        if teacher_rgb is not None:
+            sample["teacher_rgb"] = torch.from_numpy(teacher_rgb)
+            sample["teacher_vitality"] = torch.from_numpy(teacher_vitality)
         if img_norm is not None:
             sample["image"] = torch.from_numpy(np.ascontiguousarray(img_norm, dtype=np.float32))
             sample["image_vitality"] = torch.from_numpy(np.ascontiguousarray(vitality_arr, dtype=np.float32))
@@ -814,6 +875,7 @@ def fast_mix3d_collate_fn(batch: Sequence[Dict[str, Any]], *, mix_prob: float = 
         "raw_frame_id": raw_frame_id,
         "raw_to_voxel": torch.cat(raw_to_voxel_parts, dim=0),
         "K_scaled": torch.stack([item["K_scaled"] for item in batch], dim=0),
+        "cam_to_augmented": torch.stack([item["cam_to_augmented"] for item in batch]),
         "cam_alive": torch.stack([item["cam_alive"] for item in batch], dim=0),
         "cam_healthy_gt": torch.stack([item["cam_healthy_gt"] for item in batch], dim=0),
     }
@@ -823,6 +885,9 @@ def fast_mix3d_collate_fn(batch: Sequence[Dict[str, Any]], *, mix_prob: float = 
     for k in raw_cat_keys:
         out[k] = torch.cat([item[k] for item in batch], dim=0)
 
+    if "teacher_rgb" in batch[0]:
+        for key in ("teacher_rgb", "teacher_vitality"):
+            out[key] = torch.stack([item[key] for item in batch])
     if "image" in batch[0]:
         out["image"] = torch.stack([item["image"] for item in batch], dim=0)
         out["image_vitality"] = torch.stack([item["image_vitality"] for item in batch], dim=0)
@@ -832,7 +897,7 @@ def fast_mix3d_collate_fn(batch: Sequence[Dict[str, Any]], *, mix_prob: float = 
 
     # Mix3D merges adjacent frame pairs' 3D spatial neighborhoods while `orig_frame_id` & `unmix3d_offset`
     # keep every point strictly bound to its own frame's 6 cameras and SAM2 contours!
-    if bsz >= 2 and mix_prob > 0.0 and random.random() < float(mix_prob):
+    if bsz >= 2 and mix_prob > 0.0 and batch[0].get("mix_draw", 0.5) < float(mix_prob):
         merged = offset[1::2]
         if bsz % 2 == 1:
             merged = torch.cat((merged, offset[-1:]))
@@ -874,6 +939,17 @@ def build_gpu0_dataloaders(
     cpu_cnt = os.cpu_count() or 8
     nw_train = int(train_workers if train_workers is not None else min(16, max(4, cpu_cnt - 2)))
     nw_val = int(val_workers if val_workers is not None else min(8, max(2, cpu_cnt // 2)))
+    if os.name == "posix" and os.path.isdir("/dev/shm"):
+        # Full image batches and 10-sweep tensors can exhaust container shm.
+        # Bound only the loader queue, keeping the configured batch unchanged.
+        stat = os.statvfs("/dev/shm")
+        mb = stat.f_bavail * stat.f_frsize // (1024 ** 2)
+        per_frame = 12 + (32 if getattr(train_dataset, "with_images", True) else 0)
+        per_frame += 10 * (getattr(train_dataset, "num_sweeps", 1) - 1)
+        slots = mb // max(1, 2 * batch_size * per_frame)
+        nw_train = min(nw_train, slots)
+        prefetch_factor = max(1, min(prefetch_factor, slots // max(1, nw_train)))
+        nw_val = min(nw_val, mb // max(1, 4 * val_batch_size * per_frame))
     if os.name == "nt":
         # Safe local Windows execution
         mp_ctx = None
@@ -923,7 +999,10 @@ def build_gpu0_dataloaders(
             multiprocessing_context=mp_ctx,
         )
 
-    return DataLoader(**train_kw), DataLoader(**val_kw)
+    # Decouple the sampler's epoch seed from persistent workers' startup draws.
+    train_loader = DataLoader(**train_kw)
+    train_loader.sampler.generator = torch.Generator().manual_seed(int(seed) + 503)
+    return train_loader, DataLoader(**val_kw)
 
 
 def make_synthetic_batch(
@@ -1005,6 +1084,7 @@ def make_synthetic_batch(
             "clean_image_mask": torch.from_numpy(mask[rep]),
             "camera_depth": torch.from_numpy(depth[rep]),
             "K_scaled": torch.from_numpy(K),
+            "cam_to_augmented": torch.eye(4).repeat(v_count, 1, 1),
             "cam_alive": torch.ones((v_count,), dtype=torch.bool),
             "cam_healthy_gt": torch.ones((v_count,), dtype=torch.float32),
             "raw_coord": torch.from_numpy(coord),

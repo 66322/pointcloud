@@ -38,7 +38,7 @@ from experiments.next_stage.stage3_litept_region_ditr.train import (
 INTERVENTIONS = {
     "full_4scales_with_prop": {"enabled_fusion_scales": [0, 1, 2, 3], "allow_blind_parent_propagation": True},
     "strict_no_blind_prop": {"enabled_fusion_scales": [0, 1, 2, 3], "allow_blind_parent_propagation": False},
-    "cut_40cm_d0": {"enabled_fusion_scales": [1, 2, 3], "allow_blind_parent_propagation": False},
+    "cut_40cm_d0": {"enabled_fusion_scales": [1, 2, 3], "allow_blind_parent_propagation": True},
     "cut_20cm_d1": {"enabled_fusion_scales": [0, 2, 3], "allow_blind_parent_propagation": True},
     "cut_10cm_d2": {"enabled_fusion_scales": [0, 1, 3], "allow_blind_parent_propagation": True},
     "cut_5cm_d3": {"enabled_fusion_scales": [0, 1, 2], "allow_blind_parent_propagation": True},
@@ -69,7 +69,7 @@ def run_propagation_interventions(
             "blind6_miou": m["slices"]["fov_blind6"]["miou_pct"],
             "truck_iou": m["per_class"]["truck"]["iou_pct"],
             "car_iou": m["per_class"]["car"]["iou_pct"],
-            "road_fp_to_vehicles": m["per_class"]["car"]["fp"] + m["per_class"]["truck"]["fp"],
+            "road_fp_to_vehicles": rep["road_fp_to_vehicles"],
             "transitions": m.get("transitions", {}).get("overall", {}),
         }
 

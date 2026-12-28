@@ -43,7 +43,7 @@ sys.path.insert(0, str(HERE.parent))  # full_training/reproduction
 
 from _shared import EpochCSV  # noqa: E402
 
-STAGES = ("train", "eval_author", "eval_selftrain")
+STAGES = ("train", "eval_author", "eval_selftrain", "train_star", "eval_star")
 # LitePT 专项列：前三列由本解析器填；后五列为专项诊断（各 stage 点数/通道/Conv 与 Attention 参数/前反向耗时），
 # 需由后续独立诊断入口写入，本包不虚构数值，保持空白。
 EXTRA_COLUMNS = ("run_seed", "num_params", "precise_miou", "precise_macc", "precise_oa",

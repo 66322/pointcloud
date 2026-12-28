@@ -154,16 +154,25 @@ class SubMConv3x3Adapter(nn.Module):
         self.register_buffer("neighbor_offsets", torch.tensor(offsets, dtype=torch.long), persistent=False)
 
     def forward(self, feat: torch.Tensor, grid_coord: torch.Tensor, batch_ids: torch.Tensor) -> torch.Tensor:
+        if feat.is_cuda and self.sp_conv is None:
+            raise RuntimeError("GPU 训练与评测需要 spconv.pytorch，禁止使用 CPU 自检的替代卷积")
         if self.sp_conv is not None and feat.is_cuda:
             g_min = grid_coord.min(dim=0, keepdim=True).values
             g_shift = (grid_coord - g_min).int()
             spatial_shape = (g_shift.max(dim=0).values + 2).tolist()
             indices = torch.cat((batch_ids.int()[:, None], g_shift), dim=1).contiguous()
             bsz = int(batch_ids.max().item()) + 1 if len(batch_ids) > 0 else 1
-            sp_tensor = spconv.SparseConvTensor(feat, indices, spatial_shape, bsz)
-            return self.sp_conv(sp_tensor).features
+            # Mix3D can put two representatives at one sparse index. spconv
+            # requires unique entries. Restore the original point order afterward.
+            indices, inverse, count = torch.unique(indices, dim=0, return_inverse=True, return_counts=True)
+            with torch.autocast(device_type="cuda", enabled=False):
+                values = feat.float().new_zeros((len(indices), feat.shape[1]))
+                values.index_add_(0, inverse, feat.float())
+                values = values / count[:, None]
+                sp_tensor = spconv.SparseConvTensor(values, indices.contiguous(), spatial_shape, bsz)
+                return self.sp_conv(sp_tensor).features[inverse].to(feat.dtype)
 
-        # Vectorized O(26 * N log N) 1D sorted hash lookup fallback (exact 3x3x3 submanifold conv!)
+        # Vectorized O(26 * N log N) 1D sorted hash lookup fallback for CPU self-checks
         n, c = feat.shape
         if n == 0:
             return feat
@@ -242,6 +251,23 @@ class LiteLocalConvBlock(nn.Module):
         return state
 
 
+def frame_windows(sort_key: torch.Tensor, batch_ids: torch.Tensor, width: int):
+    """Pad each sorted cloud independently. Return gather, unpad and valid-key indices."""
+    order = torch.argsort(sort_key, stable=True)
+    _, counts = torch.unique_consecutive(batch_ids[order], return_counts=True)
+    windows = (counts + width - 1) // width
+    first = counts.cumsum(0) - counts
+    offsets = torch.arange(width, device=order.device)
+    cloud = torch.repeat_interleave(torch.arange(len(counts), device=order.device), windows)
+    local = torch.arange(len(cloud), device=order.device) - (windows.cumsum(0) - windows)[cloud]
+    within = local[:, None] * width + offsets
+    valid = within < counts[cloud, None]
+    gather = order[(first[cloud, None] + torch.where(valid, within, 0)).flatten()]
+    unpad = torch.empty_like(order)
+    unpad[order] = valid.flatten().nonzero(as_tuple=True)[0]
+    return gather, unpad, valid
+
+
 class BatchedPointROPEWindowBlock(nn.Module):
     """Fused Batched 3D/4D PointROPE Window Attention running ALL frames in ONE SDPA/Flash kernel!"""
 
@@ -301,28 +327,14 @@ class BatchedPointROPEWindowBlock(nn.Module):
         else:
             spatial_key = (g_shift[:, 1] * 4096 + g_shift[:, 0]) * 4096 + g_shift[:, 2]
         composite_key = batch_ids * (4096 ** 3) + spatial_key
-        perm = torch.argsort(composite_key)
-        inv_perm = torch.empty_like(perm)
-        inv_perm[perm] = torch.arange(n, device=feat.device)
-
+        ws = min(self.window_size, n)
+        perm, inv_perm, valid = frame_windows(composite_key, batch_ids, ws)
         x_norm = self.norm1(feat)[perm]
         c_ord = coord[perm]
-        b_ord = batch_ids[perm]
         t_ord = time_dt[perm] if time_dt is not None else None
-
-        ws = min(self.window_size, n)
-        pad = (ws - (n % ws)) % ws
-        if pad > 0:
-            x_norm = torch.cat((x_norm, x_norm[-pad:]), dim=0)
-            c_ord = torch.cat((c_ord, c_ord[-pad:]), dim=0)
-            b_ord = torch.cat((b_ord, b_ord[-pad:]), dim=0)
-            if t_ord is not None:
-                t_ord = torch.cat((t_ord, t_ord[-pad:]), dim=0)
-
         num_w = x_norm.shape[0] // ws
         xw = x_norm.reshape(num_w, ws, c)
         cw = c_ord.reshape(num_w, ws, 3)
-        bw = b_ord.reshape(num_w, ws)
 
         qkv = self.qkv(xw).reshape(num_w, ws, 3, self.num_heads, self.head_dim).permute(2, 0, 3, 1, 4)
         q, k, v = qkv[0], qkv[1], qkv[2]  # (W, H, ws, dh)
@@ -336,15 +348,8 @@ class BatchedPointROPEWindowBlock(nn.Module):
         q = apply_point_rope_3d_nd(q, c_exp, time_delta=t_exp)
         k = apply_point_rope_3d_nd(k, c_exp, time_delta=t_exp)
 
-        # Mask cross-frame tokens only in the rare (<1%) boundary windows that straddle two frames!
-        same_frame_window = (bw[:, 0:1] == bw).all(dim=-1)
-        if bool(same_frame_window.all()):
-            attn_out = F.scaled_dot_product_attention(q, k, v)
-        else:
-            attn_mask = (bw.unsqueeze(2) == bw.unsqueeze(1)).unsqueeze(1)  # (W, 1, ws, ws)
-            attn_out = F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask)
-
-        out_flat = self.proj(attn_out.transpose(1, 2).reshape(num_w * ws, c))[:n]
+        attn_out = F.scaled_dot_product_attention(q, k, v, attn_mask=valid[:, None, None, :])
+        out_flat = self.proj(attn_out.transpose(1, 2).reshape(num_w * ws, c))
         feat = feat + self._drop(out_flat[inv_perm])
         feat = feat + self._drop(self.mlp(self.norm2(feat)))
         state["feat"] = feat

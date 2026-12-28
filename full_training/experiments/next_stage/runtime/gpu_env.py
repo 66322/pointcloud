@@ -60,7 +60,8 @@ def load_local_paths(paths_file: str | Path) -> Dict[str, Any]:
         "utonia_repo",
         "utonia_weight",
         "sam2_checkpoint",
-        "sam2_config",
+        "nuscenes_samples",
+        "e01_run_dir",
         "sam2_repo",
         "sam2_mask_cache",
         "e01_best_weight",
@@ -74,6 +75,10 @@ def load_local_paths(paths_file: str | Path) -> Dict[str, Any]:
         val = resolved.get(k)
         if isinstance(val, str) and val.strip():
             resolved[k] = str(resolve_path(val))
+    if not resolved.get("sam2_mask_cache") and os.environ.get("SAM2_MASK_CACHE"):
+        resolved["sam2_mask_cache"] = os.environ["SAM2_MASK_CACHE"]
+    if not resolved.get("sam2_checkpoint") and os.environ.get("SAM2_CHECKPOINT"):
+        resolved["sam2_checkpoint"] = os.environ["SAM2_CHECKPOINT"]
     return resolved
 
 
@@ -140,8 +145,12 @@ def verify_sam2_assets(paths: Dict[str, Any], *, require_ready_cache: bool = Tru
                 f"离线 SAM2 轮廓缓存未就绪：{manifest} 不存在（请先完成 SAM2 离线提取任务或配置 sam2_checkpoint）"
             )
         meta = json.loads(manifest.read_text(encoding="utf-8"))
-        if meta.get("source") != "sam2_offline" or int(meta.get("num_frames", 0)) <= 0:
-            raise RuntimeError(f"SAM2 轮廓缓存 manifest 无效或帧数为 0：{manifest}")
+        if (meta.get("source") != "sam2_offline" or meta.get("split") != "train"
+                or not meta.get("full_split") or meta.get("num_frames") != 28130
+                or not (cache_dir / "train").is_dir()):
+            raise RuntimeError(f"SAM2 轮廓缓存 manifest 无效或训练集不完整：{manifest}")
+        if sum(1 for p in (cache_dir / "train").glob("*.npz")) != meta["num_frames"]:
+            raise RuntimeError(f"SAM2 清单和训练缓存数量不符：{manifest}")
         return {
             "sam2_mask_cache": str(cache_dir),
             "manifest": str(manifest),
@@ -174,8 +183,12 @@ def enforce_gpu0_environment(
     require_sam2_cache: bool = False,
 ) -> Dict[str, Any]:
     """Pin execution to physical GPU 0 and enable H100/H800 TensorCore & allocator optimizations."""
-    os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
-    os.environ.setdefault("CUDA_VISIBLE_DEVICES", str(gpu_id))
+    if gpu_id != 0 or os.environ.get("CUDA_VISIBLE_DEVICES", "0") != "0":
+        raise RuntimeError("本实验只允许物理 GPU 0")
+    os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+    os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+    if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
+        raise RuntimeError("正式运行需要可用且唯一可见的 GPU 0")
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["NO_ALBUMENTATIONS_UPDATE"] = "1"
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -221,6 +234,9 @@ def enforce_gpu0_environment(
             pass
         bf16_ok = bool(torch.cuda.is_bf16_supported())
         info["device_name"] = torch.cuda.get_device_name(0)
+        info["device_uuid"] = str(getattr(torch.cuda.get_device_properties(0), "uuid", ""))
+        info["torch_version"] = str(torch.__version__)
+        info["cuda_version"] = torch.version.cuda
         info["total_vram_gib"] = round(torch.cuda.get_device_properties(0).total_memory / (1024 ** 3), 2)
         info["amp_dtype"] = "bfloat16" if bf16_ok else "float16"
     return info
@@ -409,7 +425,7 @@ class MultiLayerFrozenDINOv2(nn.Module):
         if isinstance(vit, _SyntheticViTBackbone):
             return vit.extract_layers(chunk)
 
-        h_tok, w_tok = vit.patch_embed.dynamic_feat_size(chunk.shape[-2:])
+        h_tok, w_tok = (s // self.patch_size for s in chunk.shape[-2:])
         n_prefix = int(getattr(vit, "num_prefix_tokens", 1))
 
         if hasattr(vit, "forward_intermediates"):

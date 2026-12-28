@@ -28,7 +28,7 @@ EXTRAS = ("stage_name", "config", "weight_role", "tta", "class_iou")
 RE_EPOCH = re.compile(r"Train:\s*(?:Epoch\s*)?\[(\d+)(?:/\d+)?\]")
 RE_LOSS = re.compile(r"\bloss[:=]?\s*([0-9]*\.?[0-9]+)")
 RE_LR = re.compile(r"\blr[:=]?\s*([0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)")
-RE_VAL = re.compile(r"Val result:\s*mIoU/mAcc/allAcc\s*([0-9.]+)/([0-9.]+)/([0-9.]+)")
+RE_VAL = re.compile(r"Val result:\s*mIoU/mAcc/allAcc\s*([0-9]+(?:\.[0-9]+)?)/([0-9]+(?:\.[0-9]+)?)/([0-9]+(?:\.[0-9]+)?)")
 RE_CLASS = re.compile(r"Class_(\d+)(?:-.*? Result\s*:\s*iou/accuracy\s+|\s*:\s*)([0-9.]+)")
 
 # 作者协议是 4 卡；项目当前两卡。记录实际 --gpus 与全局 batch，不在此处改写。
@@ -104,7 +104,7 @@ def self_check():
     synthetic = "\n".join([
         "[2026-12-15 12:00:00 INFO] Train: [1/2][10/100] Lr: 0.0019 loss: 9.99",
         "[2026-12-15 12:00:00 INFO] Train result: loss: 2.31",
-        "Val result: mIoU/mAcc/allAcc 0.5120/0.7010/0.8120",
+        "Val result: mIoU/mAcc/allAcc 0.5120/0.7010/0.8120.",
         "Class_1-bicycle Result: iou/accuracy 0.40/0.50", "Class_2: 0.55",
         "Train: Epoch [2][20/100] lr: 0.0012 loss: 1.94",
         "Val result: mIoU/mAcc/allAcc 0.6210/0.7830/0.8700",
