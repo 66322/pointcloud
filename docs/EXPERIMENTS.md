@@ -2,11 +2,11 @@
 
 # 点云语义分割实验手册
 
-**记录范围**　成绩核对到 2026 年 12 月 28 日回传。E01 和 E02 的训练、正式评测及 GitHub 归档均已核对。E01 有 9 项评测，E02 当前有 3 个输出头的 `clean/tta1` 评测。
+**核对日期**　2026 年 12 月 29 日。最近的模型成绩来自 12 月 28 日及之前的回执。新增[原始相机覆盖分区复算](../records/analyses/v3_e01_e02_comparison_20261228.md#coverage)与 [GPU 0 启动记录](STATUS.md#gpu0)。
 
 [第一章　已做的实验](#done)　·　[论文与权重对照](#papers)　·　[短训与原始记录](#short)　·　[50 轮成绩](#long)　·　[第二章　近期完成与待决](#running)　·　[第三章　后续计划](#next)　·　[回传路径与更新方法](#records)
 
-**先看进度。** 11 月从作者权重开始试验。12 月的历史训练清单里有 94 次短训和 1 次完整训练 P0。加上后来完成的批次，当前台账已确认 **8 次完整的 50 轮训练**。E01 和 E02 均已完成训练与首阶段正式评测。11 月单独补传的成绩见 1.2 节。
+**先看进度。** 当前有 **8 次完整的 50 轮训练**，包括纯点 P0、P0′，图像 RGB、SD，融合 D0、F0、E01、E02。E01 的 9 项评测和 E02 的 1 次最佳权重三头评测已归档。E02 末轮终评待核实。新队列首项 LitePT-S 仅确认启动，不计入完训数。历史 95 次训练含 P0 和 94 次短训，P0 只算一次。
 
 > **先看这三个问题**
 >
@@ -319,7 +319,7 @@
 
 ### 1.5　12 月 5 至 28 日，完整训练 50 轮的八次实验
 
-按研究阶段把较早完成的 P0 放回纯点组。**当前确认 8 次完整训练，E01 和 E02 均已完成首阶段正式评测。** 同一份模型可以保存最佳轮和最后一轮，也可以测多种工况，都只算一次训练。50 轮组均为单卡、每批 12 帧。表中点击分数查看对应的评测摘要，点击“曲线”查看每轮数据。
+按研究阶段把较早完成的 P0 放回纯点组。**当前确认 8 次完整训练，E01 和 E02 均已完成最佳权重六路单次评测。** 同一份模型可以保存最佳轮和最后一轮，也可以测多种工况，都只算一次训练。50 轮组均为单卡、每批 12 帧。表中点击分数查看对应的评测摘要，点击“曲线”查看每轮数据。
 
 #### ① 只用点云，P0 和 P0′ 到底差在哪？
 
@@ -338,7 +338,7 @@
 
 #### ② 沿用 DITR，图像缺失时，过滤无效信息能否保住精度？
 
-本组种子为 24549500。D0、F0、E01 和 E02 均从头学习点云与融合部分，使用预训练后冻结的图像编码器。D0、F0 和 E01 的表格主结果为 **nuScenes-lidarseg 验证集、原始点、单次预测**。E02 的主结果同样是 `clean/tta1`，同时保留 `point_head` 与 `closed_vision` 两个辅助头。后三列使用同一行指定的权重。E01 两行属于同一次训练，E02 是独立的 F05a-V3 训练。
+本组种子为 24549500。D0、F0、E01 和 E02 均从头学习点云与融合部分，使用预训练后冻结的图像编码器。D0、F0 和 E01 的表格主结果为 **nuScenes-lidarseg 验证集、原始点、单次预测**。E02 现有终评为 `best/clean/tta1`，同时保留 `point_head` 与 `closed_vision` 两个辅助头。后三列使用同一行指定的权重。E01 两行属于同一次训练，E02 是独立的 F05a-V3 训练。
 
 | 实验与权重 | 训练记录 | 六路 | 仅前视 | 屏蔽全部图像对应（`none`） |
 |---|---|---:|---:|---:|
@@ -346,7 +346,7 @@
 | F0 · 过滤无效信息，最佳第 43 轮 | [训练](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/december_full_01/20261218_041256_552430_UTC/F0-masked_max_valid_rows/summary.json) · [曲线](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/december_full_01/20261218_041256_552430_UTC/F0-masked_max_valid_rows/epochs.csv) | [81.9041](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC/20261218_core/F0-masked_max_valid_rows/eval/masked_max_valid_rows/clean/summary.json) | [46.8727](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC/20261218_core/F0-masked_max_valid_rows/eval/masked_max_valid_rows/only_front/summary.json) | [34.1054](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC/20261218_core/F0-masked_max_valid_rows/eval/masked_max_valid_rows/none/summary.json) |
 | **E01 · V3 基线，末轮 50，主结果** | [训练](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/summary.json) · [曲线](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/epochs.csv) | [81.2581](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/clean/main/summary.json) | [52.3705](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/only_front/main/summary.json) | [42.2774](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/none/main/summary.json) |
 | E01 · 同一次训练，最佳第 32 轮，辅助结果 | 同上 | [82.5635](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/best/tta1/clean/main/summary.json) | [50.7818](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/best/tta1/only_front/main/summary.json) | [40.5698](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/best/tta1/none/main/summary.json) |
-| **E02 · F05a-V3，最佳第 36 轮，主结果** | [回执](../records/server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/README.md) | [81.1739](../records/server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/evaluation/fused/summary.json) | 未测 | 未测 |
+| **E02 · F05a-V3，最佳第 36 轮，辅助结果** | [回执](../records/server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/README.md) | [81.1739](../records/server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/evaluation/fused/summary.json) | 未测 | 未测 |
 
 - **[原版 D0](../full_training/experiments/fusion/_ditr_base/README.md)** 用作者的四层融合方式建立项目内对照。仅前视就比六路低 31.6385。正常精度和相机减少后的表现要一起看。D0、F0 首批终评中断，表中使用后来对原权重的补评。
 - **[50 轮 F0](../full_training/experiments/fusion/invalid_visual_isolation/README.md)** 在一组点里只从有图的点取图像特征，也只把图像写给有效点。相比 D0，六路低 0.5012，场景区间 [−1.0074, +0.3706] 跨 0。仅前视低 **3.8942**，`none`（屏蔽全部图像对应）低 **6.2957**。重评还修订了越界过滤。只做这套过滤没能解决缺图，后续应分开检验“怎样汇总”和“写给谁”。
@@ -448,14 +448,14 @@
 
 ## 第二章　近期完成与待决问题
 
-### 2.1　12 月 28 日首阶段完成状态
+### 2.1　已完成的训练与有回执的评测
 
-E01 和 E02 的训练及首阶段正式评测均已收到服务器回执，并分别保存在远端分支和 `main`。
+两次训练都保存了最佳和末轮权重。V3 以 `last` 为主、`best` 为辅。下表只比较两边都有的最佳权重，末轮结果单独列出。
 
-| 训练任务 | 训练 | 独立终评 | 主结果 | 当前状态 |
-|---|---:|---:|---:|---|
-| E01 · 六相机 DITR 基线 | 50/50，最佳第 32 轮 | 9/9 | `best/clean/tta1` 为 82.5635 | 已完成，TTA1 与 TTA10 分开归档 |
-| E02 · 点云先预测，图像再修正 | 50/50，最佳第 36 轮 | 3 个输出头 | `fused/clean/tta1` 为 81.1739 | 已完成，当前只测 clean/tta1 |
+| 训练任务 | 训练 | 评测回执 | 最佳轮六路单次 | 末轮六路单次 |
+|---|---|---|---:|---:|
+| E01 · 项目版 DITR 基线 | 50/50，最佳第 32 轮 | 6 项 TTA1、3 项末轮 TTA10 | 82.5635 | 81.2581 |
+| E02 · 点云先预测，图像再修正 | 50/50，最佳第 36 轮 | 1 次 TTA1，同一次前向输出 3 个头 | 81.1739 | 未归档 |
 
 E01 的九项和 E02 的三头结果均已写入[批次总结](../records/experiments/v3_stage1_20261221_r02/README.md)。E02 的上传提交为 [`2b8bd67`](https://github.com/66322/pointcloud/commit/2b8bd675b16b7224427e9d14492b4893ab9f8108)，E01 的完整评测位于 [`codex-v3-data-20261223@7984faa`](https://github.com/66322/pointcloud/tree/7984faa594197ed561c08f698fc4dcf58bb96def)。
 
@@ -477,13 +477,37 @@ E01 的九项和 E02 的三头结果均已写入[批次总结](../records/experi
 | 关闭视觉修正 `closed_vision` 对 `point_head` | 先比 `none` 条件下的 `fused` 与 `point_head`，再用 `--skip-vision` 重推，逐点检查输出、读图次数和图像编码调用次数 | 检验关闭逻辑。两份 `closed_vision` 与 `point_head` 相同，只能说明输出口径相同，不能单独证明物理 0-Cam 或节省了图像计算 |
 | `point_head` 对 C03 | 若要判断一起训练会不会损伤纯点能力，需用同种子独立训练的纯点模型作参照 | P0 和 P0′ 的种子、训练程序不同，不能替代这一对照 |
 
-**目前的结论。** E01 的同协议主结果为 82.5635，E02 `fused` 为 81.1739，E02 低 1.3896 个百分点。E02 内部 `fused` 比 `point_head` 高 3.6259 个百分点，错误改正确多于正确改错误，且视锥外没有改动。`closed_vision` 与 `point_head` 相同，但尚未验证是否物理跳过图像计算。E02 只完成 `clean/tta1`，缺图条件和 TTA10 仍没有直接证据。详细边界见[跨实验分析](../records/analyses/v3_e01_e02_comparison_20261228.md)。
+**目前的结论。** 用各自最佳权重、六路图像和单次预测，E02 比 E01 低 1.3896 个百分点。只看 E02，图像修正让全场 mIoU 提高了 3.6259 个百分点。两者的参照不同。前者比较两套模型，后者检查同一模型的修正效果。检查修正效果无需再训练一套 PTv3。
+
+### 2.4　按每个点能否投到图像上比较
+
+| 范围 | 有效标注点数 | E01 mIoU（%） | E02 mIoU（%） | E02 − E01（百分点） |
+|---|---:|---:|---:|---:|
+| 全部点 | 150,248,550 | 82.5635 | 81.1739 | −1.3896 |
+| 有图点 | 115,637,761 | 82.3001 | 81.4635 | −0.8366 |
+| 无图点 | 34,610,789 | 77.4555 | 68.8841 | **−8.5714** |
+
+本表固定 `best/clean/tta1`。一帧中只要点投到任一路原始相机，就算有图。六路都投不到的点算无图。在只有前相机的数据集上，按前相机覆盖划分即可。相机失效、只开前视、屏蔽对应等属于另做的输入对照。分区没有有效标注点时标为不适用。
+
+最需要解释的是无图区域。E02 在这部分的修正前后成绩相同，和 E01 的差距仍有 8.5714 个百分点。现有结果能定位差距，无法区分限制传播和联合训练各自的影响。[复算方法、误报与漏检示例、场景区间及源码](../records/analyses/v3_e01_e02_comparison_20261228.md#coverage)。
+
+### 2.5　GPU 0 后续队列在验证什么
+
+12 月 28 日的[终端记录与核验入口](STATUS.md#gpu0)显示，队列共 19 项，只有 S2_01 在当次查询时进入运行状态。以下按[当次检出的配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json)说明研究目的。任务编号与 V3 的 E03 等名额分开。
+
+| 队列项 | 要回答的问题 | 启动时的证据 |
+|---|---|---|
+| S2_01–05 | LitePT 两种解码器的纯点成绩如何？官方 LitePT、VINO 和 Utonia 分别能提供什么对照？ | 仅 S2_01 见启动命令。S2_03 才是官方 LitePT 任务 |
+| PREP_08、S3_01–03 | 换用 LitePT 后，基础融合、按图像区域匹配和跨点传播各能提供什么信息？ | 基础融合不依赖 SAM2。区域匹配缺缓存，传播诊断依赖区域匹配 |
+| S4_01–02、S5_01–02 | 图像教给点云的知识能否保留？再加几何细节或高分辨率图像是否有帮助？ | 四项都需要可用的 SAM2 缓存 |
+| S6_01–05 | 相机失效、时间错位、俯视空间关系、少标注和仅前视训练如何影响分割？ | 当次预检通过，未取得执行结果 |
+| S7_01 | 单独移除组件或更换种子后，收益还在吗？ | 条件任务，默认不启用 |
 
 <a id="next"></a>
 
 ## 第三章　后续的实验规划
 
-**E02 结果已经回传，先用现有证据解释机制，再决定值得花哪一次 50 轮。** 本章列出已有代码、缺什么证据和打算如何判断成败。除已完成的 E01/E02 外，下列计划没有可列的正式成绩，不能视为服务器正在执行的任务。
+**先用现有证据解释机制。** 第二章记录有启动或评测证据的任务。本章保留 V3 选项、FSC、GSRC 和复现候选的设计依据，不能把这些名额和 GPU 0 的 19 个队列项相加。
 
 | 想弄清什么 | 第一步 | 代码与排队状态 |
 |---|---|---|
@@ -495,7 +519,7 @@ E01 的九项和 E02 的三头结果均已写入[批次总结](../records/experi
 
 ### 3.1　延续 V3，按错误类型选择下一次实验
 
-**来源与执行状态。** V3 是项目在 DITR、PTv3 和冻结的 DINOv2 上做的对照研究。[登记表](../full_training/experiments/v3/slots.json)有 19 种方法，上限为 8 次探索、3 次复核或参照、2 次前视专训。E01 和 E02 已占首批两位。主分支已有[接续程序](../full_training/experiments/v3/continuation_queue.py)和[本地实现检查](../full_training/docs/V3_IMPLEMENTATION_REPORT.md)，后续真实数据、显存和训练仍待验证。表里同一名额列出的多个改法最多选一个。
+**来源与执行状态。** V3 是项目在 DITR、PTv3 和冻结的 DINOv2 上做的对照研究。[登记表](../full_training/experiments/v3/slots.json)有 19 种方法，上限为 8 次探索、3 次复核或参照、2 次前视专训。E01 和 E02 已占首批两位。主分支已有[接续程序](../full_training/experiments/v3/continuation_queue.py)和[本地实现检查](../full_training/docs/V3_IMPLEMENTATION_REPORT.md)，后续真实数据、显存和训练仍待验证。表里同一名额列出的多个改法最多选一个。 判断需要 E02 末轮成绩的条件时，先查对应回执。不能用最佳权重低 1.3896 个百分点的结果代替末轮差值。
 
 | 名额和问题 | 沿用谁、怎么改 | 要比较什么，什么时候做 |
 |---|---|---|
@@ -569,7 +593,7 @@ D7 负责记录两侧是否用了相同数据、权重角色和预测次数。�
 | 图像同规模对照 | 在第 1.5 节 SD 的同一组图像层上保留相近参数量，去掉平滑和细节的拆分 | 只比前视相同标注位置。若优势消失，就不能把 1.9947 的提升归给拆分 |
 | E01 + SD | 把项目图像细节方案放进 DITR 六路融合，检查能否从前视图像推广到全场 | 对齐 E01 的种子、权重角色和单次预测。09 拟看全场能否多 0.50 个百分点且区间排除 0 |
 | D-DITR-lite | 旧方案拟让只看点云的模型在训练中向图像模型学习，部署时不读图 | 仍是设想。先验证不读图，再与同条件纯点模型比较，和 E08 的教师学习方案先核对区别 |
-| [LitePT-S](../full_training/reproduction/R01_litept/README.md) | 另一篇纯点论文，已有复现准备代码。作者模型库报 nuScenes 验证集 82.2，未注明预测次数 | 未取得本项目复评或自训成绩。先测作者权重，再按其配方自训 50 轮，分别报普通验证、单次和十次终评。对齐后再讨论是否换基础模型 |
+| [官方 LitePT-S](../full_training/reproduction/R01_litept/README.md) | 作者权重复评、官方训练和项目实现分别记录 | [GPU 0 队列](STATUS.md#gpu0)的 S2_01 是项目实现。S2_03 对应官方流程，尚无完训或评测回执 |
 
 <details>
 <summary>其他旧提案、只写过部分代码的方向和暂停原因</summary>

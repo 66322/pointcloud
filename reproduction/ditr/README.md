@@ -42,12 +42,12 @@ other_flat 77.40 · sidewalk 75.56 · terrain 76.70 · manmade 91.37 · vegetati
 见 [`docs/BASELINE_AND_DATAFLOW.md`](../../docs/BASELINE_AND_DATAFLOW.md)（上游入口、形状、核对事项逐行登记）。
 要点：六路相机 → `points2image` 投影 → 冻结 DINOv2-L 特征 → `assign_image_feat` 点级赋值（**后视图覆盖前视图**，无对应补零）→ PTv3 编码 → 解码器跳连处注入。
 
-## 复现缺口
+## 项目自训与复现缺口
 
-1. **独立训练复现未做**（缺作者完整训练流程与资源），需用户批准后再执行。
-2. 若做，需要：作者代码/配置、原初始化、原数据划分、原 TTA（论文附录 B 表 9 的相机数量实验）、选模与原点指标。
+1. [D0 和 E01](../../docs/EXPERIMENTS.md#fusion50)均用单卡批量 12、种子 24549500 训练 50 轮，冻结预训练图像编码器。最佳权重六路单次原始点终评为 82.4053 和 82.5635。E01 末轮六路单次为 81.2581，十次为 82.3263。E02 改动了融合方式，单列在[改进实验](../../records/analyses/v3_e01_e02_comparison_20261228.md)。
+2. 两次项目训练与作者双卡训练的硬件布局不同。E01 十次增强只评末轮，不能据此认定复现了作者的选模与终评条件。
 3. 上游固定提交的 `Point.serialization` / `Embedding` / `SerializedAttention` 与官方 tag 的 AST 一致性已核对；`Block.forward` 的 `replace_feature` 边界属"可能影响精度"，见 PTv3 审计的同类条目。
 
 ## 公开训练日志对照（2026 年 12 月 14 日）
 
-[作者 nuScenes 日志](https://huggingface.co/rwthvision/ditr/blob/a656b4385aa28060b30152676023903a923b4a17/nuscenes/semseg-ptv3_dino-L/train.log)记录中整网初始权重为空、种子 24549500、双卡各 6、全局批量 12、50 轮，第 40 轮更新普通验证最佳 82.27。十组变换正式终评 83.06。[同目录配置](https://huggingface.co/rwthvision/ditr/blob/a656b4385aa28060b30152676023903a923b4a17/nuscenes/semseg-ptv3_dino-L/config.py)指向最佳整网权重，评测只设一次零角度变换。直接沿用该配置会混淆从头训练和载入权重。82.48 的实际变换数量未核实，详见[作者曲线与项目回执](../../docs/RESEARCH_PLAN.md#full-evidence)。当前没有新增独立训练。
+[作者 nuScenes 日志](https://huggingface.co/rwthvision/ditr/blob/a656b4385aa28060b30152676023903a923b4a17/nuscenes/semseg-ptv3_dino-L/train.log)记录中整网初始权重为空、种子 24549500、双卡各 6、全局批量 12、50 轮，第 40 轮更新普通验证最佳 82.27。十组变换正式终评 83.06。[同目录配置](https://huggingface.co/rwthvision/ditr/blob/a656b4385aa28060b30152676023903a923b4a17/nuscenes/semseg-ptv3_dino-L/config.py)指向最佳整网权重，评测只设一次零角度变换。直接沿用该配置会混淆从头训练和载入权重。82.48 的实际变换数量未核实，详见[作者曲线与项目回执](../../docs/RESEARCH_PLAN.md#full-evidence)。该日志只作作者对照。

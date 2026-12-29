@@ -2,7 +2,8 @@
 
 当前状态以 [docs/STATUS.md](../../docs/STATUS.md) 为准。原子目录状态保留为 [历史快照](../../docs/archive/FULL_TRAINING_STATUS_20261215.md)，其中旧日期、服务器和待训队列不是当前授权。
 
-## V3 首阶段启动准备（2026-12-21）
+## 训练与结果索引
 
-- 第三版三分支分割实验代码、CPU 自检、dry-run、双权重/恢复生命周期、遥测/底表/配对报表、条件模块与本地测试见 [V3 实现报告](V3_IMPLEMENTATION_REPORT.md) 与 [V3 运行说明](V3_RUNBOOK.md)。
-- 2026-12-21 独立复检与修复后，首阶段由用户手动启动 GPU 0 串行队列。用户回执显示 E01 已通过首步参数更新，正式全轮结果尚未取得。后续接续入口见 [V3 运行说明 §5.2](V3_RUNBOOK.md#52-v3-后续名额接续)，包括条件模块、前视专训、证据重放和名额调度。新增条件和前视训练的 CUDA 实测将由接续队列在原实验完成后执行。
+- [V3 首阶段回执](../../records/experiments/v3_stage1_20261221_r02/README.md)记录 E01、E02 的 50 轮训练及实际评测范围。最佳权重的[相机覆盖分区](../../records/analyses/v3_e01_e02_comparison_20261228.md#coverage)已复算，E02 的末轮原始点终评待核实。
+- [GPU 0 后续队列](../../docs/STATUS.md#gpu0)使用独立运行目录。S2_01 的启动记录与 V3 接续名额分别统计。
+- [V3 实现报告](V3_IMPLEMENTATION_REPORT.md)与[运行说明](V3_RUNBOOK.md)保留 12 月 21 日首次启动及接续设计。
