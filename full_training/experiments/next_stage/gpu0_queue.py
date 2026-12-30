@@ -48,9 +48,16 @@ def utc_now() -> str:
 
 def atomic_write_json(path: Path, payload: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    for attempt in range(4):
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == 3:
+                raise
+            time.sleep(0.02 * (attempt + 1))
 
 
 def expand_placeholders(template: str, mapping: Dict[str, Any]) -> str:

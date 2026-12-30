@@ -189,22 +189,23 @@ def _voxelize_5cm_preserve_raw(
 
     m = len(rep_idx)
     cnt_f = np.maximum(counts.astype(np.float32), 1.0)
-    raw_centroid = np.zeros((m, 3), dtype=np.float32)
-    np.add.at(raw_centroid, raw_to_voxel, coord.astype(np.float32))
-    raw_centroid /= cnt_f[:, None]
+    coord_f = coord.astype(np.float32, copy=False)
+    # Contiguous C `np.bincount` is ~10x faster than unbuffered `np.add.at` on 35k points!
+    cx = np.bincount(raw_to_voxel, weights=coord_f[:, 0], minlength=m) / cnt_f
+    cy = np.bincount(raw_to_voxel, weights=coord_f[:, 1], minlength=m) / cnt_f
+    cz = np.bincount(raw_to_voxel, weights=coord_f[:, 2], minlength=m) / cnt_f
+    raw_centroid = np.stack((cx, cy, cz), axis=-1).astype(np.float32)
 
-    diff_sq = (coord.astype(np.float32) - raw_centroid[raw_to_voxel]) ** 2
-    raw_var = np.zeros((m, 3), dtype=np.float32)
-    np.add.at(raw_var, raw_to_voxel, diff_sq)
-    raw_std = np.sqrt(raw_var / cnt_f[:, None] + 1e-8)
+    diff_sq = (coord_f - raw_centroid[raw_to_voxel]) ** 2
+    vx = np.bincount(raw_to_voxel, weights=diff_sq[:, 0], minlength=m) / cnt_f
+    vy = np.bincount(raw_to_voxel, weights=diff_sq[:, 1], minlength=m) / cnt_f
+    vz = np.bincount(raw_to_voxel, weights=diff_sq[:, 2], minlength=m) / cnt_f
+    raw_std = np.sqrt(np.stack((vx, vy, vz), axis=-1).astype(np.float32) + 1e-8)
 
-    str_flat = strength.reshape(-1).astype(np.float32)
-    str_sum = np.zeros((m,), dtype=np.float32)
-    np.add.at(str_sum, raw_to_voxel, str_flat)
-    str_mean = str_sum / cnt_f
-    str_sq = np.zeros((m,), dtype=np.float32)
-    np.add.at(str_sq, raw_to_voxel, (str_flat - str_mean[raw_to_voxel]) ** 2)
-    str_std = np.sqrt(str_sq / cnt_f + 1e-8)
+    str_flat = strength.reshape(-1).astype(np.float32, copy=False)
+    str_mean = (np.bincount(raw_to_voxel, weights=str_flat, minlength=m) / cnt_f).astype(np.float32)
+    str_var = np.bincount(raw_to_voxel, weights=(str_flat - str_mean[raw_to_voxel]) ** 2, minlength=m) / cnt_f
+    str_std = np.sqrt(str_var.astype(np.float32) + 1e-8)
 
     # Detect whether a 5 cm voxel contains >= 2 distinct valid GT classes (for 1D & slice telemetry!)
     valid_seg = (segment >= 0) & (segment < NUM_CLASSES)
@@ -249,6 +250,9 @@ class FastNuScenesDataset(Dataset):
         scene_subset_fraction: float = 1.0,
         subset_seed: int = 24549500,
         samples_json_path: Optional[str | Path] = None,
+        ipc_uint8_images: bool = False,
+        keep_raw_in_train: bool = True,
+        lidar_ram_cache: str = "off",  # "off" | "auto" | "on"
     ):
         super().__init__()
         self.data_root = Path(data_root).resolve()
@@ -268,6 +272,10 @@ class FastNuScenesDataset(Dataset):
         self.intra_spin_sync = bool(intra_spin_sync)
         self.perturb_projection = bool(perturb_projection) and self.is_train
         self.camera_failure_aug = str(camera_failure_aug) if self.is_train else "none"
+        self.ipc_uint8_images = bool(ipc_uint8_images)
+        self.keep_raw_in_train = bool(keep_raw_in_train)
+        self.lidar_ram_cache_mode = str(lidar_ram_cache).lower()
+        self._shared_lidar_pack: Optional[Dict[str, torch.Tensor]] = None
 
         info_file = self.data_root / "info" / f"nuscenes_infos_10sweeps_{self.split}.pkl"
         if not info_file.is_file():
@@ -289,6 +297,53 @@ class FastNuScenesDataset(Dataset):
                 raise ValueError(f"SAM2 训练缓存缺少 {len(missing)} 帧")
         if not self.data_list:
             raise RuntimeError(f"数据集为空：{info_file}")
+        if self.num_sweeps == 1 and self.lidar_ram_cache_mode in ("auto", "on"):
+            self._maybe_build_shared_lidar_cache()
+
+    @staticmethod
+    def _available_ram_gib() -> float:
+        if os.name == "posix" and os.path.isfile("/proc/meminfo"):
+            try:
+                for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+                    if line.startswith("MemAvailable:"):
+                        kb = int(line.split()[1])
+                        return kb / (1024.0 * 1024.0)
+            except Exception:
+                return 0.0
+        return 0.0
+
+    def _maybe_build_shared_lidar_cache(self) -> None:
+        """Pre-pack single-sweep keyframe LiDAR & labels into ONE `share_memory_()` tensor buffer.
+
+        Across 16 `forkserver` workers this uses ~12.5 GB total shared RAM (0 per-worker copy!)
+        and eliminates 1.4M network-FS `.bin` small-file opens across 50 epochs.
+        """
+        avail_gib = self._available_ram_gib()
+        if self.lidar_ram_cache_mode == "auto" and avail_gib < 96.0:
+            return
+        offsets = [0]
+        xyz_parts: List[np.ndarray] = []
+        str_parts: List[np.ndarray] = []
+        seg_parts: List[np.ndarray] = []
+        for entry in self.data_list:
+            lp = self.data_root / "raw" / entry["lidar_path"]
+            sp = self.data_root / "raw" / entry["gt_segment_path"]
+            if not lp.is_file() or not sp.is_file():
+                return
+            pts = np.fromfile(lp, dtype=np.float32).reshape(-1, 5)
+            raw_lbl = np.fromfile(sp, dtype=np.uint8).reshape(-1)
+            if len(pts) != len(raw_lbl):
+                return
+            xyz_parts.append(pts[:, :3].astype(np.float32, copy=False))
+            str_parts.append(np.clip(pts[:, 3], 0.0, 255.0).astype(np.uint8))
+            seg_parts.append(LEARNING_LUT[raw_lbl].astype(np.int8))
+            offsets.append(offsets[-1] + len(pts))
+        self._shared_lidar_pack = {
+            "offsets": torch.tensor(offsets, dtype=torch.int64).share_memory_(),
+            "xyz": torch.from_numpy(np.concatenate(xyz_parts, axis=0)).share_memory_(),
+            "strength_u8": torch.from_numpy(np.concatenate(str_parts, axis=0)).share_memory_(),
+            "segment_i8": torch.from_numpy(np.concatenate(seg_parts, axis=0)).share_memory_(),
+        }
 
     def _bind_scenes(
         self,
@@ -364,22 +419,29 @@ class FastNuScenesDataset(Dataset):
         return len(self.data_list)
 
     def _load_lidar_and_sweeps(
-        self, entry: Dict[str, Any]
+        self, entry: Dict[str, Any], *, idx: Optional[int] = None
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Load keyframe LiDAR + optional 9 historical sweeps with timestamps `delta_t` & `is_keyframe`."""
         lidar_path = self.data_root / "raw" / entry["lidar_path"]
-        pts = np.fromfile(str(lidar_path), dtype=np.float32).reshape(-1, 5)
-        coord_kf = pts[:, :3].copy()
-        strength_kf = (pts[:, 3:4] / 255.0).astype(np.float32)
-
-        if "gt_segment_path" in entry:
-            seg_path = self.data_root / "raw" / entry["gt_segment_path"]
-            raw_seg = np.fromfile(str(seg_path), dtype=np.uint8)
-            if not len(raw_seg) or len(raw_seg) != len(coord_kf):
-                raise ValueError(f"标签和点数不一致: {seg_path}")
-            seg_kf = LEARNING_LUT[raw_seg]
+        if self._shared_lidar_pack is not None and idx is not None and self.num_sweeps <= 1:
+            offs = self._shared_lidar_pack["offsets"]
+            s_i, e_i = int(offs[idx].item()), int(offs[idx + 1].item())
+            coord_kf = self._shared_lidar_pack["xyz"][s_i:e_i].numpy().copy()
+            strength_kf = (self._shared_lidar_pack["strength_u8"][s_i:e_i].numpy().astype(np.float32)[:, None] / 255.0)
+            seg_kf = self._shared_lidar_pack["segment_i8"][s_i:e_i].numpy().astype(np.int64)
         else:
-            raise ValueError(f"缺少训练或验证标签: {lidar_path}")
+            pts = np.fromfile(str(lidar_path), dtype=np.float32).reshape(-1, 5)
+            coord_kf = pts[:, :3].copy()
+            strength_kf = (pts[:, 3:4] / 255.0).astype(np.float32)
+
+            if "gt_segment_path" in entry:
+                seg_path = self.data_root / "raw" / entry["gt_segment_path"]
+                raw_seg = np.fromfile(str(seg_path), dtype=np.uint8)
+                if not len(raw_seg) or len(raw_seg) != len(coord_kf):
+                    raise ValueError(f"标签和点数不一致: {seg_path}")
+                seg_kf = LEARNING_LUT[raw_seg]
+            else:
+                raise ValueError(f"缺少训练或验证标签: {lidar_path}")
 
         # Intra-spin laser firing offset: 20Hz rotating LiDAR (~50ms per 360 deg revolution)
         if self.intra_spin_sync or self.num_sweeps > 1:
@@ -572,23 +634,29 @@ class FastNuScenesDataset(Dataset):
         lidar_token = str(entry["lidar_token"])
         rng = np.random.default_rng([self.seed, int(self.epoch), idx]) if self.is_train else None
 
-        raw_coord_sensor, raw_strength, raw_segment, raw_dt, raw_is_kf = self._load_lidar_and_sweeps(entry)
+        raw_coord_sensor, raw_strength, raw_segment, raw_dt, raw_is_kf = self._load_lidar_and_sweeps(entry, idx=idx)
         n_raw = len(raw_coord_sensor)
 
-        # Compute 1m multi-class grid indicator on keyframe labeled points for slice attribution
-        grid_1m = np.floor((raw_coord_sensor - FIXED_GRID_ORIGIN) / 1.0).astype(np.int64)
-        span1m = np.maximum(grid_1m.max(axis=0) - grid_1m.min(axis=0) + 1, 1)
-        g1_shift = grid_1m - grid_1m.min(axis=0, keepdims=True)
-        k1m = (g1_shift[:, 0] * span1m[1] + g1_shift[:, 1]) * span1m[2] + g1_shift[:, 2]
-        _, inv1m = np.unique(k1m, return_inverse=True)
-        m1 = int(inv1m.max()) + 1 if n_raw > 0 else 1
-        cmin = np.full((m1,), 999, dtype=np.int64)
-        cmax = np.full((m1,), -999, dtype=np.int64)
-        valid_lbl = (raw_segment >= 0) & (raw_segment < NUM_CLASSES)
-        if valid_lbl.any():
-            np.minimum.at(cmin, inv1m[valid_lbl], raw_segment[valid_lbl])
-            np.maximum.at(cmax, inv1m[valid_lbl], raw_segment[valid_lbl])
-        raw_multiclass_1m = ((cmin < cmax) & (cmin < 999))[inv1m]
+        # Compute 1m multi-class grid indicator ONLY when needed (validation slice attribution)
+        if not self.is_train or self.keep_raw_in_train:
+            if not self.is_train:
+                grid_1m = np.floor((raw_coord_sensor - FIXED_GRID_ORIGIN) / 1.0).astype(np.int64)
+                span1m = np.maximum(grid_1m.max(axis=0) - grid_1m.min(axis=0) + 1, 1)
+                g1_shift = grid_1m - grid_1m.min(axis=0, keepdims=True)
+                k1m = (g1_shift[:, 0] * span1m[1] + g1_shift[:, 1]) * span1m[2] + g1_shift[:, 2]
+                _, inv1m = np.unique(k1m, return_inverse=True)
+                m1 = int(inv1m.max()) + 1 if n_raw > 0 else 1
+                cmin = np.full((m1,), 999, dtype=np.int64)
+                cmax = np.full((m1,), -999, dtype=np.int64)
+                valid_lbl = (raw_segment >= 0) & (raw_segment < NUM_CLASSES)
+                if valid_lbl.any():
+                    np.minimum.at(cmin, inv1m[valid_lbl], raw_segment[valid_lbl])
+                    np.maximum.at(cmax, inv1m[valid_lbl], raw_segment[valid_lbl])
+                raw_multiclass_1m = ((cmin < cmax) & (cmin < 999))[inv1m]
+            else:
+                raw_multiclass_1m = np.zeros((n_raw,), dtype=np.bool_)
+        else:
+            raw_multiclass_1m = np.zeros((1,), dtype=np.bool_)
 
         # Camera projection BEFORE 3D random rotation/flip so physical correspondence stays exact!
         v_count = len(RING_CAMERAS)
@@ -649,34 +717,44 @@ class FastNuScenesDataset(Dataset):
                 uv_c, m_c, z_c = _project_points_to_camera(raw_coord_sensor, points2cam, K, (th, tw))
 
 
-                # Optional training-time projection perturbation (50% clean, 25% pixel shift, 25% small yaw/pitch)
-                uv_in, m_in = uv_c.copy(), m_c & cam_alive[c_idx]
+                # Optional physically-consistent training projection perturbation (50% clean, 25% K shift, 25% SE3 yaw/pitch)
+                # Keeps K_scaled, cam_to_augmented, camera_depth, and image_coord 100% geometrically self-consistent,
+                # while `clean_image_coord - image_coord` provides exact ground-truth alignment supervision!
+                uv_in, m_in, z_in = uv_c.copy(), m_c & cam_alive[c_idx], z_c.copy()
+                K_used = K
+                p2c_used = points2cam
                 if self.perturb_projection and rng is not None and cam_alive[c_idx]:
                     p_roll = float(rng.random())
                     if 0.50 <= p_roll < 0.75:
-                        du = float(rng.uniform(-18.0, 18.0))
+                        du = float(rng.uniform(-16.0, 16.0))
                         dv = float(rng.uniform(-10.0, 10.0))
-                        uv_in[:, 0] += du
-                        uv_in[:, 1] += dv
-                        m_in = m_c & (uv_in[:, 0] >= 0.0) & (uv_in[:, 0] < float(tw)) & (uv_in[:, 1] >= 0.0) & (uv_in[:, 1] < float(th))
+                        K_pert = K.copy()
+                        K_pert[0, 2] += du
+                        K_pert[1, 2] += dv
+                        uv_in, m_in, z_in = _project_points_to_camera(raw_coord_sensor, points2cam, K_pert, (th, tw))
+                        m_in = m_in & cam_alive[c_idx]
+                        K_used = K_pert
                     elif p_roll >= 0.75:
-                        dyaw = math.radians(float(rng.uniform(-1.5, 1.5)))
-                        dpitch = math.radians(float(rng.uniform(-0.8, 0.8)))
+                        dyaw = math.radians(float(rng.uniform(-1.4, 1.4)))
+                        dpitch = math.radians(float(rng.uniform(-0.75, 0.75)))
                         cy_r, sy_r = math.cos(dyaw), math.sin(dyaw)
                         cp_r, sp_r = math.cos(dpitch), math.sin(dpitch)
                         r_yaw = np.array([[cy_r, 0.0, sy_r], [0.0, 1.0, 0.0], [-sy_r, 0.0, cy_r]], dtype=np.float32)
                         r_pit = np.array([[1.0, 0.0, 0.0], [0.0, cp_r, -sp_r], [0.0, sp_r, cp_r]], dtype=np.float32)
                         p2c_pert = points2cam.copy()
                         p2c_pert[:3, :] = (r_pit @ r_yaw) @ p2c_pert[:3, :]
-                        uv_in, m_in, _ = _project_points_to_camera(raw_coord_sensor, p2c_pert, K, (th, tw))
+                        uv_in, m_in, z_in = _project_points_to_camera(raw_coord_sensor, p2c_pert, K, (th, tw))
+                        m_in = m_in & cam_alive[c_idx]
+                        p2c_used = p2c_pert
+                        cam_to_lidar[c_idx] = np.linalg.inv(p2c_used)
 
                 images_u8.append(im_rgb)
-                k_scaled_list.append(K)
+                k_scaled_list.append(K_used)
                 uv_clean_list.append(uv_c)
                 mask_clean_list.append(m_c)
                 uv_input_list.append(uv_in)
                 mask_input_list.append(m_in)
-                depth_list.append(z_c)
+                depth_list.append(z_in)
 
             if self.is_train and rng is not None and self.camera_failure_aug != "none":
                 if self.camera_failure_aug == "structured_hard_soft":
@@ -693,9 +771,15 @@ class FastNuScenesDataset(Dataset):
                 else:
                     vitality_maps.append(np.zeros((4, self.grid_hw[0], self.grid_hw[1]), dtype=np.float32))
 
-            img_stack = np.stack(images_u8, axis=0).astype(np.float32) / 255.0
-            img_norm = ((img_stack - IMAGENET_MEAN) / IMAGENET_STD).transpose(0, 3, 1, 2)  # (V, 3, H, W)
-            img_norm[~cam_alive] = 0.0
+            if self.ipc_uint8_images:
+                img_u8_chw = np.ascontiguousarray(np.stack(images_u8, axis=0).transpose(0, 3, 1, 2))  # (V, 3, H, W) uint8
+                img_u8_chw[~cam_alive] = 0
+                img_norm = None
+            else:
+                img_u8_chw = None
+                img_stack = np.stack(images_u8, axis=0).astype(np.float32) / 255.0
+                img_norm = ((img_stack - IMAGENET_MEAN) / IMAGENET_STD).transpose(0, 3, 1, 2)  # (V, 3, H, W)
+                img_norm[~cam_alive] = 0.0
             vitality_arr = np.stack(vitality_maps, axis=0)  # (V, 4, Ht, Wt)
             k_arr = np.stack(k_scaled_list, axis=0)         # (V, 3, 3)
             uv_clean_arr = np.stack(uv_clean_list, axis=1)  # (N_raw, V, 2)
@@ -704,6 +788,7 @@ class FastNuScenesDataset(Dataset):
             mask_in_arr = np.stack(mask_input_list, axis=1) # (N_raw, V)
             depth_arr = np.stack(depth_list, axis=1)        # (N_raw, V)
         else:
+            img_u8_chw = None
             img_norm = None
             vitality_arr = None
             k_arr = np.repeat(np.eye(3, dtype=np.float32)[None, ...], v_count, axis=0)
@@ -779,6 +864,31 @@ class FastNuScenesDataset(Dataset):
             reg_map = None
             conf_map = None
 
+        include_raw = (not self.is_train) or self.keep_raw_in_train
+        if include_raw:
+            raw_payload = {
+                "raw_coord": torch.from_numpy(coord_aug.astype(np.float32)),
+                "raw_sensor_dist": torch.from_numpy(np.linalg.norm(raw_coord_sensor, axis=-1).astype(np.float32)),
+                "raw_strength": torch.from_numpy(raw_strength.astype(np.float32)),
+                "raw_segment": torch.from_numpy(raw_segment.astype(np.int64)),
+                "raw_to_voxel": torch.from_numpy(vox["raw_to_voxel"].astype(np.int64)),
+                "raw_is_keyframe": torch.from_numpy(raw_is_kf),
+                "raw_multiclass_1m": torch.from_numpy(raw_multiclass_1m),
+                "raw_clean_mask": torch.from_numpy(mask_clean_arr),
+            }
+        else:
+            # Compact 1-element placeholder cuts ~4.5 MB/frame of unused IPC copy during voxel-level training!
+            raw_payload = {
+                "raw_coord": torch.zeros((1, 3), dtype=torch.float32),
+                "raw_sensor_dist": torch.zeros((1,), dtype=torch.float32),
+                "raw_strength": torch.zeros((1, 1), dtype=torch.float32),
+                "raw_segment": torch.full((1,), -1, dtype=torch.int64),
+                "raw_to_voxel": torch.zeros((1,), dtype=torch.int64),
+                "raw_is_keyframe": torch.zeros((1,), dtype=torch.bool),
+                "raw_multiclass_1m": torch.zeros((1,), dtype=torch.bool),
+                "raw_clean_mask": torch.zeros((1, v_count), dtype=torch.bool),
+            }
+
         sample: Dict[str, Any] = {
             "name": lidar_token,
             "scene_id": int(self.frame_scene_ids[idx]),
@@ -807,20 +917,15 @@ class FastNuScenesDataset(Dataset):
             "mix_draw": float(rng.random()) if rng is not None else 1.0,
             "cam_alive": torch.from_numpy(cam_alive),
             "cam_healthy_gt": torch.from_numpy(cam_healthy_gt),
-            # Raw-point preservation for exact 150,248,550 evaluation & Stage 5 1D sub-voxel head!
-            "raw_coord": torch.from_numpy(coord_aug.astype(np.float32)),
-            "raw_sensor_dist": torch.from_numpy(np.linalg.norm(raw_coord_sensor, axis=-1).astype(np.float32)),
-            "raw_strength": torch.from_numpy(raw_strength.astype(np.float32)),
-            "raw_segment": torch.from_numpy(raw_segment.astype(np.int64)),
-            "raw_to_voxel": torch.from_numpy(vox["raw_to_voxel"].astype(np.int64)),
-            "raw_is_keyframe": torch.from_numpy(raw_is_kf),
-            "raw_multiclass_1m": torch.from_numpy(raw_multiclass_1m),
-            "raw_clean_mask": torch.from_numpy(mask_clean_arr),
+            **raw_payload,
         }
         if teacher_rgb is not None:
             sample["teacher_rgb"] = torch.from_numpy(teacher_rgb)
             sample["teacher_vitality"] = torch.from_numpy(teacher_vitality)
-        if img_norm is not None:
+        if img_u8_chw is not None:
+            sample["image_u8"] = torch.from_numpy(img_u8_chw)
+            sample["image_vitality"] = torch.from_numpy(np.ascontiguousarray(vitality_arr, dtype=np.float32))
+        elif img_norm is not None:
             sample["image"] = torch.from_numpy(np.ascontiguousarray(img_norm, dtype=np.float32))
             sample["image_vitality"] = torch.from_numpy(np.ascontiguousarray(vitality_arr, dtype=np.float32))
         if reg_map is not None and conf_map is not None:
@@ -829,9 +934,165 @@ class FastNuScenesDataset(Dataset):
         return sample
 
 
-def fast_mix3d_collate_fn(batch: Sequence[Dict[str, Any]], *, mix_prob: float = 0.0) -> Dict[str, Any]:
-    """Collate variable-size point frames & fixed-size camera tensors with frame-safe Mix3D."""
+def _apply_harmonized_piemix_pair(
+    item_a: Dict[str, Any],
+    item_b: Dict[str, Any],
+    point_keys: Tuple[str, ...],
+) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
+    """IAL-inspired `PieMix` Cross-Modal Azimuth-Synchronized Sector Mixing.
+
+    Unlike `Mix3D` (which superimposes two 360-deg point clouds in 3D while leaving 2D images unmixed,
+    creating phantom 3D car-on-empty-2D-road conflicts and wiping out coarse visual features), `PieMix`
+    cuts complementary disjoint horizontal azimuth pie wedges `[theta0, theta0 + span]` with a 2-deg
+    guard band:
+      - Scene A' = Frame A outside wedge + Frame B inside wedge
+      - Scene B' = Frame B outside wedge + Frame A inside wedge
+    Every point retains its true `orig_frame_id` (`A` or `B`) and exact 2D projection into its own
+    frame's 6 cameras, while 3D space stays 100% collision-free and physically harmonized!
+    """
+    ca = item_a["coord"]
+    cb = item_b["coord"]
+    if ca.shape[0] < 32 or cb.shape[0] < 32:
+        return None
+
+    u1 = (float(item_a.get("mix_draw", 0.25)) * 17.313) % 1.0
+    u2 = (float(item_b.get("mix_draw", 0.37)) * 13.791) % 1.0
+    theta0 = (u1 * 2.0 - 1.0) * math.pi
+    span = (0.65 + 0.40 * u2) * math.pi  # ~117 to 189 deg wedge
+    guard = 0.035  # ~2.0 deg guard band prevents cross-frame 5cm voxel collisions at seam
+
+    az_a = torch.remainder(torch.atan2(ca[:, 1], ca[:, 0]) - theta0, 2.0 * math.pi)
+    az_b = torch.remainder(torch.atan2(cb[:, 1], cb[:, 0]) - theta0, 2.0 * math.pi)
+
+    a_in = (az_a >= guard) & (az_a <= span - guard)
+    a_out = (az_a >= span + guard) & (az_a <= 2.0 * math.pi - guard)
+    b_in = (az_b >= guard) & (az_b <= span - guard)
+    b_out = (az_b >= span + guard) & (az_b <= 2.0 * math.pi - guard)
+
+    n_s0 = int(a_out.sum().item()) + int(b_in.sum().item())
+    n_s1 = int(b_out.sum().item()) + int(a_in.sum().item())
+    if n_s0 < 16 or n_s1 < 16:
+        return None
+
+    def _build_scene(
+        keep_first: torch.Tensor,
+        src_first: Dict[str, Any],
+        fid_first: int,
+        keep_second: torch.Tensor,
+        src_second: Dict[str, Any],
+        fid_second: int,
+    ) -> Dict[str, Any]:
+        n1 = int(keep_first.sum().item())
+        n2 = int(keep_second.sum().item())
+        scene: Dict[str, Any] = {
+            "orig_frame_local": torch.cat((
+                torch.full((n1,), fid_first, dtype=torch.long),
+                torch.full((n2,), fid_second, dtype=torch.long),
+            ), dim=0),
+        }
+        for pk in point_keys:
+            if pk == "grid_coord":
+                continue
+            scene[pk] = torch.cat((src_first[pk][keep_first], src_second[pk][keep_second]), dim=0)
+        # Recompute unified non-negative 5cm grid_coord in the harmonized 3D scene
+        g_raw = torch.floor((scene["coord"].float() - float(-51.2)) / 0.05).to(torch.int32)
+        scene["grid_coord"] = g_raw - g_raw.min(dim=0, keepdim=True).values
+        return scene
+
+    s0 = _build_scene(a_out, item_a, 0, b_in, item_b, 1)
+    s1 = _build_scene(b_out, item_b, 1, a_in, item_a, 0)
+    return s0, s1
+
+
+def fast_mix3d_collate_fn(
+    batch: Sequence[Dict[str, Any]], *, mix_prob: float = 0.0, mix_mode: str = "mix3d"
+) -> Dict[str, Any]:
+    """Collate variable-size point frames & fixed-size camera tensors with Mix3D or Harmonized PieMix."""
     bsz = len(batch)
+    point_cat_keys = (
+        "coord", "sensor_coord", "grid_coord", "feat", "segment", "delta_t",
+        "is_keyframe", "voxel_raw_count", "voxel_raw_centroid", "voxel_raw_std",
+        "voxel_intensity_stats", "voxel_mixed_5cm", "image_coord", "image_mask",
+        "clean_image_coord", "clean_image_mask", "camera_depth",
+    )
+    raw_cat_keys = (
+        "raw_coord", "raw_sensor_dist", "raw_strength", "raw_segment",
+        "raw_is_keyframe", "raw_multiclass_1m", "raw_clean_mask",
+    )
+
+    use_piemix = (
+        str(mix_mode) == "pie_sync"
+        and bsz >= 2
+        and float(mix_prob) > 0.0
+        and float(batch[0].get("mix_draw", 0.5)) < float(mix_prob)
+        # Only run PieMix in training when raw validation arrays aren't needed (or placeholder raw_coord len==1)
+        and all(int(item["raw_coord"].shape[0]) <= 1 for item in batch)
+    )
+
+    if use_piemix:
+        scenes_pts: List[Dict[str, torch.Tensor]] = []
+        orig_parts: List[torch.Tensor] = []
+        idx = 0
+        while idx < bsz:
+            if idx + 1 < bsz:
+                paired = _apply_harmonized_piemix_pair(batch[idx], batch[idx + 1], point_cat_keys)
+                if paired is not None:
+                    s0, s1 = paired
+                    orig_parts.append(s0.pop("orig_frame_local") + idx)
+                    scenes_pts.append(s0)
+                    orig_parts.append(s1.pop("orig_frame_local") + idx)
+                    scenes_pts.append(s1)
+                    idx += 2
+                    continue
+            # Unpaired / fallback single scene
+            single = {pk: batch[idx][pk] for pk in point_cat_keys}
+            orig_parts.append(torch.full((int(single["coord"].shape[0]),), idx, dtype=torch.long))
+            scenes_pts.append(single)
+            idx += 1
+
+        vox_counts = [int(s["coord"].shape[0]) for s in scenes_pts]
+        raw_counts = [int(item["raw_coord"].shape[0]) for item in batch]
+        offset = torch.cumsum(torch.tensor(vox_counts, dtype=torch.long), dim=0)
+        raw_offset = torch.cumsum(torch.tensor(raw_counts, dtype=torch.long), dim=0)
+        orig_frame_id = torch.cat(orig_parts, dim=0)
+        raw_frame_id = torch.repeat_interleave(
+            torch.arange(bsz, dtype=torch.long), torch.tensor(raw_counts, dtype=torch.long)
+        )
+        raw_to_voxel = torch.zeros((int(sum(raw_counts)),), dtype=torch.long)
+        out: Dict[str, Any] = {
+            "names": [item["name"] for item in batch],
+            "scene_ids": torch.tensor([item["scene_id"] for item in batch], dtype=torch.long),
+            "env_tags": torch.tensor([item["env_tag"] for item in batch], dtype=torch.long),
+            "offset": offset,
+            "unmix3d_offset": offset.clone(),
+            "orig_frame_id": orig_frame_id,
+            "raw_offset": raw_offset,
+            "raw_frame_id": raw_frame_id,
+            "raw_to_voxel": raw_to_voxel,
+            "K_scaled": torch.stack([item["K_scaled"] for item in batch], dim=0),
+            "cam_to_augmented": torch.stack([item["cam_to_augmented"] for item in batch]),
+            "cam_alive": torch.stack([item["cam_alive"] for item in batch], dim=0),
+            "cam_healthy_gt": torch.stack([item["cam_healthy_gt"] for item in batch], dim=0),
+            "mix_mode_applied": "pie_sync",
+        }
+        for k in point_cat_keys:
+            out[k] = torch.cat([s[k] for s in scenes_pts], dim=0)
+        for k in raw_cat_keys:
+            out[k] = torch.cat([item[k] for item in batch], dim=0)
+        if "teacher_rgb" in batch[0]:
+            for key in ("teacher_rgb", "teacher_vitality"):
+                out[key] = torch.stack([item[key] for item in batch])
+        if "image_u8" in batch[0]:
+            out["image_u8"] = torch.stack([item["image_u8"] for item in batch], dim=0)
+            out["image_vitality"] = torch.stack([item["image_vitality"] for item in batch], dim=0)
+        elif "image" in batch[0]:
+            out["image"] = torch.stack([item["image"] for item in batch], dim=0)
+            out["image_vitality"] = torch.stack([item["image_vitality"] for item in batch], dim=0)
+        if "sam2_region_map" in batch[0]:
+            out["sam2_region_map"] = torch.stack([item["sam2_region_map"] for item in batch], dim=0)
+            out["sam2_conf_map"] = torch.stack([item["sam2_conf_map"] for item in batch], dim=0)
+        return out
+
     vox_counts = [int(item["coord"].shape[0]) for item in batch]
     raw_counts = [int(item["raw_coord"].shape[0]) for item in batch]
 
@@ -852,17 +1113,6 @@ def fast_mix3d_collate_fn(batch: Sequence[Dict[str, Any]], *, mix_prob: float = 
     raw_to_voxel_parts = [
         item["raw_to_voxel"] + vox_starts[i] for i, item in enumerate(batch)
     ]
-
-    point_cat_keys = (
-        "coord", "sensor_coord", "grid_coord", "feat", "segment", "delta_t",
-        "is_keyframe", "voxel_raw_count", "voxel_raw_centroid", "voxel_raw_std",
-        "voxel_intensity_stats", "voxel_mixed_5cm", "image_coord", "image_mask",
-        "clean_image_coord", "clean_image_mask", "camera_depth",
-    )
-    raw_cat_keys = (
-        "raw_coord", "raw_sensor_dist", "raw_strength", "raw_segment",
-        "raw_is_keyframe", "raw_multiclass_1m", "raw_clean_mask",
-    )
 
     out: Dict[str, Any] = {
         "names": [item["name"] for item in batch],
@@ -888,7 +1138,10 @@ def fast_mix3d_collate_fn(batch: Sequence[Dict[str, Any]], *, mix_prob: float = 
     if "teacher_rgb" in batch[0]:
         for key in ("teacher_rgb", "teacher_vitality"):
             out[key] = torch.stack([item[key] for item in batch])
-    if "image" in batch[0]:
+    if "image_u8" in batch[0]:
+        out["image_u8"] = torch.stack([item["image_u8"] for item in batch], dim=0)
+        out["image_vitality"] = torch.stack([item["image_vitality"] for item in batch], dim=0)
+    elif "image" in batch[0]:
         out["image"] = torch.stack([item["image"] for item in batch], dim=0)
         out["image_vitality"] = torch.stack([item["image_vitality"] for item in batch], dim=0)
     if "sam2_region_map" in batch[0]:
@@ -930,6 +1183,7 @@ def build_gpu0_dataloaders(
     batch_size: int = 12,
     val_batch_size: int = 2,
     mix_prob: float = 0.8,
+    mix_mode: str = "mix3d",
     train_workers: Optional[int] = None,
     val_workers: Optional[int] = None,
     prefetch_factor: int = 4,
@@ -940,16 +1194,26 @@ def build_gpu0_dataloaders(
     nw_train = int(train_workers if train_workers is not None else min(16, max(4, cpu_cnt - 2)))
     nw_val = int(val_workers if val_workers is not None else min(8, max(2, cpu_cnt // 2)))
     if os.name == "posix" and os.path.isdir("/dev/shm"):
-        # Full image batches and 10-sweep tensors can exhaust container shm.
-        # Bound only the loader queue, keeping the configured batch unchanged.
+        # Full image batches and 10-sweep tensors can exhaust small container /dev/shm.
+        # Compute accurate per-frame IPC footprint (uint8 image IPC cuts image size by 4x!)
+        # without double-dividing `prefetch_factor` down to 1!
         stat = os.statvfs("/dev/shm")
-        mb = stat.f_bavail * stat.f_frsize // (1024 ** 2)
-        per_frame = 12 + (32 if getattr(train_dataset, "with_images", True) else 0)
-        per_frame += 10 * (getattr(train_dataset, "num_sweeps", 1) - 1)
-        slots = mb // max(1, 2 * batch_size * per_frame)
-        nw_train = min(nw_train, slots)
-        prefetch_factor = max(1, min(prefetch_factor, slots // max(1, nw_train)))
-        nw_val = min(nw_val, mb // max(1, 4 * val_batch_size * per_frame))
+        usable_mb = int(stat.f_bavail * stat.f_frsize // (1024 ** 2)) * 75 // 100
+        keep_raw = bool(getattr(train_dataset, "keep_raw_in_train", True))
+        per_frame = 7 if keep_raw else 3
+        if getattr(train_dataset, "with_images", True):
+            ih, iw = getattr(train_dataset, "image_hw", (378, 672))
+            bytes_per_px = 1 if getattr(train_dataset, "ipc_uint8_images", False) else 4
+            img_mb = max(2, int(math.ceil(6 * 3 * ih * iw * bytes_per_px / (1024.0 ** 2)))) + 1
+            per_frame += img_mb
+        per_frame += 8 * (getattr(train_dataset, "num_sweeps", 1) - 1)
+        total_train_batch_slots = max(2, usable_mb // max(1, batch_size * per_frame))
+        # Ensure each active worker gets at least 2 prefetched batches before capping workers
+        nw_train = min(nw_train, max(1, total_train_batch_slots // 2))
+        prefetch_factor = max(2, min(int(prefetch_factor), total_train_batch_slots // max(1, nw_train)))
+        val_per_frame = per_frame + (4 if not keep_raw else 0)
+        total_val_batch_slots = max(2, usable_mb // max(1, val_batch_size * val_per_frame))
+        nw_val = min(nw_val, max(1, total_val_batch_slots // 2))
     if os.name == "nt":
         # Safe local Windows execution
         mp_ctx = None
@@ -961,8 +1225,8 @@ def build_gpu0_dataloaders(
             mp_ctx = mp.get_context("spawn")
 
     gen = torch.Generator().manual_seed(int(seed) + 503)
-    train_collate = functools.partial(fast_mix3d_collate_fn, mix_prob=float(mix_prob))
-    val_collate = functools.partial(fast_mix3d_collate_fn, mix_prob=0.0)
+    train_collate = functools.partial(fast_mix3d_collate_fn, mix_prob=float(mix_prob), mix_mode=str(mix_mode))
+    val_collate = functools.partial(fast_mix3d_collate_fn, mix_prob=0.0, mix_mode="none")
 
     train_kw: Dict[str, Any] = {
         "dataset": train_dataset,

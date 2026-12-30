@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import random
 import time
 from pathlib import Path
@@ -52,18 +53,29 @@ def build_standard_argparser(description: str, default_config: Path) -> argparse
     return parser
 
 
+def _atomic_replace(tmp: Path, dst: Path) -> None:
+    for attempt in range(6):
+        try:
+            tmp.replace(dst)
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == 5:
+                raise
+            time.sleep(0.03 * (attempt + 1))
+
+
 def _atomic_write_json(path: Path, payload: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    _atomic_replace(tmp, path)
 
 
 def _atomic_save_torch(path: Path, payload: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
     torch.save(payload, tmp)
-    tmp.replace(path)
+    _atomic_replace(tmp, path)
 
 
 def build_grouped_optimizer_and_scheduler(
@@ -77,14 +89,26 @@ def build_grouped_optimizer_and_scheduler(
     lora_lr = float(protocol.get("lora_lr", 0.00015))
     wd = float(protocol.get("weight_decay", 0.005))
 
+    fusion_new_tags = (
+        "film_blocks",
+        "dual_lora_blocks",
+        "fusion_",
+        "adapter",
+        "region_matcher",
+        "conflict_gate",
+        "blind_",
+        "gate",
+        "delta",
+    )
     block_params, lora_params, main_params = [], [], []
     for name, p in model.named_parameters():
         if not p.requires_grad:
             continue
         lname = name.lower()
+        is_fusion_new = any(tag in lname for tag in fusion_new_tags)
         if "lora_" in lname:
             lora_params.append(p)
-        elif "block" in lname or "enc_stages" in lname:
+        elif (not is_fusion_new) and ("block" in lname or "enc_stages" in lname or "dec_blocks" in lname):
             block_params.append(p)
         else:
             main_params.append(p)
@@ -166,12 +190,23 @@ def restore_training_state(model, saved):
 
 
 def load_backbone(model, checkpoint):
+    raw_state = checkpoint["state_dict"]
     weights = {k.removeprefix("module.").removeprefix("backbone."): v
-               for k, v in checkpoint["state_dict"].items()
+               for k, v in raw_state.items()
                if k.removeprefix("module.").startswith("backbone.")}
     if not weights:
         raise ValueError("热启动权重不含 backbone")
     model.backbone.load_state_dict(weights, strict=True)
+    # Also warm-start `point_head` when loading from a pure-point checkpoint (`seg_head` or `point_head`)
+    pt_head = getattr(model, "point_head", None)
+    if isinstance(pt_head, nn.Linear):
+        for prefix in ("point_head.", "seg_head."):
+            head_w = {k.removeprefix("module.").removeprefix(prefix): v
+                      for k, v in raw_state.items()
+                      if k.removeprefix("module.").startswith(prefix)}
+            if set(head_w.keys()) == {"weight", "bias"} and head_w["weight"].shape == pt_head.weight.shape:
+                pt_head.load_state_dict(head_w, strict=True)
+                break
 
 
 class UnifiedGPU0Trainer:
@@ -314,6 +349,9 @@ class UnifiedGPU0Trainer:
 
         sam2_dir = paths.get("sam2_mask_cache") if self.require_sam2_cache else None
         samples_json = paths.get("nuscenes_samples")
+        use_u8_ipc = bool(self.protocol.get("ipc_uint8_images", torch.cuda.is_available()))
+        keep_raw_tr = bool(self.protocol.get("keep_raw_in_train", True))
+        ram_cache = str(self.protocol.get("lidar_ram_cache", "off"))
 
         train_ds = None
         if not eval_only:
@@ -333,6 +371,9 @@ class UnifiedGPU0Trainer:
                 scene_subset_fraction=subset_frac,
                 subset_seed=int(self.protocol.get("seed", 24549500)),
                 samples_json_path=samples_json,
+                ipc_uint8_images=use_u8_ipc,
+                keep_raw_in_train=keep_raw_tr,
+                lidar_ram_cache=ram_cache,
             )
 
         val_with_img = (not self.pure_point_inference) and (len(eval_cams) > 0)
@@ -349,6 +390,9 @@ class UnifiedGPU0Trainer:
             perturb_projection=False,
             camera_failure_aug="none",
             samples_json_path=samples_json,
+            ipc_uint8_images=use_u8_ipc,
+            keep_raw_in_train=True,
+            lidar_ram_cache=ram_cache if eval_only else "off",
         )
         return train_ds, val_ds
 
@@ -406,6 +450,11 @@ class UnifiedGPU0Trainer:
         check_validation(report)
         scene_conf = report.pop("scene_confusion")
         overall_conf = report.pop("overall_confusion")
+        vis_conf = report.pop("visible_confusion", None)
+        invis_conf = report.pop("invisible_confusion", None)
+        pt_overall_conf = report.pop("point_head_overall_confusion", None)
+        pt_vis_conf = report.pop("point_head_visible_confusion", None)
+        pt_invis_conf = report.pop("point_head_invisible_confusion", None)
 
         peak_gib = (
             round(torch.cuda.max_memory_allocated() / (1024 ** 3), 3) if torch.cuda.is_available() else 0.0
@@ -432,11 +481,23 @@ class UnifiedGPU0Trainer:
         cond_dir = out_dir / condition
         cond_dir.mkdir(parents=True, exist_ok=True)
         _atomic_write_json(cond_dir / "summary.json", payload)
+        npz_extra: Dict[str, Any] = {}
+        if vis_conf is not None:
+            npz_extra["visible_confusion"] = vis_conf
+        if invis_conf is not None:
+            npz_extra["invisible_confusion"] = invis_conf
+        if pt_overall_conf is not None:
+            npz_extra["point_head_overall_confusion"] = pt_overall_conf
+        if pt_vis_conf is not None:
+            npz_extra["point_head_visible_confusion"] = pt_vis_conf
+        if pt_invis_conf is not None:
+            npz_extra["point_head_invisible_confusion"] = pt_invis_conf
         np.savez_compressed(
             cond_dir / "confusion_matrices.npz",
             scenes=np.array(val_ds.scene_tokens),
             scene_confusion=scene_conf,
             overall_confusion=overall_conf,
+            **npz_extra,
         )
         _atomic_write_json(cond_dir / "status.json", {"status": "completed", "origin_miou": report["origin_miou"]})
         return payload
@@ -520,6 +581,7 @@ class UnifiedGPU0Trainer:
             batch_size=bsz,
             val_batch_size=int(self.protocol.get("val_batch_size", 2 if not self.pure_point_inference else 4)),
             mix_prob=float(self.protocol.get("mix_prob", 0.8)),
+            mix_mode=str(self.protocol.get("mix_mode", "mix3d")),
             train_workers=int(self.protocol.get("workers", 12)),
             val_workers=int(self.protocol.get("val_workers", 8)),
             prefetch_factor=int(self.protocol.get("prefetch_factor", 4)),
@@ -529,8 +591,9 @@ class UnifiedGPU0Trainer:
         model = self.model_builder(self.config, paths, False).to(device)
         if args.weight and not resume_path.is_file():
             warm = torch.load(Path(args.weight).expanduser().resolve(), map_location="cpu", weights_only=False)
-            if warm.get("experiment_id") != "S4_litept_sam2_vino_point_teacher_50ep":
-                raise ValueError("热启动要求对应的 S4 最佳权重")
+            allowed_warm = tuple(self.config.get("allowed_warmstart_ids", ["S4_litept_sam2_vino_point_teacher_50ep"]))
+            if warm.get("experiment_id") not in allowed_warm:
+                raise ValueError(f"热启动权重 experiment_id={warm.get('experiment_id')} 不在允许列表 {allowed_warm}")
             load_backbone(model, warm)
             del warm
 
@@ -578,8 +641,11 @@ class UnifiedGPU0Trainer:
 
         epoch_cols = [
             "epoch", "updates", "amp_skips", "train_loss", "data_sec", "compute_sec",
-            "val_sec", "val_loss", "origin_miou", "rep_5cm_miou", "origin_macc", "origin_oa",
-            "point_head_miou", "w2r_points", "r2w_points", "best_miou", "best_epoch",
+            "val_sec", "val_loss", "origin_miou", "visible_miou", "invisible_miou",
+            "rep_5cm_miou", "origin_macc", "origin_oa",
+            "point_head_miou", "point_head_visible_miou", "point_head_invisible_miou",
+            "w2r_points", "r2w_points", "vis_net_gain", "invis_net_gain",
+            "best_miou", "best_epoch",
             "lr_main", "peak_gib", "peak_reserved_gib",
         ] + [f"iou_{c}" for c in CLASS_NAMES]
         slice_cols = ["epoch"] + [f"miou_{s}" for s in SLICE_NAMES]
@@ -733,11 +799,19 @@ class UnifiedGPU0Trainer:
 
             cur_miou = float(val_report["origin_miou"])
             scene_conf = val_report.pop("scene_confusion")
-            val_report.pop("overall_confusion", None)
+            for _mat_k in (
+                "overall_confusion",
+                "visible_confusion",
+                "invisible_confusion",
+                "point_head_overall_confusion",
+                "point_head_visible_confusion",
+                "point_head_invisible_confusion",
+            ):
+                val_report.pop(_mat_k, None)
             scene_archive[f"epoch_{epoch + 1:03d}"] = scene_conf
-            temp_archive = out_dir / "scene_confusion.tmp.npz"
+            temp_archive = out_dir / f"scene_confusion.{os.getpid()}.tmp.npz"
             np.savez_compressed(temp_archive, **scene_archive)
-            temp_archive.replace(out_dir / "scene_confusion.npz")
+            _atomic_replace(temp_archive, out_dir / "scene_confusion.npz")
 
             # Strictly `>` preserves earlier epoch on exact ties
             if cur_miou > best_miou:
@@ -753,6 +827,7 @@ class UnifiedGPU0Trainer:
                 })
 
             tr_all = val_report.get("transitions", {}).get("overall", {})
+            uc_rep = val_report.get("unified_coverage", {})
             ep_row = {
                 "epoch": epoch + 1,
                 "updates": updates,
@@ -763,12 +838,18 @@ class UnifiedGPU0Trainer:
                 "val_sec": round(val_sec, 2),
                 "val_loss": val_report["val_loss"],
                 "origin_miou": cur_miou,
+                "visible_miou": val_report.get("visible_miou", ""),
+                "invisible_miou": val_report.get("invisible_miou", ""),
                 "rep_5cm_miou": val_report["rep_5cm_miou"],
                 "origin_macc": val_report["origin_macc"],
                 "origin_oa": val_report["origin_oa"],
                 "point_head_miou": val_report.get("point_head_origin_miou", ""),
+                "point_head_visible_miou": val_report.get("point_head_visible_miou", ""),
+                "point_head_invisible_miou": val_report.get("point_head_invisible_miou", ""),
                 "w2r_points": tr_all.get("wrong_to_right", ""),
                 "r2w_points": tr_all.get("right_to_wrong", ""),
+                "vis_net_gain": uc_rep.get("visible_points", {}).get("net_gain_points", ""),
+                "invis_net_gain": uc_rep.get("invisible_points", {}).get("net_gain_points", ""),
                 "best_miou": best_miou,
                 "best_epoch": best_epoch,
                 "lr_main": round(step_lrs[0], 10),
@@ -807,16 +888,20 @@ class UnifiedGPU0Trainer:
                     pj.write(json.dumps({
                         "epoch": epoch + 1,
                         "origin_miou": cur_miou,
+                        "unified_coverage": val_report.get("unified_coverage", {}),
                         "diagnostics": getattr(model, "last_diagnostics", {}),
                         "transitions": val_report.get("transitions", {}).get("by_slice", {}),
                     }, ensure_ascii=False) + "\n")
 
+            vis_m = val_report.get("visible_miou", 0.0)
+            invis_m = val_report.get("invisible_miou", 0.0)
+            io_pct = 100.0 * data_sec / max(data_sec + compute_sec, 1e-6)
             print(
                 f"[{self.experiment_id}] Ep {epoch + 1:02d}/{run_epochs} "
-                f"loss={ep_row['train_loss']:.4f} val_mIoU={cur_miou:.4f}% "
-                f"(best={best_miou:.4f}%@{best_epoch}) "
-                f"data={data_sec:.1f}s comp={compute_sec:.1f}s val={val_sec:.1f}s alloc={peak_gib:.2f}GiB "
-                f"reserved={reserved_gib:.2f}GiB",
+                f"loss={ep_row['train_loss']:.4f} all={cur_miou:.4f}% "
+                f"(有图={vis_m:.2f}% 无图={invis_m:.2f}% best={best_miou:.4f}%@{best_epoch}) "
+                f"data={data_sec:.1f}s({io_pct:.1f}%) comp={compute_sec:.1f}s val={val_sec:.1f}s "
+                f"alloc={peak_gib:.2f}GiB reserved={reserved_gib:.2f}GiB",
                 flush=True,
             )
 

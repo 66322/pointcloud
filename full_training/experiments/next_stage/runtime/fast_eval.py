@@ -148,50 +148,53 @@ class GPUBincountSliceEvaluator:
         self.transition_slices = torch.zeros((NUM_SLICES * 4,), dtype=torch.int64, device=self.device)
         self.transition_classes = torch.zeros((NUM_CLASSES * 4,), dtype=torch.int64, device=self.device)
         self.point_head_bins = torch.zeros((c2,), dtype=torch.int64, device=self.device)
+        self.point_head_vis_bins = torch.zeros((c2,), dtype=torch.int64, device=self.device)
+        self.point_head_invis_bins = torch.zeros((c2,), dtype=torch.int64, device=self.device)
         self.has_point_head = False
         self.val_ce_sum = torch.zeros((), dtype=torch.float64, device=self.device)
         self.val_ce_count = torch.zeros((), dtype=torch.int64, device=self.device)
+        self.nonfinite_flag = torch.zeros((), dtype=torch.bool, device=self.device)
         self.frames_seen = 0
 
     @torch.no_grad()
     def update(self, batch: Dict[str, Any], outputs: Dict[str, Any]) -> None:
         seg_logits = outputs["seg_logits"]
         for key in ("seg_logits", "raw_seg_logits", "point_logits"):
-            if outputs.get(key) is not None and not torch.isfinite(outputs[key]).all():
-                raise ValueError(f"非有限评测输出: {key}")
+            val_t = outputs.get(key)
+            if val_t is not None:
+                if val_t.device.type != "cuda":
+                    if not torch.isfinite(val_t).all():
+                        raise ValueError(f"非有限评测输出: {key}")
+                else:
+                    self.nonfinite_flag |= (~torch.isfinite(val_t).all())
         point_logits = outputs.get("point_logits")
         raw_logits = outputs.get("raw_seg_logits")  # Optional direct per-raw-point logits from Stage 5 1D head!
 
-        # 1. 5 cm representative-point accuracy & validation CE
+        c2 = NUM_CLASSES * NUM_CLASSES
+        # 1. 5 cm representative-point accuracy & validation CE (zero host sync!)
         vox_gt = batch["segment"].reshape(-1).long()
         vox_kf = batch.get("is_keyframe")
         vox_valid = (vox_gt >= 0) & (vox_gt < NUM_CLASSES)
         if vox_kf is not None:
             vox_valid = vox_valid & vox_kf.bool().reshape(-1)
-        if bool(vox_valid.any()):
-            lg_v = seg_logits[vox_valid].float()
-            gt_v = vox_gt[vox_valid]
-            self.val_ce_sum += F.cross_entropy(lg_v, gt_v, reduction="sum").double()
-            self.val_ce_count += gt_v.numel()
-            vox_pred = lg_v.argmax(dim=-1)
-            self.rep_bins += torch.bincount(
-                gt_v * NUM_CLASSES + vox_pred, minlength=NUM_CLASSES * NUM_CLASSES
-            )
+        safe_vox_gt = torch.where(vox_valid, vox_gt, torch.full_like(vox_gt, -1))
+        self.val_ce_sum += F.cross_entropy(seg_logits.float(), safe_vox_gt, ignore_index=-1, reduction="sum").double()
+        self.val_ce_count += vox_valid.to(torch.int64).sum()
+        vox_pred_all = seg_logits.argmax(dim=-1)
+        vox_codes = torch.where(vox_valid, vox_gt * NUM_CLASSES + vox_pred_all, torch.full_like(vox_gt, c2))
+        self.rep_bins += torch.bincount(vox_codes, minlength=c2 + 1)[:c2]
 
-        # 2. Raw-point (`150,248,550`) predictions via inverse mapping (or direct raw head)
+        # 2. Raw-point (`150,248,550`) predictions via inverse mapping (zero host sync!)
         inv = batch["raw_to_voxel"].long()
         raw_gt = batch["raw_segment"].reshape(-1).long()
         raw_kf = batch["raw_is_keyframe"].bool().reshape(-1)
         valid = (raw_gt >= 0) & (raw_gt < NUM_CLASSES) & raw_kf
         self.frames_seen += int(len(batch["names"]))
-        if not bool(valid.any()):
-            return
 
         if raw_logits is not None:
             pred_all = raw_logits.argmax(dim=-1)
         else:
-            vox_pred_full = seg_logits.argmax(dim=-1)
-            pred_all = vox_pred_full[inv]
+            pred_all = vox_pred_all[inv]
 
         gt = raw_gt[valid]
         pred = pred_all[valid]
@@ -201,11 +204,11 @@ class GPUBincountSliceEvaluator:
         raw_fids = batch["raw_frame_id"].long()[valid]
         scene_ids = batch["scene_ids"].long()[raw_fids]
         self.scene_bins += torch.bincount(
-            scene_ids * (NUM_CLASSES * NUM_CLASSES) + pair_code,
-            minlength=self.num_scenes * NUM_CLASSES * NUM_CLASSES,
+            scene_ids * c2 + pair_code,
+            minlength=self.num_scenes * c2,
         )
 
-        # Construct boolean masks for all 14 slices on GPU
+        # Construct boolean masks for all 14 slices on GPU & vectorize into ONE 2D bincount (0 syncs!)
         dist = batch["raw_sensor_dist"].float()[valid]
         bnd_1m = batch["raw_multiclass_1m"].bool()[valid]
         bnd_5cm = batch["voxel_mixed_5cm"].bool()[inv[valid]]
@@ -217,7 +220,7 @@ class GPUBincountSliceEvaluator:
         vis_ov2 = clean_vis.sum(dim=-1) >= 2
         env = batch["env_tags"].long()[raw_fids]
 
-        slice_masks = (
+        slice_matrix = torch.stack((
             torch.ones_like(vis_front),             # 0: all
             dist < 20.0,                            # 1: dist_0_20
             (dist >= 20.0) & (dist < 40.0),         # 2: dist_20_40
@@ -232,22 +235,30 @@ class GPUBincountSliceEvaluator:
             env == 0,                               # 11: env_day
             env == 1,                               # 12: env_night
             env == 2,                               # 13: env_rain
-        )
+        ), dim=0)  # (14, N_val)
 
-        c2 = NUM_CLASSES * NUM_CLASSES
-        for s_idx, smask in enumerate(slice_masks):
-            if bool(smask.any()):
-                codes = pair_code[smask] + (s_idx * c2)
-                self.slice_bins += torch.bincount(codes, minlength=NUM_SLICES * c2)
+        sentinel_slice = NUM_SLICES * c2
+        slice_offsets = torch.arange(NUM_SLICES, device=self.device, dtype=torch.int64)[:, None] * c2
+        all_slice_codes = torch.where(
+            slice_matrix,
+            pair_code[None, :] + slice_offsets,
+            torch.full((NUM_SLICES, pair_code.shape[0]), sentinel_slice, device=self.device, dtype=torch.int64),
+        ).reshape(-1)
+        self.slice_bins += torch.bincount(all_slice_codes, minlength=sentinel_slice + 1)[:sentinel_slice]
 
-        # 3. Same-point 4-quadrant transition table (`point_head` vs `fused`)
+        # 3. Same-point 4-quadrant transition table (`point_head` vs `fused`) + visible/invisible point_head
         if point_logits is not None:
             self.has_point_head = True
             pt_pred_vox = point_logits.argmax(dim=-1)
             pt_pred = pt_pred_vox[inv[valid]]
-            self.point_head_bins += torch.bincount(
-                gt * NUM_CLASSES + pt_pred, minlength=c2
-            )
+            pt_pair = gt * NUM_CLASSES + pt_pred
+            self.point_head_bins += torch.bincount(pt_pair, minlength=c2)
+            self.point_head_vis_bins += torch.bincount(
+                torch.where(vis_any, pt_pair, torch.full_like(pt_pair, c2)), minlength=c2 + 1
+            )[:c2]
+            self.point_head_invis_bins += torch.bincount(
+                torch.where(vis_blind6, pt_pair, torch.full_like(pt_pair, c2)), minlength=c2 + 1
+            )[:c2]
 
             pt_ok = pt_pred == gt
             fu_ok = pred == gt
@@ -264,14 +275,19 @@ class GPUBincountSliceEvaluator:
             self.transition_classes += torch.bincount(
                 gt * 4 + quad, minlength=NUM_CLASSES * 4
             )
-            for s_idx, smask in enumerate(slice_masks):
-                if bool(smask.any()):
-                    self.transition_slices += torch.bincount(
-                        quad[smask] + s_idx * 4, minlength=NUM_SLICES * 4
-                    )
+            sentinel_tr = NUM_SLICES * 4
+            tr_offsets = torch.arange(NUM_SLICES, device=self.device, dtype=torch.int64)[:, None] * 4
+            all_tr_codes = torch.where(
+                slice_matrix,
+                quad[None, :] + tr_offsets,
+                torch.full((NUM_SLICES, quad.shape[0]), sentinel_tr, device=self.device, dtype=torch.int64),
+            ).reshape(-1)
+            self.transition_slices += torch.bincount(all_tr_codes, minlength=sentinel_tr + 1)[:sentinel_tr]
 
     def finalize(self) -> Dict[str, Any]:
         """Perform ONE single `.cpu()` transfer at the end of validation and format all metrics."""
+        if bool(self.nonfinite_flag.cpu().item()):
+            raise ValueError("非有限评测输出: GPU logits 包含 NaN 或 Inf")
         slice_mats = self.slice_bins.cpu().numpy().reshape(NUM_SLICES, NUM_CLASSES, NUM_CLASSES)
         rep_mat = self.rep_bins.cpu().numpy().reshape(NUM_CLASSES, NUM_CLASSES)
         scene_mats = self.scene_bins.cpu().numpy().reshape(self.num_scenes, NUM_CLASSES, NUM_CLASSES)
@@ -290,23 +306,66 @@ class GPUBincountSliceEvaluator:
                 "error_points": sm["error_points"],
             }
 
+        # Universal Cross-Dataset 3-Row Coverage Table (`全部点 / 有图像点 / 无图像点`)
+        idx_front = SLICE_NAMES.index("fov_front")
+        idx_other = SLICE_NAMES.index("fov_other5")
+        idx_blind = SLICE_NAMES.index("fov_blind6")
+        vis_mat = slice_mats[idx_front] + slice_mats[idx_other]
+        invis_mat = slice_mats[idx_blind]
+        vis_metrics = compute_metrics_from_confusion(vis_mat)
+        invis_metrics = compute_metrics_from_confusion(invis_mat)
+        tot_pts = max(1, overall["labelled_points"])
+
+        unified_coverage: Dict[str, Any] = {
+            "all_points": {
+                "miou_pct": overall["miou_pct"],
+                "oa_pct": overall["oa_pct"],
+                "labelled_points": overall["labelled_points"],
+                "share_pct": 100.0,
+            },
+            "visible_points": {
+                "miou_pct": vis_metrics["miou_pct"],
+                "oa_pct": vis_metrics["oa_pct"],
+                "labelled_points": vis_metrics["labelled_points"],
+                "share_pct": round(100.0 * vis_metrics["labelled_points"] / tot_pts, 4),
+            },
+            "invisible_points": {
+                "miou_pct": invis_metrics["miou_pct"],
+                "oa_pct": invis_metrics["oa_pct"],
+                "labelled_points": invis_metrics["labelled_points"],
+                "share_pct": round(100.0 * invis_metrics["labelled_points"] / tot_pts, 4),
+            },
+        }
+
         result: Dict[str, Any] = {
             "frames": int(self.frames_seen),
             "val_loss": round(ce_sum / max(ce_cnt, 1), 6),
             "origin_miou": overall["miou_pct"],
             "origin_macc": overall["macc_pct"],
             "origin_oa": overall["oa_pct"],
+            "visible_miou": vis_metrics["miou_pct"],
+            "invisible_miou": invis_metrics["miou_pct"],
             "rep_5cm_miou": rep_metrics["miou_pct"],
             "labelled_points": overall["labelled_points"],
             "per_class": overall["per_class"],
             "slices": slices_summary,
+            "unified_coverage": unified_coverage,
             "scene_confusion": scene_mats,
             "overall_confusion": slice_mats[0],
+            "visible_confusion": vis_mat,
+            "invisible_confusion": invis_mat,
         }
 
         if self.has_point_head:
             pt_mat = self.point_head_bins.cpu().numpy().reshape(NUM_CLASSES, NUM_CLASSES)
+            pt_vis_mat = self.point_head_vis_bins.cpu().numpy().reshape(NUM_CLASSES, NUM_CLASSES)
+            pt_invis_mat = self.point_head_invis_bins.cpu().numpy().reshape(NUM_CLASSES, NUM_CLASSES)
+            result["point_head_overall_confusion"] = pt_mat
+            result["point_head_visible_confusion"] = pt_vis_mat
+            result["point_head_invisible_confusion"] = pt_invis_mat
             pt_metrics = compute_metrics_from_confusion(pt_mat)
+            pt_vis_metrics = compute_metrics_from_confusion(pt_vis_mat)
+            pt_invis_metrics = compute_metrics_from_confusion(pt_invis_mat)
             tr_slices = self.transition_slices.cpu().numpy().reshape(NUM_SLICES, 4)
             tr_classes = self.transition_classes.cpu().numpy().reshape(NUM_CLASSES, 4)
 
@@ -320,6 +379,30 @@ class GPUBincountSliceEvaluator:
                     "keep_wrong": kw,
                     "net_gain_points": w2r - r2w,
                 }
+            vis_tr = tr_slices[idx_front] + tr_slices[idx_other]
+            invis_tr = tr_slices[idx_blind]
+            unified_coverage["all_points"].update(
+                point_head_miou_pct=pt_metrics["miou_pct"],
+                fused_minus_point_miou_pct=round(overall["miou_pct"] - pt_metrics["miou_pct"], 4),
+                wrong_to_right=int(tr_slices[0, 1]),
+                right_to_wrong=int(tr_slices[0, 2]),
+                net_gain_points=int(tr_slices[0, 1] - tr_slices[0, 2]),
+            )
+            unified_coverage["visible_points"].update(
+                point_head_miou_pct=pt_vis_metrics["miou_pct"],
+                fused_minus_point_miou_pct=round(vis_metrics["miou_pct"] - pt_vis_metrics["miou_pct"], 4),
+                wrong_to_right=int(vis_tr[1]),
+                right_to_wrong=int(vis_tr[2]),
+                net_gain_points=int(vis_tr[1] - vis_tr[2]),
+            )
+            unified_coverage["invisible_points"].update(
+                point_head_miou_pct=pt_invis_metrics["miou_pct"],
+                fused_minus_point_miou_pct=round(invis_metrics["miou_pct"] - pt_invis_metrics["miou_pct"], 4),
+                wrong_to_right=int(invis_tr[1]),
+                right_to_wrong=int(invis_tr[2]),
+                net_gain_points=int(invis_tr[1] - invis_tr[2]),
+            )
+
             transitions_by_class = {}
             for c_idx, cname in enumerate(CLASS_NAMES):
                 kr, w2r, r2w, kw = (int(x) for x in tr_classes[c_idx])
@@ -331,6 +414,8 @@ class GPUBincountSliceEvaluator:
                     "net_gain_points": w2r - r2w,
                 }
             result["point_head_origin_miou"] = pt_metrics["miou_pct"]
+            result["point_head_visible_miou"] = pt_vis_metrics["miou_pct"]
+            result["point_head_invisible_miou"] = pt_invis_metrics["miou_pct"]
             result["fused_minus_point_miou"] = round(overall["miou_pct"] - pt_metrics["miou_pct"], 4)
             result["transitions"] = {
                 "overall": transitions_by_slice["all"],

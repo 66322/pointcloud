@@ -251,6 +251,56 @@ class LiteLocalConvBlock(nn.Module):
         return state
 
 
+def _part1by2_16bit(x: torch.Tensor) -> torch.Tensor:
+    """Spread lower 16 bits of int64 tensor `x` into bit positions `0, 3, 6, ..., 45`."""
+    v = x.to(torch.int64) & 0x0000FFFF
+    v = (v | (v << 16)) & 0x0000FF0000FF
+    v = (v | (v << 8)) & 0x00F00F00F00F
+    v = (v | (v << 4)) & 0x0C30C30C30C3
+    v = (v | (v << 2)) & 0x249249249249
+    return v
+
+
+def encode_morton_3d(
+    grid_coord: torch.Tensor,
+    batch_ids: torch.Tensor,
+    *,
+    axis_order: int = 0,
+    shift_cells: int = 0,
+) -> torch.Tensor:
+    """True 64-bit 3D bit-interleaved Morton Z-order key with cyclic axis transposition & shifted windows.
+
+    Fixes the 1D raster-slice locality bug (`(gx * 4096 + gy) * 4096 + gz`) that grouped points 90m apart
+    across opposite sides of the street into the same 64-point window:
+      - Interleaves 16 bits per axis (`0..65535`, covering >3.2 km at 5cm) into a 48-bit octree Morton key;
+      - Cycles `(X,Y,Z)`, `(Y,X,Z)` (z-trans), `(Y,Z,X)`, `(Z,X,Y)` across `axis_order`;
+      - Applies `shift_cells` spatial grid translation on alternating blocks so octree cube boundaries
+        are bridged seamlessly across layers (Swin/PTv3/LitePT shifted serialization).
+    """
+    if grid_coord.numel() == 0:
+        return batch_ids.to(torch.int64)
+    g = grid_coord.to(torch.int64)
+    g_shift = g - g.min(dim=0, keepdim=True).values
+    if int(shift_cells) != 0:
+        g_shift = g_shift + int(shift_cells)
+    g_shift = g_shift.clamp(0, 65535)
+
+    gx, gy, gz = g_shift[:, 0], g_shift[:, 1], g_shift[:, 2]
+    mode = int(axis_order) % 4
+    if mode == 0:
+        a0, a1, a2 = gx, gy, gz
+    elif mode == 1:
+        a0, a1, a2 = gy, gx, gz  # Z-trans
+    elif mode == 2:
+        a0, a1, a2 = gy, gz, gx
+    else:
+        a0, a1, a2 = gz, gx, gy
+
+    morton_48 = _part1by2_16bit(a0) | (_part1by2_16bit(a1) << 1) | (_part1by2_16bit(a2) << 2)
+    safe_bid = batch_ids.to(torch.int64).clamp(0, 32767)
+    return (safe_bid << 48) | morton_48
+
+
 def frame_windows(sort_key: torch.Tensor, batch_ids: torch.Tensor, width: int):
     """Pad each sorted cloud independently. Return gather, unpad and valid-key indices."""
     order = torch.argsort(sort_key, stable=True)
@@ -318,15 +368,14 @@ class BatchedPointROPEWindowBlock(nn.Module):
         batch_ids = state["batch_ids"].long()
         time_dt = state.get("delta_t")
 
-        # Global single-sort serialization across all frames simultaneously:
-        # Frame ID occupies top bits so windows primarily group spatially contiguous points per frame;
-        # shifted alternating X-Y-Z / Y-X-Z order avoids window boundary blind spots!
-        g_shift = grid - grid.min(dim=0, keepdim=True).values
-        if axis_order % 2 == 0:
-            spatial_key = (g_shift[:, 0] * 4096 + g_shift[:, 1]) * 4096 + g_shift[:, 2]
-        else:
-            spatial_key = (g_shift[:, 1] * 4096 + g_shift[:, 0]) * 4096 + g_shift[:, 2]
-        composite_key = batch_ids * (4096 ** 3) + spatial_key
+        # Global single-sort true 3D Morton Z-order serialization across all frames simultaneously:
+        # Alternating layers apply cyclic Z-order / Z-trans + half-octree grid shift (`0, 4, 0, 4, 2, 6`)
+        # so points stay in compact 3D local cubes and cross-cube boundaries connect cleanly!
+        shift_schedule = (0, 4, 0, 4, 2, 6)
+        shift_cells = shift_schedule[int(axis_order) % len(shift_schedule)]
+        composite_key = encode_morton_3d(
+            grid, batch_ids, axis_order=int(axis_order), shift_cells=shift_cells
+        )
         ws = min(self.window_size, n)
         perm, inv_perm, valid = frame_windows(composite_key, batch_ids, ws)
         x_norm = self.norm1(feat)[perm]

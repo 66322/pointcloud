@@ -255,7 +255,24 @@ class CUDAPrefetcher:
     def _move_batch(self, batch: Dict[str, Any]) -> Dict[str, Any]:
         moved: Dict[str, Any] = {}
         for k, v in batch.items():
-            if isinstance(v, torch.Tensor):
+            if k == "image_u8" and isinstance(v, torch.Tensor):
+                # 4x smaller uint8 H2D PCIe DMA transfer -> async on-GPU ImageNet normalization!
+                u8 = v.to(self.device, non_blocking=True)
+                mean = torch.tensor((0.485, 0.456, 0.406), device=self.device, dtype=torch.float32).view(1, 1, 3, 1, 1)
+                std = torch.tensor((0.229, 0.224, 0.225), device=self.device, dtype=torch.float32).view(1, 1, 3, 1, 1)
+                t = (u8.to(torch.float32).div_(255.0) - mean).div_(std)
+                cam_alive = batch.get("cam_alive")
+                if isinstance(cam_alive, torch.Tensor):
+                    alive_dev = cam_alive.to(self.device, non_blocking=True).bool()
+                    moved["cam_alive"] = alive_dev
+                    t = t.masked_fill(~alive_dev[:, :, None, None, None], 0.0)
+                if self.channels_last_images and t.ndim == 5:
+                    b, cam, c, h, w = t.shape
+                    t = t.reshape(b * cam, c, h, w).contiguous(memory_format=torch.channels_last).reshape(b, cam, c, h, w)
+                moved["image"] = t
+            elif k == "cam_alive" and "cam_alive" in moved:
+                continue
+            elif isinstance(v, torch.Tensor):
                 t = v.to(self.device, non_blocking=True)
                 if self.channels_last_images and k == "image" and t.ndim == 5:
                     b, cam, c, h, w = t.shape

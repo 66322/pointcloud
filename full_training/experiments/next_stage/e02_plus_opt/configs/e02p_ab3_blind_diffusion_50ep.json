@@ -1,0 +1,59 @@
+{
+  "schema": "gemini_next_stage_v1",
+  "id": "E02P_ab3_blind_diffusion_50ep",
+  "stage": "E02+ Ablation 3 - Ablation 2 + 4-Source Reliability, GeoGuide Superpoint Denoising & Blind/Occluded Completeness Transfer",
+  "allowed_warmstart_ids": [
+    "S2_litept_star_pure_50ep",
+    "S2_litept_s_pure_50ep",
+    "S4_litept_sam2_vino_point_teacher_50ep"
+  ],
+  "model": {
+    "decoder_mode": "star",
+    "in_channels": 4,
+    "enc_channels": [36, 72, 144, 252, 504],
+    "enc_depths": [2, 2, 2, 6, 2],
+    "dec_channels": [252, 144, 72, 72],
+    "window_size": 64,
+    "drop_path": 0.25,
+    "detail_dim": 128,
+    "detach_point_backbone": true,
+    "enable_multiview_region_boundary": true,
+    "enable_blind_surface_diffusion": true,
+    "enable_counterfactual_gate_loss": false,
+    "enable_v2p_distill": false
+  },
+  "loss_weights": {
+    "fused": 1.0,
+    "point": 1.0,
+    "sge_align": 0.15,
+    "pure_2d": 0.20,
+    "aux_vis": 0.0,
+    "gate_bce": 0.0,
+    "do_no_harm": 0.0,
+    "v2p_distill": 0.0
+  },
+  "protocol": {
+    "epochs": 50,
+    "batch_size": 12,
+    "grad_accum_steps": 1,
+    "seed": 24549500,
+    "image_hw": [378, 672],
+    "base_grid": 0.05,
+    "mix_prob": 0.8,
+    "mix_mode": "pie_sync",
+    "intra_spin_sync": true,
+    "perturb_projection": true,
+    "camera_failure_aug": "none",
+    "max_lr": 0.002,
+    "block_lr": 0.0002,
+    "weight_decay": 0.005,
+    "clip_grad": 3.0,
+    "workers": 16,
+    "val_workers": 8,
+    "val_batch_size": 4,
+    "prefetch_factor": 4,
+    "ipc_uint8_images": true,
+    "keep_raw_in_train": false,
+    "lidar_ram_cache": "auto"
+  }
+}
