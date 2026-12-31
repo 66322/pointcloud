@@ -16,13 +16,13 @@ code_commit: "46c137077579e324c65b1db9ac1c21b4c6fab30a"
 |---|---|---|---:|
 | S2_01 · LitePT-S | 只给点云，用轻量解码器能分多准？ | 50/50，最佳第 42 轮 | 77.3807 |
 | S2_02 · LitePT-S* | 加强从粗到细恢复点云细节的解码器后有何变化？ | 50/50，最佳第 42 轮 | 78.1991 |
-| S3_01 · LitePT-S + DITR | 将 DITR 的 PTv3 换成 LitePT-S，在四层解码中接入图像，能否改善分割？ | 50/50，队列已验收 `clean/tta1` | 分数与最佳轮待回传 |
+| S3_01 · LitePT-S + DITR | 将 DITR 的 PTv3 换成 LitePT-S，在四层解码中接入图像，能否改善分割？ | 50/50，最佳第 49 轮 | 最佳权重 `clean/tta1` 终评 **81.5069**（mAcc 88.6656，OA 94.3791） |
 
 两次纯点训练的终评相差 **0.8184 个百分点**，这次加强解码器的版本更高。分数来自 [12 月 30 日回传](../../analyses/s3_litept_ditr_base_progress_20261230.md)，属于项目实现。官方复现进度单列在下方。
 
-S3_01 在[前 30 轮](../../analyses/s3_litept_ditr_base_progress_20261230.md)中最高为第 18 轮的 **80.9672**。第 30 轮，融合输出比本模型点云头净多判对 1,747,732 个点，其中有图像点 1,731,055 个，无图像点 16,677 个。无图像点在第 10、15、20 轮均为负收益。该比较只反映同一模型两路输出的差异。判断融合相对独立纯点训练的收益，还要取回 S3_01 的终评分数与 S2_01 对照。
+S3_01 在[前 30 轮](../../analyses/s3_litept_ditr_base_progress_20261230.md)中最高为第 18 轮的 **80.9672**。完整训练的最佳轮为第 49 轮，最佳权重单次终评为 **81.5069**，比独立 S2_01 的 **77.3807** 高 **4.1262 个百分点**。同一权重的点云头终评为 **72.7260**，融合输出高 **8.7809 个百分点**。这两个比较使用不同实验的最佳权重或同一权重的两路输出，不能单独归因于某一个模块。
 
-**如何判定 S3_01 已完成？** [任务配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json#L129-L139)指向 [50 轮配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/stage3_litept_region_ditr/configs/s3_litept_ditr_base_50ep.json)。[训练程序](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/trainer.py#L823-L850)会加载最佳权重做单次终评。[队列](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/gpu0_queue.py#L345-L415)会检查训练轮数、最佳权重文件和 `eval/clean` 下的状态、分数与混淆矩阵，要求 150 个场景、6,019 帧、150,248,550 个有效点。本次看到的是队列的 `completed` 标记，尚未收到该项的终评文件。
+**如何判定 S3_01 已完成？** [任务配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json#L129-L139)指向 [50 轮配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/stage3_litept_region_ditr/configs/s3_litept_ditr_base_50ep.json)。[训练程序](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/trainer.py#L823-L850)会加载最佳权重做单次终评。[队列](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/gpu0_queue.py#L345-L415)会检查训练轮数、最佳权重文件和 `eval/clean` 下的状态、分数与混淆矩阵，要求 150 个场景、6,019 帧、150,248,550 个有效点。本次队列验收后的终评文件已归档到 [`records/server_uploads/gemini_gpu0_next_stage_20261228_r02/litept_50ep/S3_litept_ditr_base_50ep/`](../../server_uploads/gemini_gpu0_next_stage_20261228_r02/litept_50ep/S3_litept_ditr_base_50ep/)。
 
 <a id="s6"></a>
 

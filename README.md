@@ -1,4 +1,4 @@
-> **实验进度 · 2026-12-31**　GPU 0 已完成两次 LitePT 纯点训练和一次 LitePT + DITR 融合训练。S3_01 终评分数待回传，S6_01 相机失效实验已完成 10/50 轮。[当前状态](docs/STATUS.md#gpu0) · [实验手册](docs/EXPERIMENTS.md#litept) · [本批记录](records/experiments/gemini_gpu0_next_stage_20261228_r02/README.md) · [E01/E02 有图点与无图点的结果](records/analyses/v3_e01_e02_comparison_20261228.md#coverage)
+> **实验进度 · 2026-12-31**　GPU 0 已完成两次 LitePT 纯点训练和一次 LitePT + DITR 融合训练。S3_01 最佳权重单次终评为 **81.5069**（第 49 轮），S6_01 相机失效实验仍在训练。[当前状态](docs/STATUS.md#gpu0) · [实验手册](docs/EXPERIMENTS.md#litept) · [本批记录](records/experiments/gemini_gpu0_next_stage_20261228_r02/README.md) · [E01/E02 有图点与无图点的结果](records/analyses/v3_e01_e02_comparison_20261228.md#coverage)
 
 # 点云与图像语义分割 · 硕士论文研究
 
