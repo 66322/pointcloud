@@ -1,515 +1,335 @@
-"""Prepare and run the post-LitePT GPU-0 continuation queue.
+"""Continue the 46c1370 GPU-0 queue with four Codex-hosted Gemini E02+ jobs.
 
-The active 46c1370 queue is left untouched while this command is used in
-``plan``, ``check`` or ``status`` mode. The queue is only written and started
-by the explicit ``run`` mode, after the user has stopped the old controller.
-
-Two checkouts are intentional. The old 46c1370 checkout owns the interrupted
-S6_01 checkpoint and all previously registered SAM2 jobs. E02+ runs from the
-latest Gemini E02+ commit, with the completed LitePT-S* checkpoint passed as a
-warm start. Both paths are recorded in the generated queue JSON.
+plan/status/check never dispatch work. Only probe/run require the idle GPU lock.
+The old checkout owns all existing jobs, checkpoints and output validation.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import json
 import os
 from pathlib import Path
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Any, Dict, List, Optional, Tuple
-
 
 OLD_SHA = "46c137077579e324c65b1db9ac1c21b4c6fab30a"
-NEW_BASE_SHA = "0849dce9cf2cb8d8b7275ffd439fd059c5f1242b"
+GEMINI_SOURCE = "0849dce9cf2cb8d8b7275ffd439fd059c5f1242b"
 QUEUE_ID = "gemini_gpu0_next_stage_20261228_r02"
-S2_IDS = {"S2_01_NATIVE_LITEPT_S_PURE_50EP", "S2_02_NATIVE_LITEPT_STAR_PURE_50EP"}
 S6 = "S6_01_CAMERA_FAILURE_ASYMGATE_EMA_50EP"
-S6_DIR = "E6_1_camera_failure_50ep"
-SAM_IDS = {
-    "PREP_08_SAM2_OFFLINE_CONTOUR_CACHE",
-    "S3_02_LITEPT_REGION_SAM2_FULL_50EP",
-    "S3_03_MULTI_SCALE_PROPAGATION_AUDIT",
-    "S4_01_LITEPT_SAM2_VINO_POINT_TEACHER_50EP",
-    "S4_02_WARMSTART_S3_FROM_S4_BACKBONE_50EP",
-    "S5_01_RAW_DETAIL_COMP_BLIND_PROP_50EP",
-    "S5_02_HIRES_504_SPARSE_UP_IPFP_50EP",
+PREP = "PREP_08_SAM2_OFFLINE_CONTOUR_CACHE"
+FINISHED = {
+    "S2_01_NATIVE_LITEPT_S_PURE_50EP",
+    "S2_02_NATIVE_LITEPT_STAR_PURE_50EP",
+    "S3_01_LITEPT_DITR_BASE_ADAPTER_50EP",
 }
-VARIANTS = (
-    "ab1_grad_isolation",
-    "ab2_multiview_boundary",
-    "ab3_blind_diffusion",
-    "full_multiview",
-)
+VARIANTS = ("ab1_grad_isolation", "ab2_multiview_boundary", "ab3_blind_diffusion", "full_multiview")
+PLUS_DIR = Path("full_training/experiments/next_stage/e02_plus_opt")
+ROOT = Path(__file__).resolve().parents[1]
 
 
-def read(path: Path) -> Dict[str, Any]:
+def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def git_sha(root: Path) -> str:
-    return subprocess.check_output(
-        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
-    ).strip()
+def git_sha(root):
+    return subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
 
 
-def git_has_commit(root: Path, commit: str) -> bool:
-    return subprocess.run(
-        ["git", "-C", str(root), "merge-base", "--is-ancestor", commit, "HEAD"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    ).returncode == 0
-
-
-def shell_quote(path: Path | str) -> str:
-    return shlex.quote(str(path))
-
-
-def checkpoint_experiment_id(path: Path) -> Optional[str]:
-    try:
-        import torch
-
-        payload = torch.load(path, map_location="cpu", weights_only=False)
-    except Exception as exc:
-        print(f"无法读取热启动权重 {path}: {type(exc).__name__}: {exc}")
-        return None
-    return str(payload.get("experiment_id")) if isinstance(payload, dict) else None
-
-
-def verify_warmstart(path: Path) -> Tuple[bool, str]:
-    if not path.is_file():
-        return False, f"缺少 LitePT-S* 热启动权重：{path}"
-    if not path.stat().st_size:
-        return False, f"LitePT-S* 热启动权重为空：{path}"
-    exp_id = checkpoint_experiment_id(path)
-    if exp_id not in {"S2_litept_star_pure_50ep", "S2_litept_s_pure_50ep"}:
-        return False, f"热启动权重 experiment_id={exp_id!r}，不是已登记的 S2 LitePT 权重"
-    return True, f"热启动权重通过：{exp_id} ({path.stat().st_size / 1024**2:.1f} MiB)"
-
-
-def plus_tasks(new_root: Path, new_commit: str, warmstart: Path) -> List[Dict[str, Any]]:
-    new_full = new_root / "full_training"
-    plus = new_full / "experiments/next_stage/e02_plus_opt"
-    jobs: List[Dict[str, Any]] = []
-    for index, name in enumerate(VARIANTS, start=1):
-        config = plus / "configs" / f"e02p_{name}_50ep.json"
+def plus_tasks(root, commit):
+    folder = root / PLUS_DIR
+    jobs = []
+    for name in VARIANTS:
+        config = folder / "configs" / f"e02p_{name}_50ep.json"
         cfg = read(config)
+        if name == VARIANTS[0] and cfg["model"].get("use_pure_2d_reliability") is not False:
+            raise ValueError("AB1 未关闭未训练的图像头评分，请核对 codex 版本")
         dest = "{RUN_ROOT}/" + cfg["id"]
-        train = (
-            '"{PYTHON}" -u -B '
-            f"{shell_quote(plus / 'train.py')} --config {shell_quote(config)}"
-        )
-        jobs.append(
-            {
-                "id": cfg["id"],
-                "stage": cfg["stage"],
-                "order": index + 1,
-                "source_commit": new_commit,
-                "cwd": str(new_full),
-                "config": str(config),
-                "depends_on": [],
-                "preflight_checks": ["paths_file", "dino_cache", "e02p_warmstart"],
-                "warmstart": str(warmstart),
-                "self_check_command": train + " --self-check",
-                "command": (
-                    train
-                    + ' --paths "{PATHS}"'
-                    + f" --out {shell_quote(dest)}"
-                    + f" --weight {shell_quote(warmstart)} --gpu 0"
-                ),
-                "expected_outputs": [dest + "/completion.json"],
-            }
-        )
+        train = '"{PYTHON}" -u -B ' + shlex.join([str(folder / "train.py"), "--config", str(config)])
+        jobs.append({
+            "id": cfg["id"], "stage": cfg["stage"], "source_commit": commit,
+            "cwd": str(root / "full_training"), "config": str(config), "depends_on": [],
+            "preflight_checks": ["paths_file", "dino_cache"],
+            "self_check_command": train + " --self-check",
+            "command": train + ' --paths "{PATHS}" --out "' + dest + '" --gpu 0',
+            "expected_outputs": [dest + "/completion.json"],
+        })
     return jobs
 
 
-def supplement(
-    original: Dict[str, Any], *, new_root: Path, new_commit: str, warmstart: Path
-) -> Dict[str, Any]:
+def require_state(run, original):
+    path = run / "queue_state.json"
+    if not path.is_file():
+        raise ValueError(f"缺少原队列状态，不能判断进度：{path}")
+    state = read(path)
+    if state.get("queue_id") != QUEUE_ID or state.get("gpu_id") != 0:
+        raise ValueError(f"原队列或 GPU 不匹配：{path}")
+    missing = [t["id"] for t in original["tasks"] if not state.get("tasks", {}).get(t["id"], {}).get("status")]
+    if missing:
+        raise ValueError(f"原队列状态不完整，缺少 {missing}")
+    return state
+
+
+def select_steps(task, ready):
+    """Drop verified substeps; retain the original train config for the old validator."""
+    commands = task["command"].split(" && ")
+    outputs = task["expected_outputs"]
+    if task["id"] == S6:
+        task["validation_command"] = task["command"]
+        by_name = {Path(p).parent.name: p for p in outputs[1:]}
+        steps = [] if outputs[0] in ready else [commands[0] + " --resume"]
+        for cmd in commands[1:]:
+            args = shlex.split(cmd)
+            if by_name[args[args.index("--condition") + 1]] not in ready:
+                steps.append(cmd)
+        task["command"] = " && ".join(steps)
+        task["action"] = "仅补评测" if outputs[0] in ready else "续跑断点并补评测"
+    elif task["id"].startswith("S6_04_"):
+        task["validation_command"] = task["command"]
+        task["command"] = " && ".join(cmd for cmd, out in zip(commands, outputs, strict=True) if out not in ready)
+    elif task["id"].startswith("S2_05_"):
+        stages = [Path(out).parent.name for out in outputs if out not in ready]
+        task["command"] = "for st in " + " ".join(stages) + "; do " + task["command"].split("; do ", 1)[1]
+    elif task["id"].startswith(("S2_03_", "S2_04_")):
+        # VINO executes all train stages before eval, but lists outputs in pairs.
+        if task["id"].startswith("S2_04_"):
+            outputs = outputs[1::2] + outputs[2::2] + outputs[:1]
+        task["command"] = " && ".join(cmd for cmd, out in zip(commands, outputs, strict=True) if out not in ready)
+    if ready:
+        task["reused_outputs"] = sorted(ready)
+    if not task["command"]:
+        raise ValueError(f"未找到待执行步骤：{task['id']}")
+
+
+def make_plan(original, new, commit, queue=None):
     if original.get("queue_id") != QUEUE_ID:
-        raise ValueError("不是 2026-12-28 Gemini GPU-0 队列")
-
-    old_tasks = [
-        copy.deepcopy(t)
-        for t in original["tasks"]
-        if t["id"] not in S2_IDS and not t.get("conditional")
-    ]
-    s6 = next((t for t in old_tasks if t["id"] == S6), None)
-    if s6 is None:
-        raise ValueError("原队列缺少 S6_01，无法保证断点续训")
-    old_tail = [t for t in old_tasks if t["id"] != S6]
-
-    # Resume the active experiment first, then run the four E02+ controls in
-    # incremental order, then continue every other non-conditional old task.
-    tasks = [copy.deepcopy(s6), *plus_tasks(new_root, new_commit, warmstart), *old_tail]
-    for order, task in enumerate(tasks, start=1):
-        task["order"] = order
-
-    return {
-        **original,
-        "purpose": (
-            "跳过已完成的 S2_01/S2_02；先恢复 S6_01，再运行 E02+ 四组，"
-            "随后补跑旧队列中未完成的任务与 SAM2 依赖任务"
-        ),
-        "source_old_commit": OLD_SHA,
-        "source_e02_commit": new_commit,
-        "old_checkout": str(original.get("old_checkout", "")),
-        "new_checkout": str(new_root),
-        "warmstart": str(warmstart),
-        "tasks": tasks,
-    }
-
-
-def reopen_sam(state: Dict[str, Any]) -> None:
-    for task_id, row in state.get("tasks", {}).items():
-        if task_id in SAM_IDS and row.get("status") in (
-            "skipped_preflight",
-            "skipped_dependency",
-        ):
-            row["previous_skip"] = {
-                "status": row["status"],
-                "reason": row.pop("reason", ""),
-            }
-            row["status"] = "pending"
+        raise ValueError("原队列 ID 不符")
+    old = {t["id"]: copy.deepcopy(t) for t in original["tasks"] if not t.get("conditional")}
+    candidates = [old.pop(S6), *plus_tasks(new, commit), *old.values()]
+    plan = dict(original, branch="codex", source_old_commit=OLD_SHA, gemini_source=GEMINI_SOURCE,
+                source_e02_commit=commit, new_checkout=str(new), tasks=[], reused=[], issues=[],
+                purpose="GPU 0 断点续跑、E02+、官方复现、SAM2 及旧队列剩余任务")
+    for task in candidates:
+        tid = task["id"]
+        row = queue.state["tasks"].get(tid, {}) if queue else {}
+        if queue and queue.outputs_ready(task):
+            plan["reused"].append(tid)
+            continue
+        if tid in FINISHED or (row.get("status") == "completed" and tid != S6):
+            if queue:
+                plan["issues"].append(f"{tid} 已登记完成，产物未通过核对，禁止自动重训")
+            else:
+                plan["reused"].append(tid)
+            continue
+        if queue:
+            ready = {p for p in task["expected_outputs"]
+                     if queue.outputs_ready(dict(task, expected_outputs=[p]))}
+            if tid == S6 and row.get("status") == "completed" and task["expected_outputs"][0] not in ready:
+                plan["issues"].append("S6_01 已登记完成，训练产物未通过核对，禁止自动重训")
+                continue
+            for p in task["expected_outputs"]:
+                out = Path(p.replace("{RUN_ROOT}", str(queue.run_root)))
+                if p not in ready and out.name == "completion.json" and out.exists():
+                    plan["issues"].append(f"{tid} 完成记录不完整或与配置不符：{out}")
+            select_steps(task, ready)
+        elif tid == S6:
+            task["action"] = "按切换时的断点或评测进度决定"
+        if row.get("status", "").startswith("skipped_"):
+            task["action"] = "重新检查并补跑"
+        task["order"] = len(plan["tasks"]) + 1
+        plan["tasks"].append(task)
+    return plan
 
 
-def inspect_resume(run: Path, old_root: Path) -> None:
-    import torch
-
-    folder = run / S6_DIR
-    completion = folder / "completion.json"
-    if completion.is_file():
-        print("S6_01 已有完成回执，正式队列将复用它，不会重复训练。")
-        return
-    resume = folder / "model/model_resume.pth"
-    best = folder / "model/model_best.pth"
-    cfg_path = (
-        old_root
-        / "full_training/experiments/next_stage/stage5_6_expansions/configs"
-        / "e6_1_camera_failure_selfdistill_50ep.json"
-    )
-    if not resume.is_file():
-        raise FileNotFoundError(f"S6_01 缺少断点：{resume}")
-    if not best.is_file() or not best.stat().st_size:
-        raise FileNotFoundError(f"S6_01 缺少有效最佳权重：{best}")
-    saved = torch.load(resume, map_location="cpu", weights_only=False, mmap=True)
-    previous = read(folder / "run_config.json")
-    cfg = read(cfg_path)
-    if (
-        saved.get("experiment_id") != cfg["id"]
-        or saved.get("config") != cfg
-        or previous.get("config") != cfg
-        or saved.get("train_scenes") != previous.get("scenes")
-        or not saved.get("state_dict")
-        or not saved.get("optimizer")
-        or not saved.get("scheduler")
-        or not saved.get("ema", {}).get("teacher")
-        or int(saved.get("epoch", 0)) < 1
-    ):
-        raise ValueError("S6_01 的配置、场景或训练状态与断点不匹配")
-    print(
-        f"S6_01 断点可读：已保存第 {saved['epoch']} 轮，"
-        f"最佳第 {saved.get('best_epoch', '?')} 轮。"
-    )
-
-
-def check_sam(paths: Dict[str, Any]) -> None:
-    import torch
-
-    from experiments.next_stage.runtime.gpu_env import verify_sam2_assets
-    from experiments.next_stage.sam2_contours.extract_sam2_cache import build_sam2_predictor
-
-    cache = Path(paths["sam2_mask_cache"])
-    try:
-        verify_sam2_assets(paths, require_ready_cache=True)
-    except (RuntimeError, OSError, ValueError) as exc:
-        total = sum(1 for _ in (cache / "train").glob("*.npz"))
-        print(f"SAM2 缓存尚未完整：已有 {total}/28130 个训练帧；{exc}")
-    else:
-        print(f"SAM2 缓存已就绪：{cache}（28130 帧）")
-        return
-
-    info = verify_sam2_assets(paths, require_ready_cache=False)
-    predictor = build_sam2_predictor(info, torch.device("cpu"))
-    print(f"SAM2 权重和配置可在 CPU 加载：{type(predictor).__name__}")
-
-
-def _task_has_complete_output(queue: Any, task: Dict[str, Any]) -> bool:
-    try:
-        return bool(queue.outputs_ready(task))
-    except Exception:
-        return False
-
-
-def _check_e02_preflight(queue: Any, task: Dict[str, Any], warmstart: Path) -> Tuple[bool, str]:
-    checks = [x for x in task.get("preflight_checks", []) if x != "e02p_warmstart"]
-    base = copy.deepcopy(task)
-    base["preflight_checks"] = checks
-    ok, reason = queue.check_task_preflight(base)
-    if not ok:
-        return False, reason
-    return verify_warmstart(warmstart)
-
-
-def report_existing(run: Path, state: Dict[str, Any]) -> None:
-    print("原队列状态摘要：")
-    for task_id in sorted(state.get("tasks", {})):
-        if task_id in S2_IDS or task_id == S6:
-            row = state["tasks"][task_id]
-            print(f"  {task_id}: {row.get('status', 'unknown')}")
-    for name in ("S2_litept_s_pure_50ep", "S2_litept_star_pure_50ep"):
-        completion = run / name / "completion.json"
-        print(f"  {name}/completion.json: {'存在' if completion.is_file() else '缺失'}")
-
-
-def cpu_checks(
-    queue: Any,
-    plan: Dict[str, Any],
-    run: Path,
-    old_root: Path,
-    new_root: Path,
-    warmstart: Path,
-) -> int:
-    state = queue.state
-    report_existing(run, state)
-    active = [k for k, v in state.get("tasks", {}).items() if v.get("status") == "running"]
-    print("当前记录中的运行任务：", active or "无")
-
-    failures: List[str] = []
-    # Do not race an active S6 checkpoint. It will be checked again at the
-    # handoff immediately before the explicit run mode.
-    if state.get("tasks", {}).get(S6, {}).get("status") == "running":
-        print("S6_01 当前仍标记为 running，暂不读取其断点；停止旧控制器后再检查。")
-    else:
-        try:
-            inspect_resume(run, old_root)
-        except Exception as exc:
-            print(f"S6_01 断点检查未通过：{type(exc).__name__}: {exc}")
-            failures.append(S6)
-
-    plus = [t for t in plan["tasks"] if t["id"].startswith("E02P_")]
-    for task in plus:
-        ok, reason = _check_e02_preflight(queue, task, warmstart)
-        print(f"{task['id']}: {reason}")
-        if not ok:
-            failures.append(task["id"])
-        if ok:
-            config = task["config"]
-            result = subprocess.run(
-                [
-                    str(queue.python_bin),
-                    "-B",
-                    str(new_root / "full_training/experiments/next_stage/e02_plus_opt/train.py"),
-                    "--config",
-                    config,
-                    "--self-check",
-                ],
-                cwd=new_root / "full_training",
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-            )
-            print(result.stdout.rstrip())
-            if result.returncode:
-                failures.append(task["id"])
-
-    print("旧队列任务的资源预检：")
+def show_plan(plan, queue=None):
+    print(f"旧代码 {OLD_SHA[:12]}，Gemini 来源 {GEMINI_SOURCE[:12]}，执行 E02+ 的 codex {plan['source_e02_commit']}")
+    if not queue:
+        print("离线预览，按 2026-12-31 已收到的记录估算，切换时重新读取服务器。")
+    print("复用", "、".join(plan["reused"]) or "无")
     for task in plan["tasks"]:
-        task_id = task["id"]
-        if task_id.startswith("E02P_") or task_id == S6:
+        state = queue.state["tasks"].get(task["id"], {}).get("status", "新增") if queue else ""
+        extra = f" 已复用 {len(task['reused_outputs'])} 个步骤" if task.get("reused_outputs") else ""
+        print(f"[{task['order']:02d}] {task['id']}  {state} {task.get('action', '')}{extra}")
+    for issue in plan["issues"]:
+        print("待核对", issue)
+    print(f"共 {len(plan['tasks'])} 个待处理队列项（含准备和评测），S7 条件消融暂缓。")
+
+
+def transition(state, plan, plan_file):
+    """Called only under both old dispatcher locks, after successful probes."""
+    rows = state["tasks"]
+    for tid in plan["reused"]:
+        rows.setdefault(tid, {"attempts": 0}).update(status="completed", note="复用已核验的产物")
+        rows[tid].pop("reason", None)
+    for task in plan["tasks"]:
+        row = rows.setdefault(task["id"], {"attempts": 0})
+        if row.get("status") == "completed" and task.get("action") != "仅补评测":
+            raise RuntimeError(f"状态已变化，请重新检查 {task['id']}")
+        if row.get("status", "").startswith("skipped_"):
+            row["previous_skip"] = {"status": row["status"], "reason": row.pop("reason", "")}
+        row["status"] = "pending"
+    state["queue_file"] = str(plan_file)
+    return state
+
+
+def active_processes(run, state):
+    """Check actual Linux command lines, including orphan workers after a controller exit."""
+    proc = Path("/proc")
+    if not proc.is_dir():
+        return []
+    found = []
+    for entry in proc.glob("[0-9]*"):
+        if entry.name == str(os.getpid()):
             continue
-        if _task_has_complete_output(queue, task):
-            print(f"{task_id}: 已有完整产物，正式队列会复用")
-            continue
-        # SAM2 dependents intentionally wait for PREP_08 to create the cache.
-        if task_id in SAM_IDS and task_id != "PREP_08_SAM2_OFFLINE_CONTOUR_CACHE":
-            print(f"{task_id}: 等待 PREP_08 生成 SAM2 缓存")
-            continue
-        ok, reason = queue.check_task_preflight(task)
-        print(f"{task_id}: {reason}")
-        if not ok and task_id != "PREP_08_SAM2_OFFLINE_CONTOUR_CACHE":
-            failures.append(task_id)
-
-    try:
-        check_sam(queue.paths)
-    except Exception as exc:
-        print(f"SAM2 权重/配置检查未通过：{type(exc).__name__}: {exc}")
-        failures.append("SAM2_ASSETS")
-
-    if Path("/dev/shm").is_dir():
-        print(f"/dev/shm 可用 {shutil.disk_usage('/dev/shm').free / 1024**3:.1f} GiB")
-    if failures:
-        print("检查发现待处理项：", ", ".join(dict.fromkeys(failures)))
-        return 1
-    print("CPU/文件资源检查通过。未停止旧控制器，未启动新训练，未占用 GPU。")
-    return 0
-
-
-def gpu_probes(queue: Any, new_root: Path, warmstart: Path) -> int:
-    from experiments.next_stage.runtime.gpu_env import verify_sam2_assets
-
-    with queue.gpu_guard():
-        root = Path(tempfile.mkdtemp(prefix="probe_e02p_sam2_", dir=queue.run_root))
-        print("独立探针目录", root)
-        py = [str(queue.python_bin), "-u", "-B"]
-        cfg = new_root / "full_training/experiments/next_stage/e02_plus_opt/configs/e02p_full_multiview_50ep.json"
-        out = root / "full"
-        subprocess.run(
-            py
-            + [
-                str(new_root / "full_training/experiments/next_stage/e02_plus_opt/train.py"),
-                "--config",
-                str(cfg),
-                "--paths",
-                str(queue.paths_file),
-                "--out",
-                str(out),
-                "--weight",
-                str(warmstart),
-                "--probe-batch",
-                "12",
-                "--gpu",
-                "0",
-            ],
-            cwd=new_root / "full_training",
-            env=queue.base_env,
-            check=True,
-        )
-        print(read(out / "status.json"))
         try:
-            verify_sam2_assets(queue.paths, require_ready_cache=True)
-        except (RuntimeError, OSError, ValueError):
-            queue._require_idle_gpu()
-            old_full = Path(queue.placeholders["FULL_TRAINING"])
-            subprocess.run(
-                py
-                + [
-                    "experiments/next_stage/sam2_contours/extract_sam2_cache.py",
-                    "--paths",
-                    str(queue.paths_file),
-                    "--out",
-                    str(root / "sam2"),
-                    "--max-frames",
-                    "1",
-                    "--gpu",
-                    "0",
-                ],
-                cwd=old_full,
-                env=queue.base_env,
-                check=True,
-            )
-            manifest = read(root / "sam2/probe/manifest.json")
-            print("SAM2 单帧提取完成，区域数", manifest["total_extracted_regions"])
-    return 0
+            args = (entry / "cmdline").read_bytes().decode(errors="replace").split("\0")
+        except OSError:
+            continue
+        if not args or not Path(args[0]).name.startswith(("python", "bash")):
+            continue
+        if not (str(run) in " ".join(args) or entry.name == str(state.get("controller_pid"))):
+            continue
+        if any(Path(a).name in ("gpu0_queue.py", "gpu0_supplement.py") for a in args) and "run" in args:
+            found.append(entry.name)
+        elif any(Path(a).name in ("train.py", "train_litept_variants.py", "extract_sam2_cache.py",
+                                   "evaluate_propagation.py", "test.py") for a in args):
+            found.append(entry.name)
+    return found
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def gpu_probes(queue, plan, folder):
+    """Use fresh directories even when testing the exact same configuration again."""
+    ids = {t["id"] for t in plan["tasks"]}
+    plus = [t for t in plan["tasks"] if t["id"].startswith("E02P_")]
+    py = [str(queue.python_bin), "-u", "-B"]
+    if plus:
+        task = plus[-1]  # Full unless already completed.
+        queue._require_idle_gpu()
+        out = folder / task["id"]
+        subprocess.run(py + [str(Path(task["config"]).parents[1] / "train.py"), "--config", task["config"],
+                             "--paths", str(queue.paths_file), "--out", str(out), "--probe-batch", "12", "--gpu", "0"],
+                       cwd=task["cwd"], env=queue.base_env, check=True)
+        status = read(out / "status.json")
+        if (status.get("status") != "probe_passed" or status.get("experiment_id") != task["id"]
+                or status.get("updates", 0) < 3):
+            raise RuntimeError(f"E02+ 实测未通过：{status}")
+        print("E02+ 小批实测通过", status)
+    if PREP in ids:
+        queue._require_idle_gpu()
+        out = folder / "sam2"
+        subprocess.run(py + ["experiments/next_stage/sam2_contours/extract_sam2_cache.py",
+                             "--paths", str(queue.paths_file), "--out", str(out), "--max-frames", "1", "--gpu", "0"],
+                       cwd=queue.placeholders["FULL_TRAINING"], env=queue.base_env, check=True)
+        manifest = read(out / "probe/manifest.json")
+        if (manifest.get("num_frames") != 1 or manifest.get("full_split") is not False
+                or manifest.get("total_extracted_regions", 0) <= 0):
+            raise RuntimeError(f"SAM2 单帧实测未通过：{manifest}")
+        print("SAM2 单帧实测通过，区域数", manifest["total_extracted_regions"])
+
+
+def controller_class(dispatch):
+    class SupplementQueue(dispatch.GPU0SequentialQueue):
+        handoff = None
+
+        def _training_configs(self, task):
+            # S6 eval-only or a single remaining low-label run still needs all validation configs.
+            return super()._training_configs(dict(task, command=task.get("validation_command", task["command"])))
+
+        def _load_or_init_state(self):
+            if self.handoff is None:
+                return super()._load_or_init_state()
+            state = require_state(self.run_root, self.original)
+            dispatch.atomic_write_json(self.handoff / "previous_state.json", state)
+            dispatch.atomic_write_json(self.queue_file, self.queue)
+            return transition(state, self.queue, self.queue_file)
+
+        @contextlib.contextmanager
+        def gpu_guard(self):
+            # run_all takes this project lock first and the old run's file lock before writing.
+            with super().gpu_guard():
+                self.state = require_state(self.run_root, self.original)
+                active = active_processes(self.run_root, self.state)
+                if active:
+                    raise RuntimeError(f"原任务仍在运行，保持原状，PID {active[:4]}")
+                subprocess.run([str(self.python_bin), "-u", "-B", str(Path(__file__).resolve()), "check",
+                                "--project", str(self.paths_file.parents[1]), "--old", self.original["old_checkout"],
+                                "--run-root", str(self.run_root)],
+                               env=dict(self.base_env, CUDA_VISIBLE_DEVICES=""), check=True)
+                self.queue = make_plan(self.original, ROOT, git_sha(ROOT), self)
+                if self.queue["issues"]:
+                    raise RuntimeError(self.queue["issues"])
+                if self.queue["tasks"]:
+                    folder = Path(tempfile.mkdtemp(dir=self.run_root, prefix="supplement_check_"))
+                    print("本次实测目录", folder)
+                    gpu_probes(self, self.queue, folder)
+                    self._require_idle_gpu()
+                    self.handoff = folder
+                    self.queue_file = folder / "queue.json"
+                yield
+
+    return SupplementQueue
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", nargs="?", default="check", choices=("plan", "check", "status", "probe", "run"))
     parser.add_argument("--project", type=Path, default=Path("/home/jovyan/zzx/pointcloud"))
-    parser.add_argument("--old", type=Path, help="原 46c1370 GPU-0 工作树")
-    parser.add_argument("--new", type=Path, help="Gemini E02+ 工作树（0849dce）")
-    parser.add_argument("--run-root", type=Path, help="原 GPU-0 队列运行目录")
-    parser.add_argument("--warmstart", type=Path, help="LitePT-S* model_best.pth")
+    parser.add_argument("--old", type=Path)
+    parser.add_argument("--run-root", type=Path)
     args = parser.parse_args(argv)
-
     project = args.project.expanduser().resolve()
     old = (args.old or project / "runs/checkouts/gemini_gpu0_46c1370").expanduser().resolve()
-    new = (args.new or Path(__file__).resolve().parents[1]).expanduser().resolve()
     run = (args.run_root or project / "runs" / QUEUE_ID).expanduser().resolve()
     paths = project / "configs/paths.local.json"
-    warmstart = (
-        args.warmstart
-        or project / "runs/gemini_gpu0_next_stage_20261228_r02/S2_litept_star_pure_50ep/model/model_best.pth"
-    ).expanduser().resolve()
-
-    old_actual = git_sha(old)
-    new_actual = git_sha(new)
-    if old_actual != OLD_SHA:
-        raise SystemExit(f"旧工作树必须固定在 {OLD_SHA}，实际为 {old_actual}")
-    if not git_has_commit(new, NEW_BASE_SHA):
-        raise SystemExit(f"E02+ 工作树必须包含 Gemini 基线 {NEW_BASE_SHA}，实际为 {new_actual}")
-    ab1_cfg = new / "full_training/experiments/next_stage/e02_plus_opt/configs/e02p_ab1_grad_isolation_50ep.json"
-    try:
-        if read(ab1_cfg)["model"].get("use_pure_2d_reliability", True):
-            raise SystemExit("E02+ 工作树仍会使用 AB1 的随机纯图像可靠性评分，请先应用 AB1 修正")
-    except FileNotFoundError:
-        raise SystemExit(f"E02+ 工作树缺少 AB1 配置：{ab1_cfg}")
-
+    if git_sha(old) != OLD_SHA:
+        raise ValueError(f"原工作树必须固定在 {OLD_SHA}：{old}")
     master = old / "configs/training/gemini_gpu0_master_queue_20261227.json"
-    if not master.is_file():
-        raise SystemExit(f"找不到原始队列：{master}")
-    original = read(master)
-    original["old_checkout"] = str(old)
-    plan = supplement(original, new_root=new, new_commit=new_actual, warmstart=warmstart)
-
-    if args.mode == "plan":
-        for task in plan["tasks"]:
-            print(f"[{task['order']:02d}] {task['id']}")
-        print(f"跳过已完成的 S2：{', '.join(sorted(S2_IDS))}")
-        print(f"E02+ 源码：{new} @ {new_actual}（包含 {NEW_BASE_SHA}）")
-        print(f"旧队列源码：{old} @ {OLD_SHA}")
+    original = dict(read(master), old_checkout=str(old))
+    commit = git_sha(ROOT)
+    if args.mode == "plan" and not (run / "queue_state.json").is_file():
+        show_plan(make_plan(original, ROOT, commit))
         return 0
+    require_state(run, original)
+    if not paths.is_file():
+        raise ValueError(f"缺少资源配置：{paths}")
 
-    for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
-        os.environ[key] = "1"
-    if args.mode in ("check", "status"):
-        os.environ["CUDA_VISIBLE_DEVICES"] = ""
-    else:
-        os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+    gpu = args.mode in ("probe", "run")
+    if gpu and os.environ.get("CUDA_VISIBLE_DEVICES", "0").split(",")[0] != "0":
+        raise ValueError("GPU 0 当前不可见")
+    os.environ.update(CUDA_VISIBLE_DEVICES="0" if gpu else "", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1",
+                      OPENBLAS_NUM_THREADS="1", HF_HUB_OFFLINE="1", NO_ALBUMENTATIONS_UPDATE="1",
+                      PYTHONDONTWRITEBYTECODE="1")
     sys.path.insert(0, str(old / "full_training"))
-    from experiments.next_stage.gpu0_queue import GPU0SequentialQueue, atomic_write_json
+    from experiments.next_stage import gpu0_queue as dispatch
 
-    queue = GPU0SequentialQueue(master, run_root=run, paths_file=paths)
-    if args.mode == "status":
-        queue.queue = plan
-        queue.print_summary()
-        return 0
+    if dispatch.REPO_ROOT != old:
+        raise ValueError("调度器未从指定的原工作树加载")
+    queue = controller_class(dispatch)(master, run_root=run, paths_file=paths, python_bin=Path(sys.executable))
+    queue.original = original
+    plan = make_plan(original, ROOT, commit, queue)
+    show_plan(plan, queue)
+    if args.mode in ("plan", "status"):
+        return int(bool(plan["issues"]))
     if args.mode == "check":
-        return cpu_checks(queue, plan, run, old, new, warmstart)
+        from gpu0_preflight import cpu_checks
+
+        queue.base_env["CUDA_VISIBLE_DEVICES"] = ""
+        print("与原目录匹配的进程 PID（最多列 4 个）", active_processes(run, queue.state)[:4] or "未检测到")
+        return cpu_checks(queue, plan)
+    if plan["issues"] or not plan["tasks"]:
+        return int(bool(plan["issues"]))
     if args.mode == "probe":
-        return gpu_probes(queue, new, warmstart)
-
-    if not (run / "queue_state.json").is_file():
-        raise SystemExit(f"未找到原队列状态：{run / 'queue_state.json'}")
-    # Only explicit run mode writes a queue file or changes the old state.
-    with queue.gpu_guard():
-        inspect_resume(run, old)
-        plan_file = run / "queue_e02p_sam2_resume.json"
-        atomic_write_json(plan_file, plan)
-
-    class SupplementQueue(GPU0SequentialQueue):
-        def check_task_preflight(self, task: Dict[str, Any]):
-            checks = [x for x in task.get("preflight_checks", []) if x != "e02p_warmstart"]
-            base = dict(task, preflight_checks=checks)
-            ok, reason = super().check_task_preflight(base)
-            if not ok:
-                return ok, reason
-            if "e02p_warmstart" in task.get("preflight_checks", []):
-                return verify_warmstart(warmstart)
-            return True, "passed"
-
-        def _load_or_init_state(self):
-            state = super()._load_or_init_state()
-            reopen_sam(state)
-            state["queue_file"] = str(self.queue_file)
-            return state
-
-    controller = SupplementQueue(plan_file, run_root=run, paths_file=paths)
-    rc = controller.run_all()
-    # Historical skipped records in the original state do not invalidate the
-    # new plan. Only statuses of tasks in the generated plan matter here.
-    if rc and all(
-        controller.state["tasks"][task["id"]]["status"] in ("completed", "skipped_conditional")
-        for task in plan["tasks"]
-    ):
+        with queue.gpu_guard():
+            print("实测结束，尚未启动正式队列。")
         return 0
-    return rc
+    return queue.run_all()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"未通过：{exc}")
