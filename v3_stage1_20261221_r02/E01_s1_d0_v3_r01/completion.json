@@ -1,0 +1,830 @@
+{
+ "schema": "v3_completion_v1",
+ "status": "completed",
+ "protocol_hash": "75be490036c3e6de58d701423b0b0171916b86b5e98b1e37c3e6f013e893050b",
+ "run_id": "E01_s1_d0_v3_r01",
+ "seed": 24549500,
+ "model": "D0-V3",
+ "treatment": "d0_v3",
+ "train_view": "six",
+ "slot": "E01",
+ "stage": "exploration",
+ "family": "ditr_base",
+ "input_strategy": "six_view",
+ "seed_name": "s1",
+ "static_id": "E01",
+ "stage_index": 1,
+ "identity": {
+  "run_id": "E01_s1_d0_v3_r01",
+  "slot": "E01",
+  "static_id": "E01",
+  "stage": "exploration",
+  "stage_index": 1,
+  "seed": 24549500,
+  "seed_name": "s1",
+  "model": "D0-V3",
+  "family": "ditr_base",
+  "treatment": "d0_v3",
+  "train_view": "six",
+  "input_strategy": "six_view",
+  "conditions": [],
+  "plan_epochs": 50,
+  "last_epoch": 50,
+  "role_policy": {
+   "primary": "last",
+   "secondary": "best",
+   "best_metric": "ordinary_sampled_val_miou",
+   "tie": "earliest",
+   "last_epoch": 50,
+   "roles": [
+    "last",
+    "best"
+   ],
+   "exploration_tta": 1,
+   "final_tta": 10,
+   "tta10_roles": [
+    "last"
+   ],
+   "tta10_slots": [
+    "E01",
+    "locked_candidate_s1",
+    "C01",
+    "C02",
+    "C03",
+    "V01",
+    "V02"
+   ],
+   "retain_last_for_role_comparison": true,
+   "exact_resume_new_slot": false,
+   "rerun_from_scratch_new_slot": true,
+   "weights": {
+    "last": "model/model_last.pth",
+    "best": "model/model_best.pth",
+    "resume": "model/model_resume.pth"
+   },
+   "eval_output_layout": "eval/<role>/tta<1或10>/<condition>/<head>/",
+   "note": "主指标固定第 50 轮 last 的单次原点评分；best 同角色同口径复评；严禁挑高。探索 TTA=1 显式恒等；TTA=10 只用于指定 last（tta10_slots）。实际 TTA 以 evaluate 显式 --tta 参数为准，V3 默认 1；旧 eval.tta=10 声明不再沿用。"
+  },
+  "protocol_hash": "75be490036c3e6de58d701423b0b0171916b86b5e98b1e37c3e6f013e893050b",
+  "protocol_json_sha256": "fe2f95f7a3a0642645ba40dd942a8d72645e9e763faff587995a905a90fe21c6",
+  "source_config": "experiments/fusion/_ditr_base/configs/ditr_nuscenes_50ep.json",
+  "repository_commit": "3e973c7b26438f50b5fb0ed4d88e75eb3e3637a5",
+  "code_commit": "84390cb6ac9500e3cc4e03c7f56032135e3152bf",
+  "upstream_commit": null,
+  "data_manifest_hash": null,
+  "layout": {
+   "world_size": 1,
+   "per_gpu_batch": 12,
+   "global_batch": 12,
+   "launcher": "torchrun",
+   "distributed": true,
+   "allocation": "1x12=12"
+  },
+  "enabled": true,
+  "schema": "three_branch_v3_effective_config_v1",
+  "batch": 1,
+  "phase": "exploration",
+  "group": "D0",
+  "weights": {
+   "last": "model/model_last.pth",
+   "best": "model/model_best.pth",
+   "resume": "model/model_resume.pth"
+  },
+  "eval": {
+   "output_root": "runs/v3/<run_id>/eval",
+   "out_flag": "--out",
+   "out_argument": "runs/v3/<run_id>/eval",
+   "output_layout": "<out>/<role>/tta<tta>/<condition>/<head>/",
+   "full_layout": "runs/v3/<run_id>/eval/<role>/tta<tta>/<condition>/<head>/",
+   "weight_flag": "--weight",
+   "weight_files": {
+    "last": "model/model_last.pth",
+    "best": "model/model_best.pth"
+   },
+   "weight_role_flag": "--weight-role",
+   "tta_flag": "--tta",
+   "tta_values": [
+    1,
+    10
+   ],
+   "tta_default": 1,
+   "condition_flag": "--condition",
+   "head_flag": null,
+   "default_head": "main",
+   "heads": [
+    "main"
+   ],
+   "auxiliary_heads": [],
+   "conditions": [
+    "clean",
+    "only_front",
+    "none"
+   ],
+   "roles": [
+    "last",
+    "best"
+   ],
+   "tta10_roles": [
+    "last"
+   ],
+   "tta10_slots": [
+    "E01",
+    "locked_candidate_s1",
+    "C01",
+    "C02",
+    "C03",
+    "V01",
+    "V02"
+   ],
+   "tta10_fixed_slots": [
+    "E01",
+    "C01",
+    "C02",
+    "C03",
+    "V01",
+    "V02"
+   ],
+   "tta10_s1_rule": "E02-E08 仅当该 run 是锁定候选 s1 时才列 last/tta10：evidence.locks.candidate 含该模型且由唯一登记模型或 s1_slot/s1_run_id 确定。",
+   "tta10_condition_rule": "六路: clean/only_front/none；T0-new: none；V01/V02: only_front（前视专训仅补实际前视 10-TTA）。",
+   "note": "V3 评测统一显式 --weight-role {best,last} 与 --tta 1|10；--weight 传真实权重路径；--out runs/v3/<run_id>/eval，评测器内部写 <out>/<role>/tta<tta>/<condition>/<head>/；头：D0/F01a/F04b/T0-new=main，F05a 默认 fused（另有 point_head/closed_vision，经 --head 支持）；T0-new 不传 --condition（内部固定 none/main）。"
+  },
+  "source_schema": "ditr_d0_protocol_v1",
+  "config_status": "base"
+ },
+ "plan_epochs": 50,
+ "formal_last_epoch": 50,
+ "total_epochs": 50,
+ "full_protocol": true,
+ "completed_epochs": 50,
+ "attempts": 117200,
+ "updates": 117155,
+ "init": {
+  "initial_weight": "empty",
+  "dino": {
+   "source": "timm_pretrained",
+   "cache": "/home/jovyan/zzx/pointcloud_repro/DITR/_weights/hf_cache"
+  },
+  "dino_config_switch": "未提供（上游结构开关，按作者配置使用）",
+  "frozen": {
+   "trainable_parameters": 0,
+   "parameters": 0,
+   "training": false,
+   "wrapper": "FrozenDINOv2",
+   "note": "img_enc 为上游冻结包装（dinov2_frozen=True），未做任何改写"
+  },
+  "hf_offline": "1",
+  "note": "仅冻结视觉分支使用预训练参数，点云、融合及分类头均从头初始化"
+ },
+ "stats": {
+  "epoch": 50,
+  "mean_train_loss": 0.24042510262884378,
+  "attempts": 117200,
+  "updates": 117155
+ },
+ "best_epoch": 32,
+ "best_validation": {
+  "miou_pct": 82.07661624903521,
+  "macc_pct": 88.69329217824628,
+  "oa_pct": 94.4720906650943,
+  "labelled_points": 127518535,
+  "classes": 16,
+  "per_class": {
+   "barrier": {
+    "iou_pct": 78.5665773241377,
+    "tp": 1100112,
+    "fp": 142874,
+    "fn": 157243,
+    "support": 1257355,
+    "predicted": 1242986
+   },
+   "bicycle": {
+    "iou_pct": 66.70532147919083,
+    "tp": 15531,
+    "fp": 2573,
+    "fn": 5179,
+    "support": 20710,
+    "predicted": 18104
+   },
+   "bus": {
+    "iou_pct": 96.19893358719824,
+    "tp": 640657,
+    "fp": 12958,
+    "fn": 12356,
+    "support": 653013,
+    "predicted": 653615
+   },
+   "car": {
+    "iou_pct": 93.85128174597119,
+    "tp": 4366597,
+    "fp": 117591,
+    "fn": 168489,
+    "support": 4535086,
+    "predicted": 4484188
+   },
+   "construction_vehicle": {
+    "iou_pct": 66.79467978093216,
+    "tp": 149403,
+    "fp": 39249,
+    "fn": 35023,
+    "support": 184426,
+    "predicted": 188652
+   },
+   "motorcycle": {
+    "iou_pct": 90.59046277134428,
+    "tp": 61722,
+    "fp": 2067,
+    "fn": 4344,
+    "support": 66066,
+    "predicted": 63789
+   },
+   "pedestrian": {
+    "iou_pct": 83.89352637782079,
+    "tp": 310349,
+    "fp": 20108,
+    "fn": 39475,
+    "support": 349824,
+    "predicted": 330457
+   },
+   "traffic_cone": {
+    "iou_pct": 73.11935623145537,
+    "tp": 79597,
+    "fp": 11901,
+    "fn": 17361,
+    "support": 96958,
+    "predicted": 91498
+   },
+   "trailer": {
+    "iou_pct": 70.08068309459122,
+    "tp": 272651,
+    "fp": 28708,
+    "fn": 87694,
+    "support": 360345,
+    "predicted": 301359
+   },
+   "truck": {
+    "iou_pct": 87.05579955178474,
+    "tp": 1929846,
+    "fp": 168944,
+    "fn": 118002,
+    "support": 2047848,
+    "predicted": 2098790
+   },
+   "driveable_surface": {
+    "iou_pct": 96.44671518864233,
+    "tp": 42151382,
+    "fp": 867820,
+    "fn": 685119,
+    "support": 42836501,
+    "predicted": 43019202
+   },
+   "other_flat": {
+    "iou_pct": 76.95619657452295,
+    "tp": 1355184,
+    "fp": 200566,
+    "fn": 205231,
+    "support": 1560415,
+    "predicted": 1555750
+   },
+   "sidewalk": {
+    "iou_pct": 74.89985116036286,
+    "tp": 8546273,
+    "fp": 1236525,
+    "fn": 1627469,
+    "support": 10173742,
+    "predicted": 9782798
+   },
+   "terrain": {
+    "iou_pct": 76.74990583653796,
+    "tp": 10190425,
+    "fp": 1615095,
+    "fn": 1471923,
+    "support": 11662348,
+    "predicted": 11805520
+   },
+   "manmade": {
+    "iou_pct": 91.46201179748701,
+    "tp": 29145849,
+    "fp": 1462881,
+    "fn": 1257887,
+    "support": 30403736,
+    "predicted": 30608730
+   },
+   "vegetation": {
+    "iou_pct": 89.85455748258391,
+    "tp": 20153848,
+    "fp": 1119249,
+    "fn": 1156314,
+    "support": 21310162,
+    "predicted": 21273097
+   }
+  },
+  "frames": 6019,
+  "frames_this_rank": 6019,
+  "loss": 0.21236283167637263
+ },
+ "best_weight": "model/model_best.pth",
+ "best_weight_hash": "b57ab0232e586f4b598e930b28f1e25d379474a4184d7526204f43ce22cd4f46",
+ "last_epoch": 50,
+ "last_validation": {
+  "miou_pct": 81.62678279668434,
+  "macc_pct": 89.3999125971054,
+  "oa_pct": 94.52238470203929,
+  "labelled_points": 127518539,
+  "classes": 16,
+  "per_class": {
+   "barrier": {
+    "iou_pct": 79.22928317523339,
+    "tp": 1115107,
+    "fp": 150139,
+    "fn": 142197,
+    "support": 1257304,
+    "predicted": 1265246
+   },
+   "bicycle": {
+    "iou_pct": 67.38252727428915,
+    "tp": 15688,
+    "fp": 2571,
+    "fn": 5023,
+    "support": 20711,
+    "predicted": 18259
+   },
+   "bus": {
+    "iou_pct": 96.38990362661924,
+    "tp": 641710,
+    "fp": 12727,
+    "fn": 11307,
+    "support": 653017,
+    "predicted": 654437
+   },
+   "car": {
+    "iou_pct": 94.36214073717494,
+    "tp": 4359546,
+    "fp": 84920,
+    "fn": 175550,
+    "support": 4535096,
+    "predicted": 4444466
+   },
+   "construction_vehicle": {
+    "iou_pct": 55.247097855970715,
+    "tp": 154530,
+    "fp": 95278,
+    "fn": 29899,
+    "support": 184429,
+    "predicted": 249808
+   },
+   "motorcycle": {
+    "iou_pct": 91.16185379050755,
+    "tp": 62001,
+    "fp": 1953,
+    "fn": 4058,
+    "support": 66059,
+    "predicted": 63954
+   },
+   "pedestrian": {
+    "iou_pct": 84.47855307533897,
+    "tp": 311355,
+    "fp": 18746,
+    "fn": 38460,
+    "support": 349815,
+    "predicted": 330101
+   },
+   "traffic_cone": {
+    "iou_pct": 74.0499146560871,
+    "tp": 80259,
+    "fp": 11431,
+    "fn": 16695,
+    "support": 96954,
+    "predicted": 91690
+   },
+   "trailer": {
+    "iou_pct": 72.14509638946525,
+    "tp": 303544,
+    "fp": 60393,
+    "fn": 56804,
+    "support": 360348,
+    "predicted": 363937
+   },
+   "truck": {
+    "iou_pct": 84.96576756213635,
+    "tp": 1854445,
+    "fp": 134739,
+    "fn": 193395,
+    "support": 2047840,
+    "predicted": 1989184
+   },
+   "driveable_surface": {
+    "iou_pct": 96.56488623044123,
+    "tp": 42164652,
+    "fp": 827952,
+    "fn": 671976,
+    "support": 42836628,
+    "predicted": 42992604
+   },
+   "other_flat": {
+    "iou_pct": 76.57760499179605,
+    "tp": 1354399,
+    "fp": 208338,
+    "fn": 205925,
+    "support": 1560324,
+    "predicted": 1562737
+   },
+   "sidewalk": {
+    "iou_pct": 75.07293515952601,
+    "tp": 8584708,
+    "fp": 1261443,
+    "fn": 1589006,
+    "support": 10173714,
+    "predicted": 9846151
+   },
+   "terrain": {
+    "iou_pct": 76.57245604176899,
+    "tp": 10130320,
+    "fp": 1567192,
+    "fn": 1532206,
+    "support": 11662526,
+    "predicted": 11697512
+   },
+   "manmade": {
+    "iou_pct": 91.66194760562291,
+    "tp": 29182593,
+    "fp": 1433413,
+    "fn": 1221189,
+    "support": 30403782,
+    "predicted": 30616006
+   },
+   "vegetation": {
+    "iou_pct": 90.16655657497155,
+    "tp": 20218707,
+    "fp": 1113740,
+    "fn": 1091285,
+    "support": 21309992,
+    "predicted": 21332447
+   }
+  },
+  "frames": 6019,
+  "frames_this_rank": 6019,
+  "loss": 0.22261595622675906
+ },
+ "last_weight": "model/model_last.pth",
+ "last_weight_hash": "9caee5c92064d48cbb18ad3539e8a4cbac5ea45ee4b363d1272fc87dbacabe2e",
+ "roles": {
+  "best": {
+   "file": "model/model_best.pth",
+   "role": "best",
+   "epoch": 32,
+   "validation": {
+    "miou_pct": 82.07661624903521,
+    "macc_pct": 88.69329217824628,
+    "oa_pct": 94.4720906650943,
+    "labelled_points": 127518535,
+    "classes": 16,
+    "per_class": {
+     "barrier": {
+      "iou_pct": 78.5665773241377,
+      "tp": 1100112,
+      "fp": 142874,
+      "fn": 157243,
+      "support": 1257355,
+      "predicted": 1242986
+     },
+     "bicycle": {
+      "iou_pct": 66.70532147919083,
+      "tp": 15531,
+      "fp": 2573,
+      "fn": 5179,
+      "support": 20710,
+      "predicted": 18104
+     },
+     "bus": {
+      "iou_pct": 96.19893358719824,
+      "tp": 640657,
+      "fp": 12958,
+      "fn": 12356,
+      "support": 653013,
+      "predicted": 653615
+     },
+     "car": {
+      "iou_pct": 93.85128174597119,
+      "tp": 4366597,
+      "fp": 117591,
+      "fn": 168489,
+      "support": 4535086,
+      "predicted": 4484188
+     },
+     "construction_vehicle": {
+      "iou_pct": 66.79467978093216,
+      "tp": 149403,
+      "fp": 39249,
+      "fn": 35023,
+      "support": 184426,
+      "predicted": 188652
+     },
+     "motorcycle": {
+      "iou_pct": 90.59046277134428,
+      "tp": 61722,
+      "fp": 2067,
+      "fn": 4344,
+      "support": 66066,
+      "predicted": 63789
+     },
+     "pedestrian": {
+      "iou_pct": 83.89352637782079,
+      "tp": 310349,
+      "fp": 20108,
+      "fn": 39475,
+      "support": 349824,
+      "predicted": 330457
+     },
+     "traffic_cone": {
+      "iou_pct": 73.11935623145537,
+      "tp": 79597,
+      "fp": 11901,
+      "fn": 17361,
+      "support": 96958,
+      "predicted": 91498
+     },
+     "trailer": {
+      "iou_pct": 70.08068309459122,
+      "tp": 272651,
+      "fp": 28708,
+      "fn": 87694,
+      "support": 360345,
+      "predicted": 301359
+     },
+     "truck": {
+      "iou_pct": 87.05579955178474,
+      "tp": 1929846,
+      "fp": 168944,
+      "fn": 118002,
+      "support": 2047848,
+      "predicted": 2098790
+     },
+     "driveable_surface": {
+      "iou_pct": 96.44671518864233,
+      "tp": 42151382,
+      "fp": 867820,
+      "fn": 685119,
+      "support": 42836501,
+      "predicted": 43019202
+     },
+     "other_flat": {
+      "iou_pct": 76.95619657452295,
+      "tp": 1355184,
+      "fp": 200566,
+      "fn": 205231,
+      "support": 1560415,
+      "predicted": 1555750
+     },
+     "sidewalk": {
+      "iou_pct": 74.89985116036286,
+      "tp": 8546273,
+      "fp": 1236525,
+      "fn": 1627469,
+      "support": 10173742,
+      "predicted": 9782798
+     },
+     "terrain": {
+      "iou_pct": 76.74990583653796,
+      "tp": 10190425,
+      "fp": 1615095,
+      "fn": 1471923,
+      "support": 11662348,
+      "predicted": 11805520
+     },
+     "manmade": {
+      "iou_pct": 91.46201179748701,
+      "tp": 29145849,
+      "fp": 1462881,
+      "fn": 1257887,
+      "support": 30403736,
+      "predicted": 30608730
+     },
+     "vegetation": {
+      "iou_pct": 89.85455748258391,
+      "tp": 20153848,
+      "fp": 1119249,
+      "fn": 1156314,
+      "support": 21310162,
+      "predicted": 21273097
+     }
+    },
+    "frames": 6019,
+    "frames_this_rank": 6019,
+    "loss": 0.21236283167637263
+   },
+   "weight_hash": "b57ab0232e586f4b598e930b28f1e25d379474a4184d7526204f43ce22cd4f46"
+  },
+  "last": {
+   "file": "model/model_last.pth",
+   "role": "last",
+   "epoch": 50,
+   "validation": {
+    "miou_pct": 81.62678279668434,
+    "macc_pct": 89.3999125971054,
+    "oa_pct": 94.52238470203929,
+    "labelled_points": 127518539,
+    "classes": 16,
+    "per_class": {
+     "barrier": {
+      "iou_pct": 79.22928317523339,
+      "tp": 1115107,
+      "fp": 150139,
+      "fn": 142197,
+      "support": 1257304,
+      "predicted": 1265246
+     },
+     "bicycle": {
+      "iou_pct": 67.38252727428915,
+      "tp": 15688,
+      "fp": 2571,
+      "fn": 5023,
+      "support": 20711,
+      "predicted": 18259
+     },
+     "bus": {
+      "iou_pct": 96.38990362661924,
+      "tp": 641710,
+      "fp": 12727,
+      "fn": 11307,
+      "support": 653017,
+      "predicted": 654437
+     },
+     "car": {
+      "iou_pct": 94.36214073717494,
+      "tp": 4359546,
+      "fp": 84920,
+      "fn": 175550,
+      "support": 4535096,
+      "predicted": 4444466
+     },
+     "construction_vehicle": {
+      "iou_pct": 55.247097855970715,
+      "tp": 154530,
+      "fp": 95278,
+      "fn": 29899,
+      "support": 184429,
+      "predicted": 249808
+     },
+     "motorcycle": {
+      "iou_pct": 91.16185379050755,
+      "tp": 62001,
+      "fp": 1953,
+      "fn": 4058,
+      "support": 66059,
+      "predicted": 63954
+     },
+     "pedestrian": {
+      "iou_pct": 84.47855307533897,
+      "tp": 311355,
+      "fp": 18746,
+      "fn": 38460,
+      "support": 349815,
+      "predicted": 330101
+     },
+     "traffic_cone": {
+      "iou_pct": 74.0499146560871,
+      "tp": 80259,
+      "fp": 11431,
+      "fn": 16695,
+      "support": 96954,
+      "predicted": 91690
+     },
+     "trailer": {
+      "iou_pct": 72.14509638946525,
+      "tp": 303544,
+      "fp": 60393,
+      "fn": 56804,
+      "support": 360348,
+      "predicted": 363937
+     },
+     "truck": {
+      "iou_pct": 84.96576756213635,
+      "tp": 1854445,
+      "fp": 134739,
+      "fn": 193395,
+      "support": 2047840,
+      "predicted": 1989184
+     },
+     "driveable_surface": {
+      "iou_pct": 96.56488623044123,
+      "tp": 42164652,
+      "fp": 827952,
+      "fn": 671976,
+      "support": 42836628,
+      "predicted": 42992604
+     },
+     "other_flat": {
+      "iou_pct": 76.57760499179605,
+      "tp": 1354399,
+      "fp": 208338,
+      "fn": 205925,
+      "support": 1560324,
+      "predicted": 1562737
+     },
+     "sidewalk": {
+      "iou_pct": 75.07293515952601,
+      "tp": 8584708,
+      "fp": 1261443,
+      "fn": 1589006,
+      "support": 10173714,
+      "predicted": 9846151
+     },
+     "terrain": {
+      "iou_pct": 76.57245604176899,
+      "tp": 10130320,
+      "fp": 1567192,
+      "fn": 1532206,
+      "support": 11662526,
+      "predicted": 11697512
+     },
+     "manmade": {
+      "iou_pct": 91.66194760562291,
+      "tp": 29182593,
+      "fp": 1433413,
+      "fn": 1221189,
+      "support": 30403782,
+      "predicted": 30616006
+     },
+     "vegetation": {
+      "iou_pct": 90.16655657497155,
+      "tp": 20218707,
+      "fp": 1113740,
+      "fn": 1091285,
+      "support": 21309992,
+      "predicted": 21332447
+     }
+    },
+    "frames": 6019,
+    "frames_this_rank": 6019,
+    "loss": 0.22261595622675906
+   },
+   "weight_hash": "9caee5c92064d48cbb18ad3539e8a4cbac5ea45ee4b363d1272fc87dbacabe2e"
+  }
+ },
+ "required_roles": [
+  "best",
+  "last"
+ ],
+ "records": {
+  "epochs_csv": "epochs.csv",
+  "scene_confusion": "scene_confusion.npz",
+  "epochs": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50
+  ],
+  "verified": true
+ },
+ "resume_path": "model/model_resume.pth",
+ "resume_kept": false,
+ "resume_deleted": true,
+ "problems": [],
+ "completed_at": "2026-12-22T17:44:16Z"
+}

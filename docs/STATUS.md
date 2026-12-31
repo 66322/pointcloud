@@ -25,7 +25,7 @@ S6_01 让模型在训练时遇到相机掉线或画面损坏，检验它还能�
 
 ## V3 首阶段，12 月 28 日回执与 29 日复算
 
-- E01 `E01_s1_d0_v3_r01` 已完成 50/50 轮训练，最佳轮为第 32 轮。最终归档位于远端分支 [`codex-v3-data-20261223`](https://github.com/66322/pointcloud/tree/7984faa594197ed561c08f698fc4dcf58bb96def)，提交 `7984faa594197ed561c08f698fc4dcf58bb96def`。E01 共完成 9 项评测，其中 6 项为 TTA1，3 项为末轮 TTA10。
+- E01 `E01_s1_d0_v3_r01` 已完成 50/50 轮训练，最佳轮为第 32 轮。完整轻量回执已写入 `main` 的 `v3_stage1_20261221_r02/E01_s1_d0_v3_r01/`。原始来源提交为 `7984faa594197ed561c08f698fc4dcf58bb96def`，本次同步提交以本页顶部的最新 main 提交为准。E01 共完成 9 项评测，其中 6 项为 TTA1，3 项为末轮 TTA10。
 - E02 `E02_s1_f05a_v3_r01` 已完成 50/50 轮训练，最佳轮为第 36 轮。`best / clean / tta1` 的 `fused` mIoU 为 **81.1739**，`point_head` 和 `closed_vision` 均为 **77.5481**。完整指标和配对统计见[批次总结](../records/experiments/v3_stage1_20261221_r02/README.md)与[跨实验分析](../records/analyses/v3_e01_e02_comparison_20261228.md)。
 - **两份最佳权重的比较。** E01 `best/clean/tta1` 为 **82.5635**，E02 为 **81.1739**，低 **1.3896 个百分点**。按同一原始相机覆盖分区，有图点低 **0.8366**，无图点低 **8.5714**。该分区可由现有矩阵复算。无图点指原本投不到任何相机的点，与人为关闭相机的实验不同。
 - **V3 末轮比较仍缺一项。** [原协议](https://github.com/66322/pointcloud/blob/84390cb6ac9500e3cc4e03c7f56032135e3152bf/full_training/experiments/v3/v3_protocol.json#L110-L111)指定 `last` 为主、`best` 为辅。E01 `last/clean/tta1` 为 **81.2581**，E02 同项未归档。不能用第 50 轮训练期普通验证或最佳权重代填，也不能据此触发依赖末轮差值的名额。

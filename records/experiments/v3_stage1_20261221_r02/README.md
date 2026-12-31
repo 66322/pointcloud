@@ -18,10 +18,10 @@
 
 | 实验 | 运行身份 | 方法 | 训练状态 | 代码与分支 | 证据入口 |
 |---|---|---|---|---|---|
-| E01 | `E01_s1_d0_v3_r01` | D0-V3 | 50/50，最佳第 32 轮，末轮第 50 轮 | 远端分支 [`codex-v3-data-20261223`](https://github.com/66322/pointcloud/tree/7984faa594197ed561c08f698fc4dcf58bb96def)，代码快照 `84390cb6ac9500e3cc4e03c7f56032135e3152bf` | [训练摘要](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/summary.json) · [评测目录](https://github.com/66322/pointcloud/tree/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval) |
+| E01 | `E01_s1_d0_v3_r01` | D0-V3 | 50/50，最佳第 32 轮，末轮第 50 轮 | 远端分支 `main` 的 `v3_stage1_20261221_r02/E01_s1_d0_v3_r01/`，代码快照 `84390cb6ac9500e3cc4e03c7f56032135e3152bf` | [训练摘要](../../../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/summary.json) · [评测目录](../../../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval) |
 | E02 | `E02_s1_f05a_v3_r01` | F05a-V3 | 50/50，最佳第 36 轮，末轮第 50 轮 | `84390cb6ac9500e3cc4e03c7f56032135e3152bf`，配置 `experiments/fusion/point_independent_correction/configs/f_group_50ep.json` | [main 上传回执](../../server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/README.md) · [提交 `2b8bd67`](https://github.com/66322/pointcloud/tree/2b8bd675b16b7224427e9d14492b4893ab9f8108/records/server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC) |
 
-E01 的最终归档在 `origin/codex-v3-data-20261223` 的提交 `7984faa594197ed561c08f698fc4dcf58bb96def`。E02 的轻量结构化回执已直接进入 `main`，提交为 `2b8bd675b16b7224427e9d14492b4893ab9f8108`。
+E01 的完整轻量回执已同步到 `main` 的 `v3_stage1_20261221_r02/E01_s1_d0_v3_r01/`，保留原始来源提交 `7984faa594197ed561c08f698fc4dcf58bb96def` 供追溯。E02 的轻量结构化回执已直接进入 `main`，提交为 `2b8bd675b16b7224427e9d14492b4893ab9f8108`。
 
 **为什么训练摘要里仍显示待评测？** [训练摘要](../../server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/training/summary.json)仍标记 `eval_status=pending`。后续[补评入口](https://github.com/66322/pointcloud/blob/a8343ebdab7bb9479c2267c14b67387bf347f4f8/scripts/e02_best_only.py#L165-L190)单独输出最佳权重的六路单次评测。[作业回执](../../server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/jobs/E02_s1_f05a_v3_r01.json)已记录三个头的成绩。三头属于一次评测，未覆盖末轮权重。
 

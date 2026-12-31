@@ -8,6 +8,8 @@
 
 **先看进度。** 已完成 **11 次 50 轮训练**。早期 8 次包括纯点 P0、P0′，图像 RGB、SD，融合 D0、F0、E01、E02。本批新增两次纯点 S2_01、S2_02 和一次融合 S3_01。S3_01 终评分数待回传，S6_01 正在训练。E01 的 9 项评测和 E02 的 1 次最佳权重三头评测已归档，E02 末轮终评仍待核实。历史 95 次训练含 P0 和 94 次短训，P0 只算一次。
 
+**2026-12-31 同步。** E01 的完整轻量训练与评测回执已放入 3_stage1_20261221_r02/E01_s1_d0_v3_r01/，后续链接直接指向 main。E02 已有最佳权重 clean/tta1 回执，末轮正式评测仍待服务器补算。S2_01、S2_02、S3_01 的终态原件尚未从服务器导出，本页只保留已核实的进度摘要，待收到结构化回执后再补入。
+
 > **先看这三个问题**
 >
 > - **哪次实验用了谁的模型？** 先查论文表。P0 和 P0′ 都训练了 PTv3，各自产生一份权重。P0 检验能否重现论文，P0′ 给项目内改动提供起点。
@@ -344,8 +346,8 @@
 |---|---|---:|---:|---:|
 | D0 · 项目原版 DITR，最佳第 42 轮 | [训练](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/december_full_01/20261218_041256_552430_UTC/D0/summary.json) · [曲线](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/december_full_01/20261218_041256_552430_UTC/D0/epochs.csv) | [82.4053](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC/20261218_core/D0/eval_single/clean/summary.json) | [50.7669](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC/20261218_core/D0/eval_single/only_front/summary.json) | [40.4011](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC/20261218_core/D0/eval_single/none/summary.json) |
 | F0 · 过滤无效信息，最佳第 43 轮 | [训练](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/december_full_01/20261218_041256_552430_UTC/F0-masked_max_valid_rows/summary.json) · [曲线](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/december_full_01/20261218_041256_552430_UTC/F0-masked_max_valid_rows/epochs.csv) | [81.9041](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC/20261218_core/F0-masked_max_valid_rows/eval/masked_max_valid_rows/clean/summary.json) | [46.8727](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC/20261218_core/F0-masked_max_valid_rows/eval/masked_max_valid_rows/only_front/summary.json) | [34.1054](https://github.com/66322/pointcloud/blob/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC/20261218_core/F0-masked_max_valid_rows/eval/masked_max_valid_rows/none/summary.json) |
-| **E01 · V3 基线，末轮 50，主结果** | [训练](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/summary.json) · [曲线](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/epochs.csv) | [81.2581](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/clean/main/summary.json) | [52.3705](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/only_front/main/summary.json) | [42.2774](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/none/main/summary.json) |
-| E01 · 同一次训练，最佳第 32 轮，辅助结果 | 同上 | [82.5635](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/best/tta1/clean/main/summary.json) | [50.7818](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/best/tta1/only_front/main/summary.json) | [40.5698](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/best/tta1/none/main/summary.json) |
+| **E01 · V3 基线，末轮 50，主结果** | [训练](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/summary.json) · [曲线](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/epochs.csv) | [81.2581](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/clean/main/summary.json) | [52.3705](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/only_front/main/summary.json) | [42.2774](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/none/main/summary.json) |
+| E01 · 同一次训练，最佳第 32 轮，辅助结果 | 同上 | [82.5635](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/best/tta1/clean/main/summary.json) | [50.7818](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/best/tta1/only_front/main/summary.json) | [40.5698](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/best/tta1/none/main/summary.json) |
 | **E02 · F05a-V3，最佳第 36 轮，辅助结果** | [回执](../records/server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/README.md) | [81.1739](../records/server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/evaluation/fused/summary.json) | 未测 | 未测 |
 
 - **[原版 D0](../full_training/experiments/fusion/_ditr_base/README.md)** 用作者的四层融合方式建立项目内对照。仅前视就比六路低 31.6385。正常精度和相机减少后的表现要一起看。D0、F0 首批终评中断，表中使用后来对原权重的补评。
@@ -457,7 +459,7 @@
 | E01 · 项目版 DITR 基线 | 50/50，最佳第 32 轮 | 6 项 TTA1、3 项末轮 TTA10 | 82.5635 | 81.2581 |
 | E02 · 点云先预测，图像再修正 | 50/50，最佳第 36 轮 | 1 次 TTA1，同一次前向输出 3 个头 | 81.1739 | 未归档 |
 
-E01 的九项和 E02 的三头结果均已写入[批次总结](../records/experiments/v3_stage1_20261221_r02/README.md)。E02 的上传提交为 [`2b8bd67`](https://github.com/66322/pointcloud/commit/2b8bd675b16b7224427e9d14492b4893ab9f8108)，E01 的完整评测位于 [`codex-v3-data-20261223@7984faa`](https://github.com/66322/pointcloud/tree/7984faa594197ed561c08f698fc4dcf58bb96def)。
+E01 的九项和 E02 的三头结果均已写入[批次总结](../records/experiments/v3_stage1_20261221_r02/README.md)。E02 的上传提交为 [`2b8bd67`](https://github.com/66322/pointcloud/commit/2b8bd675b16b7224427e9d14492b4893ab9f8108)，E01 的完整评测位于 `main` 的 `v3_stage1_20261221_r02/E01_s1_d0_v3_r01/`。
 
 <a id="litept"></a>
 
@@ -629,7 +631,7 @@ D7 负责记录两侧是否用了相同数据、权重角色和预测次数。�
 
 ### 3.5　回传数据放在哪里，下一次怎么更新
 
-**想查一个分数，直接点它。** 例如点击 E01 末轮六路的 [81.2581](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/clean/main/summary.json)，就能看到这次终评。沿目录往上读，`last` 是第 50 轮，`tta1` 是单次预测，`clean` 是正常六路，`main` 是该模型的主输出。回到[这次训练的文件夹](https://github.com/66322/pointcloud/tree/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01)可以查训练曲线和完成记录。核对最佳轮时要改看 `best` 目录。
+**想查一个分数，直接点它。** 例如点击 E01 末轮六路的 [81.2581](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval/last/tta1/clean/main/summary.json)，就能看到这次终评。沿目录往上读，`last` 是第 50 轮，`tta1` 是单次预测，`clean` 是正常六路，`main` 是该模型的主输出。回到[这次训练的文件夹](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01)可以查训练曲线和完成记录。核对最佳轮时要改看 `best` 目录。
 
 | 想看什么 | 从哪里找 | 查找提示 |
 |---|---|---|
@@ -637,7 +639,7 @@ D7 负责记录两侧是否用了相同数据、权重角色和预测次数。�
 | 12 月短训 | [服务器上传](../records/server_uploads/) · [95 次训练](audits/cleanup_20261216/CODEX_TRAINING_TRACE_95_20261216.csv) · [288 条评测](../records/analyses/evaluation_evidence_20261214.csv) | 用批次 `run_id` 加任务名 `job_id` 一起找，核对训练和评测指向同一权重。少数分数由后续材料补齐，来源见 `metric_source` |
 | D0、F0、五个几何检查 | [12 月 18 日上传](https://github.com/66322/pointcloud/tree/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/december_full_01/20261218_041256_552430_UTC) | 查训练摘要和曲线。D0、F0 首次终评中断，后来的完整分数在下一行 |
 | P0′、RGB、SD、D0/F0 补评 | [12 月 21 日上传](https://github.com/66322/pointcloud/tree/8708038c44df25fec3a41cee26f3166089ae1d53/records/server_uploads/20261218_core/20261221_022518_419395_UTC) | `20261218_core` 放主批，`20261218_core_rgb_retry` 放补跑成功的 RGB。P0 的原件另在第一章论文表 |
-| E01 的第一批原件 | [完成记录](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/completion.json) · [每轮数据](https://github.com/66322/pointcloud/blob/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/epochs.csv) · [评测目录](https://github.com/66322/pointcloud/tree/7984faa594197ed561c08f698fc4dcf58bb96def/v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval) | 回传目录为 `v3_stage1_20261221_r02/E01_s1_d0_v3_r01/`。里面有的条件只留状态，分数以相应评测摘要为准 |
+| E01 的第一批原件 | [完成记录](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/completion.json) · [每轮数据](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/epochs.csv) · [评测目录](../v3_stage1_20261221_r02/E01_s1_d0_v3_r01/eval) | 回传目录为 `v3_stage1_20261221_r02/E01_s1_d0_v3_r01/`。里面有的条件只留状态，分数以相应评测摘要为准 |
 | E02 的 main 回执 | [批次 README](../records/experiments/v3_stage1_20261221_r02/README.md) · [上传回执](../records/server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/README.md) · [fused 摘要](../records/server_uploads/E02_s1_f05a_v3_r01/20261228_065618_796954_UTC/evaluation/fused/summary.json) | `main` 提交为 `2b8bd675b16b7224427e9d14492b4893ab9f8108`。训练和三头 `clean/tta1` 评测均已完成，权重与逐点预测仍在服务器 |
 | GPU 0 的 LitePT 和相机失效实验 | [批次记录](../records/experiments/gemini_gpu0_next_stage_20261228_r02/README.md) · [终端摘录](../records/experiments/gemini_gpu0_next_stage_20261228_r02/receipts/20261231_1026_CST_terminal.txt) · [前 30 轮分析](../records/analyses/s3_litept_ditr_base_progress_20261230.md) | 12 月 31 日回传含 19 项状态和 S6_01 前 10 轮。S3_01 的终评分数查本批子目录 `S3_litept_ditr_base_50ep/completion.json` |
 
