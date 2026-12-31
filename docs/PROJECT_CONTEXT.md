@@ -61,7 +61,7 @@
 | 方向 | 关键论文/路线 | 与本项目关系 | 当前证据状态 |
 |---|---|---|---|
 | 多模态基线 | **DITR**（3DV 2026，冻结 DINOv2-L + PTv3，四级解码注入，`2503.18944`） | 作者权重复评 82.48。项目 D0、E01 已各训练 50 轮 | [单卡实测与原协议差异](REPRODUCTION.md)，作者配置的等价性仍待核实 |
-| 纯点主干 | **PTv3**（46.1 M）；**LitePT-S/S\***（CVPR 2026 Highlight，12.7 M，作者报 82.2 TTA / 80.4 no-TTA）、**PointCNN++**（CVPR 2026，原生连续点卷积）、**VaViT**、**FLARES**、**RangeRet**、**JPT** | PTv3 自训为纯点参照；LitePT-S 列为 R01 首项新基线；PointCNN++ 为浅层算子候选；RangeRet 为 SemanticKITTI 新基线 | PTv3 自训 50 轮 [实测]；[项目版 LitePT-S 已有启动记录](STATUS.md#gpu0)，官方复现未见终评 |
+| 纯点主干 | **PTv3**（46.1 M）；**LitePT-S/S\***（CVPR 2026 Highlight，12.7 M，作者报 82.2 TTA / 80.4 no-TTA）、**PointCNN++**（CVPR 2026，原生连续点卷积）、**VaViT**、**FLARES**、**RangeRet**、**JPT** | PTv3 自训为纯点参照；LitePT-S 列为 R01 首项新基线；PointCNN++ 为浅层算子候选；RangeRet 为 SemanticKITTI 新基线 | PTv3 自训 50 轮 [实测]；[项目版 LitePT-S 和 LitePT-S* 已完训并终评](EXPERIMENTS.md#litept)，本批官方 LitePT 预检失败 |
 | 图像分支 | **DINOv2/DINOv3-L**；**AnchorUp/NAF/UPLiFT/AnyUp**（VFM 特征上采样，Value 零投影保流形）；**LoftUp**（流形扭曲反例）；**INSID3**（DINOv3 绝对坐标偏置）；**FreqFusion**（内容感知低通/高频）；**IAL PieAug** | 图像分支高分辨率/上采样/去偏/频率/退化一致性；A01 AnyUp 五种评测方案已列入队列 | 本项目仅有短训/代理实现（B1、B3、M1、R04 等）；官方 AnyUp/AnchorUp 等未在服务器完整跑通 [源码+回执] |
 | 跨模态对应 | 几何标定（yaw/平移/时差/可见性/多相机）；学习式匹配（3×7 候选+细偏移；相机系坐标回归+Kabsch）；**PatchFusion**（点-区域抗投影误差，付费墙待查重）；**DRS-VPT**（几何匹配基线）；**GeoFree-CoSeg** | 对应分支已实现几何专项五评测 + 两种学习式匹配（full_training/experiments/alignment）；分割内 9 候选接入 DITR 尚未落实 | 历史 L2 `Offset` 内部 +1.01 [实测·短训]；新实现未见 H800 回执 [源码] |
 | 融合/可靠性与缺失 | **UP-Fuse**（相机不确定性闭门门控）；**PanDA**（AMD 非对称丢弃 + 辅助头）；**RobustSeg/IncomSeg**（缺失原型补全）；**IPFP**（5% 反投影、训练多模态推理纯点）；**D-DITR**（蒸馏，纯点部署） | 融合分支核心命题：0-cam 下界、退化/外参/双侧可靠性；现有多级 DITR 融合、F0 有效行、F 独立修正头、尺度分工；训练期图像教师三学生 | 多数为文献 [文献] + 本项目短训线索；50 轮未验 |
@@ -208,7 +208,7 @@
 ## 11. 未解决的重大问题
 
 1. **DITR 评测差异**　作者权重复评 82.48 与作者日志 83.06 的差距仍待解释。D0 和 E01 使用重新训练的权重，无法隔离原作者权重在不同评测方式下的差异。
-2. **完整训练的比较**　[已完训组](EXPERIMENTS.md#long)已有纯点、图像和融合成绩。E02 的末轮对照、LitePT-S 的项目成绩和各项候选的机制验证仍须逐项查回执。
+2. **完整训练的比较**　[早期完整训练](EXPERIMENTS.md#long)与[本批 LitePT](EXPERIMENTS.md#litept)分列。两种项目版 LitePT 纯点终评分数已回传。待补 S3_01 融合终评分数、S6_01 不同输入的结果和 E02 末轮终评。
 3. **“满模态上限 vs 0-cam 下界”能否同时成立**：现有证据分别支持两端，缺少同一完整底座下的联合验证；6-cam 融合上限受“视觉注入后无 3D 空间传播/仅端部 MLP”限制的假设待 F vs F-Spatial 裁决。
 4. **归因边界**：E 合改浅层与区域摘要；F0 合改赋值与投影行；b1_input_518 合改训练/推理尺寸；M1 增强 vs 一致性；区域融合辅助损失放大点头错误；均需拆分/等容量对照。
 5. **频率/上采样真实收益**：B3/B1 线索、A01 离线对照、FreqFusion 内容核与深度边界阻断尚未形成受控对照；编码前/编码后频率引导无项目实证。

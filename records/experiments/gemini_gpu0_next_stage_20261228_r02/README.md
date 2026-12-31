@@ -1,0 +1,100 @@
+---
+run_id: gemini_gpu0_next_stage_20261228_r02
+observed_at: "2026-12-31T10:26:55+08:00"
+source: user_terminal_excerpt
+code_branch: codex-next-stage-review-20261228
+code_commit: "46c137077579e324c65b1db9ac1c21b4c6fab30a"
+---
+
+# GPU 0 实验记录 · LitePT、图像融合与相机失效
+
+**截至 2026 年 12 月 31 日 10:27（北京时间），两次纯点训练和一次图像融合训练已完成。** S6_01 正在训练，已完成 10/50 轮。[终端摘录](receipts/20261231_1026_CST_terminal.txt)包含全部 19 项状态、显卡读数和前 10 轮日志。下文把训练中看到的分数和训练结束后用最佳权重重新评测的分数分开。
+
+## 已完成的三次训练
+
+| 队列项 | 研究问题 | 训练 | 最佳权重单次终评 mIoU |
+|---|---|---|---:|
+| S2_01 · LitePT-S | 只给点云，用轻量解码器能分多准？ | 50/50，最佳第 42 轮 | 77.3807 |
+| S2_02 · LitePT-S* | 加强从粗到细恢复点云细节的解码器后有何变化？ | 50/50，最佳第 42 轮 | 78.1991 |
+| S3_01 · LitePT-S + DITR | 将 DITR 的 PTv3 换成 LitePT-S，在四层解码中接入图像，能否改善分割？ | 50/50，队列已验收 `clean/tta1` | 分数与最佳轮待回传 |
+
+两次纯点训练的终评相差 **0.8184 个百分点**，这次加强解码器的版本更高。分数来自 [12 月 30 日回传](../../analyses/s3_litept_ditr_base_progress_20261230.md)，属于项目实现。官方复现进度单列在下方。
+
+S3_01 在[前 30 轮](../../analyses/s3_litept_ditr_base_progress_20261230.md)中最高为第 18 轮的 **80.9672**。第 30 轮，融合输出比本模型点云头净多判对 1,747,732 个点，其中有图像点 1,731,055 个，无图像点 16,677 个。无图像点在第 10、15、20 轮均为负收益。该比较只反映同一模型两路输出的差异。判断融合相对独立纯点训练的收益，还要取回 S3_01 的终评分数与 S2_01 对照。
+
+**如何判定 S3_01 已完成？** [任务配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json#L129-L139)指向 [50 轮配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/stage3_litept_region_ditr/configs/s3_litept_ditr_base_50ep.json)。[训练程序](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/trainer.py#L823-L850)会加载最佳权重做单次终评。[队列](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/gpu0_queue.py#L345-L415)会检查训练轮数、最佳权重文件和 `eval/clean` 下的状态、分数与混淆矩阵，要求 150 个场景、6,019 帧、150,248,550 个有效点。本次看到的是队列的 `completed` 标记，尚未收到该项的终评文件。
+
+<a id="s6"></a>
+
+## S6_01 在验证什么
+
+**相机失灵时，模型还能靠点云分清物体吗？** [训练代码](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/fast_data.py#L467-L537)会模拟相机掉线、过暗、过曝、模糊等情况。[模型](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/stage5_6_expansions/models_stage6.py#L350-L465)先用点云给出判断，再按图像可靠程度决定修正幅度。训练时，另一个能看到正常图像的模型给点云分支提供参考。没有相机输入时，代码直接返回点云分支的预测。
+
+- [配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/stage5_6_expansions/configs/e6_1_camera_failure_selfdistill_50ep.json)为单张 H800、每批 12 帧、种子 24549500、训练和验证各用 12 和 8 个加载进程。输出目录为 `$RUN/E6_1_camera_failure_50ep/`。
+- 第 1 至 10 轮训练损失从 3.0082 降到 1.2030。第 10 轮的 **78.7157** 是目前最高的[正常六路验证](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/trainer.py#L307-L352) mIoU。相机故障模拟只用于训练。按[队列命令](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json#L220-L233)，训练后先做正常终评，再依次评同一最佳权重仅有前相机和没有相机的表现。三组终评都待回传。
+- **如何判断效果？** 比较三种输入下的全场 mIoU，记录少相机时掉了多少分。另按原始相机覆盖分有图像点和无图像点，检查各自的纠错与误改。一个点天然投不到相机，和一整帧相机故障，是两个不同的问题。仅凭正常六路分数，无法判断掉线时能保住多少精度。
+
+### 时间和显存
+
+第 6–10 轮平均每轮等数据 7.90 秒、训练计算 2,582.12 秒、验证 402.54 秒，共 **49.88 分钟**。12 月 31 日 10:27 的脚本依据日志修改时间，估计还需 32.73 小时，约在 **2027 年 1 月 1 日 19:11（北京时间）** 结束第 50 轮。估计未计入后续终评、其他任务及额外开销。
+
+第 10 轮张量占用峰值为 41.84 GiB，PyTorch 保留的显存池峰值为 63.09 GiB。前 10 轮张量峰值在 41.11–43.39 GiB 之间，显存池峰值从 44.70 增至 63.09 GiB。[这两个峰值每轮重新统计](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/trainer.py#L615-L623)，出现时刻可能不同，不能相加。10:26:59 的整卡读数为 67,471 / 81,559 MiB，利用率 100%。后续观察显存池是否趋稳，现有读数不足以判断显存泄漏。
+
+<a id="skips"></a>
+
+## 10 项跳过，5 项等待
+
+| 队列项 | 状态 | 已知原因与排查位置 |
+|---|---|---|
+| S2_03 官方 LitePT、S2_04 VINO | 预检跳过 2 项 | 两个 `prepare` 命令均返回 1。先查各自的 `.preflight.log` |
+| S2_05 Utonia | 执行失败 1 项 | 退出码 1，六个预期的 `metrics.csv` 均缺失。脚本遇错即退出，无法据此认定六组都启动过。查 `.run.log` 的首个错误 |
+| PREP_08 | 预检跳过 1 项 | `paths.local.json` 未配置 `sam2_checkpoint`，轮廓缓存准备未完成 |
+| S3_02、S3_03、S4_01、S4_02、S5_01、S5_02 | 依赖跳过 6 项 | S3_02、S4_01、S5_01、S5_02 直接依赖 PREP_08。S3_03 等 S3_02，S4_02 等 S4_01 |
+| S6_02、S6_03、S6_04、S6_05 | 等待 4 项 | 依次研究多帧、俯视空间关系、少标注、固定前相机。[S6_04](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json#L261-L273) 将 1% 和 10% 两次训练串在一起，四个队列项共计划五次训练 |
+| S7_01 | 等待 1 项 | 条件任务，[默认不启用](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/gpu0_queue.py#L475-L479)，暂不计入必跑训练 |
+
+[12 月 23 日资源清单](../../server_uploads/resources/20261223/README.md)列过 LitePT、VINO、Utonia 的权重。三个任务的具体错误仍需查看日志，不能归因于 SAM2。调度器会继续执行独立任务，[沿用同一状态文件时会跳过已记为失败的任务](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/gpu0_queue.py#L469-L489)，补齐资源后仍需单独核对待补项目。
+
+<a id="read"></a>
+
+## 只读查询
+
+下面的命令只读已生成的摘要与日志，不调用训练或评测程序。第一段取回 S3_01 的最终分数与两组逐点变化。
+
+```bash
+RUN=/home/jovyan/zzx/pointcloud/runs/gemini_gpu0_next_stage_20261228_r02
+PY=/home/jovyan/miniconda3/envs/pointcept-torch2.5.0-cu12.4/bin/python
+"$PY" - "$RUN/S3_litept_ditr_base_50ep" <<'PY'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+c = json.loads((d / "completion.json").read_text())
+m = json.loads((d / "eval/clean/summary.json").read_text())["metrics"]
+for k in ("epochs_completed", "best_epoch", "best_val_origin_miou", "final_clean_tta1_miou"):
+    print(k, c[k])
+for k in ("origin_miou", "point_head_origin_miou", "origin_macc", "origin_oa"):
+    print(k, m[k])
+t = m["transitions"]["by_slice"]
+for label, parts in (("有图像点", ("fov_front", "fov_other5")), ("无图像点", ("fov_blind6",))):
+    good = sum(t[p]["wrong_to_right"] for p in parts)
+    bad = sum(t[p]["right_to_wrong"] for p in parts)
+    print(label, "错改对", good, "对改错", bad, "净增", good - bad)
+print("无图像点融合 mIoU", m["slices"]["fov_blind6"]["miou_pct"])
+PY
+```
+
+[评测代码](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/fast_eval.py#L212-L231)将前相机覆盖、仅其他相机覆盖、全部相机均未覆盖划为互斥分区。前两组的点数可相加，mIoU 不能直接相加或平均。[摘要](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/fast_eval.py#L281-L339)中只有融合输出的分区 mIoU 和两路输出间的逐点变化，缺少合并有图像点所需的分区混淆矩阵。
+
+第二段查看三项官方复现任务报错。
+
+```bash
+RUN=/home/jovyan/zzx/pointcloud/runs/gemini_gpu0_next_stage_20261228_r02
+tail -n 40 "$RUN"/queue_logs/S2_03_*.preflight.log \
+           "$RUN"/queue_logs/S2_04_*.preflight.log \
+           "$RUN"/queue_logs/S2_05_*.run.log
+```
+
+## 原始材料
+
+- 服务器批次为 `gemini_gpu0_next_stage_20261228_r02`，代码来自 `codex-next-stage-review-20261228` 的[固定快照 `46c1370`](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json)。12 月 28 日 17:37（北京时间）启动后首查为 1 项运行、18 项等待。[当时的记录](https://github.com/66322/pointcloud/blob/7216472b960ac07436db57ffc87f6339b435b4e9/docs/STATUS.md#gpu0)。
+- [12 月 31 日终端摘录](receipts/20261231_1026_CST_terminal.txt)来自用户回传，保留状态、计时和每轮数值。去掉主机名、提示符及重复行，将运行根目录、检出目录、路径配置和 Python 解释器分别简写为 `$RUN`、`$W`、`$C`、`$PY`。本次未直接登录服务器，未取得完整训练文件。

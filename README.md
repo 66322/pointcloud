@@ -1,4 +1,4 @@
-> **实验进度 · 2026-12-29**　E01、E02 均完成 50 轮训练，已按相机覆盖分区复算最佳权重的成绩。GPU 0 新队列首项有启动记录。详见[当前状态](docs/STATUS.md)、[实验手册](docs/EXPERIMENTS.md#running)和[有图点与无图点的结果](records/analyses/v3_e01_e02_comparison_20261228.md#coverage)。
+> **实验进度 · 2026-12-31**　GPU 0 已完成两次 LitePT 纯点训练和一次 LitePT + DITR 融合训练。S3_01 终评分数待回传，S6_01 相机失效实验已完成 10/50 轮。[当前状态](docs/STATUS.md#gpu0) · [实验手册](docs/EXPERIMENTS.md#litept) · [本批记录](records/experiments/gemini_gpu0_next_stage_20261228_r02/README.md) · [E01/E02 有图点与无图点的结果](records/analyses/v3_e01_e02_comparison_20261228.md#coverage)
 
 # 点云与图像语义分割 · 硕士论文研究
 
@@ -30,7 +30,7 @@
 - **完整训练**：2026-12-14 用户决定新训练按所选直接基线完成全部轮次/步数；四支各自选直接基线；组内种子一致；撤回“第 6/10 轮收尾”；Batch/Seed 不再跨任务强制统一（历史 Batch 6/20261101 只保留为实际历史配置）。详见 [DECISION_LOG.md](docs/archive/DECISION_LOG.md)。
 - **对照基线**　PTv3 自训 50 轮，十次增强终评 80.62。DITR 作者权重复评 82.48，预测次数待核实。项目自训 D0 和 E01 均完成 50 轮，最佳权重六路单次终评分别为 82.4053 和 82.5635。见[复现口径](docs/REPRODUCTION.md)。
 - **历史短训**：95 次完成训练中 94 次为 2/6/10 轮；288 条评测中 284 条来自短训。短训只作过程观察与线索，**不得用于最终排名或淘汰方向**，也不得与 50 轮/作者权重复评混排。
-- **项目进度**　[已确认 8 次](docs/EXPERIMENTS.md#long)。E02 最佳权重六路单次终评 81.1739，较 E01 同口径低 1.3896 个百分点。V3 规定的末轮对照仍缺 E02 同项终评。[项目版 LitePT-S](docs/STATUS.md#gpu0)有启动记录，尚未计入完训数。
+- **项目进度**　已完成 11 次 50 轮训练，包括[早期 8 次](docs/EXPERIMENTS.md#long)与[本批 3 次](docs/EXPERIMENTS.md#litept)。E02 最佳权重六路单次终评 81.1739，较 E01 同口径低 1.3896 个百分点。V3 规定的末轮对照仍缺 E02 同项终评。
 - **执行 provenance**：12-11/12-13 回执由 `9c08646`（redesign-impl）执行，`lab_git=c0cdabe` 工作区有未上传差异；历史代码以归档标签保存，不能声称 12-13 结果可由新 main 代码逐行复现。
 
 ## 目录导航

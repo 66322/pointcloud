@@ -1,0 +1,47 @@
+Thu Dec 31 10:26:55 CST 2026
+=== GPU-0 队列状态汇总 (gemini_gpu0_next_stage_20261228_r02) ===
+  [03] S2_01_NATIVE_LITEPT_S_PURE_50EP              completed
+  [04] S2_02_NATIVE_LITEPT_STAR_PURE_50EP           completed
+  [05] S2_03_OFFICIAL_R01_LITEPT_AUTHOR_AND_STAR    skipped_preflight    preflight_command 退出码 1
+  [06] S2_04_OFFICIAL_R08_VINO_V1_TO_V4             skipped_preflight    preflight_command 退出码 1
+  [07] S2_05_OFFICIAL_R07_UTONIA_U1_TO_U6           skipped_failed       退出码 1；缺少产物 ['$RUN/R07_utonia/lin/metrics.csv', '$RUN/R07_utonia/lin_nocolor/metrics.csv', '$RUN/R07_utonia/dec/metrics.csv', '$RUN/R07_utonia/dec_nocolor/metrics.csv', '$RUN/R07_utonia/ft/metrics.csv', '$RUN/R07_utonia/ft_nocolor/metrics.csv']
+  [08] PREP_08_SAM2_OFFLINE_CONTOUR_CACHE           skipped_preflight    paths.local.json 未配置 `sam2_checkpoint`（严格要求真实 SAM2 权重，未检测到权重，按队列规则自动跳过）
+  [09] S3_01_LITEPT_DITR_BASE_ADAPTER_50EP          completed
+  [10] S3_02_LITEPT_REGION_SAM2_FULL_50EP           skipped_dependency   前置产物任务未完成被跳过：['PREP_08_SAM2_OFFLINE_CONTOUR_CACHE']，继续下一独立任务
+  [11] S3_03_MULTI_SCALE_PROPAGATION_AUDIT          skipped_dependency   前置产物任务未完成被跳过：['S3_02_LITEPT_REGION_SAM2_FULL_50EP']，继续下一独立任务
+  [12] S4_01_LITEPT_SAM2_VINO_POINT_TEACHER_50EP    skipped_dependency   前置产物任务未完成被跳过：['PREP_08_SAM2_OFFLINE_CONTOUR_CACHE']，继续下一独立任务
+  [13] S4_02_WARMSTART_S3_FROM_S4_BACKBONE_50EP     skipped_dependency   前置产物任务未完成被跳过：['S4_01_LITEPT_SAM2_VINO_POINT_TEACHER_50EP']，继续下一独立任务
+  [14] S5_01_RAW_DETAIL_COMP_BLIND_PROP_50EP        skipped_dependency   前置产物任务未完成被跳过：['PREP_08_SAM2_OFFLINE_CONTOUR_CACHE']，继续下一独立任务
+  [15] S5_02_HIRES_504_SPARSE_UP_IPFP_50EP          skipped_dependency   前置产物任务未完成被跳过：['PREP_08_SAM2_OFFLINE_CONTOUR_CACHE']，继续下一独立任务
+  [16] S6_01_CAMERA_FAILURE_ASYMGATE_EMA_50EP       running
+  [17] S6_02_10SWEEP_ASYNC_TIME_ROPE_50EP           pending
+  [18] S6_03_BEV_TOPOLOGY_TOPK_REFINE_50EP          pending
+  [19] S6_04_SCOPE_LOWLABEL_1PCT_AND_10PCT          pending
+  [20] S6_05_SCOPE_PERMANENT_FRONT_ONLY_50EP        pending
+  [21] S7_01_CONDITIONAL_ABLATIONS_AND_SEED2        pending
+
+Thu Dec 31 10:26:59 2026
+|   0  NVIDIA H800                    On  |   00000000:18:00.0 Off |                    0 |
+| N/A   57C    P0            484W /  700W |   67471MiB /  81559MiB |    100%      Default |
+
+========== 训练进度 ==========
+已完成轮次：10/50
+完成百分比：20.00%
+平均每轮耗时：49.88 分钟
+预计完整训练：41.56 小时
+预计剩余时间：32.73 小时
+预计训练结束：2027-01-01 19:11:28
+当前服务器时间：2026-12-31 10:27:34
+
+[2026-12-30T17:31:39+00:00] CWD=$W/full_training
+$ "$PY" -B experiments/next_stage/stage5_6_expansions/train.py --paths "$C" --config experiments/next_stage/stage5_6_expansions/configs/e6_1_camera_failure_selfdistill_50ep.json --out "$RUN/E6_1_camera_failure_50ep" --gpu 0 && "$PY" -B experiments/next_stage/stage5_6_expansions/train.py --paths "$C" --config experiments/next_stage/stage5_6_expansions/configs/e6_1_camera_failure_selfdistill_50ep.json --out "$RUN/E6_1_camera_failure_50ep" --eval-only --condition only_front --gpu 0 && "$PY" -B experiments/next_stage/stage5_6_expansions/train.py --paths "$C" --config experiments/next_stage/stage5_6_expansions/configs/e6_1_camera_failure_selfdistill_50ep.json --out "$RUN/E6_1_camera_failure_50ep" --eval-only --condition zero_cam --gpu 0
+[E6_1_camera_failure_selfdistill_50ep] Ep 01/50 loss=3.0082 val_mIoU=60.1723% (best=60.1723%@1) data=228.2s comp=2628.3s val=462.5s alloc=41.76GiB reserved=44.70GiB
+[E6_1_camera_failure_selfdistill_50ep] Ep 02/50 loss=2.0994 val_mIoU=69.3286% (best=69.3286%@2) data=8.0s comp=2583.6s val=406.6s alloc=43.39GiB reserved=47.73GiB
+[E6_1_camera_failure_selfdistill_50ep] Ep 03/50 loss=1.7448 val_mIoU=74.5020% (best=74.5020%@3) data=8.0s comp=2583.3s val=402.9s alloc=42.36GiB reserved=49.65GiB
+[E6_1_camera_failure_selfdistill_50ep] Ep 04/50 loss=1.5448 val_mIoU=75.8494% (best=75.8494%@4) data=8.5s comp=2581.6s val=401.9s alloc=42.06GiB reserved=51.56GiB
+[E6_1_camera_failure_selfdistill_50ep] Ep 05/50 loss=1.4377 val_mIoU=75.7693% (best=75.8494%@4) data=7.3s comp=2582.2s val=402.3s alloc=41.79GiB reserved=53.50GiB
+[E6_1_camera_failure_selfdistill_50ep] Ep 06/50 loss=1.3682 val_mIoU=77.4832% (best=77.4832%@6) data=8.2s comp=2584.2s val=402.3s alloc=42.11GiB reserved=55.42GiB
+[E6_1_camera_failure_selfdistill_50ep] Ep 07/50 loss=1.3105 val_mIoU=75.5293% (best=77.4832%@6) data=7.7s comp=2578.4s val=402.4s alloc=41.11GiB reserved=57.34GiB
+[E6_1_camera_failure_selfdistill_50ep] Ep 08/50 loss=1.2692 val_mIoU=77.7090% (best=77.7090%@8) data=7.8s comp=2584.6s val=401.6s alloc=42.32GiB reserved=59.26GiB
+[E6_1_camera_failure_selfdistill_50ep] Ep 09/50 loss=1.2291 val_mIoU=77.3263% (best=77.7090%@8) data=7.8s comp=2581.4s val=403.1s alloc=42.61GiB reserved=61.17GiB
+[E6_1_camera_failure_selfdistill_50ep] Ep 10/50 loss=1.2030 val_mIoU=78.7157% (best=78.7157%@10) data=8.0s comp=2582.0s val=403.3s alloc=41.84GiB reserved=63.09GiB

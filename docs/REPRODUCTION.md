@@ -31,9 +31,9 @@
 | DITR | [`reproduction/ditr/`](../reproduction/ditr/README.md) | 固定源码/权重/评测协议、82.48% 的来源与差异 |
 | PTv3 | [`reproduction/ptv3/`](../reproduction/ptv3/README.md) | 官方协议、单卡硬件适配登记、13 项差异 |
 
-## 四、已启动的项目实现与待核实的官方复现
+## 四、项目实现与官方复现进度
 
-12 月 28 日 [GPU 0 队列快照](STATUS.md#gpu0)中的 S2_01 是项目版纯点 LitePT-S，已见启动记录，未取得完训或评测回执。官方 LitePT（S2_03）、VINO（S2_04）、Utonia（S2_05）当时均为等待。作者权重复评、官方代码自训和项目实现分别记账，不依据启动预检填入成绩。
+2026 年 12 月 31 日的[批次记录](../records/experiments/gemini_gpu0_next_stage_20261228_r02/README.md#skips)显示，项目版纯点 LitePT-S 和 LitePT-S* 已完成训练与单次终评，[成绩列在实验手册](EXPERIMENTS.md#litept)。官方 LitePT（S2_03）与 VINO（S2_04）在准备阶段返回 1，Utonia（S2_05）执行失败，六份预期指标文件均缺失。三项没有可登记的官方复现成绩，具体原因待查各自日志。
 
 ## 五、论文对比时复用哪一项
 

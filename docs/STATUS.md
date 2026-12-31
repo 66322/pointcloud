@@ -1,38 +1,29 @@
-# STATUS — 当前状态（2026-12-30）
+# STATUS — 实验进度（2026-12-31）
 
-`main` 是正式科研资产入口；两轮审查、修复和历史恢复记录见 [审计入口](audits/cleanup_20261216/README.md)。实时分支、保护和 PR 状态以 GitHub 实况为准。历史服务器数字不是实时状态；本次只整理用户回传的状态，没有直接访问服务器。
+**GPU 0 已完成 3 项，S6_01 已训练 10/50 轮。** 另有 5 项等待、10 项跳过。记录来自 2026 年 12 月 31 日北京时间 10:26–10:27 的[服务器终端回传](../records/experiments/gemini_gpu0_next_stage_20261228_r02/receipts/20261231_1026_CST_terminal.txt)。本页按回传时间更新。
 
-**此前已确认 8 次完整的 50 轮训练，另有两次 S2 纯点基线已完成 50/50。** E01 和 E02 均已完训。两者最佳权重可以直接比较，E02 的第 50 轮原始点终评尚未归档。S3_01 仍在训练，不能计入完训数。
-
-[实验手册](EXPERIMENTS.md#running) · [有图点与无图点复算](../records/analyses/v3_e01_e02_comparison_20261228.md#coverage) · [论文复现](REPRODUCTION.md) · [历史审计](audits/cleanup_20261216/README.md)
+[实验手册](EXPERIMENTS.md#running) · [本批结果与只读查询](../records/experiments/gemini_gpu0_next_stage_20261228_r02/README.md) · [E01/E02 有图点与无图点复算](../records/analyses/v3_e01_e02_comparison_20261228.md#coverage) · [论文复现](REPRODUCTION.md) · [历史审计](audits/cleanup_20261216/README.md)
 
 <a id="gpu0"></a>
 
-## GPU 0 新队列，12 月 28 日启动快照
+## GPU 0 · LitePT 和相机失效实验
 
-用户提供的终端记录显示，2026-12-28 17:37（北京时间）H800 GPU 0 启动 `gemini_gpu0_next_stage_20261228_r02`。随后查询显示 **1 项运行、18 项等待**。首项日志仅显示启动命令，未见首轮结束或终评回执。下表描述当时的快照。
-
-| 范围 | 当时的证据 | 怎么解读 |
+| 任务 | 训练进度 | 目前能报告的 mIoU |
 |---|---|---|
-| S2_01 · 项目版纯点 LitePT-S | `S2_01_NATIVE_LITEPT_S_PURE_50EP` 为 `running` | [配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/stage2_backbones/configs/s2_litept_s_50ep.json)为 50 轮、单卡批量 12、种子 24549500、训练加载进程 12。尚无可报成绩 |
-| 其余 18 项 | 查询队列状态时均为 `pending` | 其中有复现、缓存、诊断和条件任务。一个队列项可串联多次训练，不能按 19 次训练记账 |
-| SAM2 相关 | 未配置 `sam2_checkpoint`，离线缓存缺 `manifest.json` | PREP_08 和 S3_02、S4_01、S4_02、S5_01、S5_02 共 6 项未通过预检。S3_03 虽通过预检，仍依赖 S3_02。S7_01 默认关闭。最后实际跳过哪些要查后续状态 |
+| S2_01 · 项目版 LitePT-S 纯点云 | 已完成 50 轮 | 最佳权重单次终评 **77.3807** |
+| S2_02 · 项目版 LitePT-S* 纯点云 | 已完成 50 轮 | 最佳权重单次终评 **78.1991** |
+| S3_01 · LitePT-S + DITR 融合 | 已完成 50 轮，队列已验收正常六路单次终评 | **终评分数待回传**。[前 30 轮](../records/analyses/s3_litept_ditr_base_progress_20261230.md)最高验证值为 80.9672 |
+| S6_01 · 相机失效训练 | 运行中，10/50 轮 | 第 10 轮正常六路验证 **78.7157**，暂为最高。缺相机效果待评 |
 
-**来源。** 终端中的检出目录为 `gemini_gpu0_46c1370`，对应 `codex-next-stage-review-20261228` 的[队列配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json)、[调度逻辑](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/gpu0_queue.py)和[启动脚本](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/scripts/start_gemini_gpu0_queue.sh)。预检中 12 项通过，6 项有资源缺口，1 项为条件任务。通过预检只表明相应前置检查通过。该队列与 V3 名额分开记录。
+S6_01 让模型在训练时遇到相机掉线或画面损坏，检验它还能否靠点云分清物体。最近 5 轮平均每轮 **49.88 分钟**。按回传时的速度，预计北京时间 **2027 年 1 月 1 日 19:11** 左右结束第 50 轮，之后还要评测正常六路、仅前相机和无相机三种输入。整条队列的结束时间尚无法确定。
 
-**接续时先查现有输出。** 在 `runs/gemini_gpu0_next_stage_20261228_r02/` 下先看 `queue_state.json`、`queue_master.log` 和 `S2_litept_s_pure_50ep/epochs.csv`。完训时核对同一子目录的 `completion.json`、`summary.json`、`eval/clean/summary.json`。本次未访问服务器，不根据时间推算轮次，也不重复启动。
+- **等待的 5 项**包括 S6_02 多帧、S6_03 俯视空间关系、S6_04 少标注、S6_05 固定前相机和 S7_01 条件消融。S6_04 包含两次训练，S7_01 默认不启用。
+- **跳过的 10 项**中，官方 LitePT、VINO 预检失败，Utonia 执行失败。另有 7 项与 SAM2 相关，因未配置 `sam2_checkpoint` 跳过缓存准备，连带跳过 6 项。详见[失败原因与日志入口](../records/experiments/gemini_gpu0_next_stage_20261228_r02/README.md#skips)。
+- **累计完成 11 次 50 轮训练**，包括[早期 8 次](EXPERIMENTS.md#long)和本批 3 次。S6_01 尚未计入。训练、复现、准备缓存、诊断和条件任务分开统计。
 
-## 2026-12-30 更新：LitePT 纯点基线与 S3_01 进行中
+批次为 `runs/gemini_gpu0_next_stage_20261228_r02/`。12 月 28 日的[启动记录](https://github.com/66322/pointcloud/blob/7216472b960ac07436db57ffc87f6339b435b4e9/docs/STATUS.md#gpu0)保留当时的预检与配置。本批使用 `codex-next-stage-review-20261228` 的[队列配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json)、[调度逻辑](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/gpu0_queue.py)和[启动脚本](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/scripts/start_gemini_gpu0_queue.sh)。
 
-- 本次进度来自用户回传的服务器终端输出。服务器运行根目录为 `/home/jovyan/zzx/pointcloud/runs/gemini_gpu0_next_stage_20261228_r02`，代码快照为 `46c137077579e324c65b1db9ac1c21b4c6fab30a`，队列任务为 `S3_01_LITEPT_DITR_BASE_ADAPTER_50EP`。原始 `epochs.csv`、`mechanism_probes.jsonl` 和队列日志仍在服务器，本次只提交轻量状态与分析记录。
-- `S2_litept_s_pure_50ep` 已完成 50/50 轮，最佳第 42 轮，普通最终 `clean/tta1` mIoU 为 **77.3807**。`S2_litept_star_pure_50ep` 已完成 50/50 轮，最佳第 42 轮，普通最终 `clean/tta1` mIoU 为 **78.1991**。
-- `S3_litept_ditr_base_50ep` 的回传曲线已到第 30/50 轮。当前最高验证融合 mIoU 为 **80.9672**（第 18 轮），第 30 轮融合 mIoU 为 **80.7833**，第 30 轮内部 `point_head` 为 **70.4161**。S3_01 尚未完成 50 轮，也尚未完成最终 TTA1 归档，因此不能与 E01 的 **82.5635** 作最终结论比较。
-- S3_01 第 30 轮相对于同轮 `point_head` 的逐点变化为错误改正确 3,100,239 个、正确改错误 1,352,507 个、净改正确 1,747,732 个。有图像点贡献净改正确 1,731,055 个，无图像点贡献净改正确 16,677 个。无图像点在第 10、15、20 轮分别为 −44,083、−15,496、−26,303 个，当前尚未证明图像能稳定改善无图像点。
-- 这组变化统计是逐点改动数量，不是两个可见性分组各自的完整 mIoU。当前记录尚未保存 `point_head` 在每个可见性分组内的独立混淆矩阵，后续如需严格比较应增加一次只评测统计，不需要重新训练。
-- S3_01 的训练显存日志显示实际张量峰值约 **39.11 GiB**，PyTorch 保留池峰值约 **70.11 GiB**。两者是同一显存池的不同统计口径，不能相加。当前没有看到显存持续增长或训练异常迹象。
-- 详细数字、代码结构、比较口径和未验证项见 [S3_01 进度分析](../records/analyses/s3_litept_ditr_base_progress_20261230.md)。
-
-## 2026-12-28 更新：E01/E02 首阶段已完成并归档
+## V3 首阶段，12 月 28 日回执与 29 日复算
 
 - E01 `E01_s1_d0_v3_r01` 已完成 50/50 轮训练，最佳轮为第 32 轮。最终归档位于远端分支 [`codex-v3-data-20261223`](https://github.com/66322/pointcloud/tree/7984faa594197ed561c08f698fc4dcf58bb96def)，提交 `7984faa594197ed561c08f698fc4dcf58bb96def`。E01 共完成 9 项评测，其中 6 项为 TTA1，3 项为末轮 TTA10。
 - E02 `E02_s1_f05a_v3_r01` 已完成 50/50 轮训练，最佳轮为第 36 轮。`best / clean / tta1` 的 `fused` mIoU 为 **81.1739**，`point_head` 和 `closed_vision` 均为 **77.5481**。完整指标和配对统计见[批次总结](../records/experiments/v3_stage1_20261221_r02/README.md)与[跨实验分析](../records/analyses/v3_e01_e02_comparison_20261228.md)。
@@ -75,7 +66,7 @@
 
 ## 下一步需要的证据
 
-1. 核对 GPU 0 最新队列和逐轮数据，确认 LitePT-S 是否完成、后续任务实际执行情况以及 SAM2 资源状态。
+1. [读取 S3_01 终评和三份错误日志](../records/experiments/gemini_gpu0_next_stage_20261228_r02/README.md#read)。S6_01 完成后核对同一权重的三种输入评测。补查 SAM2 权重与缓存，再确认依赖任务如何接续。
 2. 若沿用原 V3 末轮判据，先查 E02 末轮终评是否已在服务器生成。若没有，所缺的是第 50 轮权重的原始点评测，无需为此重训。研究相机失效时再单列仅前视、关闭对应等控制条件。
 3. 先检查无图区域的类别误报与漏检。当前结果能定位差距，尚不能证明跨点传播受限、联合训练或实现错误是主因。
 
