@@ -1,0 +1,5 @@
+{"update": 1, "loss": 4.01164, "param_groups": [{"name": "main_and_fusion", "num_tensors": 54, "num_params": 455128, "configured_max_lr": 0.002, "weight_decay": 0.005}, {"name": "backbone_blocks", "num_tensors": 360, "num_params": 16780560, "configured_max_lr": 0.0002, "weight_decay": 0.005}], "diagnostics": {"decoder_mode": "star", "points_5cm": 269262, "points_40cm": 92342, "points_80cm": 50987, "feat_5cm_norm": 10.229}}
+{"update": 2, "loss": 3.82774, "param_groups": null, "diagnostics": {"decoder_mode": "star", "points_5cm": 257858, "points_40cm": 80324, "points_80cm": 43039, "feat_5cm_norm": 10.2717}}
+{"update": 3, "loss": 3.72374, "param_groups": null, "diagnostics": {"decoder_mode": "star", "points_5cm": 260295, "points_40cm": 81689, "points_80cm": 44797, "feat_5cm_norm": 10.3303}}
+{"update": 4, "loss": 3.58027, "param_groups": null, "diagnostics": {"decoder_mode": "star", "points_5cm": 255995, "points_40cm": 73324, "points_80cm": 39145, "feat_5cm_norm": 10.3917}}
+{"update": 5, "loss": 3.5821, "param_groups": null, "diagnostics": {"decoder_mode": "star", "points_5cm": 274157, "points_40cm": 91071, "points_80cm": 50691, "feat_5cm_norm": 10.4567}}

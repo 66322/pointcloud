@@ -1,0 +1,5 @@
+{"update": 1, "loss": 4.93945, "param_groups": [{"name": "main_and_fusion", "num_tensors": 124, "num_params": 1684076, "configured_max_lr": 0.002, "weight_decay": 0.005}, {"name": "backbone_blocks", "num_tensors": 216, "num_params": 12824184, "configured_max_lr": 0.0002, "weight_decay": 0.005}], "diagnostics": {"valid_vis_5cm_ratio": 0.8108, "active_cameras_encoded": 72}}
+{"update": 2, "loss": 4.77289, "param_groups": null, "diagnostics": {"valid_vis_5cm_ratio": 0.8067, "active_cameras_encoded": 72}}
+{"update": 3, "loss": 4.67242, "param_groups": null, "diagnostics": {"valid_vis_5cm_ratio": 0.8049, "active_cameras_encoded": 72}}
+{"update": 4, "loss": 4.6003, "param_groups": null, "diagnostics": {"valid_vis_5cm_ratio": 0.8016, "active_cameras_encoded": 72}}
+{"update": 5, "loss": 4.54967, "param_groups": null, "diagnostics": {"valid_vis_5cm_ratio": 0.8139, "active_cameras_encoded": 72}}

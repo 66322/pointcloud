@@ -1,0 +1,324 @@
+{
+  "experiment_id": "S2_litept_s_pure_50ep",
+  "status": "completed",
+  "epochs_completed": 50,
+  "config": {
+    "schema": "gemini_next_stage_v1",
+    "id": "S2_litept_s_pure_50ep",
+    "stage": "Stage 2 - Pure Point LitePT-S",
+    "model": {
+      "decoder_mode": "lite",
+      "in_channels": 4,
+      "enc_channels": [
+        36,
+        72,
+        144,
+        252,
+        504
+      ],
+      "enc_depths": [
+        2,
+        2,
+        2,
+        6,
+        2
+      ],
+      "dec_channels": [
+        252,
+        144,
+        72,
+        72
+      ],
+      "window_size": 64,
+      "drop_path": 0.25
+    },
+    "protocol": {
+      "epochs": 50,
+      "batch_size": 12,
+      "grad_accum_steps": 1,
+      "seed": 24549500,
+      "base_grid": 0.05,
+      "mix_prob": 0.8,
+      "max_lr": 0.002,
+      "block_lr": 0.0002,
+      "weight_decay": 0.005,
+      "workers": 12,
+      "val_workers": 8,
+      "val_batch_size": 4,
+      "prefetch_factor": 4
+    }
+  },
+  "total_updates": 117200,
+  "best_epoch": 42,
+  "best_val_origin_miou": 77.3748,
+  "best_weight": "/home/jovyan/zzx/pointcloud/runs/gemini_gpu0_next_stage_20261228_r02/S2_litept_s_pure_50ep/model/model_best.pth",
+  "final_clean_tta1_miou": 77.3807,
+  "final_eval": {
+    "experiment_id": "S2_litept_s_pure_50ep",
+    "condition": "clean",
+    "tta": 1,
+    "weight": "/home/jovyan/zzx/pointcloud/runs/gemini_gpu0_next_stage_20261228_r02/S2_litept_s_pure_50ep/model/model_best.pth",
+    "wall_seconds": 173.21,
+    "ms_per_frame": 28.78,
+    "peak_allocated_gib": 1.174,
+    "image_encode_calls": 0,
+    "metrics": {
+      "frames": 6019,
+      "val_loss": 0.232936,
+      "origin_miou": 77.3807,
+      "origin_macc": 84.3949,
+      "origin_oa": 94.0662,
+      "rep_5cm_miou": 77.0879,
+      "labelled_points": 150248550,
+      "per_class": {
+        "barrier": {
+          "iou_pct": 78.5327,
+          "recall_pct": 88.1806,
+          "precision_pct": 87.7717,
+          "tp": 1436898,
+          "fp": 200187,
+          "fn": 192597,
+          "support": 1629495,
+          "predicted": 1637085
+        },
+        "bicycle": {
+          "iou_pct": 43.3566,
+          "recall_pct": 53.6197,
+          "precision_pct": 69.3737,
+          "tp": 11310,
+          "fp": 4993,
+          "fn": 9783,
+          "support": 21093,
+          "predicted": 16303
+        },
+        "bus": {
+          "iou_pct": 94.2802,
+          "recall_pct": 95.0452,
+          "precision_pct": 99.1535,
+          "tp": 808843,
+          "fp": 6905,
+          "fn": 42166,
+          "support": 851009,
+          "predicted": 815748
+        },
+        "car": {
+          "iou_pct": 88.7912,
+          "recall_pct": 91.7396,
+          "precision_pct": 96.5069,
+          "tp": 5623512,
+          "fp": 203545,
+          "fn": 506353,
+          "support": 6129865,
+          "predicted": 5827057
+        },
+        "construction_vehicle": {
+          "iou_pct": 51.2428,
+          "recall_pct": 64.3202,
+          "precision_pct": 71.5936,
+          "tp": 124502,
+          "fp": 49399,
+          "fn": 69064,
+          "support": 193566,
+          "predicted": 173901
+        },
+        "motorcycle": {
+          "iou_pct": 78.5053,
+          "recall_pct": 80.4685,
+          "precision_pct": 96.986,
+          "tp": 65161,
+          "fp": 2025,
+          "fn": 15816,
+          "support": 80977,
+          "predicted": 67186
+        },
+        "pedestrian": {
+          "iou_pct": 81.0037,
+          "recall_pct": 87.0873,
+          "precision_pct": 92.0608,
+          "tp": 362724,
+          "fp": 31281,
+          "fn": 53782,
+          "support": 416506,
+          "predicted": 394005
+        },
+        "traffic_cone": {
+          "iou_pct": 68.8964,
+          "recall_pct": 76.8939,
+          "precision_pct": 86.8839,
+          "tp": 86115,
+          "fp": 13000,
+          "fn": 25877,
+          "support": 111992,
+          "predicted": 99115
+        },
+        "trailer": {
+          "iou_pct": 69.181,
+          "recall_pct": 80.0503,
+          "precision_pct": 83.5933,
+          "tp": 296227,
+          "fp": 58140,
+          "fn": 73824,
+          "support": 370051,
+          "predicted": 354367
+        },
+        "truck": {
+          "iou_pct": 82.5146,
+          "recall_pct": 89.2987,
+          "precision_pct": 91.5693,
+          "tp": 2285163,
+          "fp": 210392,
+          "fn": 273848,
+          "support": 2559011,
+          "predicted": 2495555
+        },
+        "driveable_surface": {
+          "iou_pct": 96.3954,
+          "recall_pct": 98.5028,
+          "precision_pct": 97.8288,
+          "tp": 55208444,
+          "fp": 1225301,
+          "fn": 839138,
+          "support": 56047582,
+          "predicted": 56433745
+        },
+        "other_flat": {
+          "iou_pct": 75.0705,
+          "recall_pct": 83.8128,
+          "precision_pct": 87.8005,
+          "tp": 1652502,
+          "fp": 229608,
+          "fn": 319156,
+          "support": 1971658,
+          "predicted": 1882110
+        },
+        "sidewalk": {
+          "iou_pct": 76.1063,
+          "recall_pct": 86.0214,
+          "precision_pct": 86.847,
+          "tp": 10865019,
+          "fp": 1645512,
+          "fn": 1765588,
+          "support": 12630607,
+          "predicted": 12510531
+        },
+        "terrain": {
+          "iou_pct": 75.6309,
+          "recall_pct": 86.019,
+          "precision_pct": 86.2309,
+          "tp": 11715572,
+          "fp": 1870709,
+          "fn": 1904175,
+          "support": 13619747,
+          "predicted": 13586281
+        },
+        "manmade": {
+          "iou_pct": 90.1994,
+          "recall_pct": 95.1969,
+          "precision_pct": 94.5,
+          "tp": 30146317,
+          "fp": 1754553,
+          "fn": 1520997,
+          "support": 31667314,
+          "predicted": 31900870
+        },
+        "vegetation": {
+          "iou_pct": 88.3842,
+          "recall_pct": 94.0619,
+          "precision_pct": 93.6072,
+          "tp": 20644774,
+          "fp": 1409917,
+          "fn": 1303303,
+          "support": 21948077,
+          "predicted": 22054691
+        }
+      },
+      "slices": {
+        "all": {
+          "miou_pct": 77.3807,
+          "oa_pct": 94.0662,
+          "labelled_points": 150248550,
+          "error_points": 8915467
+        },
+        "dist_0_20": {
+          "miou_pct": 80.2403,
+          "oa_pct": 94.2676,
+          "labelled_points": 121989774,
+          "error_points": 6992932
+        },
+        "dist_20_40": {
+          "miou_pct": 60.6979,
+          "oa_pct": 93.6749,
+          "labelled_points": 19877900,
+          "error_points": 1257299
+        },
+        "dist_40_plus": {
+          "miou_pct": 34.334,
+          "oa_pct": 92.0625,
+          "labelled_points": 8380876,
+          "error_points": 665236
+        },
+        "bnd_1m_multiclass": {
+          "miou_pct": 72.942,
+          "oa_pct": 85.4863,
+          "labelled_points": 25551757,
+          "error_points": 3708505
+        },
+        "bnd_5cm_mixed": {
+          "miou_pct": 21.8539,
+          "oa_pct": 47.3159,
+          "labelled_points": 117732,
+          "error_points": 62026
+        },
+        "interior": {
+          "miou_pct": 77.2648,
+          "oa_pct": 95.8243,
+          "labelled_points": 124696793,
+          "error_points": 5206962
+        },
+        "fov_front": {
+          "miou_pct": 70.8507,
+          "oa_pct": 94.7798,
+          "labelled_points": 16821950,
+          "error_points": 878139
+        },
+        "fov_other5": {
+          "miou_pct": 77.8778,
+          "oa_pct": 93.7159,
+          "labelled_points": 98815802,
+          "error_points": 6209667
+        },
+        "fov_blind6": {
+          "miou_pct": 73.4071,
+          "oa_pct": 94.7194,
+          "labelled_points": 34610798,
+          "error_points": 1827661
+        },
+        "fov_overlap2plus": {
+          "miou_pct": 74.0527,
+          "oa_pct": 93.4095,
+          "labelled_points": 9801553,
+          "error_points": 645972
+        },
+        "env_day": {
+          "miou_pct": 77.9272,
+          "oa_pct": 94.9301,
+          "labelled_points": 113551910,
+          "error_points": 5756934
+        },
+        "env_night": {
+          "miou_pct": 49.9433,
+          "oa_pct": 87.501,
+          "labelled_points": 16002237,
+          "error_points": 2000115
+        },
+        "env_rain": {
+          "miou_pct": 73.1891,
+          "oa_pct": 94.4023,
+          "labelled_points": 20694403,
+          "error_points": 1158418
+        }
+      }
+    },
+    "road_fp_to_vehicles": 26341
+  }
+}

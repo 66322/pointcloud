@@ -1,0 +1,8 @@
+{"epoch": 1, "origin_miou": 47.1841, "diagnostics": {"decoder_mode": "lite", "points_5cm": 66222, "points_40cm": 23815, "points_80cm": 14031, "feat_5cm_norm": 11.8064}, "transitions": {}}
+{"epoch": 5, "origin_miou": 67.6922, "diagnostics": {"decoder_mode": "lite", "points_5cm": 66222, "points_40cm": 23815, "points_80cm": 14031, "feat_5cm_norm": 8.0433}, "transitions": {}}
+{"epoch": 10, "origin_miou": 71.6768, "diagnostics": {"decoder_mode": "lite", "points_5cm": 66222, "points_40cm": 23815, "points_80cm": 14031, "feat_5cm_norm": 6.4344}, "transitions": {}}
+{"epoch": 15, "origin_miou": 71.0012, "diagnostics": {"decoder_mode": "lite", "points_5cm": 66222, "points_40cm": 23815, "points_80cm": 14031, "feat_5cm_norm": 6.2818}, "transitions": {}}
+{"epoch": 20, "origin_miou": 73.8107, "diagnostics": {"decoder_mode": "lite", "points_5cm": 66222, "points_40cm": 23815, "points_80cm": 14031, "feat_5cm_norm": 5.9619}, "transitions": {}}
+{"epoch": 30, "origin_miou": 74.3087, "diagnostics": {"decoder_mode": "lite", "points_5cm": 66222, "points_40cm": 23815, "points_80cm": 14031, "feat_5cm_norm": 5.7788}, "transitions": {}}
+{"epoch": 40, "origin_miou": 77.0738, "diagnostics": {"decoder_mode": "lite", "points_5cm": 66222, "points_40cm": 23815, "points_80cm": 14031, "feat_5cm_norm": 6.0235}, "transitions": {}}
+{"epoch": 50, "origin_miou": 77.3348, "diagnostics": {"decoder_mode": "lite", "points_5cm": 66222, "points_40cm": 23815, "points_80cm": 14031, "feat_5cm_norm": 6.15}, "transitions": {}}
