@@ -1,14 +1,18 @@
 ---
 run_id: gemini_gpu0_next_stage_20261228_r02
 observed_at: "2026-12-31T10:26:55+08:00"
+latest_observed_at: "2026-12-31T15:12:32+08:00"
 source: user_terminal_excerpt
+latest_source: user_terminal_excerpt
 code_branch: codex-next-stage-review-20261228
 code_commit: "46c137077579e324c65b1db9ac1c21b4c6fab30a"
 ---
 
 # GPU 0 实验记录 · LitePT、图像融合与相机失效
 
-**截至 2026 年 12 月 31 日 10:27（北京时间），两次纯点训练和一次图像融合训练已完成。** S6_01 正在训练，已完成 10/50 轮。[终端摘录](receipts/20261231_1026_CST_terminal.txt)包含全部 19 项状态、显卡读数和前 10 轮日志。下文把训练中看到的分数和训练结束后用最佳权重重新评测的分数分开。
+**上午 10:27 的旧回执**显示，两次纯点训练和一次图像融合训练已完成，S6_01 为 10/50 轮。[上午终端摘录](receipts/20261231_1026_CST_terminal.txt)保留了当时的 19 项状态、显卡读数和前 10 轮日志。
+
+**下午最新回执**显示，Codex 补充队列已接管并从断点恢复 S6_01。它从第 15 轮恢复，已完成第 16/50 轮，当前最佳为第 16 轮、验证 mIoU **79.7510**。[下午终端摘录](receipts/20261231_1512_CST_supplement.txt)还记录了 E02+ 三次更新小批实测和 SAM2 单帧实测。下文把训练中看到的分数、启动探针和训练结束后正式评测分开。
 
 ## 已完成的三次训练
 
@@ -31,18 +35,19 @@ S3_01 在[前 30 轮](../../analyses/s3_litept_ditr_base_progress_20261230.md)�
 **相机失灵时，模型还能靠点云分清物体吗？** [训练代码](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/fast_data.py#L467-L537)会模拟相机掉线、过暗、过曝、模糊等情况。[模型](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/stage5_6_expansions/models_stage6.py#L350-L465)先用点云给出判断，再按图像可靠程度决定修正幅度。训练时，另一个能看到正常图像的模型给点云分支提供参考。没有相机输入时，代码直接返回点云分支的预测。
 
 - [配置](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/stage5_6_expansions/configs/e6_1_camera_failure_selfdistill_50ep.json)为单张 H800、每批 12 帧、种子 24549500、训练和验证各用 12 和 8 个加载进程。输出目录为 `$RUN/E6_1_camera_failure_50ep/`。
-- 第 1 至 10 轮训练损失从 3.0082 降到 1.2030。第 10 轮的 **78.7157** 是目前最高的[正常六路验证](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/trainer.py#L307-L352) mIoU。相机故障模拟只用于训练。按[队列命令](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json#L220-L233)，训练后先做正常终评，再依次评同一最佳权重仅有前相机和没有相机的表现。三组终评都待回传。
+- 第 1 至 10 轮训练损失从 3.0082 降到 1.2030。上午回执中第 10 轮的 **78.7157** 是当时最高的[正常六路验证](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/trainer.py#L307-L352) mIoU。下午恢复后第 16 轮已达到 **79.7510**，成为当前最高。相机故障模拟只用于训练。按[队列命令](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/configs/training/gemini_gpu0_master_queue_20261227.json#L220-L233)，训练后先做正常终评，再依次评同一最佳权重仅有前相机和没有相机的表现。三组终评都待回传。
+- 下午补充队列从 `model_resume.pth` 继续训练，日志显示从第 15 轮恢复并完成第 16 轮。第 16 轮 loss 为 1.0575，正常六路验证 mIoU 为 **79.7510**，成为当前最佳。该回执没有包含第 50 轮完成、最佳权重正式终评或仅前相机/零相机终评。
 - **如何判断效果？** 比较三种输入下的全场 mIoU，记录少相机时掉了多少分。另按原始相机覆盖分有图像点和无图像点，检查各自的纠错与误改。一个点天然投不到相机，和一整帧相机故障，是两个不同的问题。仅凭正常六路分数，无法判断掉线时能保住多少精度。
 
 ### 时间和显存
 
-第 6–10 轮平均每轮等数据 7.90 秒、训练计算 2,582.12 秒、验证 402.54 秒，共 **49.88 分钟**。12 月 31 日 10:27 的脚本依据日志修改时间，估计还需 32.73 小时，约在 **2027 年 1 月 1 日 19:11（北京时间）** 结束第 50 轮。估计未计入后续终评、其他任务及额外开销。
+第 6–10 轮平均每轮等数据 7.90 秒、训练计算 2,582.12 秒、验证 402.54 秒，共 **49.88 分钟**。上午 10:27 的“约在 2027 年 1 月 1 日 19:11 结束”只是当时的估计，下午恢复后不再作为当前 ETA。第 16 轮回执记录 data=214.0 秒、comp=2623.6 秒、val=471.3 秒，当前没有新的完整结束时间估计。
 
 第 10 轮张量占用峰值为 41.84 GiB，PyTorch 保留的显存池峰值为 63.09 GiB。前 10 轮张量峰值在 41.11–43.39 GiB 之间，显存池峰值从 44.70 增至 63.09 GiB。[这两个峰值每轮重新统计](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/runtime/trainer.py#L615-L623)，出现时刻可能不同，不能相加。10:26:59 的整卡读数为 67,471 / 81,559 MiB，利用率 100%。后续观察显存池是否趋稳，现有读数不足以判断显存泄漏。
 
 <a id="skips"></a>
 
-## 10 项跳过，5 项等待
+## 原始队列的跳过记录与补充队列
 
 | 队列项 | 状态 | 已知原因与排查位置 |
 |---|---|---|
@@ -54,6 +59,14 @@ S3_01 在[前 30 轮](../../analyses/s3_litept_ditr_base_progress_20261230.md)�
 | S7_01 | 等待 1 项 | 条件任务，[默认不启用](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/gpu0_queue.py#L475-L479)，暂不计入必跑训练 |
 
 [12 月 23 日资源清单](../../server_uploads/resources/20261223/README.md)列过 LitePT、VINO、Utonia 的权重。三个任务的具体错误仍需查看日志，不能归因于 SAM2。调度器会继续执行独立任务，[沿用同一状态文件时会跳过已记为失败的任务](https://github.com/66322/pointcloud/blob/46c137077579e324c65b1db9ac1c21b4c6fab30a/full_training/experiments/next_stage/gpu0_queue.py#L469-L489)，补齐资源后仍需单独核对待补项目。
+
+### 下午补充队列的最新状态
+
+- 已复用并跳过重复训练：`S2_01`、`S2_02`、`S3_01`。
+- 当前运行：`S6_01`，从断点恢复到第 16/50 轮。
+- 四组 E02+ 均已加入补充队列，但下午回执只明确显示 `E02P_full_multiview_50ep` 的三次更新小批探针通过。其他三组没有单独的 GPU 探针回执，完整训练均未完成。回执中的 `origin_miou=2.5349` 只属于 `E02P_full_multiview_50ep` 的三次更新小批探针，不能当作实验成绩。
+- SAM2 单帧加载和区域提取通过，生成 333 个区域。全量 28,130 帧轮廓缓存的 `manifest.json` 尚未核验，因此 S3_02、S3_03、S4、S5 相关任务仍不能写成已启动或已完成。
+- S2_03、S2_04、S2_05、S6_02–S6_05 以及其他旧队列剩余任务的正式状态，以补充队列后续回执为准。上午 19 项队列的“3 完成、1 运行、5 等待、10 跳过”只保留为历史快照。
 
 <a id="read"></a>
 

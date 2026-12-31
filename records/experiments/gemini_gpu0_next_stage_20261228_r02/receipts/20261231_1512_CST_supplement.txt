@@ -1,0 +1,21 @@
+Thu Dec 31 2026 · latest user terminal excerpt · Beijing time inferred from log timestamp
+
+Supplement queue process:
+  581144  python -B .../scripts/gpu0_supplement.py run
+  587029  bash .../stage5_6_expansions/train.py ... --resume
+  587046  python3.10 .../stage5_6_expansions/train.py ... --resume
+
+[2026-12-31T07:12:32+00:00] CWD=/home/jovyan/zzx/pointcloud/runs/checkouts/gemini_gpu0_46c1370/full_training
+$ python3.10 -B experiments/next_stage/stage5_6_expansions/train.py --paths .../configs/paths.local.json --config .../e6_1_camera_failure_selfdistill_50ep.json --out .../E6_1_camera_failure_50ep --gpu 0
+[E6_1_camera_failure_selfdistill_50ep] 从第 15 轮恢复 (best=79.4758% @ ep 11)
+[E6_1_camera_failure_selfdistill_50ep] Ep 16/50 loss=1.0575 val_mIoU=79.7510% (best=79.7510%@16) data=214.0s comp=2623.6s val=471.3s alloc=41.98GiB reserved=44.95GiB
+
+Supplement checks:
+  E02+ 小批实测通过 {'experiment_id': 'E02P_full_multiview_50ep', 'status': 'probe_passed', 'updates': 3, 'origin_miou': 2.5349, 'peak_gib': 67.311, 'peak_reserved_gib': 69.66}
+  SAM2 单帧实测通过，区域数 333
+  [GPU0-Queue] S6_01_CAMERA_FAILURE_ASYMGATE_EMA_50EP -> running
+
+Interpretation:
+  The E02+ value above is a three-update launch probe, not a 50-epoch result.
+  The SAM2 result proves single-frame loading only. It does not prove that the
+  full 28,130-frame contour cache has been generated.
