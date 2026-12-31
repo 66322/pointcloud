@@ -1,4 +1,9 @@
-"""Read-only checks for the GPU-0 continuation. No queue or training state writes."""
+"""Read-only checks for the GPU-0 continuation. No queue or training state writes.
+
+The E02+ jobs deliberately retain Gemini's default random initialization. This
+module checks their code contracts and data assets, but does not add a LitePT
+checkpoint as an implicit warm start.
+"""
 from __future__ import annotations
 
 import csv
@@ -161,7 +166,7 @@ def prior_errors(queue, task):
         print(" ", line[:350])
 
 
-def cpu_checks(queue, plan):
+def cpu_checks(queue, plan, *, live_s6=False):
     if os.environ.get("CUDA_VISIBLE_DEVICES") != "" or queue.base_env["CUDA_VISIBLE_DEVICES"] != "":
         raise RuntimeError("CPU 预检要求隐藏 GPU")
     failures = list(plan["issues"])
@@ -194,7 +199,10 @@ def cpu_checks(queue, plan):
         tid = task["id"]
         if tid.startswith("S6_01_") and "--resume" in task["command"]:
             folder, cfg = next(iter(queue._training_configs(task).items()))
-            report("S6_01 断点", lambda: inspect_resume(folder, cfg))
+            if live_s6:
+                print("[延后] S6_01 仍有旧进程匹配运行目录，断点检查留到切换前；不读取活动训练目录")
+            else:
+                report("S6_01 断点", lambda: inspect_resume(folder, cfg))
         official = tid.startswith(("S2_03_", "S2_04_", "S2_05_"))
         if official:
             prior_errors(queue, task)

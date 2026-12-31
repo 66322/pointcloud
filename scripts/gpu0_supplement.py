@@ -2,6 +2,10 @@
 
 plan/status/check never dispatch work. Only probe/run require the idle GPU lock.
 The old checkout owns all existing jobs, checkpoints and output validation.
+
+E02+ keeps Gemini's original ``WARMSTART=none`` default. The four jobs start
+from their configured random initialization. Skipping the completed S2 jobs
+does not silently change this training protocol into a warm-start experiment.
 """
 from __future__ import annotations
 
@@ -111,7 +115,7 @@ def make_plan(original, new, commit, queue=None):
     candidates = [old.pop(S6), *plus_tasks(new, commit), *old.values()]
     plan = dict(original, branch="codex", source_old_commit=OLD_SHA, gemini_source=GEMINI_SOURCE,
                 source_e02_commit=commit, new_checkout=str(new), tasks=[], reused=[], issues=[],
-                purpose="GPU 0 断点续跑、E02+、官方复现、SAM2 及旧队列剩余任务")
+                purpose="GPU 0 断点续跑、E02+（保持 Gemini 默认无热启动）、官方复现、SAM2 及旧队列剩余任务")
     for task in candidates:
         tid = task["id"]
         row = queue.state["tasks"].get(tid, {}) if queue else {}
@@ -318,7 +322,8 @@ def main(argv=None):
 
         queue.base_env["CUDA_VISIBLE_DEVICES"] = ""
         print("与原目录匹配的进程 PID（最多列 4 个）", active_processes(run, queue.state)[:4] or "未检测到")
-        return cpu_checks(queue, plan)
+        matched = active_processes(run, queue.state)
+        return cpu_checks(queue, plan, live_s6=bool(matched))
     if plan["issues"] or not plan["tasks"]:
         return int(bool(plan["issues"]))
     if args.mode == "probe":
