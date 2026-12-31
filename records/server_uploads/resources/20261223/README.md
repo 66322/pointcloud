@@ -2,11 +2,32 @@
 
 从服务器 **pointcloud 项目目录的上一级** 拼接下列路径。已有训练脚本优先读取服务器的 `pointcloud/configs/paths.local.json`。新代码可按 [inventory.json](inventory.json) 查找文件，先确认本次任务需要的文件可读，再选择配置。
 
-本次对照了用户提供的 5 份配置路径检查结果、目录列表和权重文件清单。共列出 **15 个普通权重文件、1 个缓存符号链接、2 个未完成下载**。仅记录路径和元数据，未校验文件哈希、模型加载或数据集完整性。未扫描全部自训权重。未收录的文件仍可能存在于其他位置。
+本次对照了用户提供的 5 份配置路径检查结果、目录列表和权重文件清单。原始清单共列出 **15 个普通权重文件、1 个缓存符号链接、2 个未完成下载**。2026-12-31 又补记了服务器上找到的 SAM2 权重和单帧加载实测。仅记录路径和已获得的轻量证据，未校验全部文件哈希、完整模型权重或数据集完整性。未扫描全部自训权重。未收录的文件仍可能存在于其他位置。
 
 ## 同日补查结果
 
 [下载位置与手动补齐命令](../../../../docs/DATASET_STORAGE.md) · [补查 JSON](checks.json) · [原始路径清单](inventory.json)
+
+## 2026-12-31 补充资源核查
+
+### SAM2
+
+| 项目 | 服务器位置或配置 | 当前证据 | 限制 |
+|---|---|---|---|
+| Hiera-L 权重 | `/home/jovyan/zzx/pointcloud/external/weights/SAM2/sam2_hiera_large.pt` | 已找到，`sam2` Python 包可导入，`SAM2ImagePredictor` 可加载，真实数据单帧测试通过并生成 333 个区域 | 未记录文件字节数和哈希 |
+| 配置 | `sam2_hiera_l.yaml` | 已写入 `paths.local.json` 的 `sam2_config` | 需以实际运行入口解析结果为准 |
+| 源码 | `/home/jovyan/zzx/pointcloud/external/SAM2` | 源码目录已找到 | 未在本仓库固定第三方提交版本 |
+| 轮廓缓存目标 | `/home/jovyan/zzx/pointcloud_data/processed/nuScenes_SAM2_contours` | 已写入 `sam2_mask_cache` | 完整缓存是否已生成，必须以缓存目录的 `manifest.json` 核对，当前不能写成已完成 |
+
+### 近期运行检查中的资源问题
+
+| 项目 | 已观察到的情况 | 影响 |
+|---|---|---|
+| VINO | 首帧检查缺少 `gt_panoptic_path` 或对应标注文件 | VINO 任务的预检查可能失败，不能把目录存在当成可直接运行 |
+| 10-sweep | 样本检查没有读到真实历史点云 | 不能据此宣称时序输入已经生效，需要修正索引或读取路径后再验证 |
+| Utonia | 早期预检查遇到 `peft` 缺失；后续 `bitsandbytes` 可导入，但 `open3d` 仍报 `GLIBCXX_3.4.30` 运行库缺失 | Utonia 相关任务仍需先完成依赖修复或明确跳过，不能把预检查通过写成训练可用 |
+
+这部分是服务器检查记录，不代表完整训练或全量缓存已经完成。当前 GPU 任务运行时只做只读核对，不在此处启动补算或训练。
 
 本次按本项目关注的六套数据统计。前四套已有可复用资源，检查深度不同。用户在服务器列出了各分区、首个样本的文件名、SemanticSTF 清单和 ZIP 目录。没有逐个读取全部样本，也没有检查整台服务器。
 
@@ -59,6 +80,11 @@
 
 - DINOv2-L/14 Reg4 的 `hf_cache` 为 `pointcloud_repro/DITR/_weights/hf_cache`，Hub 缓存在其 `hub/` 下。模型 `timm/vit_large_patch14_reg4_dinov2.lvd142m` 的 `model.safetensors` 是符号链接。76 字节仅为链接长度，目标文件大小与可读性待查。JSON 的 `symlinks` 保留原始相对目标，按链接所在目录解析。
 - Volt 的 `pointcloud/external/weights/Volt/model_best.pth.part`（241,567,018 字节）和 VaViT 的 `pointcloud/external/weights/VaViT/nuscenes.tgz.part`（262,144,000 字节）只列在 `incomplete`，不得当成完整权重使用。Volt 教师权重另见上表。
+- SAM2 的权重已在 2026-12-31 补查中单独登记。由于当时没有记录文件大小和哈希，`inventory.json` 中保留 `bytes: null`，不要把它与已完成的全量轮廓缓存混为一谈。
+
+### 清单键名注意
+
+`inventory.json` 的资源 ID 按大小写区分。例如 `litept_author_weight` 和 `LITEPT_AUTHOR_WEIGHT` 指向两个历史登记项，虽然当前路径大小相同。读取清单时使用 Python 等大小写敏感的 JSON 解析器，不要在大小写不敏感的环境中自动合并键名。
 
 ## 源码与配置
 

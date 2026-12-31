@@ -129,6 +129,12 @@
     "ptv3_author": {
       "path": "pointcloud_ptv3_official/_weights/nuscenes/model_best.pth",
       "bytes": 554519016
+    },
+    "sam2_hiera_large": {
+      "path": "pointcloud/external/weights/SAM2/sam2_hiera_large.pt",
+      "bytes": null,
+      "config": "sam2_hiera_l.yaml",
+      "status": "found_and_single_frame_load_passed_2026-12-31"
     }
   },
   "symlinks": {
@@ -180,5 +186,23 @@
     "litept_repro",
     "pointcloud_repro/env_records",
     "pointcloud/workspace/resources/research-plans"
-  ]
+  ],
+  "supplemental_checks_2026_12_31": {
+    "sam2": {
+      "checkpoint": "pointcloud/external/weights/SAM2/sam2_hiera_large.pt",
+      "config": "sam2_hiera_l.yaml",
+      "repo": "pointcloud/external/SAM2",
+      "mask_cache": "pointcloud_data/processed/nuScenes_SAM2_contours",
+      "python_import": true,
+      "single_frame_predictor_load": true,
+      "single_frame_regions": 333,
+      "full_cache_manifest_verified": false
+    },
+    "known_issues": [
+      "VINO first-frame check lacked gt_panoptic_path or the corresponding annotation file",
+      "The 10-sweep sample check did not load real historical point clouds",
+      "Utonia checks previously lacked peft; the later open3d import still reported GLIBCXX_3.4.30 missing"
+    ],
+    "inventory_key_case_note": "Resource IDs are case-sensitive. litept_author_weight and LITEPT_AUTHOR_WEIGHT are retained as separate historical entries."
+  }
 }
