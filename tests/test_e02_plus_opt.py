@@ -225,6 +225,26 @@ class TestE02PlusOptimization(unittest.TestCase):
         )
         self.assertGreater(sge_grad, 0.0)
 
+    def test_ab1_untrained_pure_2d_head_cannot_change_fusion(self) -> None:
+        """AB1 must be independent of the random pure-2D reliability head."""
+        cfg = json.loads((CONFIG_DIR / "e02p_ab1_grad_isolation_50ep.json").read_text(encoding="utf-8"))
+        self.assertFalse(cfg["model"]["use_pure_2d_reliability"])
+        model = E02PlusMultiViewBoundaryModel(cfg, {}, self_check=True).eval()
+        batch = data.make_synthetic_batch(
+            batch_size=1,
+            raw_points_per_frame=150,
+            with_images=True,
+            image_hw=(84, 140),
+            with_sam2=False,
+            mix_prob=0.0,
+        )
+        with torch.no_grad():
+            before = model(batch)["seg_logits"].clone()
+            for parameter in model.pure_2d_sem_head.parameters():
+                parameter.add_(torch.randn_like(parameter) * 10.0)
+            after = model(batch)["seg_logits"]
+        self.assertTrue(torch.equal(before, after))
+
     def test_virtual_bev_boundary_blocks_vehicle_to_road_bleed_while_diffusing_blind_car_roof(self) -> None:
         road_xyz = torch.tensor([[0.4 * i, 0.0, 0.0] for i in range(12)], dtype=torch.float32)
         car_xyz = torch.tensor(
@@ -307,6 +327,8 @@ class TestE02PlusOptimization(unittest.TestCase):
             self.assertEqual(int(s_u8["raw_coord"].shape[0]), 1)
             self.assertGreater(int(s_f32["raw_coord"].shape[0]), 10)
             self.assertTrue(torch.equal(s_u8["coord"], s_f32["coord"]))
+            self.assertTrue(torch.equal(s_u8["feat"], s_f32["feat"]))
+            self.assertTrue(torch.equal(s_u8["voxel_intensity_stats"], s_f32["voxel_intensity_stats"]))
             self.assertTrue(torch.equal(s_u8["segment"], s_f32["segment"]))
             self.assertEqual(s_u8["image_u8"].dtype, torch.uint8)
 

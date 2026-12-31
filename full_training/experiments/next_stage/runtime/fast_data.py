@@ -19,6 +19,7 @@ import multiprocessing as mp
 import os
 import pickle
 import random
+import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -307,7 +308,15 @@ class FastNuScenesDataset(Dataset):
                 for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
                     if line.startswith("MemAvailable:"):
                         kb = int(line.split()[1])
-                        return kb / (1024.0 * 1024.0)
+                        available = kb * 1024
+                        # /proc/meminfo may describe the host rather than this job.
+                        cgroup = Path("/sys/fs/cgroup")
+                        if (cgroup / "memory.max").is_file():
+                            limit = (cgroup / "memory.max").read_text().strip()
+                            if limit.isdigit():
+                                used = int((cgroup / "memory.current").read_text())
+                                available = min(available, max(0, int(limit) - used))
+                        return available / 1024 ** 3
             except Exception:
                 return 0.0
         return 0.0
@@ -315,12 +324,16 @@ class FastNuScenesDataset(Dataset):
     def _maybe_build_shared_lidar_cache(self) -> None:
         """Pre-pack single-sweep keyframe LiDAR & labels into ONE `share_memory_()` tensor buffer.
 
-        Across 16 `forkserver` workers this uses ~12.5 GB total shared RAM (0 per-worker copy!)
-        and eliminates 1.4M network-FS `.bin` small-file opens across 50 epochs.
+        Share unquantized intensity as well as XYZ so the cache cannot change inputs.
         """
         avail_gib = self._available_ram_gib()
         if self.lidar_ram_cache_mode == "auto" and avail_gib < 96.0:
             return
+        if self.lidar_ram_cache_mode == "auto" and Path("/dev/shm").is_dir():
+            # 17 bytes per point, about 33k points per frame. Leave room for
+            # prefetched camera and point batches, even with 16 loader workers.
+            if shutil.disk_usage("/dev/shm").free < len(self) * 40000 * 17 + 12 * 1024 ** 3:
+                return
         offsets = [0]
         xyz_parts: List[np.ndarray] = []
         str_parts: List[np.ndarray] = []
@@ -335,13 +348,16 @@ class FastNuScenesDataset(Dataset):
             if len(pts) != len(raw_lbl):
                 return
             xyz_parts.append(pts[:, :3].astype(np.float32, copy=False))
-            str_parts.append(np.clip(pts[:, 3], 0.0, 255.0).astype(np.uint8))
+            str_parts.append(pts[:, 3].copy())
             seg_parts.append(LEARNING_LUT[raw_lbl].astype(np.int8))
             offsets.append(offsets[-1] + len(pts))
+        if self.lidar_ram_cache_mode == "auto" and Path("/dev/shm").is_dir():
+            if shutil.disk_usage("/dev/shm").free < offsets[-1] * 17 + 12 * 1024 ** 3:
+                return
         self._shared_lidar_pack = {
             "offsets": torch.tensor(offsets, dtype=torch.int64).share_memory_(),
             "xyz": torch.from_numpy(np.concatenate(xyz_parts, axis=0)).share_memory_(),
-            "strength_u8": torch.from_numpy(np.concatenate(str_parts, axis=0)).share_memory_(),
+            "strength": torch.from_numpy(np.concatenate(str_parts, axis=0)).share_memory_(),
             "segment_i8": torch.from_numpy(np.concatenate(seg_parts, axis=0)).share_memory_(),
         }
 
@@ -427,7 +443,7 @@ class FastNuScenesDataset(Dataset):
             offs = self._shared_lidar_pack["offsets"]
             s_i, e_i = int(offs[idx].item()), int(offs[idx + 1].item())
             coord_kf = self._shared_lidar_pack["xyz"][s_i:e_i].numpy().copy()
-            strength_kf = (self._shared_lidar_pack["strength_u8"][s_i:e_i].numpy().astype(np.float32)[:, None] / 255.0)
+            strength_kf = self._shared_lidar_pack["strength"][s_i:e_i].numpy()[:, None] / 255.0
             seg_kf = self._shared_lidar_pack["segment_i8"][s_i:e_i].numpy().astype(np.int64)
         else:
             pts = np.fromfile(str(lidar_path), dtype=np.float32).reshape(-1, 5)

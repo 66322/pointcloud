@@ -17,6 +17,7 @@
     "drop_path": 0.25,
     "detail_dim": 128,
     "detach_point_backbone": true,
+    "use_pure_2d_reliability": false,
     "enable_multiview_region_boundary": false,
     "enable_blind_surface_diffusion": false,
     "enable_counterfactual_gate_loss": false,

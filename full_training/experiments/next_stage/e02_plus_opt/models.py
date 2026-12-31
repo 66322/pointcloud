@@ -1097,6 +1097,10 @@ class E02PlusMultiViewBoundaryModel(nn.Module):
         self.enable_v2p_distill = bool(
             mcfg.get("enable_geoguide_prototypes", mcfg.get("enable_v2p_distill", True))
         )
+        # AB1 disables the pure-2D semantic loss.  Its randomly initialized
+        # head must also be excluded from the reliability score, otherwise the
+        # nominal gradient-isolation control still changes the fused output.
+        self.use_pure_2d_reliability = bool(mcfg.get("use_pure_2d_reliability", True))
 
         self.w_fused = float(lw.get("fused", 1.0))
         self.w_point = float(lw.get("point", 1.0 if self.detach_point_backbone else 0.5))
@@ -1318,9 +1322,16 @@ class E02PlusMultiViewBoundaryModel(nn.Module):
         # 3. 4-Source Reliability Disentanglement (incl. Independent Pure-2D Semantic Entropy H_2D!)
         pure_2d_logits = self.pure_2d_sem_head(raw_vis_sem.detach()).float()
         with torch.no_grad():
-            p2d = F.softmax(pure_2d_logits.float(), dim=-1)
-            h_2d_ent = -(p2d * p2d.clamp_min(1e-7).log()).sum(dim=-1) / math.log(NUM_CLASSES)
-            h_2d_ent = torch.where(has_raw_vis, h_2d_ent, torch.ones_like(h_2d_ent))
+            if self.use_pure_2d_reliability:
+                p2d = F.softmax(pure_2d_logits.float(), dim=-1)
+                h_2d_ent = -(p2d * p2d.clamp_min(1e-7).log()).sum(dim=-1) / math.log(NUM_CLASSES)
+                h_2d_ent = torch.where(has_raw_vis, h_2d_ent, torch.ones_like(h_2d_ent))
+            else:
+                # A constant uncertainty keeps the AB1 calculation independent
+                # of the untrained pure-2D head while preserving the same
+                # visible-point reliability scale as a maximally uncertain
+                # image score.
+                h_2d_ent = torch.ones_like(rel_match)
 
         rel_4src = torch.where(
             has_raw_vis,
@@ -1487,7 +1498,11 @@ class E02PlusMultiViewBoundaryModel(nn.Module):
                     gate_target = (~pt_ok & vis_ok).float()
 
                 g_sub = g_own[vis_sup].squeeze(-1).clamp(1e-5, 1.0 - 1e-5)
-                l_gate = F.binary_cross_entropy(g_sub[decisive], gate_target[decisive]) if bool(decisive.any()) else g_sub.sum() * 0.0
+                # CUDA autocast rejects probability BCE. Preserve the original
+                # clamped sigmoid probabilities and compute only this loss in FP32.
+                with torch.autocast(device_type=g_sub.device.type, enabled=False):
+                    l_gate = (F.binary_cross_entropy(g_sub[decisive].float(), gate_target[decisive].float())
+                              if bool(decisive.any()) else g_sub.sum() * 0.0)
 
                 pt_right_mask = vis_sup & (point_logits.detach().argmax(dim=-1) == gt_c)
                 if bool(pt_right_mask.any()):
