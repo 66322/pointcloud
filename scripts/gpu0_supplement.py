@@ -301,7 +301,7 @@ def cpu_checks(
             config = task["config"]
             result = subprocess.run(
                 [
-                    sys.executable,
+                    str(queue.python_bin),
                     "-B",
                     str(new_root / "full_training/experiments/next_stage/e02_plus_opt/train.py"),
                     "--config",
